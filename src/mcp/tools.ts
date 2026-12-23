@@ -18,7 +18,7 @@ import { connectError, createGraph } from '../engine/graph';
 import { GROUP_TYPE, groupData, groupDefOf } from '../engine/group';
 import { findPreset, listPresets, PRESET_KINDS, presetGroup, presetMark, presetValues, searchPresets, type NodePresetDef } from '../engine/presets';
 import { DEFAULT_PROJECT, type AnyNodeDef, type AssetsParam, type Edge, type InputDef, type OutputDef, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings, type SocketType } from '../engine/types';
-import { decodeShareLink, encodeShareLink, parseShareText, parseShared, readShareHash, shareFileText, ShareError, type ShareKind } from '../io/share';
+import { decodeShareLink, SHARE_LIMITS, encodeShareLink, parseShareText, parseShared, readShareHash, shareFileText, ShareError, type ShareKind } from '../io/share';
 import { NEEDS_TEXT, TEMPLATES, availableTemplates, templateGraph, type Template } from '../io/templates';
 
 export const DEFAULT_APP_URL = 'https://gustafmos.github.io/rsmps/';
@@ -723,7 +723,7 @@ function noSetting(word: string, type: string, names: string[], listed: Set<stri
   return `${near} All of ${type}: ${names.join(', ')}.`;
 }
 
-export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): BuildResult {
+export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES, opts: CompileOptions = {}): BuildResult {
   const { registry } = ctx;
   const errors: string[] = [];
   /** Node types whose settings this answer has listed already. */
@@ -922,9 +922,14 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
   try {
     const enc = encodeShareLink(graph, registry, kind ? { kind } : {});
     chars = enc.chars;
-    if (enc.size === 'too-large') return { ok: false, errors: [`The graph is too big for a link (${enc.chars} characters). Remove some nodes, or use save_to to write a file instead.`], warnings };
-    if (enc.size === 'warn') warnings.push('The link is long; some chat apps may cut it. The graph is also returned as a spec you can send again.');
-    link = `${normalizeUrl(ctx.appUrl)}${enc.fragment}`;
+    if (enc.size === 'too-large') {
+      // a file has no such limit: the caller that writes one gets the graph, without a link
+      if (!opts.linkOptional) return { ok: false, errors: [tooLongForLink(chars, graph.nodes.map((n) => [n.id, JSON.stringify(n.params).length]))], warnings };
+      link = '';
+    } else {
+      if (enc.size === 'warn') warnings.push('The link is long; some chat apps may cut it. The graph is also returned as a spec you can send again.');
+      link = `${normalizeUrl(ctx.appUrl)}${enc.fragment}`;
+    }
   } catch (err) {
     return { ok: false, errors: [`Could not make the link: ${err instanceof Error ? err.message : String(err)}`], warnings };
   }
@@ -941,6 +946,19 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
   });
 
   return { ok: true, name: graph.name, link, link_chars: chars, nodes: summaries, media_to_drop: media, warnings, spec: graphToSpec(graph, registry, kind), graph };
+}
+
+export interface CompileOptions {
+  /** The graph is written to a file: one too long for a link is still built, with `link` empty. */
+  linkOptional?: boolean;
+}
+
+/** Why there is no link: the limit, how far over, and the five biggest parts (`sizes`: name and how much text each holds). */
+export function tooLongForLink(chars: number, sizes: readonly (readonly [string, number])[]): string {
+  const total = sizes.reduce((s, [, n]) => s + n, 0) || 1;
+  const top = [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const max = SHARE_LIMITS.maxFragmentChars;
+  return `The graph is too big for a link: ${chars} characters, ${chars - max} over the limit of ${max}. Biggest parts (share of the graph): ${top.map(([name, n]) => `${name} ${Math.round((100 * n) / total)}%`).join(', ')}. Use save_to to write a file instead (no link is needed then), or make these smaller.`;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
@@ -994,8 +1012,8 @@ export function listPresetsText(ctx: ToolCtx, args: { kind?: string; search?: st
 /* build_graph / edit_graph / check_graph                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
-export function buildGraph(ctx: ToolCtx, args: { name?: string; kind?: ShareKind; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }, maxNodes?: number): BuildResult {
-  return compile(ctx, { name: args.name, ...(args.kind ? { kind: args.kind } : {}), project: args.project, nodes: args.nodes, wires: args.wires ?? [] }, maxNodes);
+export function buildGraph(ctx: ToolCtx, args: { name?: string; kind?: ShareKind; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }, maxNodes?: number, opts?: CompileOptions): BuildResult {
+  return compile(ctx, { name: args.name, ...(args.kind ? { kind: args.kind } : {}), project: args.project, nodes: args.nodes, wires: args.wires ?? [] }, maxNodes, opts);
 }
 
 export interface Changes {
@@ -1083,12 +1101,12 @@ export function applyChanges(spec: Spec, changes: Changes, registry: Registry): 
   return { spec: out, errors };
 }
 
-export function editGraph(ctx: ToolCtx, args: { graph: unknown; changes: Changes }): BuildResult {
+export function editGraph(ctx: ToolCtx, args: { graph: unknown; changes: Changes }, opts?: CompileOptions): BuildResult {
   const parsed = parseGraphInput(args.graph, ctx.registry);
   if ('error' in parsed) return { ok: false, errors: [parsed.error], warnings: [] };
   if (!isObj(args.changes)) return { ok: false, errors: ['"changes" must be an object with any of: add_nodes, remove_nodes, set_params, add_wires, remove_wires.'], warnings: [] };
   const applied = applyChanges(parsed.spec, args.changes, ctx.registry);
-  const res = compile(ctx, applied.spec);
+  const res = compile(ctx, applied.spec, undefined, opts);
   if (applied.errors.length) return { ok: false, errors: [...applied.errors, ...(res.ok ? [] : res.errors)], warnings: res.warnings };
   return res;
 }
@@ -1113,7 +1131,8 @@ export function formatResult(r: BuildResult, opts: { spec?: boolean } = {}): str
     if (r.warnings.length) lines.push('', 'Notes:', ...r.warnings.map((w) => `- ${w}`));
     return lines.join('\n');
   }
-  lines.push(`OK: "${r.name}" is ready. Give the person this link (it opens the wired-up graph in the RSMPS app):`, r.link, '');
+  if (r.link) lines.push(`OK: "${r.name}" is ready. Give the person this link (it opens the wired-up graph in the RSMPS app):`, r.link, '');
+  else lines.push(`OK: "${r.name}" is ready. It is too long for a link (${r.link_chars} characters): give the person the saved file.`, '');
   lines.push('What each node does:');
   for (const n of r.nodes) lines.push(`- ${n.id} (${n.type}): ${n.summary}`);
   lines.push('');

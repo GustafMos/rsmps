@@ -2,6 +2,7 @@
  * The `make_scene` request: its shape, its checks (every problem at once, each with its place) and "change": a new request merged into a
  * saved one. PURE. What a part turns into is scene-build.ts, the stage around the parts is scene-stage.ts.
  */
+import { lookProblem } from './scene-variants';
 import { hexRgb } from '../engine/lib/array-palette';
 import { parseActions } from '../engine/lib/action-sequence';
 import { CLIP_LIST } from '../engine/lib/anim-library';
@@ -17,8 +18,8 @@ export interface VaryDef {
   size?: number;
   turn?: number;
   height?: number;
-  /** Part name -> colors, one of which each copy takes. */
-  colors?: Record<string, string[]>;
+  /** By part name: colors, or looks (a list with any entry that is not "#rrggbb"). */
+  colors?: Record<string, (string | Record<string, unknown>)[]>;
 }
 export const VARY_KEYS = ['color', 'size', 'turn', 'height', 'colors'] as const;
 
@@ -117,8 +118,8 @@ export interface PartDef {
   rollAxis?: 'x' | 'y' | 'z';
   on?: string;
   floats?: boolean;
-  /** A wet ground or street: how wet 0..1, or with how much of it is puddles and which pattern. */
-  wet?: number | { amount?: number; puddles?: number; seed?: number };
+  /** A wet ground or street: how wet 0..1, or with how much of it is puddles, how big they are and which pattern. */
+  wet?: number | { amount?: number; puddles?: number; puddleSize?: number; seed?: number };
   hide?: boolean;
   /** A person who walks a path and acts (scene-person.ts). */
   person?: PersonDef;
@@ -483,7 +484,11 @@ export function checkRequest(input: SceneInput): string[] {
           const o = v as VaryDef;
           for (const k of ['color', 'size', 'height'] as const) if (o[k] !== undefined && !(typeof o[k] === 'number' && o[k]! >= 0 && o[k]! <= 1)) errors.push(`${here2}.${k}: 0 to 1`);
           if (o.turn !== undefined && !(typeof o.turn === 'number' && o.turn >= 0 && o.turn <= 180)) errors.push(`${here2}.turn: degrees either way, 0 to 180`);
-          if (o.colors !== undefined && !(isObj(o.colors) && Object.values(o.colors).every((l) => Array.isArray(l) && l.length && l.every((x) => typeof x === 'string' && hexRgb(x))))) errors.push(`${here2}.colors: {"part name": ["#c0392b", "#f3d9b1"], ...}`);
+          if (o.colors !== undefined && !(isObj(o.colors) && Object.values(o.colors).every((l) => Array.isArray(l) && l.length))) errors.push(`${here2}.colors: {"part name": ["#c0392b", "#f3d9b1"], ...} (or looks: ["glowing warm", "dark glass"])`);
+          else for (const [name2, l] of Object.entries(o.colors ?? {})) for (const x of l as unknown[]) {
+            const why = lookProblem(x);
+            if (why) errors.push(`${here2}.colors: ${name2}: a colour as "#rrggbb", or a look; ${why}`);
+          }
         } else if (v !== undefined && !(typeof v === 'number' && v >= 0 && v <= 1)) errors.push(`${here}.copies.vary: 0 to 1, or {${VARY_KEYS.join(', ')}}`);
         const forms = (['list', 'scatter', 'row', 'grid', 'ring', 'along'] as const).filter((k) => c?.[k] !== undefined);
         if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring, along`);
@@ -519,7 +524,7 @@ export function checkRequest(input: SceneInput): string[] {
       if (p.floats && at !== 'parts') errors.push(`${here}.floats: only a top-level part can float`);
       if (p.wet !== undefined) {
         const w = typeof p.wet === 'number' ? { amount: p.wet } : p.wet;
-        if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "seed"}`);
+        if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'puddleSize', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "puddleSize", "seed"}`);
       }
       if (p.floats && !input.sea) errors.push(`${here}.floats: needs "sea"`);
       if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`, ofPerson);

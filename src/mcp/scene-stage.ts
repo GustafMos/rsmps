@@ -2,7 +2,7 @@
  * make_scene's stage around the parts: the World group that takes the caller's unit to scene units and centres it, lamps, sea, sky,
  * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
  */
-import { sizePreset } from './scene-preset';
+import { patternWidth, sizePreset } from './scene-preset';
 import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
@@ -283,6 +283,32 @@ function spiritLayer(b: Build, name: string, def: SpiritDef, image: string, to: 
   return `${spirit}.image`;
 }
 
+/** A puddle is this far across unless "puddleSize" says: in metres, or in scene units when the unit is not known. */
+const PUDDLE_M = 0.8;
+const PUDDLE_SCENE = 0.2;
+/** An edge fades over about this much: metres. */
+const SHORE_M = 0.09;
+
+/** Writes the sizes of the puddles: `k` = scene units per unit of the caller, `metre` = the caller's units in a metre (null = unknown). */
+function sizePuddles(b: Build, k: number, metre: number | null): void {
+  for (const p of b.puddles) {
+    const across = p.size !== undefined ? p.size * k : metre ? PUDDLE_M * metre * k : PUDDLE_SCENE;
+    // the ground's pictures repeat a whole number of times in the water's tile (up to 4: the mixed picture is 2048 at most)
+    const ground = patternWidth(p.ground, p.pattern);
+    const tile = ground * clamp(Math.round((5 * across) / ground), 1, 4);
+    const cells = Math.round(clamp(tile / across, 2, 64));
+    p.places.scale = cells;
+    p.water.mapScale = r4(clamp(1 / tile, 0.02, 100));
+    // the noise lies around the middle grey (0.3 at a tenth of the ground, 0.5 at half): below `level` is water
+    const level = 0.25 + 0.27 * p.puddles;
+    const fade = metre ? clamp((SHORE_M * metre * k) / (tile / cells) / 1.5, 0.015, 0.12) : 0.04;
+    p.mask.inBlack = r4(1 - level - fade);
+    p.mask.inWhite = r4(1 - level + fade);
+  }
+  // a plain wet ground: its Noise is 230 px for puddles about 0.8 scene units across
+  for (const p of b.pools) p.params.scale = Math.round(clamp((230 * p.size * k) / 0.8, 8, 4000));
+}
+
 export function buildStage(b: Build, tops: Built[], project: { width: number; height: number; duration: number }): Stage {
   const input = b.input;
   const frame = framed(tops, input);
@@ -291,6 +317,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   // grain: one speck is 10 cm, or a 200th of what is framed where that is less (and with no unit given)
   const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
   for (const p of b.presets) sizePreset(p.params, p.pattern, world.k, input.unit ? world.k * UNITS[input.unit] : null);
+  sizePuddles(b, world.k, input.unit ? UNITS[input.unit] : null);
   for (const params of b.grained) params.mapScale = r4(clamp(1 / (256 * speck), 0.02, 8));
   for (const params of b.speckled) params.speckleSize = r4(Math.max(speck, 0.0001));
   const wire = (w: string) => b.wires.push(w);
@@ -629,7 +656,10 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     shadowDetail: 'sharp',
     // a flat glossy floor, a wet ground or a sea mirrors what stands on it (nothing happens without one)
     reflections: 'floor',
-    ...(input.raytraced ? { raytraced: true } : { contactShading: 0.5, skyLight: 'matched' }),
+    // the last two are for the normal picture, which stands in when a raytraced one cannot be made
+    ...(input.raytraced ? { raytraced: true } : {}),
+    contactShading: 0.5,
+    skyLight: 'matched',
     ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),

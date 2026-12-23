@@ -252,6 +252,37 @@ describe('share: malicious keys', () => {
   });
 });
 
+describe('share: settings shown on a group', () => {
+  const x = (id: string, node: string, param: string, def: unknown) => ({ id, label: id, node, param, def });
+  const grp = (id: string, nodes: unknown[], exposed: unknown[], values: Record<string, unknown>) => ({ id, type: 'group', x: 0, y: 0, params: { kind: 'group', nodes, edges: [], inputs: [], outputs: [], exposed, ...values } });
+  const vig = { id: 'v', type: 'vignette', x: 0, y: 0, params: { amount: 0.1 } };
+  const num = { type: 'number', default: 0 };
+  const paramsOf = (nodes: unknown[], how: 'file' | 'link') => {
+    const g = graph({ nodes: nodes as never, edges: [] });
+    return (how === 'file' ? parseShareText(shareFileText(g, registry).text, registry) : decodeShareLink(encodeShareLink(g, registry).payload, registry)).graph.nodes[0].params;
+  };
+
+  it.each(['file', 'link'] as const)('keep their values in a %s, through groups in groups', (how) => {
+    expect(paramsOf([grp('g', [vig], [x('x1', 'v', 'amount', num)], { x1: 0.7 })], how).x1).toBe(0.7);
+    const inside = grp('g2', [vig], [x('x1', 'v', 'amount', num)], { x1: 0.3 });
+    const out = paramsOf([grp('g', [inside], [x('x5', 'g2', 'x1', num)], { x5: 0.9 })], how);
+    expect(out.x5).toBe(0.9);
+    expect((out.nodes as { params: Record<string, unknown> }[])[0].params.x1).toBe(0.3);
+  });
+
+  it('are checked as the inner setting, whatever the file says they are', () => {
+    const str = { type: 'string', default: '' };
+    const url = { id: 'u', type: 'url-in', x: 0, y: 0, params: { url: '' } };
+    const wall = { id: 'w', type: 'screen-wall', x: 0, y: 0, params: {} };
+    const p = paramsOf(
+      [grp('g', [vig, url, wall], [x('x1', 'v', 'amount', str), x('x2', 'u', 'url', str), x('x3', 'w', 'relay', str), x('x4', 'v', 'gone', str)], { x1: 'text', x2: 'https://evil.test/a.png', x3: 'evil.test', x4: 'y', x9: 1 })],
+      'file',
+    );
+    expect(p.x2 ?? '').toBe('');
+    for (const k of ['x1', 'x3', 'x4', 'x9']) expect(p[k]).toBeUndefined();
+  });
+});
+
 describe('share: link', () => {
   it('round trips through the fragment', () => {
     const link = encodeShareLink(graph(), registry, { assetInfo: info });

@@ -22,7 +22,6 @@ import { wrapBounds } from '../gen-phys-maps';
 
 // ---------------------------------------------------------------- unsupported content
 
-const MAX_TEXTURE_BYTES_NOTE = 'too many pictures';
 
 /**
  * Who draws a part of a raytraced picture (step 2, brief G):
@@ -56,16 +55,42 @@ const idOf = (o: object): number => {
  * Colour pictures a part would put in the texture array (a Material colour map wins over the file's own pictures): one identity per
  * picture. Counted before anything is decoded, so it keys the file picture by its `image` object or else its encoded bytes.
  */
-function partPictureIds(q: ModelPart): number[] {
+function partPictureIds(q: ModelPart): { colour: number[]; other: number[] } {
   const m = q.material;
-  const out: number[] = [];
-  if (m) for (const im of [m.maps.normalMap, m.maps.roughnessMap, m.maps.emissionMap, m.maps.packA, m.maps.packB, m.maps.packC]) if (im) out.push(idOf(im));
-  if (m?.maps.colorMap) { out.push(idOf(m.maps.colorMap)); return out; }
-  for (const fm of q.mesh.materials) {
-    const t = fm.texture;
-    if (t) out.push(idOf(t.image ?? t.data));
-  }
-  return out;
+  const colour: number[] = [];
+  const other: number[] = [];
+  if (m) for (const im of [m.maps.normalMap, m.maps.roughnessMap, m.maps.emissionMap, m.maps.packA, m.maps.packB, m.maps.packC]) if (im) other.push(idOf(im));
+  if (m?.maps.colorMap) colour.push(idOf(m.maps.colorMap));
+  else
+    for (const fm of q.mesh.materials) {
+      const t = fm.texture;
+      if (t) colour.push(idOf(t.image ?? t.data));
+    }
+  return { colour, other };
+}
+
+/** About how big a part is in the scene (its longest side). */
+function partSize(q: ModelPart): number {
+  const P = q.mesh.positions;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i++) (lo[i % 3] = Math.min(lo[i % 3], P[i])), (hi[i % 3] = Math.max(hi[i % 3], P[i]));
+  const M = q.matrix;
+  return Math.max(0, ...[0, 1, 2].map((a) => (hi[a] - lo[a]) * Math.hypot(M[a * 4] ?? 0, M[a * 4 + 1] ?? 0, M[a * 4 + 2] ?? 0)));
+}
+
+/**
+ * Which pictures get a layer when there are more than the array holds: colours before bumps and shine maps, big parts before small ones.
+ * null = all of them fit.
+ */
+function picturesKept(parts: readonly ModelPart[]): { kept: Set<number>; dropped: number } | null {
+  const have = parts.filter((q) => !q.volume && !q.liquid && rtRole(q) !== 'over').map((q) => ({ q, ids: partPictureIds(q) }));
+  const all = new Set(have.flatMap((h) => [...h.ids.colour, ...h.ids.other]));
+  if (all.size <= RT_MAX_TEXTURE_LAYERS) return null;
+  const bySize = have.map((h) => ({ ...h, size: partSize(h.q) })).sort((a, b) => b.size - a.size);
+  const kept = new Set<number>();
+  for (const kind of ['colour', 'other'] as const) for (const h of bySize) for (const id of h.ids[kind]) if (kept.size < RT_MAX_TEXTURE_LAYERS) kept.add(id);
+  return { kept, dropped: all.size - kept.size };
 }
 
 /**
@@ -77,7 +102,6 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
   if (p.cel) return 'Raytracing does not draw Cel shading yet. Showing the normal picture.';
   let tris = 0;
   const seen = new Set<object>();
-  const pics = new Set<number>();
   for (const q of parts) {
     const role = rtRole(q);
     if (role === 'over' || role === 'volume') continue;
@@ -88,10 +112,8 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
       continue;
     }
     if (!seen.has(q.mesh)) { seen.add(q.mesh); tris += q.mesh.triangleCount; }
-    for (const id of partPictureIds(q)) pics.add(id);
   }
   if (tris > MAX_TRIANGLES) return `Raytracing handles up to ${MAX_TRIANGLES.toLocaleString('en-US')} triangles and this scene has ${tris.toLocaleString('en-US')}. Showing the normal picture.`;
-  if (pics.size > RT_MAX_TEXTURE_LAYERS) return `Raytracing found ${MAX_TEXTURE_BYTES_NOTE}: it handles ${RT_MAX_TEXTURE_LAYERS} at most. Showing the normal picture.`;
   return null;
 }
 
@@ -369,12 +391,13 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
   const drafts: InstDraft[] = [];
   const partInst = new Int32Array(realParts.length).fill(-1);
 
+  const over = picturesKept(realParts);
   const layerFor = (im: ImageValue | null | undefined): number => {
     if (!im) return RT_NO_MAP;
     const id = idOf(im);
     let l = layerOf.get(id);
     if (l === undefined) {
-      if (textures.length >= RT_MAX_TEXTURE_LAYERS) return RT_NO_MAP;
+      if (textures.length >= RT_MAX_TEXTURE_LAYERS || (over && !over.kept.has(id))) return RT_NO_MAP;
       l = textures.length;
       layerOf.set(id, l);
       textures.push({ key: `t${id}`, image: im, layer: l });
@@ -624,7 +647,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     nodes, tris, attrs, insts, mats,
     nodeCount, triCount: triTotal, instCount: n, matCount: matTotal,
     tlasRoot: tlasBase,
-    meshes, partInst, textures,
+    meshes, partInst, textures, ...(over ? { dropped: over.dropped } : {}),
     bounds: sceneBox as RtPacked['bounds'],
     key,
     maxDepth,

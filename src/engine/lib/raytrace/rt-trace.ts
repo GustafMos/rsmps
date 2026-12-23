@@ -15,7 +15,7 @@ import { cameraBasis } from '../gen-camera';
 import { gasAtlasSampler } from '../gas/render';
 import {
   RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, RT_INST_BYTES, RT_MAT_BYTES, RT_MAX_BOUNCES, RT_MAX_PIXELS, RT_MAX_SPARKS, RT_MAX_VOLUMES, RT_VOLS_BYTES, RT_VOL_BYTES,
-  RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
+  RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, rtTextureSize, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
   type RtFrame, type RtPacked, type RtVolume,
 } from './rt-layout';
 import { RtGpuError, rtDeviceLost, rtGuard } from './rt-guard';
@@ -202,7 +202,7 @@ export function uploadScene(gpu: NodeGpu, packed: RtPacked, prev?: RtScene | nul
   const noTable = prev && !prev.destroyed ? prev.noTable : makeNoTable(gpu);
   const noLights = prev && !prev.destroyed ? prev.noLights : makeNoLights(gpu);
   const noAtlas = prev && !prev.destroyed ? prev.noAtlas : makeNoSky(gpu, 'rt-no-gas-atlas');
-  bytes += packed.textures.length ? RT_TEXTURE_SIZE * RT_TEXTURE_SIZE * 4 * packed.textures.length + 8 : 12;
+  bytes += packed.textures.length ? rtTextureSize(packed.textures.length) ** 2 * 4 * packed.textures.length + 8 : 12;
   if (prev) prev.destroyed = true; // its parts are now owned by the new scene
   const b = packed.bounds;
   const extent = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 1);
@@ -227,14 +227,15 @@ function makeNoSky(gpu: NodeGpu, label = 'rt-no-sky'): GPUTexture {
   return t;
 }
 
-/** All colour pictures into one 1024 px array (resized with a pass, then copied into its layer). */
+/** All pictures into one array, at the size their number allows (resized with a pass, then copied into its layer). */
 function buildTextureArray(gpu: NodeGpu, packed: RtPacked): GPUTexture {
   const none = packed.textures.length === 0;
   const layers = Math.max(1, packed.textures.length);
+  const side = rtTextureSize(layers);
   const tex = gpu.createTexture(
     {
       label: 'rt-colour-pictures',
-      size: { width: none ? 1 : RT_TEXTURE_SIZE, height: none ? 1 : RT_TEXTURE_SIZE, depthOrArrayLayers: layers },
+      size: { width: none ? 1 : side, height: none ? 1 : side, depthOrArrayLayers: layers },
       format: 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     },
@@ -248,12 +249,12 @@ function buildTextureArray(gpu: NodeGpu, packed: RtPacked): GPUTexture {
     const resized = gpu.pass({
       label: 'rt-resize-picture',
       format: 'rgba8unorm', // the pictures array is 8-bit and a copy needs equal formats: this pass is the convert
-      size: { width: RT_TEXTURE_SIZE, height: RT_TEXTURE_SIZE, unit: 1 },
+      size: { width: side, height: side, unit: 1 },
       textures: { src: t.image },
       wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',
     });
     const enc = gpu.device.createCommandEncoder({ label: 'rt-copy-picture' });
-    enc.copyTextureToTexture({ texture: resized.texture }, { texture: tex, origin: { x: 0, y: 0, z: t.layer } }, { width: RT_TEXTURE_SIZE, height: RT_TEXTURE_SIZE });
+    enc.copyTextureToTexture({ texture: resized.texture }, { texture: tex, origin: { x: 0, y: 0, z: t.layer } }, { width: side, height: side });
     gpu.device.queue.submit([enc.finish()]);
     gpu.recycle(resized);
   }

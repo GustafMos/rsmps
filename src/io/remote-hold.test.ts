@@ -24,6 +24,13 @@ describe('hostOf', () => {
 });
 
 describe('remote hold', () => {
+  it('a web address set on a group for a node inside it counts', () => {
+    const x = { id: 'x1', label: 'Address', node: 'u', param: 'url', def: { type: 'string', default: '' } };
+    const { graph, held } = holdRemoteNodes(doc([node('g', 'group', { kind: 'group', nodes: [node('u', 'url-in', { url: '' })], edges: [], inputs: [], outputs: [], exposed: [x], x1: 'https://example.com/a.png' })]), registry);
+    expect(held).toMatchObject([{ id: 'g', host: 'example.com' }]);
+    expect(graph.nodes[0].bypass).toBe(true);
+  });
+
   const g = doc([
     node('a', 'url-in', { url: 'https://example.com/a.png' }),
     node('b', 'webpage-in', { url: 'https://alerts.site.com/x' }),

@@ -29,6 +29,8 @@ export const LOOKS: Record<string, Params> = {
   // the shader adds the surface's own lit colour to the light (0.4 + strength of it): a dim surface keeps the sum under 1, so no
   // channel clips and a lit thing keeps its hue instead of burning to yellow or white
   'warm light': { model: 'emissive', baseColor: '#332718', emissionColor: '#ffc978', emissionStrength: 0.55 },
+  'glowing warm': { model: 'emissive', baseColor: '#332718', emissionColor: '#ffc978', emissionStrength: 0.55 },
+  'dark glass': { model: 'glass', baseColor: '#26333d', roughness: 0.05 },
   'lit window': { model: 'emissive', baseColor: '#302312', emissionColor: '#f5b060', emissionStrength: 0.55 },
 };
 

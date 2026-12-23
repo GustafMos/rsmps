@@ -23,6 +23,7 @@ Two materials in one: by a slider, or place by place with a picture or mask (bla
 
 - **Mix**: 0 = all A, 1 = all B. A picture or mask wired here decides it pixel by pixel over one texture tile: black = A, white = B. Settings without a picture of their own, such as IOR and tints, take the average. Starts at 0.5. Goes from 0 to 1.
 - **Blend by height**: Where both materials have a Height map, the higher one wins near the edge of the mix. Starts at 0.5. Goes from 0 to 1.
+- **Puddles mirror**: For water over a ground: a 3D Scene's Reflections mirrors in the smooth places, even where the ground itself is rough or bumped. A switch, off to start with.
 
 ## Wires in
 

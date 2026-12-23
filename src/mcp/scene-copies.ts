@@ -100,11 +100,13 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
   const boxes = shapes.map((s) => partsBox(s.parts) ?? { min: [0, 0, 0] as V3, max: [0, 0, 0] as V3 });
   // Model Array stands a copy's middle on the spot: with one shape its own origin goes there instead, as written
   // (a turned or sized copy turns about that middle, so the way from the origin to it turns with the copy)
-  const foot: V3 = shapes.length === 1 ? [(boxes[0].min[0] + boxes[0].max[0]) / 2, boxes[0].min[1], (boxes[0].min[2] + boxes[0].max[2]) / 2] : [0, 0, 0];
+  // (shapes that are the same but for their looks share a box, and stand as one shape does)
+  const alike = boxes.every((q) => [0, 1, 2].every((i) => Math.abs(q.min[i] - boxes[0].min[i]) < 1e-6 && Math.abs(q.max[i] - boxes[0].max[i]) < 1e-6));
+  const foot: V3 = alike ? [(boxes[0].min[0] + boxes[0].max[0]) / 2, boxes[0].min[1], (boxes[0].min[2] + boxes[0].max[2]) / 2] : [0, 0, 0];
   const rows = spots.rows.map(([x, y, z, t, s]) => {
     const [tipX, yaw, tipZ] = Array.isArray(t) ? t : [0, t as number, 0];
     const k = s as number;
-    const off = shapes.length === 1 ? applyPoint(turn4(tipX, yaw, tipZ), [foot[0] * k, foot[1] * k, foot[2] * k]) : [0, 0, 0];
+    const off = alike ? applyPoint(turn4(tipX, yaw, tipZ), [foot[0] * k, foot[1] * k, foot[2] * k]) : [0, 0, 0];
     // tipped, the foot is no longer below the origin either
     const lift = tipX || tipZ ? off[1] - foot[1] : 0;
     return [r4((x as number) + off[0]), r4((y as number) + lift), r4((z as number) + off[2]), Array.isArray(t) ? t.map(r4) : r4(t as number), r4(k)];

@@ -115,6 +115,9 @@ export interface Build {
   names: Map<string, Set<string>>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
+  /** Puddles over preset looks and on plain wet grounds, sized when the scale is known. */
+  puddles: Puddles[];
+  pools: { params: Record<string, unknown>; size: number }[];
   /** Material presets: their Size and relief are written once the size of the world is known. */
   presets: { params: Record<string, unknown>; pattern: Pattern }[];
   /** Settings of the Materials that carry the grain picture: their Texture scale is set once the size of the world is known. */
@@ -141,7 +144,7 @@ export interface PersonMade {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), presets: [], grained: [], speckled: [], recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), presets: [], puddles: [], pools: [], grained: [], speckled: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -172,6 +175,18 @@ export async function boxParts(w: number, h: number, d: number, y = 0): Promise<
   return [meshPart(mesh)];
 }
 const meshPart = (mesh: EditMesh): ModelPart => ({ mesh: toParsedModel(mesh, { smooth: 0, flat: true }), matrix: [...IDENTITY] });
+
+/** The nodes of one preset's puddles (puddleNodes), and what was asked. */
+export interface Puddles {
+  pattern: Pattern;
+  ground: Record<string, unknown>;
+  places: Record<string, unknown>;
+  mask: Record<string, unknown>;
+  water: Record<string, unknown>;
+  puddles: number;
+  /** How far across one puddle is, in the caller's unit. */
+  size?: number;
+}
 
 /** The Material node of a look (shared between parts with the same settings), with picture maps wired from extra nodes. */
 export function material(b: Build, look: Look | undefined, at: string, base?: Look, wet?: PartDef['wet']): string | null {
@@ -222,19 +237,48 @@ function presetMaterial(b: Build, preset: string, words: Record<string, unknown>
   const made = presetLook(preset, words);
   for (const w of made.warnings) warn(`${at}.look: ${w}`);
   if (maps) warn(`${at}.look: the ${preset} preset takes no picture maps; use a plain look for those`);
-  if (wet !== undefined) wetPreset(made, preset, typeof wet === 'number' ? { amount: wet } : wet, at, warn);
-  const key = JSON.stringify([made.params, made.pattern]);
+  let water = wet === undefined ? null : typeof wet === 'number' ? { amount: wet } : wet;
+  let rough = 0.03;
+  // wet asphalt's own puddles follow every stone and come out speckled: here they are laid over it, soft-edged
+  // (an amount out of the preset's range is left to be said by the builder)
+  const own = made.params.Puddles;
+  if (preset === 'wet-asphalt' && !(typeof own === 'number' && Math.abs(own) > 0.5)) {
+    water = { amount: 0.6, puddles: Math.min(1, Math.max(0, 0.5 + (typeof own === 'number' ? own : 0))), ...(typeof made.params['Puddle shape'] === 'number' ? { seed: made.params['Puddle shape'] as number } : {}), ...water };
+    if (typeof made.params['Puddle roughness'] === 'number') rough = made.params['Puddle roughness'] as number;
+    delete made.params['Puddle shape'];
+    made.params.Puddles = -0.5;
+  }
+  if (water) wetPreset(made, preset, water);
+  const puddles = water ? Math.min(1, Math.max(0, water.puddles ?? 0.5)) : 0;
+  const key = JSON.stringify([made.params, made.pattern, puddles && [puddles, water!.puddleSize, water!.seed, rough]]);
   let id = b.materials.get(key);
   if (!id) {
     const node = addNode(b, preset.replace(/-/g, '_'), `preset:${preset}`, made.params);
     b.presets.push({ params: made.params, pattern: made.pattern });
-    b.materials.set(key, (id = node.id));
+    id = puddles ? puddleNodes(b, node.id, made, { puddles, puddleSize: water!.puddleSize, seed: water!.seed, rough }) : node.id;
+    b.materials.set(key, id);
   }
   return id;
 }
 
-/** Wet on a preset: darker and glossier where it has the settings. Standing puddles need a plain look. */
-function wetPreset(made: PresetLook, preset: string, wet: { amount?: number; puddles?: number }, at: string, warn: (w: string) => void): void {
+/**
+ * Standing water on a preset, out of nodes to be seen on the graph: a soft Texture Noise through Levels is the mask of a Mix Material
+ * between the ground and water. Its sizes are written when the scene's scale is known (scene-stage.ts, sizePuddles).
+ */
+function puddleNodes(b: Build, ground: string, made: PresetLook, wet: { puddles: number; puddleSize?: number; seed?: number; rough: number }): string {
+  const seed = Math.round(wet.seed ?? 3);
+  const places = addNode(b, `${ground}_places`, 'texture-noise', { kind: 'soft', scale: 6, detail: 2, seed, size: '1024', colorA: [1, 1, 1, 1], colorB: [0, 0, 0, 1] });
+  const mask = addNode(b, `${ground}_shore`, 'levels', { inBlack: 0.6, inWhite: 0.66 });
+  const water = addNode(b, `${ground}_water`, 'material', { model: 'pbr', baseColor: '#16181c', roughness: r4(Math.min(0.2, Math.max(0.03, wet.rough))), mapScale: 0.2 });
+  const mixed = addNode(b, `wet_${ground}`, 'mix-material', { heightBlend: 0, mirrors: true });
+  // the mask on the water's colour too (white in the puddles) gives the water a tile of its own, wider than the ground's
+  b.wires.push(`${places.id}.image -> ${mask.id}.image`, `${mask.id}.image -> ${water.id}.colorMap`, `${ground}.material -> ${mixed.id}.a`, `${water.id}.material -> ${mixed.id}.b`, `${mask.id}.image -> ${mixed.id}.mask`);
+  b.puddles.push({ pattern: made.pattern, ground: made.params, places: places.params!, mask: mask.params!, water: water.params!, puddles: wet.puddles, size: wet.puddleSize });
+  return mixed.id;
+}
+
+/** Wet on a preset: darker and glossier where it has the settings (the puddles are laid over it). */
+function wetPreset(made: PresetLook, preset: string, wet: { amount?: number }): void {
   const amount = Math.min(1, Math.max(0, wet.amount ?? 0.8));
   const def = findPreset('material', preset)!;
   for (const s of def.show) {
@@ -243,7 +287,6 @@ function wetPreset(made: PresetLook, preset: string, wet: { amount?: number; pud
     if (s.param === 'baseColor') made.params[s.label] = hexDark(typeof given === 'string' ? given : hexOfRgb(given as number[]), 1 - 0.45 * amount);
     else if (s.param === 'roughness' && typeof given === 'number') made.params[s.label] = r4(given + (Math.min(given, 0.3) - given) * amount);
   }
-  if ((wet.puddles ?? 0.5) > 0) warn(`${at}.wet: the ${preset} preset is darkened and glossier, without puddles (for those: a plain look, or "wet-asphalt")`);
 }
 
 /** From this long a piece is "big": 6 m, or 10 units where no unit is given. */
@@ -287,11 +330,11 @@ const hexDark = (color: unknown, by: number): unknown => (typeof color === 'stri
  * are smooth as a mirror, the rest as wet stone is), another darkens the colour in the puddles. The ground's own look is darker and
  * glossier, and a matte look becomes plastic so it can shine. The 3D Scene's Reflections then mirrors in it.
  */
-function wetMaterial(b: Build, got: { name: string; params: Record<string, unknown> }, maps: [string, string][], wet: { amount?: number; puddles?: number; seed?: number }): string {
+function wetMaterial(b: Build, got: { name: string; params: Record<string, unknown> }, maps: [string, string][], wet: { amount?: number; puddles?: number; puddleSize?: number; seed?: number }): string {
   const amount = Math.min(1, Math.max(0, wet.amount ?? 0.8));
   const puddles = Math.min(1, Math.max(0, wet.puddles ?? 0.5));
   const seed = Math.round(wet.seed ?? 3);
-  const key = JSON.stringify([got.params, maps, amount, puddles, seed]);
+  const key = JSON.stringify([got.params, maps, amount, puddles, wet.puddleSize, seed]);
   const have = b.materials.get(key);
   if (have) return have;
   const dull = got.params.model === 'matte' || got.params.model === 'clay' || got.params.model === 'soft';
@@ -306,7 +349,9 @@ function wetMaterial(b: Build, got: { name: string; params: Record<string, unkno
   const id = addNode(b, `wet_${got.name.toLowerCase().replace(/ /g, '_')}`, 'material', params).id;
   b.materials.set(key, id);
   for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
-  const places = addNode(b, `${id}_places`, 'noise', { scale: 230, octaves: 3, seed }).id;
+  const noise = addNode(b, `${id}_places`, 'noise', { scale: 230, octaves: 3, seed });
+  const places = noise.id;
+  if (wet.puddleSize !== undefined) b.pools.push({ params: noise.params!, size: wet.puddleSize });
   // the noise lies around the middle grey: below the edge is water
   const edge = r4(0.27 + 0.24 * puddles);
   const map = (name: string, outBlack: number) => {
