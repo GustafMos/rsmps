@@ -10,7 +10,7 @@ import { Editor, resolveProgramOutput } from './store/editor';
 import { setPluginEditor } from './plugins/runtime';
 import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
-import { beginSafety, installSafety, pushView, safetyStore } from './safety';
+import { beginSafety, installSafety, pushView, safetyStore, watchMediaSaving } from './safety';
 import { installProcesses } from './store/processes';
 import { installCrowdRooms } from './store/crowdRooms';
 import { installWallRooms } from './store/wallRooms';
@@ -142,6 +142,7 @@ export function Root() {
 
         await ed.initProjects();
         offerRecovery(ed);
+        const offMediaSaving = watchMediaSaving(ed, io.library);
         sync();
 
         const app: AppCtx = { io, ed, playerStore, graphCtl };
@@ -160,6 +161,7 @@ export function Root() {
           uninstallLiveRecord();
           uninstallProjectMedia();
           offAudioProblem();
+          offMediaSaving();
           cancelUpdate();
           cancelThanks();
           uninstall();

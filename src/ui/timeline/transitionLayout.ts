@@ -22,3 +22,14 @@ export function transitionBlockLayout(seconds: number, pps: number, touch: boole
   const need = text.length * 7 + 6 + (inside ? 2 * (touch ? 14 : 8) : 0);
   return { box: Math.max(tap, drawn), drawn, grip, inside, label: drawn >= need ? text : '' };
 }
+
+/**
+ * A press on the "+" of a cut that starts to move becomes a trim. Null while it still counts as a click; else the edge to trim:
+ * 'r' = the end of the clip before the cut, 'l' = the start of the clip after it. `downDx` is where the press was, from the cut;
+ * `moveDx` how far the pointer went since. A press right on the cut takes the side it moves away from.
+ */
+export function cutTrimSide(downDx: number, moveDx: number, touch: boolean): 'l' | 'r' | null {
+  if (Math.abs(moveDx) <= (touch ? 6 : 3)) return null;
+  if (Math.abs(downDx) > 1) return downDx < 0 ? 'r' : 'l';
+  return moveDx < 0 ? 'r' : 'l';
+}

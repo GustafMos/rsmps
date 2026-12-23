@@ -30,6 +30,8 @@ export interface TransportState {
    * The IO layer must pass the item it is showing / exporting, and pass it again whenever it changes.
    */
   item?: number;
+  /** `seconds` is where the host's clock is now: correct only a real drift (sent at a loop wrap, which the audio already made itself). */
+  sync?: boolean;
 }
 
 export interface AudioDevice {

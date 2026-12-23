@@ -10,6 +10,7 @@
 import type { GraphDoc } from '../engine/types';
 import { BootGuard, urlWantsSafe, type BootDecision, type GuardMarker, type SafeReason, type StorageLike } from '../io/boot-guard';
 import { MIN_BACKUP_GAP_MS } from '../io/backups';
+import { lostText, notSavedText } from '../io/media-saving';
 import type { AppCtx } from './store/context';
 import { createStore } from './store/createStore';
 
@@ -243,6 +244,51 @@ export async function restoreBackup(app: AppCtx, backupId: string): Promise<bool
   ed.loadGraph(g, true);
   clearLastChange();
   return true;
+}
+
+/* ------------------------------------------------ media saving ------------------------------------------------ */
+
+/**
+ * Tell the user about files that did not reach storage: those the last page lost, those a write fails for now, and ask before the
+ * page closes while a write is still running. Call after the library was restored. Returns a disposer.
+ */
+export function watchMediaSaving(
+  ed: Pick<import('./store/editor').Editor, 'toast'>,
+  library: Pick<import('../io/api').MediaLibrary, 'saving' | 'onNotSaved' | 'assetInfo'>,
+): () => void {
+  const lost = library.saving.takeLost((id) => !!library.assetInfo(id));
+  if (lost.length) ed.toast(lostText(lost), 'error', undefined, true);
+
+  // several failures within a second (a full disk) are one message
+  let names: string[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  library.onNotSaved = (name) => {
+    names.push(name);
+    timer ??= setTimeout(() => {
+      ed.toast(notSavedText(names), 'error');
+      names = [];
+      timer = undefined;
+    }, 1000);
+  };
+
+  // the listener is there only while something is being written: an idle page closes without a question
+  const ask = (e: BeforeUnloadEvent) => {
+    e.preventDefault();
+    e.returnValue = '';
+  };
+  const set = (busy: number) => {
+    if (busy > 0) window.addEventListener('beforeunload', ask);
+    else window.removeEventListener('beforeunload', ask);
+  };
+  const off = library.saving.subscribe(set);
+  set(library.saving.busy);
+
+  return () => {
+    off();
+    set(0);
+    clearTimeout(timer);
+    library.onNotSaved = null;
+  };
 }
 
 /* ------------------------------------------------- the runtime ------------------------------------------------- */

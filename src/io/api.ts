@@ -23,6 +23,10 @@ export interface MediaLibrary extends Host {
   assetRecord(assetId: string): { info: AssetInfo; blob: Blob; frames?: Blob[] } | null;
   /** Assets for the media panel. Working assets owned by a scan project are hidden unless `includeHidden`. */
   add(files: File[]): Promise<AssetInfo[]>;
+  /** Writes to storage that are not finished yet. */
+  readonly saving: import('./media-saving').MediaSaving;
+  /** Set by the UI: a file could not be written to storage. */
+  onNotSaved: ((name: string, err: unknown) => void) | null;
   /**
    * Make a "fast copy" of a video asset (H.264 with every frame a key frame, longest side at most `maxSide`) and add it to
    * the library as a new asset. The original stays. Rejects with a readable error, or an AbortError when `signal` fires.
