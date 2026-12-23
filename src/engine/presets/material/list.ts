@@ -310,6 +310,111 @@ const PLASTER = material({
   show: [colorShow('m'), bumpShow('m', 'Texture depth', 0.03), roughShow('m'), { node: 'trowel', param: 'scale', label: 'Stroke count', min: 2, max: 24, advanced: true }],
 });
 
+// An old brick wall with its plaster coming off. ONE noise says where (`lost`), pushed up or down by "Fallen off"; every border is a
+// Levels of that same picture at its own threshold, so the hole, the browner coat beside it and the lifted lip always follow each other:
+// the lip just under 0.57, the bare coat from 0.57, brick from 0.62.
+const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.012 });
+const OLD_PLASTER = material({
+  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
+  nodes: [
+    // ---- the brick wall underneath
+    tiles('wall', { layout: 'brick', columns: 10, rows: 32, gap: 0.13, bevel: 0.2, rounded: 0.14, chips: 0.6, uneven: 0.65, size: '1024' }),
+    gradient('each', [rgb(0.45, 0.42, 0.45), rgb(1, 0.95, 0.9), rgb(0.66, 0.58, 0.55), rgb(0.95, 0.94, 0.86), rgb(0.56, 0.55, 0.57), rgb(0.85, 0.7, 0.6)]),
+    noise('grit', rgb(0.6, 0.58, 0.55), WHITE, { scale: 32, contrast: 1.8, detail: 6, size: '1024' }),
+    math('brickc', 'multiply'),
+    noise('sandc', grey(0.6), WHITE, { kind: 'grain', size: '512' }),
+    noise('sandh', grey(0.3), grey(0.7), { scale: 64, detail: 4, contrast: 1.5, seed: 4, size: '1024' }),
+    // old mortar and plaster dust left smeared on the faces
+    noise('dust', grey(1), grey(0.45), { scale: 10, detail: 6, roughness: 0.6, contrast: 2.5, seed: 31, size: '1024' }),
+    math('bricks', 'multiply'),
+    mat('mortar', { baseColor: lin(0.34, 0.285, 0.2), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: 0.002, reliefSlope: 56 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.25, 0.115, 0.07), roughness: 0.86, specularLevel: 0.25, bumpHeight: 0.012, heightMode: 'both', heightLevel: 0.006, reliefSlope: 56 }, 'Bricks'),
+    mix('laid', { heightBlend: 0 }),
+    // how far the brick face sits behind the plaster face. The wall only grows outward (the brick on the shape, the coats proud of it),
+    // so a break at the corner of a box shows as a notch: relief that sinks there runs out flat.
+    { id: 'depth', type: 'value', params: { value: 0.025 }, label: 'Plaster depth' },
+    { id: 'faceat', type: 'math', params: { op: 'add', b: 0.006 } },
+    { id: 'coatat', type: 'math', params: { op: 'subtract', b: 0.004 } },
+    // ---- where the plaster is gone
+    noise('gone', grey(0), grey(1), { scale: 2, detail: 8, roughness: 0.57, distortion: 0.2, contrast: 1.5, seed: 5, size: '1024' }),
+    { id: 'fallen', type: 'value', params: { value: 0.35 }, label: 'Fallen off' },
+    // (0 takes the picture down until nothing reaches a threshold; the curve gives the small amounts more of the slider)
+    { id: 'curve', type: 'math', params: { op: 'power', b: 0.53 } },
+    { id: 'reach', type: 'math', params: { op: 'multiply', b: 0.94 } },
+    { id: 'push', type: 'math', params: { op: 'subtract', b: 0.52 } },
+    math('lost', 'add', { amount: 0 }),
+    at('bare', 0.57),
+    at('hole', 0.62),
+    // ---- the browner base coat beside the holes
+    noise('coatc', rgb(0.7, 0.68, 0.64), WHITE, { scale: 24, detail: 7, roughness: 0.65, contrast: 2, seed: 19, size: '1024' }),
+    noise('coath', grey(0.15), grey(0.85), { scale: 40, detail: 6, roughness: 0.7, contrast: 1.6, seed: 23, size: '1024' }),
+    mat('coat', { baseColor: lin(0.2, 0.135, 0.075), roughness: 0.97, specularLevel: 0.15, bumpHeight: 0.006, heightMode: 'both', heightLevel: 0.021, reliefSlope: 56 }, 'Base coat'),
+    mix('under', { heightBlend: 0 }),
+    // ---- the lip: the face lifts toward the break, and shows its pale thickness at the very edge
+    levels('ramp', { inBlack: 0.515, inWhite: 0.57 }),
+    { id: 'raised', type: 'value', params: { value: 0.6 }, label: 'Raised edge' },
+    math('raise', 'multiply', { amount: 0.6 }),
+    levels('lift', { outWhite: 0.45 }),
+    levels('brim', { inBlack: 0.54, inWhite: 0.555 }),
+    math('pale', 'multiply'),
+    noise('nicks', grey(0.2), WHITE, { scale: 24, detail: 6, contrast: 3, seed: 37, size: '1024' }),
+    math('lipmask', 'multiply'),
+    // ---- cracks: the middle line of a soft noise is long and wanders; only parts of it are kept, more of them near the holes
+    noise('veins', grey(0), grey(1), { scale: 2, detail: 7, roughness: 0.48, distortion: 0.2, contrast: 2.6, seed: 43, size: '1024' }),
+    math('off', 'difference', { amount: 0.5 }),
+    levels('line', { inBlack: 0.003, inWhite: 0.013, outBlack: 1, outWhite: 0 }),
+    levels('near', { inBlack: 0.3, inWhite: 0.55 }),
+    noise('some', grey(0), grey(1), { scale: 2, detail: 3, contrast: 2.5, seed: 47 }),
+    levels('few', { inBlack: 0.5, inWhite: 0.6 }),
+    math('gate', 'larger'),
+    math('crack', 'multiply'),
+    math('cracked', 'multiply', { amount: 0.7 }),
+    // ---- the plaster face: limewash in soft blotches, faint trowel strokes, fine chalk
+    noise('cloud', rgb(0.77, 0.74, 0.69), WHITE, { scale: 3, detail: 8, roughness: 0.68, contrast: 2.2, seed: 3 }),
+    noise('chalk', rgb(0.9, 0.89, 0.87), WHITE, { scale: 18, detail: 6, roughness: 0.7, contrast: 2, seed: 9, size: '1024' }),
+    math('wash', 'multiply'),
+    levels('dark', { outBlack: 1, outWhite: 0.2 }),
+    math('facec', 'multiply'),
+    noise('trowel', grey(0.35), grey(0.65), { scale: 5, stretchX: 2, detail: 4, distortion: 1, contrast: 1.8, seed: 41, size: '1024' }),
+    noise('tooth', grey(0.85), grey(1), { scale: 64, detail: 4, contrast: 1.8, seed: 14, size: '1024' }),
+    math('skim', 'multiply'),
+    math('lifted', 'add'),
+    levels('sunk', { outWhite: 0.5 }),
+    math('faceh', 'subtract'),
+    mat('face', { baseColor: lin(0.5, 0.385, 0.235), roughness: 0.93, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Plaster'),
+    mat('edge', { baseColor: lin(0.68, 0.62, 0.5), roughness: 0.95, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Broken edge'),
+    mix('skin', { heightBlend: 0 }),
+    mix('m', { heightBlend: 0 }),
+  ],
+  wires: [
+    'depth.value -> faceat.a', 'depth.value -> coatat.a', 'faceat.value -> face.heightLevel', 'faceat.value -> edge.heightLevel', 'coatat.value -> coat.heightLevel',
+    'wall.random -> each.image', 'each.image -> brickc.image', 'grit.image -> brickc.b', 'brickc.image -> brick.colorMap', 'wall.image -> brick.heightMap',
+    'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'wall.mask -> bricks.image', 'dust.image -> bricks.b',
+    'mortar.material -> laid.a', 'brick.material -> laid.b', 'bricks.image -> laid.mask',
+    'fallen.value -> curve.a', 'curve.value -> reach.a', 'reach.value -> push.a', 'push.value -> lost.amount', 'gone.image -> lost.image', 'lost.image -> bare.image', 'lost.image -> hole.image',
+    'coatc.image -> coat.colorMap', 'coath.image -> coat.heightMap', 'coat.material -> under.a', 'laid.material -> under.b', 'hole.image -> under.mask',
+    'lost.image -> ramp.image', 'ramp.image -> raise.image', 'raised.value -> raise.amount', 'raised.value -> pale.amount', 'raise.image -> lift.image', 'lost.image -> brim.image', 'brim.image -> pale.image', 'pale.image -> lipmask.image', 'nicks.image -> lipmask.b',
+    'veins.image -> off.image', 'off.image -> line.image', 'lost.image -> near.image', 'some.image -> few.image', 'near.image -> gate.image', 'few.image -> gate.b', 'line.image -> crack.image', 'gate.image -> crack.b', 'crack.image -> cracked.image',
+    'cloud.image -> wash.image', 'chalk.image -> wash.b', 'cracked.image -> dark.image', 'wash.image -> facec.image', 'dark.image -> facec.b', 'facec.image -> face.colorMap',
+    'trowel.image -> skim.image', 'tooth.image -> skim.b', 'skim.image -> lifted.image', 'lift.image -> lifted.b', 'cracked.image -> sunk.image', 'lifted.image -> faceh.image', 'sunk.image -> faceh.b',
+    'faceh.image -> face.heightMap', 'faceh.image -> edge.heightMap', 'chalk.image -> edge.colorMap',
+    'face.material -> skin.a', 'edge.material -> skin.b', 'lipmask.image -> skin.mask',
+    'skin.material -> m.a', 'under.material -> m.b', 'bare.image -> m.mask',
+  ],
+  show: [
+    colorShow('face', 'Plaster color'), colorShow('brick', 'Brick color'),
+    { node: 'fallen', param: 'value', label: 'Fallen off', min: 0, max: 1, hint: '0 = the whole wall is plastered, 1 = nearly all of it is gone.' },
+    { node: 'cracked', param: 'amount', label: 'Cracks', min: 0, max: 1, hint: '0 = none.' },
+    { node: 'raised', param: 'value', label: 'Raised edge', min: 0, max: 1, hint: 'How far the plaster lifts off beside a break. 0 = none.' },
+    { ...colorShow('edge', 'Edge color'), advanced: true },
+    { node: 'depth', param: 'value', label: 'Plaster depth', min: 0.005, max: 0.05, hint: 'How far the brick sits behind the face, at the usual Size.', advanced: true },
+    roughShow('face', 'Roughness', true),
+    { node: 'gone', param: 'seed', label: 'Shape', min: 0, max: 99, advanced: true },
+    { ...colorShow('mortar', 'Mortar color'), advanced: true },
+  ],
+  thumb: 1.5,
+});
+
 const CONCRETE = material({
   id: 'concrete', title: 'Concrete', keywords: ['cement', 'wall', 'floor', 'grey', 'industrial', 'urban'], description: 'Cast concrete: cloudy grey with air holes and stains.', size: 1.2,
   nodes: [
@@ -711,7 +816,7 @@ const PAPER = material({
 export const MATERIAL_PRESETS = [
   ...WOODS, PLANKS, TABLETOP, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
-  BRICK, MOSSY, MOSSY_WALL, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, SETTS, MARBLE, ROCK, SAND, GRASS, ROOF,
+  BRICK, MOSSY, MOSSY_WALL, PLASTER, OLD_PLASTER, CONCRETE, ASPHALT, WET, COBBLES, SETTS, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,
   ...CLEAR,
   GRIP, RUBBER, ...PLASTICS, CERAMIC, SKIN, WAX, PAPER,

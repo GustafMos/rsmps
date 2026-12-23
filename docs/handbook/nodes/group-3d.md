@@ -79,3 +79,9 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - [Follow Path](follow-path.md)
 - [3D Scene](scene-3d.md)
 - [3D Modeler](modeler-3d.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Ivy on a wall** (template): Ivy creeping over a stone wall with a window. Animate Growth to watch it spread, or change the wall: the ivy finds its way over the new shape.

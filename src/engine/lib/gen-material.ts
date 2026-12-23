@@ -401,13 +401,14 @@ export const MATERIAL_AMBIENT_OFFSET = ((MAT_BUF_VEC4 - 2) * 4 + 3) * 4;
 export const MATERIAL_RASTER_BYTES = (MAT_BUF_VEC4 + PHYS_VEC4 + WRAP_VEC4) * 16;
 
 /** Bind group layout for one material structure (create it once per pipeline). */
-export function materialRasterLayout(device: GPUDevice, m: MaterialValue): GPUBindGroupLayout {
+export function materialRasterLayout(device: GPUDevice, m: MaterialValue, extra: readonly GPUBindGroupLayoutEntry[] = []): GPUBindGroupLayout {
   const entries: GPUBindGroupLayoutEntry[] = [
     { binding: MAT_BINDING.buffer, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
     { binding: MAT_BINDING.sampler, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
   ];
   if (m.model === 'physical') entries.push({ binding: MAT_BINDING.mapSampler, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } });
   for (const k of MAT_MAP_KEYS) if (m.maps[k]) entries.push({ binding: MAT_BINDING[k], visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } });
+  entries.push(...extra);
   return device.createBindGroupLayout({ entries });
 }
 
@@ -420,7 +421,7 @@ function mapSampler(device: GPUDevice): GPUSampler {
 }
 
 /** Bind group for a material's pictures + uniform buffer. `view` is `gpu.view`. */
-export function materialRasterGroup(device: GPUDevice, layout: GPUBindGroupLayout, m: MaterialValue, buffer: GPUBuffer, sampler: GPUSampler, view: (t: GPUTexture) => GPUTextureView): GPUBindGroup {
+export function materialRasterGroup(device: GPUDevice, layout: GPUBindGroupLayout, m: MaterialValue, buffer: GPUBuffer, sampler: GPUSampler, view: (t: GPUTexture) => GPUTextureView, extra: readonly GPUBindGroupEntry[] = []): GPUBindGroup {
   const entries: GPUBindGroupEntry[] = [
     { binding: MAT_BINDING.buffer, resource: { buffer, size: MATERIAL_RASTER_BYTES } },
     { binding: MAT_BINDING.sampler, resource: sampler },
@@ -430,6 +431,7 @@ export function materialRasterGroup(device: GPUDevice, layout: GPUBindGroupLayou
     const img = m.maps[k];
     if (img) entries.push({ binding: MAT_BINDING[k], resource: view(img.texture) });
   }
+  entries.push(...extra);
   return device.createBindGroup({ layout, entries });
 }
 

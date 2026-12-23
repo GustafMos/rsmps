@@ -11,6 +11,17 @@ describe('budget defaults and split', () => {
     expect(defaultBudget({ vendor: 'apple' })).toBe(384 * MB);
     expect(defaultBudget({})).toBe(384 * MB);
   });
+  it('gives a desktop 1 GB when the adapter info is hidden altogether, phones and weak devices 384 MB', () => {
+    const empty = { vendor: '', architecture: '', description: '', maxBufferSize: 2048 * MB };
+    expect(defaultBudget({ ...empty, mobile: false })).toBe(1024 * MB);
+    expect(defaultBudget({ maxBufferSize: 1024 * MB })).toBe(1024 * MB);
+    expect(defaultBudget({ ...empty, mobile: true })).toBe(384 * MB);
+    expect(defaultBudget({ ...empty, maxBufferSize: 256 * MB })).toBe(384 * MB);
+    // info that names something is judged by the name alone
+    expect(defaultBudget({ ...empty, vendor: 'intel', description: 'Intel(R) UHD Graphics' })).toBe(384 * MB);
+    expect(defaultBudget({ ...empty, vendor: 'apple' })).toBe(384 * MB);
+    expect(defaultBudget({ ...empty, vendor: 'nvidia', mobile: false })).toBe(2048 * MB);
+  });
   it('ignores the reported RAM (Brave says 4 GB on a 32 GB machine)', () => {
     expect(defaultBudget({ vendor: 'nvidia', description: 'GeForce RTX', deviceMemoryGB: 4 })).toBe(2048 * MB);
     expect(defaultBudget({ vendor: 'intel', description: 'Intel(R) Iris', deviceMemoryGB: 8 })).toBe(384 * MB);

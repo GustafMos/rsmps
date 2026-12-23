@@ -5,7 +5,7 @@ import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
 import { qConj, qMul, restFacing, restRotation, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
-import { applyPose, fitToRestPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
+import { applyPose, fitToRestPose, newSkeleton, rememberPose, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
 import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model-value';
@@ -333,6 +333,7 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, restPositions: _p, ...rest } = sk.posed;
       const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
+      rememberPose(mesh, model, sk.pose);
       const part = namedPart(modelPart(mesh, base, ctx.time), partLabel);
       // the body of this pose for nodes that dress or drape it (Cape, Cloth): the same pieces as the Solid, placed with the part's own matrix
       const sr = r.humanoid ? solidRigOf(model, r.humanoid.slots, own ? undefined : mannequinRadii()) : null;

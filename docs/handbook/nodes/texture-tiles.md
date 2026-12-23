@@ -44,3 +44,9 @@ Nothing goes in: this node makes its result by itself.
 - [Texture Noise](texture-noise.md)
 - [Gradient Map](gradient-map.md)
 - [Normal Map](normal-map.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Ivy on a wall** (template): Ivy creeping over a stone wall with a window. Animate Growth to watch it spread, or change the wall: the ivy finds its way over the new shape.

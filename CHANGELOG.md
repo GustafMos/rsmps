@@ -5,12 +5,23 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
+- **Wear Mask** (new node): finds a model's worn edges, inner corners, upward faces, the places near the ground and under ledges, from its shape. Wire it into **Where**. Inner corners and under ledges also see the other objects of the same 3D Scene (**Other objects too**), so dirt gathers where they meet.
+- **Layered materials:** several Mix Materials can lie on one another, each in its own places. A 3D Scene draws them, also Raytraced.
+- **Where** on Mix Material (two materials by place, with Edge height for moss on top or chipped paint) and on Scatter on Surface (copies grow only there).
+- One-step setups on a Material: **Worn edges**, **Dirt in corners**, **Moss on top**, **Grime below ledges**. **Choose where they grow** on a Scatter on Surface, **Grow ivy on it** on a model in a 3D Scene.
+- **Climbing Plant** (new node): ivy that creeps over a 3D model, round corners and over ledges. Animate Growth to watch it spread.
+- AI assistant: a part of a scene can have wear (worn edges, rust, dirt, moss, snow, grime, damp) and ivy.
+- Desktop app: the **rsmps command** comes with it. A terminal or another program can render, check graphs, build 3D projects and run the assistant server without Node.js. The Windows installer adds it; elsewhere press Install in Settings, AI assistant, Command line.
 - Desktop app: **Folder for assistants** (Settings, AI assistant). Choose a folder and an AI assistant can save projects there. It can save nowhere else and never replaces your files.
 - Desktop app: AI assistants can now draw pictures and videos, and save them in that folder.
 - **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
 - Help: node pages list the node's known limitations.
 
+### Changed
+- **Ivy on a wall** template: the wall is built like a real one, with whole stones, cap stones, a stone sill and a lintel.
+
 ### Fixed
+- A setting that goes by a wire, such as Edge height on Mix Material, now shows or hides on the node as it does in the settings panel.
 - Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
 - Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
 

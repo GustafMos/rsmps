@@ -19,6 +19,7 @@ Every wire carries one kind of thing. A wire only joins an output and an input o
 - [3D shape (SDF) wire](sdf.md): A solid 3D shape made from math (it can be combined and carved).
 - [Water wire](water.md): A water surface: its level, waves and tint.
 - [Blast wire](blast.md): An explosion: where and when it goes off, how big and how hard it pushes.
+- [Surface mask wire](surface.md): Which places of a 3D model are worn, dirty or overgrown (edges, corners, tops), worked out from its shape on whatever model it reaches.
 - [Web page wire](page.md): A web page, from a Page node (wire it into another Page to make it a sub page).
 - [Plane (tracked surface) wire](plane.md): Where a flat surface (a screen, a wall) is in a video frame, from Planar Track.
 - [Sound wire](audio.md): Sound.

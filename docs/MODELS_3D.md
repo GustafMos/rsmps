@@ -44,16 +44,32 @@ Each model node has a **3D Model** output (it shows when you use it). It carries
 
 ## Save as .glb
 
-Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .glb** in the Inspector (or in the node's menu). One file holds the shape, the part names and the materials; it opens in Blender, on web pages and in game engines.
+Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .glb** in the Inspector (or in the node's menu). One file holds the shape, the part names, the materials and the movement; it opens in Blender, on web pages and in game engines.
 
 - A part is named after its node.
 - Real size: a scene made by an assistant with a unit (metres, centimetres...) is saved in metres. In your own project, set **Unit in metres** (advanced, on Group 3D) on the group the models go through. Without it, one scene unit is written as one metre.
-- What the file cannot hold (lights, liquids, smoke, bones, toon and other drawn looks) is listed under the button after saving.
+- **Movement.** With **With movement** ticked (it is by default) what moves over the project's time is saved as one animation: one loop with Loop on, else the whole length, one step per frame (at most 30 a second). Untick it for one pose, as the picture stands now.
+- **Bones.** A posed **3D Character** or **Animal 3D** is saved with its skeleton, so another program can pose it further. Face shapes that are used come along.
+- What the file cannot hold is listed under the button after saving: lights, liquids, smoke, toon and other drawn looks; shapes that change (cloth, water, jelly, bent models), saved as they are at the start; colours and Material settings that change over time; cameras; and the bones of a rigged model that no 3D Character poses.
 
 ## Good to know
 
 - 3D Object: your own model file travels as it is; the built-in shapes (cube, sphere, cylinder, cone, torus, pyramid, capsule, octahedron, plane) travel as real meshes. Edge bevel is not part of the shape and Deform is not carried.
-- 3D Character: the pose and face of the current frame travel, so it moves inside the scene.
+- 3D Character: the pose and face travel with a skeleton (see Save as .glb).
 - 3D Modeler: your shape with Smooth applied.
 - A Material wired into a model is used by the scene; the node's own Color is then not used (on 3D Object shapes and the 3D Modeler).
 - Glass shows what is behind it, frosted when rough. Up to 4 layers of glass are told apart (farther ones share one). Water, smoke and the Ground shadow are not seen through glass unless Raytraced is on. Glass saved before this keeps hiding what is behind it: turn on **See-through** in the Material's Advanced settings.
+
+## Wear, dirt and growth
+
+Worn paint, dirt, moss and ivy are placed by the model's shape, so the same setup fits whatever model you put it on. All of it is ordinary nodes and wires.
+
+- **Wear Mask** works out the places: outer edges, inner corners, faces looking up, near the ground or under ledges. **Only within** keeps one mask inside another, and **Show on** previews it on your model. **Other objects too** (inner corners and under ledges) also counts the other still, solid objects of the same 3D Scene, so dirt gathers where a cap stone or a floor meets the wall.
+- **Where** on a Mix Material takes the mask: material B shows only in the white places. **Edge height** above 0 makes B lie on top, like moss; below 0 it lies deeper, like chipped paint. Stack several Mix Materials for several kinds of wear.
+- **Where** on a Scatter on Surface grows the copies only there.
+- One-step setups: select a Material that is wired into something and press **Worn edges**, **Dirt in corners**, **Moss on top** or **Grime below ledges**. On a model that stands in a 3D Scene, **Grow ivy on it** adds a Climbing Plant.
+- **Climbing Plant** creeps over the model in **Climbs on**. Animate Growth to watch it spread. Wire window glass into **Keep off**. To cover several models, join them with a Group 3D and wire that in.
+
+A mask reads only the model it is on. A cap stone that is its own model leaves no dirt on the wall under it: a corner counts only where both sides belong to the same model.
+
+For walls, give each kind of stone its own model and material (wall, cap stones, sill, lintel). Make the wall whole stones long and whole courses high, pick **Wrapped box** on its Material so the courses run round the corners, and set Texture scale and Offset so a mortar joint sits on the ground and on the corners. The **Ivy on a wall** template is built that way.

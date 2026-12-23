@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -276,6 +276,12 @@ export interface ModelPart {
    * lighter. Drawn by the 3D Scene's rasteriser only (and not for a lamp's shine or the raytraced picture).
    */
   speckle?: { amount: number; size: number };
+  /**
+   * One layer of a layered material, drawn over its base part (the same triangles) where the surface mask says so. Set only by
+   * lib/surface-mask-parts.ts, for the renderer. `reach` = 4 numbers per vertex, one per distinct term; `terms` say which of them this
+   * layer multiplies (`high` = edges or top), `under` = the bottom material, for its Height map.
+   */
+  over?: { reach: Float32Array; terms: { slot: number; numbers: number[]; high: boolean }[]; heightBlend: number; raise?: number; under: MaterialValue };
   /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
   sea?: SeaDetail;
   /**
@@ -596,8 +602,58 @@ export interface MaterialPhys {
   reliefMoves?: boolean;
 }
 
+/** One rule of a surface mask: which places of a model it marks (white), worked out from the model's own shape. Lengths are scene units. */
+export interface SurfaceMaskTerm {
+  /** edges: outer edges and corners. corners: inner ones, where dirt collects. top: faces looking up. low: near the model's lowest point. under: sheltered, below something that sticks out. picture: where `picture` is white. */
+  where: 'edges' | 'corners' | 'top' | 'low' | 'under' | 'picture';
+  /** How far it reaches from the edge, the ground or the ledge. Not used by top and picture. */
+  width: number;
+  /** 0..1: how much of the reach is covered. 0 = nothing. */
+  strength: number;
+  /** 0..1: how ragged the border is. */
+  breakup: number;
+  /** Size of the raggedness, scene units. */
+  breakupSize: number;
+  /** 0..1: how far the raggedness is drawn out up and down, as runs of water are. */
+  streaks: number;
+  /** 0..1: how soft the border is. */
+  softness: number;
+  seed: number;
+  invert: boolean;
+  /** What top, low and under call up: the model's own top (turns with it) or the scene's. */
+  up: 'model' | 'world';
+  /** corners and under only: the other still solid parts of the same scene count too (lib/surface-near.ts). Absent: off. */
+  near?: boolean;
+  /** where = picture only: laid on by the model's UVs, or from the front over the model's bounds when it has none. */
+  picture?: ImageValue;
+}
+
+/**
+ * A surface mask (Wear Mask): not a picture but the rules for one. Whoever receives it works it out on the model at hand (lib/surface-mask.ts),
+ * so one mask fits every model its material is put on. The terms are multiplied.
+ */
+export interface SurfaceMaskValue {
+  kind: 'surfaceMask';
+  terms: SurfaceMaskTerm[];
+}
+
+/** A second material over the first, where its surface mask is white. */
+export interface MaterialLayer {
+  material: MaterialValue;
+  mask: SurfaceMaskValue;
+  /** 0..1: how much the Height map of the material underneath shapes the border (edges and top: its high places first; the others: its low places first). */
+  heightBlend: number;
+  /** Scene units: above 0 the layer lies on top with a thick edge, below 0 it lies deeper (chipped paint). Absent or 0: flat. Only the shading shows it. */
+  raise?: number;
+}
+
 export interface MaterialValue {
   kind: 'material';
+  /**
+   * More materials laid over this one by surface masks, bottom to top (Mix Material with a surface mask). They never have layers of
+   * their own. Whoever cannot draw them shows this material alone. Drawn by lib/model-render.ts through lib/surface-mask-parts.ts.
+   */
+  layers?: MaterialLayer[];
   /** Shading model: physical, lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
   model: 'physical' | 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** The physical model's numbers; base, `a` = [roughness, metallic, specular level, opacity], emission and maps are shared with the others. */
@@ -1026,6 +1082,7 @@ export interface SocketValueMap {
   points: PointsValue;
   curve: CurveWireValue;
   page: PageValue;
+  surface: SurfaceMaskValue;
 }
 export type Value = SocketValueMap[SocketType];
 
