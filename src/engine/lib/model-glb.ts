@@ -604,6 +604,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     const hasPictures = !!physical && (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => !!physical.maps[k]);
     const brushed = !!physical && ((physical.phys?.anisotropy ?? 0) > 0 || !!physical.maps.packC);
     const place = physical && (hasPictures || brushed) ? settingsOf(physical, q.matrix) : null;
+    // the older material kinds read their pictures by the mesh's own UVs wherever it has them (lib/gen-material.ts `tri_*`)
+    if (place && source!.model !== 'physical' && mesh.hasUVs) place.place = 'uv';
     const slot = (m: number) => mesh.materials[m] ?? DEFAULT_MATERIAL;
     const usedSlots = groupsOf(mesh).map((g) => slot(g.material));
     const textured = !colour.override && usedSlots.some((m) => m.texture);

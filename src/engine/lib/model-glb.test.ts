@@ -294,3 +294,22 @@ it('real size: parts that pass through a Group 3D with a unit are taken back out
     h.gpu.end();
   }
 });
+
+it('an older kind of material reads its pictures by the mesh UVs, as it is drawn', async () => {
+  const color = h.fromFn(16, 16, (x) => [x * 16, 80, 80, 255]);
+  const m = (await h.run('material', { model: 'pbr', textureScale: 2 }, { colorMap: color })).material as MaterialValue;
+  expect(m.model).toBe('pbr');
+  const sphere = primitiveMesh('sphere')!;
+  const uvs = Float32Array.from({ length: sphere.vertexCount * 2 }, (_, i) => sphere.positions[Math.floor(i / 2) * 3 + (i % 2)] + 0.5);
+  const mesh: ParsedModel = { ...sphere, uvs, hasUVs: true };
+  const file = open(await save([{ mesh, matrix: at(0, 0, 0, [2, 1, 1]), material: m }]));
+  const prim = file.json.meshes[0].primitives[0];
+  const uv = file.read(prim.attributes.TEXCOORD_0), idx = file.read(prim.indices);
+  // as the shader has it: (2 uv - 1) x repeats + 0.5 + offset
+  const [k, ox, oy] = [m.d[0], 0.5 + m.d[1], 0.5 + m.d[2]];
+  for (let t = 0; t < idx.length; t++) {
+    const i = mesh.indices[t];
+    expect(uv[idx[t] * 2]).toBeCloseTo((uvs[i * 2] * 2 - 1) * k + ox, 5);
+    expect(uv[idx[t] * 2 + 1]).toBeCloseTo((uvs[i * 2 + 1] * 2 - 1) * k + oy, 5);
+  }
+});

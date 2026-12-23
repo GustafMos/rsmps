@@ -1,6 +1,5 @@
 /** `rsmps model save <project> --out <file.glb>`: the 3D of a project as a file with its look. */
 import { writeFileSync } from 'node:fs';
-import sharp from 'sharp';
 import type { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
@@ -87,6 +86,8 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
         ...(size ? { root: size.root } : { scale }),
         name: graph.name,
         decode: async (data) => {
+          // (only here: the installed command has no sharp, and needs it for nothing else in this file)
+          const { default: sharp } = await import('sharp');
           const { data: raw, info } = await sharp(Buffer.from(data)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
           return gpu.facade().upload(new Uint8Array(raw), info.width, info.height, 1);
         },
