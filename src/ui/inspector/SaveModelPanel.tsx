@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NodeInstance } from '../../engine/types';
+import { CheckField } from '../components/fields';
 import { Icon } from '../components/Icon';
 import { formatBytes } from '../lib/bake';
 import { useApp, useEd } from '../store/context';
-import { modelSaveBlocker, saveModelFile, type SavedModel } from '../store/modelSave';
+import { modelSaveBlocker, movementChoice, saveModelFile, type SavedModel } from '../store/modelSave';
 
 /** Notes shown before "and N more". */
 const SHOWN = 4;
@@ -13,6 +14,8 @@ export function SaveModelPanel({ node }: { node: NodeInstance }) {
   const app = useApp();
   useEd((s) => s.graph); // the reason below follows the wires
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [movement, setMovement] = useState(movementChoice.on);
   const [done, setDone] = useState<SavedModel | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -27,8 +30,9 @@ export function SaveModelPanel({ node }: { node: NodeInstance }) {
     const ac = new AbortController();
     abort.current = ac;
     setDone(null);
+    setProgress(null);
     setBusy(true);
-    const saved = await saveModelFile(app, node, ac.signal);
+    const saved = await saveModelFile(app, node, ac.signal, { movement, onProgress: (v) => mounted.current && setProgress(v) });
     if (!mounted.current) return;
     setBusy(false);
     setDone(saved);
@@ -36,18 +40,36 @@ export function SaveModelPanel({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec" data-model-save>
       <div className="rs-caps">Save as 3D file</div>
+      {!busy && !blocked && (
+        <div className="rs-modelsave__tick">
+          <CheckField
+            value={movement}
+            label="With movement"
+            title="The file also holds what moves over the project's time, and plays it. Off: one pose, as it is now."
+            onChange={(v) => {
+              movementChoice.on = v;
+              setMovement(v);
+            }}
+          />
+        </div>
+      )}
       <div className="rs-insp__actions">
         {busy ? (
-          <button className="rs-btn" onClick={() => abort.current?.abort()}>
-            Cancel saving
-          </button>
+          <>
+            <span className="rs-modelsave__progress" role="status">
+              {progress === null ? 'Saving' : `Saving ${Math.round(progress * 100)}%`}
+            </span>
+            <button className="rs-btn" onClick={() => abort.current?.abort()}>
+              Cancel
+            </button>
+          </>
         ) : (
           <button className="rs-btn rs-btn--primary" disabled={!!blocked} title={blocked ?? 'Makes the file and downloads it. Nothing leaves this device.'} onClick={() => void save()}>
             <Icon name="save" /> Save as .glb
           </button>
         )}
       </div>
-      <p className="rs-insp__hint">{blocked ?? 'Shape, part names and materials in one file. Opens in Blender, on web pages and in game engines.'}</p>
+      <p className="rs-insp__hint">{blocked ?? 'Shape, part names, materials and movement in one file. Opens in Blender, on web pages and in game engines.'}</p>
       {done && !blocked && (
         <>
           <p className="rs-insp__hint" role="status">

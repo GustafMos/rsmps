@@ -4,8 +4,8 @@
  */
 import { defOf, nodeAtPath } from '../../engine/group';
 import { partsToGlb } from '../../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, modelSizeOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
-import type { ImageValue, InputDef, NodeInstance } from '../../engine/types';
+import { modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
+import type { ImageValue, InputDef, ModelPart, NodeInstance } from '../../engine/types';
 import { formatBytes } from '../lib/bake';
 import { download } from '../palette/formats';
 import { safetyStore } from '../safety';
@@ -62,12 +62,23 @@ async function pixelsOf(data: ArrayBuffer, mime: string): Promise<{ data: Uint8C
   }
 }
 
+/** The "With movement" tick, kept for the session: the Inspector's button and the node menu both follow it. */
+export const movementChoice = { on: true };
+
+export interface SaveModelOptions {
+  /** Save what moves too: the parts are worked out over the project's time. */
+  movement?: boolean;
+  /** 0..1 while the movement is worked out. */
+  onProgress?: (done: number) => void;
+}
+
 /** Writes the .glb and hands it to the browser. Returns what was saved, or null when cancelled or failed (a toast says why). */
-export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortSignal): Promise<SavedModel | null> {
+export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortSignal, opts: SaveModelOptions = {}): Promise<SavedModel | null> {
   const { io, ed } = app;
   const graph = ed.state.graph;
   const id = idOf(app, node);
-  const seconds = io.player.getState().seconds;
+  // with movement the file's still state is the start
+  const seconds = opts.movement ? 0 : io.player.getState().seconds;
   const item = ed.state.item;
   const gpu = io.engine.gpu;
   const kept: GPUTexture[] = [];
@@ -76,7 +87,15 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
     changed ||= ed.state.graph !== graph;
     if (changed || signal.aborted) throw new DOMException('Aborted', 'AbortError');
   };
-  const ask: ModelEvaluate = async (at, port) => {
+  const retain = (parts: ModelPart[]) => {
+    for (const image of partImages(parts)) {
+      gpu.retain(image.texture);
+      kept.push(image.texture);
+    }
+  };
+  let varies = false;
+  /** Evaluation at one time; `keep` = hold on to the pictures it brings. */
+  const askAt = (seconds: number, keep: boolean): ModelEvaluate => async (at, port) => {
     let errors: ReadonlyMap<string, string> = new Map();
     let got: Awaited<ReturnType<ModelEvaluate>>['value'] = null;
     // the first evaluation after a change can come back empty while the viewer is still drawing: ask again before giving up
@@ -88,34 +107,36 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
         seconds,
         item,
         onErrors: (e) => (errors = e),
+        onVaries: (v) => (varies ||= v),
         use: async (value) => {
           got = value;
           // retained at once: the next evaluation may recycle what the engine no longer holds
-          if (value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'model') {
-            for (const image of partImages(value.parts)) {
-              gpu.retain(image.texture);
-              kept.push(image.texture);
-            }
-          }
+          if (keep && value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'model') retain(value.parts);
         },
       });
     }
     return { value: got, errors };
   };
-  const evaluate = remembered(ask);
+  const evaluate = remembered(askAt(seconds, true));
   try {
     const blocked = modelSaveBlocker(app, node);
     if (blocked) throw new Error(blocked);
     // (while paused the engine answers with nothing)
     if (safetyStore.get().paused) throw new Error('Rendering is paused. Press Resume rendering first.');
-    const parts = await modelPartsOf(evaluate, graph, ed.registry, id);
+    const first = await modelPartsOf(evaluate, graph, ed.registry, id);
     const size = await modelSizeOf(evaluate, graph, ed.registry, id);
+    // (outside `exclusive`: the app stays usable while the times are worked out, one evaluation at a time)
+    // (from the node menu there is no progress bar)
+    if (opts.movement && varies && !opts.onProgress) ed.toast('Working out the movement. The download follows.', 'info');
+    const sampled = opts.movement && varies ? await movingPartsOf((when) => askAt(when, false), graph, ed.registry, id, first, { check, onProgress: opts.onProgress, keep: retain }) : null;
+    const parts = sampled?.parts ?? first;
     const title = node.label || defOf(ed.registry, node)?.title || 'model';
     const made = await io.exclusive(() =>
       gpu.scopedAsync(() =>
         partsToGlb(gpu.facade(), parts, {
           root: size.root,
           name: graph.name,
+          ...(sampled ? { motion: sampled.motion } : {}),
           check,
           decode: async (data, mime): Promise<ImageValue | null> => {
             const p = await pixelsOf(data, mime);
@@ -128,7 +149,7 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
     const fileName = modelFileName(nodeAtPath(graph, id)?.label || title, 'glb');
     download(fileName, new Blob([made.glb as BlobPart], { type: 'model/gltf-binary' }), 'model/gltf-binary');
     ed.toast(`Saved ${fileName}, ${formatBytes(made.glb.length)}.`, 'ok');
-    return { fileName, bytes: made.glb.length, parts: made.parts, triangles: made.triangles, notes: [...size.notes, ...made.notes] };
+    return { fileName, bytes: made.glb.length, parts: made.parts, triangles: made.triangles, notes: [...new Set([...size.notes, ...(sampled?.notes ?? []), ...made.notes])] };
   } catch (err) {
     if (changed) ed.toast('The project changed while saving, so nothing was downloaded. Press Save as .glb again.', 'info');
     else if (signal.aborted) ed.toast('Saving was cancelled. Nothing was downloaded.', 'info');
