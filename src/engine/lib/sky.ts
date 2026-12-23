@@ -276,9 +276,9 @@ export async function loadBuiltInSky(choice: SkyChoice, fetchBytes?: (file: stri
 const textures = new WeakMap<GPUDevice, Map<string, GPUTexture>>();
 
 /**
- * The GPU side: an rgba16float texture with the whole mip chain, uploaded once per device and key. These textures are not pooled
- * (a sky value may live in the engine's cache for a long time), so they are never destroyed by us; a few skies at most are kept
- * (least recently used out first). Created through the Gpu so it is counted in gpu.stats().
+ * The GPU side: an rgba16float texture with the whole mip chain, uploaded once per device and key. A few skies at most are kept
+ * (least recently used destroyed first: a sky made of a moving picture is a new one every frame); `skyValue` asks again on use, so
+ * a sky value that lives long in the engine's cache never holds a destroyed one. Created through the Gpu so it is counted.
  */
 export function skyTexture(gpu: NodeGpu, d: SkyData): GPUTexture {
   const device = gpu.device;
@@ -305,16 +305,20 @@ export function skyTexture(gpu: NodeGpu, d: SkyData): GPUTexture {
   byKey.set(d.key, tex);
   while (byKey.size > 12) {
     const oldKey = byKey.keys().next().value as string;
-    byKey.delete(oldKey); // not destroyed: a sky value in the engine's cache may still use it; the browser frees it once unreferenced
+    gpu.destroyTexture(byKey.get(oldKey)!);
+    byKey.delete(oldKey);
   }
   return tex;
 }
 
-/** The wire value of a built sky. */
+/** The wire value of a built sky. The texture is asked for on use: one that was let go meanwhile is uploaded again. */
 export function skyValue(gpu: NodeGpu, d: SkyData, strength: number, turnDegrees: number): SkyValue {
+  skyTexture(gpu, d);
   return {
     kind: 'sky',
-    texture: skyTexture(gpu, d),
+    get texture() {
+      return skyTexture(gpu, d);
+    },
     width: d.width,
     height: d.height,
     strength,
