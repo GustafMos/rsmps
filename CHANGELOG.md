@@ -8,6 +8,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Phone: **Share this look** is in More, under Export. It shares your nodes and settings without your pictures and videos.
 
 ### Fixed
+- Desktop app: an assistant's first raytraced picture after each start of the app comes sooner.
 - AI assistants: asking for a raytraced picture of any graph works, and a picture without a 3D scene no longer gets advice about its sky and sun.
 - Phone and tablet: tapping an output and then an input connects them again, and long press on the graph always works. When the app started slowly, the graph missed its touch controls.
 - Phone: messages now show one at a time at the top, so they no longer cover the picture, the play bar or the tabs. Opening a template from a blank project no longer says a project was closed.
