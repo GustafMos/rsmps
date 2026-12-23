@@ -89,4 +89,28 @@ describe('face capture runtime', () => {
     expect(faces[0].expressions.jawOpen).toBeCloseTo(0.7);
     await rt.dispose();
   });
+
+  // A 15 s loop restarting: the project time goes 14.9 s -> 0 s. Before the fix a live input counted 1 reset here (a rebuild of the tracker).
+  it.each([
+    { liveInput: true, resets: 0 },
+    { liveInput: false, resets: 1 },
+  ])('a loop restart resets the tracker $resets time(s) when liveInput is $liveInput, and timestamps keep rising', async ({ liveInput, resets }) => {
+    const log: string[] = [];
+    const rt = createFaceCaptureRuntime({ loadModel: realModel, idleMs: 0, create: async () => fakeLm(log) });
+    const engine = await rt.open();
+    const rgba = new Uint8ClampedArray(8 * 8 * 4);
+    const look = (ms: number) => engine.detect(rgba, 8, 8, ms, 'n1', { max: 1, minConfidence: 0.5, ...(liveInput ? { liveInput } : {}) });
+    await look(14800);
+    await look(14850);
+    log.length = 0;
+    await look(14900);
+    await look(0);
+    await look(0); // the same time again (paused on a live picture)
+    await look(55);
+    expect(log.filter((l) => l.startsWith('opt:IMAGE'))).toHaveLength(resets);
+    const stamps = log.filter((l) => l.startsWith('t:')).map((l) => Number(l.slice(2)));
+    expect(stamps).toHaveLength(4);
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i]).toBeGreaterThan(stamps[i - 1]);
+    await rt.dispose();
+  });
 });

@@ -61,6 +61,18 @@ describe('body-pose', () => {
     expect(Math.max(...off)).toBeLessThan(30);
   });
 
+  it('tells both finders that the input is live only when a live source is wired in', async () => {
+    const seen: Record<string, boolean[]> = { body: [], face: [] };
+    setBodyPoseService({ open: async () => ({ provider: 'fake', detect: async (_r, _w, _h, _t, _k, o) => (seen.body.push(!!o.liveInput), []) }) });
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async (_r, _w, _h, _t, _k, o) => (seen.face.push(!!o.liveInput), []) }) });
+    const t = await harness();
+    const { g, body, face } = await bothGraph(t);
+    // a source stamped by the player is a live one (as a camera is); unstamped it is not
+    const stamped = { ...g, nodes: g.nodes.map((n) => (n.type === 'solid' ? { ...n, params: { ...n.params, liveTick: '7' } } : n)) } as typeof g;
+    for (const [seconds, graph] of [[0.5, g], [1, stamped]] as const) for (const id of [body, face]) await t.evalGraph(graph, id, { seconds, port: 'image', quality: 'final' });
+    expect(seen).toEqual({ body: [false, true], face: [false, true] });
+  });
+
   it('with Draw skeleton off the picture is left alone', async () => {
     setBodyPoseService({ open: async () => ({ provider: 'fake', detect: async () => [standing()] }) });
     const t = await harness();

@@ -236,7 +236,10 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         if (v.firstLag && v.count > v.slow + 2 * MAX_HOLD) keep(v.depths, v.flying.length, 2 * PACE);
       }
       v.picture = picture;
-      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && (again || isPlaying(r.timeMs - v.prevTime, wall - v.prevWall - v.prevBlocked));
+      const gap = wall - v.prevWall - v.prevBlocked;
+      // A live source's pictures keep coming in real time, so a jump in project time (the loop restarting) is not a jump for them.
+      const liveOn = r.stamp !== undefined && gap > 0 && gap <= 250;
+      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && (again || liveOn || isPlaying(r.timeMs - v.prevTime, gap));
       v.prevBlocked = 0;
       v.prevTime = r.timeMs;
       v.prevWall = wall;

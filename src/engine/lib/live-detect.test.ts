@@ -85,6 +85,20 @@ describe('live tracker', () => {
     expect(await run(100, 'D')).toBe('D'); // jumped back
   });
 
+  it('the loop restarting behind a live source is not a jump: no waiting', async () => {
+    const { tracker, advance } = setup();
+    let n = 0;
+    const run = (t: number, v: string) => tracker.run('n', { timeMs: t, exact: false, stamp: String(++n), job: async () => v });
+    expect(await run(14900, 'A')).toBe('A');
+    advance(33);
+    expect(await run(14933, 'B')).toBe('A');
+    await tick();
+    advance(33);
+    expect(await run(0, 'C')).not.toBe('C'); // project time wrapped, the camera did not: a finished result at once
+    advance(2000);
+    expect(await run(33, 'D')).toBe('D'); // a long gap is still exact
+  });
+
   it('shows a failure of a background job on the next frame, once', async () => {
     const { tracker, advance } = setup();
     const ok = (t: number) => tracker.run('n', { timeMs: t, exact: false, job: async () => 'A' });
