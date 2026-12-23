@@ -4,7 +4,7 @@
  */
 import { defOf, nodeAtPath } from '../../engine/group';
 import { partsToGlb } from '../../engine/lib/model-glb';
-import { materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
+import { builtInFigureNotes, loadedFileNodes, materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, ownSizeOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
 import type { ImageValue, InputDef, ModelPart, NodeInstance } from '../../engine/types';
 import { formatBytes } from '../lib/bake';
 import { download } from '../palette/formats';
@@ -65,9 +65,19 @@ async function pixelsOf(data: ArrayBuffer, mime: string): Promise<{ data: Uint8C
 /** The "With movement" tick, kept for the session: the Inspector's button and the node menu both follow it. */
 export const movementChoice = { on: true };
 
+/** The "File's own size" tick, kept like the one above. */
+export const ownSizeChoice = { on: false };
+
+/** True when exactly one loaded model goes into the file, so "File's own size" means something. Cheap: reads only the document. */
+export function canKeepOwnSize(app: Ctx, node: NodeInstance): boolean {
+  return loadedFileNodes(app.ed.state.graph, app.ed.registry, idOf(app, node)).length === 1;
+}
+
 export interface SaveModelOptions {
   /** Save what moves too: the parts are worked out over the project's time. */
   movement?: boolean;
+  /** The one loaded model keeps its file's size and origin. */
+  ownSize?: boolean;
   /** 0..1 while the movement is worked out. */
   onProgress?: (done: number) => void;
 }
@@ -124,7 +134,7 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
     // (while paused the engine answers with nothing)
     if (safetyStore.get().paused) throw new Error('Rendering is paused. Press Resume rendering first.');
     const first = await modelPartsOf(evaluate, graph, ed.registry, id);
-    const size = await modelSizeOf(evaluate, graph, ed.registry, id);
+    const size = opts.ownSize && canKeepOwnSize(app, node) ? await ownSizeOf(evaluate, graph, ed.registry, id, first) : await modelSizeOf(evaluate, graph, ed.registry, id);
     // (outside `exclusive`: the app stays usable while the times are worked out, one evaluation at a time)
     // (from the node menu there is no progress bar)
     if (opts.movement && varies && !opts.onProgress) ed.toast('Working out the movement. The download follows.', 'info');
@@ -149,8 +159,10 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
     check();
     const fileName = modelFileName(nodeAtPath(graph, id)?.label || title, 'glb');
     download(fileName, new Blob([made.glb as BlobPart], { type: 'model/gltf-binary' }), 'model/gltf-binary');
-    ed.toast(`Saved ${fileName}, ${formatBytes(made.glb.length)}.`, 'ok');
-    return { fileName, bytes: made.glb.length, parts: made.parts, triangles: made.triangles, notes: [...new Set([...size.notes, ...(sampled?.notes ?? []), ...made.notes])] };
+    // the node menu shows only this message, so a figure nobody chose is said here too
+    const figures = builtInFigureNotes(graph, parts);
+    ed.toast([`Saved ${fileName}, ${formatBytes(made.glb.length)}.`, ...figures].join(' '), figures.length ? 'info' : 'ok');
+    return { fileName, bytes: made.glb.length, parts: made.parts, triangles: made.triangles, notes: [...new Set([...figures, ...size.notes, ...(sampled?.notes ?? []), ...made.notes])] };
   } catch (err) {
     if (changed) ed.toast('The project changed while saving, so nothing was downloaded. Press Save as .glb again.', 'info');
     else if (signal.aborted) ed.toast('Saving was cancelled. Nothing was downloaded.', 'info');
