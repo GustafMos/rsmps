@@ -234,6 +234,21 @@ export interface McpInfo {
   error?: string;
 }
 
+/** The `rsmps` command of the installed app (desktop/command.mjs). */
+export interface CommandInfo {
+  state: 'installed' | 'missing' | 'other' | 'unavailable';
+  path: string;
+  onPath: boolean;
+  /** What to do when the command's folder is not on the PATH. */
+  hint: string;
+}
+
+export function parseCommandInfo(raw: unknown): CommandInfo {
+  const o = obj(raw);
+  const state = (['installed', 'missing', 'other'] as const).find((s) => s === o.state) ?? 'unavailable';
+  return { state, path: str(o.path), onPath: o.onPath === true, hint: str(o.hint) };
+}
+
 export function parsePhoneSettings(raw: unknown): PhoneSettings {
   const o = obj(raw);
   return { tailscale: o.tailscale === true, consent: o.consent === 'allow' ? 'allow' : 'ask' };
@@ -543,6 +558,14 @@ export class DesktopClient implements FfmpegExportClient {
   /** The assistants' folder: 'choose' shows the system's folder dialog, 'forget' stops saving (deletes nothing), 'open' shows it. */
   async mcpFolder(action: 'choose' | 'forget' | 'open'): Promise<McpInfo> {
     return parseMcpInfo(await this.ok('mcp/folder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) }, 'That folder cannot be used.'));
+  }
+
+  /* the `rsmps` command (Settings page) */
+  async commandInfo(): Promise<CommandInfo> {
+    return parseCommandInfo(await this.ok('command'));
+  }
+  async commandSet(action: 'install' | 'remove'): Promise<CommandInfo> {
+    return parseCommandInfo(await this.ok('command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) }, 'The command could not be changed.'));
   }
 
   /* add-ons */

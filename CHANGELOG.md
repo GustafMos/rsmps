@@ -10,22 +10,26 @@ Take your 3D models out of the app with their materials on. Wood grain follows e
 
 ### Added
 - **Save as .glb**: a 3D Scene, and every node with a 3D Model, saves as one file with its shape, part names and materials, for Blender, web pages and game engines. The button is in the Inspector and in the node's menu.
+- Save as .glb: **With movement.** What moves in the project is saved as an animation, and a 3D Character or Animal 3D keeps its bones and the face shapes it uses. Untick it for one pose. Cloth, water and other shapes that change are saved as they are at the start. Lights and cameras are not saved.
 - Group 3D: **Unit in metres** (Advanced settings) gives a saved .glb its real size.
 - Material: **Texture runs along: Each piece.** Wood grain runs along the longest side of every separate board or beam, tilted ones too, and no two boards look the same. Oak, Walnut and Maple do this by themselves when you add them.
-- New material presets: **Wood planks** and **Stone setts** (flat city paving in tight rows).
+- New material presets: **Wood planks**, **Stone setts** (flat city paving in tight rows) and **Old plaster** (a brick wall with its plaster coming off, with sliders for how much has fallen, the cracks and the raised edge).
 - Mix Material: **Fill low spots.** The second material lies like water, sand or snow: joints and dents fill first, the tops stay dry longest. **Puddles mirror** makes puddles smooth, still water while the ground between them keeps its look.
 - Material: Relief scale (Advanced settings) makes all of its relief deeper or flatter at once.
 - 3D Scene: **Firm contact**, stronger contact shadows under round shapes, so a ball no longer seems to float. Saved scenes keep theirs.
 - Defocus: Smooth falloff. Depth Remap: Lens spacing.
+- Desktop app: the **rsmps command** comes with it. A terminal or another program can render, check graphs, build 3D projects and run the assistant server without Node.js. The Windows installer adds it; elsewhere press Install in Settings, AI assistant, Command line.
 - Desktop app: **Folder for assistants** (Settings, AI assistant). Choose a folder and an AI assistant can save projects there. It can save nowhere else and never replaces your files.
 - Desktop app: AI assistants can now draw pictures and videos, and save them in that folder.
 - AI assistant: every material preset works by name in a scene, takes a color and comes out in real-world size. New: real background blur from a camera f-stop, copies along a path, puddle size, copies that glow or turn to dark glass by chance (lit windows), and parts that keep their own names.
 - Command line: `--input` loads 3D models (.glb, .gltf, .vrm, .obj), .cube LUTs, splats and subtitles, for example `--input "Hero=hero.glb"`. A file the node cannot take is named instead of dropped.
-- Command line: `rsmps model save project.rsmps.json --out car.glb` saves a model, and `rsmps render --range 23.5-34` writes only a part of the timeline.
+- Command line: `rsmps model save project.rsmps.json --out car.glb` saves a model (`--still` leaves the movement out), and `rsmps render --range 23.5-34` writes only a part of the timeline.
 - **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
 - Help: node pages list the node's known limitations.
 
 ### Changed
+- Desktop app: the download is about 57 MB bigger on Windows, 72 MB on Linux and 95 MB on Mac, because the rsmps command comes with it.
+- Graphics memory: when the browser hides the graphics card's name, a computer now gets 1024 MB instead of 384 MB.
 - 3D Modeler: its Save as .glb is now the same button as everywhere else, with materials. Save as .obj stays.
 - Material presets: the depth follows the Size setting. Leather has a finer, real-size grain.
 - Footprints and Drip Trail no longer slow down as a scene gets longer (up to 8 times faster after 40 seconds).

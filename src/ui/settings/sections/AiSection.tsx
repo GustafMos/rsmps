@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DesktopClient, isDesktop, type McpInfo } from '../../../io/desktop';
+import { DesktopClient, isDesktop, type CommandInfo, type McpInfo } from '../../../io/desktop';
 import { useApp } from '../../store/context';
 import { copyText } from './PhoneNetworkSection';
 import { Note, NumBox, Row, Section, Switch } from './ui';
@@ -11,6 +11,16 @@ function DesktopAi() {
   const [client] = useState(() => new DesktopClient());
   const [info, setInfo] = useState<McpInfo | null>(null);
   const [err, setErr] = useState('');
+  const [cmd, setCmd] = useState<CommandInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    // an app without the route answers with an error: no row then
+    client.commandInfo().then((c) => alive && setCmd(c)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [client]);
+  const setCommand = (action: 'install' | 'remove') => void client.commandSet(action).then(setCmd).catch((e: unknown) => ed.toast(e instanceof Error ? e.message : String(e), 'error'));
   useEffect(() => {
     let alive = true;
     client.mcpInfo().then((i) => alive && setInfo(i)).catch((e: unknown) => alive && setErr(e instanceof Error ? e.message : String(e)));
@@ -57,6 +67,21 @@ function DesktopAi() {
       {on && line && (
         <Row label="Connect Claude Code" hint="Paste this line into a terminal once.">
           <div className="rs-set__copy"><code>{line}</code><button type="button" className="rs-btn" onClick={() => copy(line)}>Copy</button></div>
+        </Row>
+      )}
+      {cmd && cmd.state !== 'unavailable' && (
+        <Row
+          label="Command line"
+          hint={
+            cmd.state === 'installed'
+              ? `Installed. Type rsmps --help in a new terminal.${cmd.hint ? ` ${cmd.hint}` : ''}`
+              : cmd.state === 'other'
+                ? `Another program is already called rsmps here: ${cmd.path}`
+                : 'Adds the rsmps command, so a terminal or another program can use RSMPS.'
+          }
+        >
+          {cmd.state === 'installed' && <button type="button" className="rs-btn" onClick={() => setCommand('remove')}>Remove</button>}
+          {cmd.state === 'missing' && <button type="button" className="rs-btn" onClick={() => setCommand('install')}>Install</button>}
         </Row>
       )}
       <Note>Only programs on this computer can connect. Assistants can save new files in the folder, and never replace yours. Drawing uses your graphics card, so turn this off during a live show.</Note>

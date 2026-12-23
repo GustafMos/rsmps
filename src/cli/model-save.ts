@@ -5,15 +5,15 @@ import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { GROUP_TYPE, groupData, PATH_SEP } from '../engine/group';
 import { partsToGlb } from '../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, modelSizeOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
+import { modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
 import { loadBooleans } from '../engine/lib/recipe';
-import type { GraphDoc, NodeInstance } from '../engine/types';
+import type { GraphDoc, ModelPart, NodeInstance } from '../engine/types';
 import { one, parseArgs, numberOpt } from './args';
 import { NodeHost } from './host';
 import { createRegistry } from './nodes';
 import { loadGraph } from './prepare';
 
-const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--scale <metres per unit>]';
+const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>]';
 
 /** Every node with its id path, groups' insides included. */
 function allNodes(nodes: readonly NodeInstance[], prefix = ''): { id: string; node: NodeInstance }[] {
@@ -41,10 +41,12 @@ export function pickModelNode(graph: GraphDoc, registry: Registry, ref: string |
 }
 
 export async function cmdModelSave(argv: string[]): Promise<number> {
-  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, node: { value: true }, time: { value: true }, scale: { value: true } });
+  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, node: { value: true }, time: { value: true }, still: {}, scale: { value: true } });
   const out = one(p, 'out');
   if (p.positionals.length !== 1 || !out) throw new Error(USAGE);
   const seconds = numberOpt(p, 'time', 0) ?? 0;
+  // what moves is saved too, unless one moment is asked for
+  const moves = !p.flags.has('still') && one(p, 'time') === undefined;
   // a given --scale wins over what the project says about its unit
   const scale = numberOpt(p, 'scale', 1e-9);
   const registry = createRegistry();
@@ -65,26 +67,30 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       const assets = node.params.assets;
       if (!node.bypass && Array.isArray(assets)) for (const asset of assets) if (typeof asset === 'string') await host.register(asset);
     }
-    const evaluate = remembered((node, port) => engine.evaluate({ graph, node, port, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' }));
-    const parts = await modelPartsOf(
-      evaluate,
-      graph,
-      registry,
-      id,
-      // the next one worked out must not take these pictures' place
-      (found) => {
-        for (const image of partImages(found)) {
-          gpu.retain(image.texture);
-          kept.push(image.texture);
-        }
-      },
-    );
+    let varies = false;
+    const at = (when: number) => async (node: string, port: string) => {
+      const res = await engine.evaluate({ graph, node, port, seconds: when, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+      varies ||= !!res.varies;
+      return res;
+    };
+    const evaluate = remembered(at(seconds));
+    // the next one worked out must not take these pictures' place
+    const keep = (found: ModelPart[]) => {
+      for (const image of partImages(found)) {
+        gpu.retain(image.texture);
+        kept.push(image.texture);
+      }
+    };
+    const first = await modelPartsOf(evaluate, graph, registry, id, keep);
     const size = scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
+    const sampled = moves && varies ? await movingPartsOf(at, graph, registry, id, first, { keep }) : null;
+    const parts = sampled?.parts ?? first;
     gpu.begin('save glb');
     try {
       const made = await partsToGlb(gpu.facade(), parts, {
         ...(size ? { root: size.root } : { scale }),
         name: graph.name,
+        ...(sampled ? { motion: sampled.motion } : {}),
         decode: async (data) => {
           // (only here: the installed command has no sharp, and needs it for nothing else in this file)
           const { default: sharp } = await import('sharp');
@@ -95,8 +101,9 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       writeFileSync(out, made.glb);
       const bytes = made.glb.length < 1024 * 1024 ? `${Math.ceil(made.glb.length / 1024)} KB` : `${(made.glb.length / (1024 * 1024)).toFixed(1)} MB`;
       console.log(`Saved ${out}: ${made.parts} part${made.parts === 1 ? '' : 's'}, ${made.triangles.toLocaleString('en-US')} triangles, ${bytes}.`);
+      if (sampled?.motion) console.log(`Movement: ${Math.round(sampled.motion.times.at(-1)! * 100) / 100} s, ${sampled.motion.times.length} keys.`);
       if (size && !size.metres) console.log('The size is in scene units, not metres: no unit is set (--scale <metres per unit> sets it).');
-      for (const note of [...(size?.notes ?? []), ...made.notes]) console.log(`- ${note}`);
+      for (const note of new Set([...(size?.notes ?? []), ...(sampled?.notes ?? []), ...made.notes])) console.log(`- ${note}`);
     } finally {
       gpu.end();
     }

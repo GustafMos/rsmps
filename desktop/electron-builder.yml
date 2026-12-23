@@ -39,6 +39,13 @@ extraResources:
     to: THIRD_PARTY_LICENSES.txt
   - from: LICENSE
     to: LICENSE.rsmps.txt
+  # The `rsmps` command (desktop/scripts/stage-cli.mjs): outside the asar, because its own Node runs it. node_modules needs its own
+  # entry: electron-builder leaves it out of a copied folder.
+  - from: ../.desktop-cli
+    to: cli
+  - from: ../.desktop-cli/node_modules
+    to: cli/node_modules
+    filter: ["**/*"]
 
 # Code signing: nothing is configured, so builds are unsigned. electron-builder signs automatically when CSC_LINK /
 # CSC_KEY_PASSWORD (Windows and macOS) or WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD are present.
