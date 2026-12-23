@@ -5,6 +5,7 @@
 import { amountShow, bumpShow, colorShow, gradient, grey, levels, lin, mat, material, math, mix, noise, rgb, roughShow, scratches, tiles, wave, weave, type RGBA } from './parts';
 
 const WHITE: RGBA = [1, 1, 1, 1];
+const BLACK: RGBA = [0, 0, 0, 1];
 /** Two sizes of soft variation multiplied together: color blotches, then finer mottling. */
 const mottle = (lo: RGBA, fine: RGBA, scale = 3, more: Record<string, unknown> = {}) => [
   noise('big', lo, WHITE, { scale, contrast: 2, seed: 3, ...more }),
@@ -17,7 +18,7 @@ const vary = (k: number, scale = 5, more: Record<string, unknown> = {}, id = 'rm
 
 // ---------------------------------------------------------------- wood
 
-interface Wood { id: string; title: string; words: string[]; desc: string; color: [number, number, number]; line: RGBA; count: number; pores: number; distortion: number; sharpness: number; rough: number; coat: number; bump: number }
+interface Wood { id: string; title: string; words: string[]; desc: string; color: [number, number, number]; line: RGBA; count: number; pores: number; distortion: number; sharpness: number; rough: number; coat: number; bump: number; open: number }
 const wood = (w: Wood) =>
   material({
     id: w.id, title: w.title, keywords: ['wood', 'timber', 'board', 'grain', 'furniture', ...w.words], description: w.desc, size: 0.6,
@@ -25,19 +26,23 @@ const wood = (w: Wood) =>
       wave('figure', { kind: 'wood', count: w.count, pores: w.pores, distortion: w.distortion, sharpness: w.sharpness, detail: 5, colorA: WHITE, colorB: w.line }),
       noise('boards', rgb(0.82, 0.78, 0.74), WHITE, { scale: 2, stretchX: 6, contrast: 2, seed: 4 }),
       math('color', 'multiply'),
-      vary(0.14, 3, { stretchX: 8 }),
-      wave('height', { kind: 'wood', count: w.count, pores: w.pores, distortion: w.distortion, sharpness: w.sharpness, detail: 5, colorA: WHITE, colorB: grey(0.2) }),
+      // the uneven sheen, and the figure's dark bands a little rougher
+      noise('sheen', grey(0.34), grey(0.62), { scale: 3, stretchX: 8, contrast: 1.8, seed: 21 }),
+      levels('bands', { inBlack: 0.35, outBlack: 0.09, outWhite: 0 }),
+      math('rmap', 'add'),
+      // Height is only the open pores, thin dashes along the grain (under 1 mm wide at the usual Size): the figure stays flat
+      noise('height', BLACK, WHITE, { scale: 100, stretchX: 8, detail: 2, contrast: 3.5, brightness: w.open, seed: 9, size: '2048' }),
       mat('m', { baseColor: lin(...w.color), roughness: w.rough, coat: w.coat, coatRoughness: 0.18, bumpHeight: w.bump, grain: 'piece' }),
     ],
-    wires: ['figure.image -> color.image', 'boards.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap', 'height.image -> m.heightMap'],
-    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.01, true), { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
+    wires: ['figure.image -> color.image', 'boards.image -> color.b', 'color.image -> m.colorMap', 'figure.image -> bands.image', 'bands.image -> rmap.image', 'sheen.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'height.image -> m.heightMap'],
+    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.0005, true), { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
     thumb: 0.45,
   });
 
 const WOODS = [
-  wood({ id: 'oak', title: 'Oak', words: ['floor', 'brown'], desc: 'Oak: warm tan boards with open pores and bold rings.', color: [0.36, 0.2, 0.085], line: rgb(0.56, 0.45, 0.33), count: 14, pores: 0.85, distortion: 0.5, sharpness: 0.55, rough: 0.45, coat: 0.15, bump: 0.0015 }),
-  wood({ id: 'walnut', title: 'Walnut', words: ['dark', 'brown'], desc: 'Walnut: dark chocolate wood with a flowing figure and satin varnish.', color: [0.11, 0.052, 0.027], line: rgb(0.45, 0.38, 0.34), count: 9, pores: 0.45, distortion: 0.85, sharpness: 0.35, rough: 0.35, coat: 0.5, bump: 0.0008 }),
-  wood({ id: 'maple', title: 'Maple', words: ['light', 'pale', 'birch'], desc: 'Maple: pale, fine and tight grained wood with a light varnish.', color: [0.62, 0.43, 0.23], line: rgb(0.8, 0.7, 0.56), count: 22, pores: 0.12, distortion: 0.35, sharpness: 0.3, rough: 0.38, coat: 0.3, bump: 0.0004 }),
+  wood({ id: 'oak', title: 'Oak', words: ['floor', 'brown'], desc: 'Oak: warm tan boards with open pores and bold rings.', color: [0.36, 0.2, 0.085], line: rgb(0.56, 0.45, 0.33), count: 14, pores: 0.85, distortion: 0.5, sharpness: 0.55, rough: 0.45, coat: 0.15, bump: 0.0001, open: 0.2 }),
+  wood({ id: 'walnut', title: 'Walnut', words: ['dark', 'brown'], desc: 'Walnut: dark chocolate wood with a flowing figure and satin varnish.', color: [0.11, 0.052, 0.027], line: rgb(0.45, 0.38, 0.34), count: 9, pores: 0.45, distortion: 0.85, sharpness: 0.35, rough: 0.35, coat: 0.5, bump: 0.00007, open: 0.3 }),
+  wood({ id: 'maple', title: 'Maple', words: ['light', 'pale', 'birch'], desc: 'Maple: pale, fine and tight grained wood with a light varnish.', color: [0.62, 0.43, 0.23], line: rgb(0.8, 0.7, 0.56), count: 22, pores: 0.12, distortion: 0.35, sharpness: 0.3, rough: 0.38, coat: 0.3, bump: 0.00005, open: 0.45 }),
 ];
 
 // Boards about 120 mm wide. One long wood figure serves them all, slid by a different amount under each board (the grey per board

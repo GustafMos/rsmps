@@ -327,7 +327,7 @@ fn physFaces(I: RtInst, m: RtMat, uv: vec2<f32>, pl: vec3<f32>, nl: vec3<f32>) -
     let A = m.wrapA * size.xzxz;
     let y = m.wrapB.xy * size.y;
     let f = phWrapStretch(A, m.uv.x, m.ph6.z);
-    let at = phWornPos(pl, nl, A, y, m.worn);
+    let at = phWornPos(pl, A, y, m.worn);
     for (var i = 0u; i < 3u; i++) {
       let W = phWrapFace(i, nl, A, y);
       var U0 = W.P * f; var a = W.s.x * f;

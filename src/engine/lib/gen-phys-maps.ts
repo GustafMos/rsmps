@@ -34,18 +34,17 @@ fn phWrapFace(axis: u32, nl: vec3f, A: vec4f, y: vec2f) -> PhWrap {
 }
 /**
  * Worn edges (r = their radius, 0 = none): a moved, rounded corner stands in or out of the box, so where the two sides of it are
- * blended (the surface faces half way between them, nl) they would read different places of their pictures and show both, doubled.
- * There the place is taken back by how far the surface stands out of the box (the mean of the two sides' distances): on the middle
- * of the edge both then read the edge itself. Away from the blend nothing moves.
+ * blended they would read different places of their pictures and show both, doubled. There the place is taken back by how far the
+ * surface stands out of the box (the mean of the two sides' distances): on the middle of the edge both then read the edge itself.
+ * How near the middle comes from the position alone: from the rough surface's normals it wandered and drew wavy streaks.
  */
-fn phWornPos(p: vec3f, nl: vec3f, A: vec4f, y: vec2f, r: f32) -> vec3f {
+fn phWornPos(p: vec3f, A: vec4f, y: vec2f, r: f32) -> vec3f {
   if (!(r > 0.0)) { return p; }
   let rel = p - vec3f(A.z, 0.5 * (y.x + y.y), A.w);
   let d = abs(rel) - vec3f(A.x, 0.5 * (y.y - y.x), A.y);
   let R = max(8.0 * r, 0.12);
-  let n = abs(nl) + vec3f(1e-4);
-  let even = min(n, n.yzx) / max(n, n.yzx); // the pairs xy, yz, zx: 1 = half way
-  var q = smoothstep(vec3f(0.35), vec3f(1.0), even) * clamp(vec3f(1.0) + min(d, d.yzx) / R, vec3f(0.0), vec3f(1.0));
+  let off = abs(d - d.yzx); // the pairs xy, yz, zx: 0 = the middle of their edge
+  var q = (vec3f(1.0) - smoothstep(vec3f(0.0), vec3f(5.0 * r), off)) * clamp(vec3f(1.0) + min(d, d.yzx) / R, vec3f(0.0), vec3f(1.0));
   q = q / max(q.x + q.y + q.z, 1.0);
   let c = 0.5 * (d + d.yzx) * q;
   return p - sign(rel) * (c + c.zxy);
@@ -182,7 +181,7 @@ fn phPlace(pl: vec3f, nl: vec3f) {
     let A = gWrapA * gWrapSize.xzxz;
     let y = gWrapB.xy * gWrapSize.y;
     let f = phWrapStretch(A, u.mD.x, u.ph6.z);
-    let q = phWornPos(pl, nl, A, y, gWorn);
+    let q = phWornPos(pl, A, y, gWorn);
     gTap = array<PhTap, 3>(phWrapTap(0u, q, nl, A, y, f, w.x), phWrapTap(1u, q, nl, A, y, f, w.y), phWrapTap(2u, q, nl, A, y, f, w.z));
     return;
   }
