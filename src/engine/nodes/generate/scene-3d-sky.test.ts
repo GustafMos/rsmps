@@ -4,6 +4,7 @@ import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, NodeInstance, SkyValue } from '../../types';
 import scene from './scene-3d.node';
 import skyNode from './sky.node';
+import { shEval, skyHarmonics } from '../../lib/sky';
 
 const T = { timeout: 180_000 };
 let shared: ReturnType<typeof harness> | null = null;
@@ -61,6 +62,37 @@ it('a wired Sky lights the models differently from the plain light, and Sky behi
   expect(lit.at(2, 2)[3]).toBe(255); // Sky behind on: the sky is the background
   const c = litNoBg.at(48, 36);
   expect(c[3]).toBe(255);
+}, T.timeout);
+
+it('a wired picture gives the light and the preview its pixels say, and only a small copy of it is read back', async () => {
+  const t = await H();
+  const W = 128, HH = 64;
+  const color = (x: number, y: number): [number, number, number] => [x < W / 2 ? 230 : 40, y < HH / 2 ? 200 : 30, Math.round((255 * x) / W)];
+  const pic = t.fromFn(W, HH, (x, y) => [...color(x, y), 255]);
+  const g = doc([node('p', t.source(pic)), node('k', 'sky', { sky: 'own', brightness: 1 })], [wire(1, 'p', 'out', 'k', 'picture')]);
+  const reads: number[] = [];
+  const read = t.gpu.read.bind(t.gpu);
+  t.gpu.read = ((img: ImageValue, straight?: boolean) => { reads.push(img.width * img.height); return read(img, straight); }) as typeof t.gpu.read;
+  let v: SkyValue;
+  try {
+    v = (await t.evalGraph(g, 'k', { port: 'sky' })) as SkyValue;
+  } finally {
+    t.gpu.read = read as typeof t.gpu.read;
+  }
+  expect(reads.length).toBeGreaterThan(0);
+  expect(Math.max(...reads)).toBeLessThanOrEqual(64 * 32);
+  const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const data = new Float32Array(W * HH * 4);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) data.set([...color(x, y).map(lin), 1], (y * W + x) * 4);
+  const want = skyHarmonics(data, W, HH);
+  for (const d of [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1]] as const) {
+    const a = shEval(v.sh, d[0], d[1], d[2]), b = shEval(want, d[0], d[1], d[2]);
+    for (let c = 0; c < 3; c++) expect(Math.abs(a[c] - b[c])).toBeLessThan(0.01);
+  }
+  const pv = await px(g, 'k');
+  expect(pv.width).toBe(512);
+  expect(pv.at(100, 40)[0]).toBeGreaterThan(pv.at(400, 40)[0] + 60);
+  expect(pv.at(100, 40)[1]).toBeGreaterThan(pv.at(100, 220)[1] + 60);
 }, T.timeout);
 
 it('a brighter sky makes the model brighter', async () => {

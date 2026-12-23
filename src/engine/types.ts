@@ -396,6 +396,8 @@ export interface ModelBody {
 export interface SkyValue {
   kind: 'sky';
   texture: GPUTexture;
+  /** The texture is a pooled one made for this value (a wired picture): the kernel keeps it as long as the value. Absent = lib/sky.ts owns it. */
+  held?: boolean;
   width: number;
   height: number;
   /** Brightness multiplier (1 = as the picture). */

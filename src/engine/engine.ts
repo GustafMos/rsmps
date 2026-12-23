@@ -405,6 +405,8 @@ function texturesOf(v: unknown): GPUTexture[] {
     for (const m of Object.values((v as MaterialValue).maps)) if (m && !out.includes(m.texture)) out.push(m.texture);
     return out;
   }
+  // a Sky made of a wired picture (the built-in ones belong to lib/sky.ts)
+  if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'sky') return (v as SkyValue).held ? [(v as SkyValue).texture] : [];
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'sdf') {
     const pic = (v as SdfValue).picture;
     return pic ? [pic.texture] : [];

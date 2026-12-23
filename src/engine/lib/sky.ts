@@ -1,12 +1,12 @@
 import { parseHdr } from './hdr';
-import type { NodeGpu, SkyValue } from '../types';
+import type { ImageValue, NodeGpu, SkyValue } from '../types';
 
 /**
  * Skies: the light of a 360 degree picture, for the Sky node and the 3D Scene (docs/ENGINE.md "Sky wire").
  *
  * A sky is built ONCE per picture on the CPU (a mip chain of linear float16 levels, nine spherical-harmonics colours for the soft
  * light from all around, a small preview) and uploaded once per device; both are cached by `key`, so moving Brightness or Turn
- * never rebuilds anything. Directions: u = atan2(x, z) / 2pi + 0.5, v = 0.5 - asin(y) / pi, y up (the convention of the Material
+ * never rebuilds anything. A wired picture (`pictureSky`) may move, so its chain is made on the GPU. Directions: u = atan2(x, z) / 2pi + 0.5, v = 0.5 - asin(y) / pi, y up (the convention of the Material
  * node's environment picture).
  */
 
@@ -327,6 +327,64 @@ export function skyValue(gpu: NodeGpu, d: SkyData, strength: number, turnDegrees
     sh: d.sh,
     mips: d.levels.length,
   };
+}
+
+const OWN_W = 1024;
+const OWN_H = 512;
+/** Harmonics of wired pictures, by what the picture is: a still one is read back once, whatever its brightness does. */
+const ownLight = new Map<string, Promise<number[]>>();
+
+/**
+ * A sky from a wired 360 picture. A moving one is a new sky every frame, so the linear picture and its mip chain are made on the GPU;
+ * only a 64 x 32 copy is read back, for the harmonics. The texture is a pooled one and belongs to the value (`held`), like a picture's.
+ */
+export async function pictureSky(gpu: NodeGpu, pic: ImageValue, key: string, strength: number, turnDegrees: number): Promise<SkyValue> {
+  const linear = gpu.pass({
+    label: 'sky own picture',
+    size: { width: OWN_W, height: OWN_H, unit: 1 },
+    format: 'rgba16float',
+    textures: { src: pic },
+    wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(src, smp, uv, 0.0);
+  return vec4f(srgbToLinear(clamp(c.rgb / max(c.a, 1e-4), vec3f(0.0), vec3f(1.0))), 1.0);
+}`,
+  });
+  const chain = gpu.mipped(linear);
+  gpu.recycle(linear);
+  const turn = (turnDegrees * Math.PI) / 180;
+  let light = ownLight.get(key);
+  if (!light) {
+    const small = gpu.pass({
+      label: 'sky own picture light',
+      size: { width: OWN_W >> 4, height: OWN_H >> 4, unit: 1 },
+      textures: { src: chain },
+      wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(linearToSrgb(textureLoad(src, vec2i(px), 4).rgb), 1.0); }',
+    });
+    light = gpu.read(small, true).then((bytes) => skyHarmonics(panoramaFromSrgb8(bytes, small.width, small.height), small.width, small.height));
+    ownLight.set(key, light);
+    light.catch(() => ownLight.delete(key));
+    while (ownLight.size > 64) ownLight.delete(ownLight.keys().next().value as string);
+    await light;
+    gpu.recycle(small);
+  }
+  return { kind: 'sky', texture: chain.texture, held: true, width: OWN_W, height: OWN_H, strength, turn, key, sh: await light, mips: Math.log2(OWN_W) + 1 };
+}
+
+/** `skyPreviewBytes` for a sky made of a wired picture, on the GPU: a video-speed sky is not worked out by the processor. */
+export function pictureSkyPreview(gpu: NodeGpu, sky: SkyValue): ImageValue {
+  return gpu.pass({
+    label: 'sky preview',
+    size: { width: sky.width >> 1, height: sky.height >> 1, unit: 1 },
+    textures: { src: { texture: sky.texture } },
+    uniforms: { strength: sky.strength, shift: Math.round(((sky.turn / (2 * Math.PI)) % 1) * (sky.width >> 1)) },
+    wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let w = i32(textureDimensions(src, 1).x);
+  let x = ((i32(px.x) - i32(u.shift)) % w + w) % w;
+  let c = max(textureLoad(src, vec2i(x, i32(px.y)), 1).rgb * u.strength, vec3f(0.0));
+  let t = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  return vec4f(linearToSrgb(clamp(t, vec3f(0.0), vec3f(1.0))), 1.0);
+}`,
+  });
 }
 
 /** A tone-mapped 8-bit preview of the panorama (straight rgba, 512 x 256), as the Sky node shows it. Turn moves the picture sideways. */

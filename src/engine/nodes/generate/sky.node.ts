@@ -1,15 +1,14 @@
 import { defineNode } from '../../define';
-import { buildSkyData, loadBuiltInSky, panoramaFromSrgb8, skyData, SKY_CHOICES, skyPreviewBytes, skyValue } from '../../lib/sky';
+import { loadBuiltInSky, pictureSky, pictureSkyPreview, skyData, SKY_CHOICES, skyPreviewBytes, skyValue } from '../../lib/sky';
 
 const OWN = 'own';
-const OWN_W = 1024;
-const OWN_H = 512;
 
 /**
  * Sky: a 360 degree picture of light. It does nothing alone but give a Sky wire to the 3D Scene, which then lights its models
  * from all around (soft light, reflections, a tone map) and can show it as the background. Built-in skies are CC0 Poly Haven
  * HDRIs (public/skies) and a studio made in code; "Your own picture" turns any panorama picture into one.
- * The expensive work (reading the file, the mip chain, the harmonics, the GPU upload) happens once per picture (lib/sky.ts).
+ * The expensive work (reading the file, the mip chain, the harmonics, the GPU upload) happens once per built-in sky; a wired picture is worked out on
+ * the GPU (lib/sky.ts).
  */
 export default defineNode({
   id: 'sky',
@@ -47,34 +46,19 @@ export default defineNode({
   },
   async render(ctx) {
     const p = ctx.params;
-    const device = ctx.gpu.device;
-    let data;
     if (p.sky === OWN && ctx.in.picture) {
-      const pic = ctx.in.picture;
-      // by what arrived, not by the wiring: a moving picture is a new sky every frame, a still one is built once
-      const key = `own:${ctx.inputKey?.('picture') || ctx.inputSignature('picture')}`;
-      data = await skyData(key, async () => {
-        // shrink on the GPU first (a 360 picture can be huge), then read the small copy
-        const small = ctx.gpu.pass({
-          label: 'sky own picture',
-          size: { width: OWN_W, height: OWN_H },
-          textures: { src: pic },
-          wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',
-        });
-        const bytes = await ctx.gpu.read(small, true);
-        ctx.gpu.recycle(small);
-        return buildSkyData(key, panoramaFromSrgb8(bytes, OWN_W, OWN_H), OWN_W, OWN_H);
-      });
-    } else {
-      const choice = SKY_CHOICES.find((c) => c.id === p.sky) ?? SKY_CHOICES[0];
-      const app = ctx.host.appFile?.bind(ctx.host);
-      const read = app && (async (file: string) => {
-        const bytes = await app(`skies/${file}`);
-        if (!bytes) throw new Error(`The sky "${choice.label}" could not be loaded (file not found).`);
-        return bytes;
-      });
-      data = await skyData(choice.id, () => loadBuiltInSky(choice, read));
+      // by what arrived, not by the wiring: a moving picture is a new sky every frame
+      const own = await pictureSky(ctx.gpu, ctx.in.picture, `own:${ctx.inputKey?.('picture') || ctx.inputSignature('picture')}`, p.brightness, p.turn);
+      return { sky: own, image: ctx.wants('image') ? pictureSkyPreview(ctx.gpu, own) : null };
     }
+    const choice = SKY_CHOICES.find((c) => c.id === p.sky) ?? SKY_CHOICES[0];
+    const app = ctx.host.appFile?.bind(ctx.host);
+    const read = app && (async (file: string) => {
+      const bytes = await app(`skies/${file}`);
+      if (!bytes) throw new Error(`The sky "${choice.label}" could not be loaded (file not found).`);
+      return bytes;
+    });
+    const data = await skyData(choice.id, () => loadBuiltInSky(choice, read));
     const sky = skyValue(ctx.gpu, data, p.brightness, p.turn);
     let image = null;
     if (ctx.wants('image')) {
