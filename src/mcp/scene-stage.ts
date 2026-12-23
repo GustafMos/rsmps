@@ -423,7 +423,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   /** Where a camera stands and looks, in scene units. */
   const place = (cam: CameraDef, id: string, label: string) => {
     const lens = cam.lens ? clamp(cam.lens, 8, 300) : 0;
-    const fov = lens ? r4((2 * Math.atan(12 / lens) * 180) / Math.PI) : 30;
+    const fov = lens ? r4(Math.max(5, (2 * Math.atan(12 / lens) * 180) / Math.PI)) : 30;
     const look = typeof cam.to === 'string' ? cam.to : cam.follow;
     // with "follow", a point in "to" is how far to aim from that part, not a place
     const aside = cam.follow && Array.isArray(cam.to) ? (cam.to as V3) : null;

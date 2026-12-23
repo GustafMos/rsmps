@@ -167,3 +167,36 @@ describe('make_scene change', () => {
     expect(tuned.knob.look).toEqual({ base: 'chrome', roughness: 0.4 });
   });
 });
+
+describe('make_scene copies along a line', () => {
+  const line = async (copies: Record<string, unknown>) => {
+    const m = await made({ parts: { stitch: { recipe: 'box 0.2 0.1 0.8', look: 'clay', copies: copies as never } } });
+    return JSON.parse(m.nodes.find((n) => n.type === 'model-array')!.params.list as string) as [number, number, number, number | number[], number][];
+  };
+
+  it('stands them every so far, turned the way the line goes', async () => {
+    const rows = await line({ along: [[0, 0, 0], [10, 0, 0], [10, 0, 5]], every: 5 });
+    expect(rows.map((r) => [r[0], r[2], r[3]])).toEqual([[0, 0, 90], [5, 0, 90], [10, 0, 90], [10, 5, 0]]);
+  });
+
+  it('spreads a count from end to end, round a closed line without doubling its start, and tips on slopes', async () => {
+    const square = [[0, 0, 0], [4, 0, 0], [4, 0, 4], [0, 0, 4], [0, 0, 0]];
+    expect(await line({ along: square, count: 4 })).toHaveLength(4);
+    expect(await line({ along: square, every: 4 })).toHaveLength(4);
+    const up = await line({ along: [[0, 0, 0], [0, 3, 3]], count: 2 });
+    expect(up[1][1]).toBeCloseTo(3, 1);
+    expect((up[1][3] as number[])[0]).toBeCloseTo(-45, 2);
+  });
+});
+
+describe('make_scene copies along a line, facing', () => {
+  it('points each copy\'s +z along the line, up slopes too', async () => {
+    // a flag reaching 1 toward +z from its own 0 0 0
+    const m = await made({ parts: { flag: { recipe: 'box 0.1 0.1 1 | at 0 0 0.5', look: 'clay', copies: { along: [[0, 0, 0], [10, 10, 0]], count: 2 } } } });
+    const said = m.r.ok ? m.r.text.split('\n').find((l) => l.startsWith('- flag'))! : '';
+    const [lo, hi] = said.split(';').pop()!.split('..').map((s) => s.trim().split(' ').map(Number));
+    expect(lo[0]).toBeGreaterThan(-0.1);
+    expect(hi[0]).toBeCloseTo(10 + Math.SQRT1_2, 0);
+    expect(hi[1]).toBeCloseTo(10 + Math.SQRT1_2, 0);
+  });
+});
