@@ -588,19 +588,25 @@ fn main(@builtin(local_invocation_index) y: u32) {
 }
 `;
 
-const tables = new WeakMap<GPUDevice, Map<GPUTexture, GPUTexture>>();
+const tables = new WeakMap<GPUDevice, Map<string, GPUTexture>>();
+/** Tables kept at once: a sky made of a moving picture is a new one every frame. */
+const MAX_TABLES = 12;
 
 /**
  * The table of a Sky picture's bright parts: 128 x 65, r32float. Rows 0 to 63: the running sum across the row of the texels' brightness (weighted by the
  * sine of the height angle), ending in 1; row 64: the running sum over the rows (the first 64 numbers, ending in 1). Made on the graphics card from the
- * mip of the picture that is about 128 wide (nothing is read back), once per sky texture; freed by rtDispose.
+ * mip of the picture that is about 128 wide (nothing is read back), once per sky (`key`); the oldest are freed past a dozen, all by rtDispose.
  */
 export async function skyTable(gpu: NodeGpu, sky: SkyValue): Promise<GPUTexture> {
   const dev = gpu.device;
   let per = tables.get(dev);
   if (!per) tables.set(dev, (per = new Map()));
-  const have = per.get(sky.texture);
-  if (have) return have;
+  const have = per.get(sky.key);
+  if (have) {
+    per.delete(sky.key);
+    per.set(sky.key, have);
+    return have;
+  }
   const level = Math.max(0, Math.min(Math.max(1, sky.mips) - 1, Math.round(Math.log2(Math.max(1, sky.width) / RT_SKY_COLS))));
   const w = Math.max(1, sky.width >> level), h = Math.max(1, sky.height >> level);
   const rows = RT_SKY_ROWS + 1;
@@ -623,7 +629,12 @@ export async function skyTable(gpu: NodeGpu, sky: SkyValue): Promise<GPUTexture>
   await dev.queue.onSubmittedWorkDone();
   gpu.releaseScratch(ub);
   gpu.destroyBuffer(buf);
-  per.set(sky.texture, tex);
+  per.set(sky.key, tex);
+  while (per.size > MAX_TABLES) {
+    const old = per.keys().next().value as string;
+    gpu.destroyTexture(per.get(old)!);
+    per.delete(old);
+  }
   return tex;
 }
 

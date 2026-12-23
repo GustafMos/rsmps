@@ -1,13 +1,13 @@
 import { parseHdr } from './hdr';
-import type { NodeGpu, SkyValue } from '../types';
+import type { ImageValue, NodeGpu, SkyValue } from '../types';
 
 /**
  * Skies: the light of a 360 degree picture, for the Sky node and the 3D Scene (docs/ENGINE.md "Sky wire").
  *
  * A sky is built ONCE per picture on the CPU (a mip chain of linear float16 levels, nine spherical-harmonics colours for the soft
  * light from all around, a small preview) and uploaded once per device; both are cached by `key`, so moving Brightness or Turn
- * never rebuilds anything. Directions: u = atan2(x, z) / 2pi + 0.5, v = 0.5 - asin(y) / pi, y up (the convention of the Material
- * node's environment picture).
+ * never rebuilds anything. A wired picture may move, so all of its sky is made on the GPU (`pictureSky`). Directions:
+ * u = atan2(x, z) / 2pi + 0.5, v = 0.5 - asin(y) / pi, y up (the convention of the Material node's environment picture).
  */
 
 export interface SkyChoice {
@@ -327,6 +327,102 @@ export function skyValue(gpu: NodeGpu, d: SkyData, strength: number, turnDegrees
     sh: d.sh,
     mips: d.levels.length,
   };
+}
+
+const OWN_W = 1024;
+const OWN_H = 512;
+/**
+ * `skyHarmonics` as a pass over a small level of the panorama: 9 texels of rgb (w unused), then one texel whose first number is the
+ * even light a Material gets (`skyEvenLight`). As a 32-bit float row it can be copied straight into a uniform buffer.
+ */
+const LIGHT_WGSL = `const LOBE = array<f32, 9>(1.0, 0.6666667, 0.6666667, 0.6666667, 0.25, 0.25, 0.25, 0.25, 0.25);
+fn basis(k: i32, d: vec3f) -> f32 {
+  switch k {
+    case 0: { return 0.282095; }
+    case 1: { return 0.488603 * d.y; }
+    case 2: { return 0.488603 * d.z; }
+    case 3: { return 0.488603 * d.x; }
+    case 4: { return 1.092548 * d.x * d.y; }
+    case 5: { return 1.092548 * d.y * d.z; }
+    case 6: { return 0.315392 * (3.0 * d.z * d.z - 1.0); }
+    case 7: { return 1.092548 * d.x * d.z; }
+    default: { return 0.546274 * (d.x * d.x - d.y * d.y); }
+  }
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let k = i32(px.x);
+  let term = select(k, 0, k == 9);
+  let level = i32(u.level);
+  let dim = vec2i(textureDimensions(src, level));
+  let size = vec2f(dim);
+  var sum = vec3f(0.0);
+  for (var j = 0; j < dim.y; j++) {
+    let lat = (0.5 - (f32(j) + 0.5) / size.y) * PI;
+    let dw = cos(lat) * (2.0 * PI / size.x) * (PI / size.y);
+    for (var i = 0; i < dim.x; i++) {
+      let lon = ((f32(i) + 0.5) / size.x - 0.5) * 2.0 * PI;
+      let d = vec3f(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+      sum += textureLoad(src, vec2i(i, j), level).rgb * (basis(term, d) * dw);
+    }
+  }
+  sum *= LOBE[term];
+  if (k < 9) { return vec4f(sum, 1.0); }
+  let c = max((sum.r + sum.g + sum.b) / 3.0 * u.strength, 0.0);
+  let t = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+  return vec4f(clamp(linearToSrgb(vec3f(t)).r * 0.9, 0.3, 0.75), 0.0, 0.0, 1.0);
+}`;
+
+/** The even light a Material gets from a sky: its overall brightness as shown, held to a sensible range. */
+export function skyEvenLight(sh: readonly number[], strength: number): number {
+  const avg = (sh[0] + sh[1] + sh[2]) / 3 * 0.282095 * 3.5449 * strength;
+  return Math.min(0.75, Math.max(0.3, skyToDisplay(avg) * 0.9));
+}
+
+/**
+ * A sky from a wired 360 picture. A moving one is a new sky every frame, so the linear picture and its mip chain are made on the GPU;
+ * and so are the harmonics (`light`): nothing is read back, so playing never waits for the graphics card. Both textures are pooled ones
+ * and belong to the value, like a picture's.
+ */
+export function pictureSky(gpu: NodeGpu, pic: ImageValue, key: string, strength: number, turnDegrees: number): SkyValue {
+  const linear = gpu.pass({
+    label: 'sky own picture',
+    size: { width: OWN_W, height: OWN_H, unit: 1 },
+    format: 'rgba16float',
+    textures: { src: pic },
+    wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(src, smp, uv, 0.0);
+  return vec4f(srgbToLinear(clamp(c.rgb / max(c.a, 1e-4), vec3f(0.0), vec3f(1.0))), 1.0);
+}`,
+  });
+  const chain = gpu.mipped(linear);
+  gpu.recycle(linear);
+  const light = gpu.pass({
+    label: 'sky own picture light',
+    size: { width: 10, height: 1, unit: 1 },
+    format: 'rgba32float',
+    textures: { src: chain },
+    uniforms: { level: 4, strength },
+    wgsl: LIGHT_WGSL,
+  });
+  const turn = (turnDegrees * Math.PI) / 180;
+  return { kind: 'sky', texture: chain.texture, light: light.texture, width: OWN_W, height: OWN_H, strength, turn, key, mips: Math.log2(OWN_W) + 1 };
+}
+
+/** `skyPreviewBytes` for a sky made of a wired picture, on the GPU: a video-speed sky is not worked out by the processor. */
+export function pictureSkyPreview(gpu: NodeGpu, sky: SkyValue): ImageValue {
+  return gpu.pass({
+    label: 'sky preview',
+    size: { width: sky.width >> 1, height: sky.height >> 1, unit: 1 },
+    textures: { src: { texture: sky.texture } },
+    uniforms: { strength: sky.strength, shift: Math.round(((sky.turn / (2 * Math.PI)) % 1) * (sky.width >> 1)) },
+    wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let w = i32(textureDimensions(src, 1).x);
+  let x = ((i32(px.x) - i32(u.shift)) % w + w) % w;
+  let c = max(textureLoad(src, vec2i(x, i32(px.y)), 1).rgb * u.strength, vec3f(0.0));
+  let t = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  return vec4f(linearToSrgb(clamp(t, vec3f(0.0), vec3f(1.0))), 1.0);
+}`,
+  });
 }
 
 /** A tone-mapped 8-bit preview of the panorama (straight rgba, 512 x 256), as the Sky node shows it. Turn moves the picture sideways. */
