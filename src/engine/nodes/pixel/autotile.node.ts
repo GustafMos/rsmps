@@ -21,7 +21,7 @@ export default defineNode({
     'Builds a full terrain tileset from five source pieces drawn in a row (center, edge, outer corner, inner corner, single): the 47-tile "blob" set or the 16-tile edge set, laid out in a documented grid. Every tile is put together from quarter tiles of the pieces, turned by whole quarter turns, so the pieces must be drawn with the edge on top and the corners at the top left. ' +
     'Pair it with Tilemap to paint a terrain picture from a mask.',
   guide: {
-    does: 'Builds a full terrain tileset from five source pieces drawn in a row (center, edge, outer corner, inner corner, single): the 47-tile "blob" set or the 16-tile edge set, laid out in a.',
+    does: 'Builds a full terrain tileset from five source pieces drawn in a row: the 47-tile "blob" set or the 16-tile edge set.',
     steps: [
       'Wire a picture into Pieces.',
       'Change Input, Tileset and Tile size in the panel until it looks right. Input: Five equal squares in one row: center, edge, outer corner, inner corner, single.',

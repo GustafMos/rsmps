@@ -3,6 +3,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createRegistry } from '../cli/nodes';
 import { createPictureRenderer } from '../cli/picture';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { anyFiles, folderFiles } from './files';
 import { validateGraph } from '../engine/graph';
 import { gogglesGraph } from '../io/templates-goggles';
 import { LOOKS, lookParams } from './looks';
@@ -30,7 +34,7 @@ const goggles = {
 
 async function client(opts: Partial<ServerOptions>): Promise<Client> {
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(registry, { appUrl: ctx.appUrl, allowFiles: false, ...opts }).connect(a);
+  await createMcpServer(registry, { appUrl: ctx.appUrl, ...opts }).connect(a);
   const c = new Client({ name: 't', version: '1' });
   await c.connect(b);
   return c;
@@ -106,7 +110,7 @@ describe('the server', () => {
   const picture = createPictureRenderer(registry);
 
   it('hosted: makes scenes without a picture and has no render_picture', async () => {
-    const c = await client({ allowFiles: false, picture });
+    const c = await client({ picture });
     const names = (await c.listTools()).tools.map((t) => t.name);
     expect(names).toContain('make_scene');
     expect(names).not.toContain('render_picture');
@@ -114,7 +118,7 @@ describe('the server', () => {
     expect((res.content as Content[]).map((x) => x.type)).toEqual(['text']);
   });
   it('local: render_picture returns a PNG', async () => {
-    const c = await client({ allowFiles: true, picture });
+    const c = await client({ files: anyFiles(), local: true, picture });
     expect((await c.listTools()).tools.map((t) => t.name)).toContain('render_picture');
     const graph = { nodes: [{ id: 'o', type: 'object-3d' }, { id: 'out', type: 'image-out' }], wires: ['o.image -> out.image'] };
     const res = await c.callTool({ name: 'render_picture', arguments: { graph, size: 128, time: [0, 1] } });
@@ -126,15 +130,44 @@ describe('the server', () => {
   }, 60000);
   it('render_picture never loads from an address in the graph', async () => {
     let drawn: { type: string; bypass?: boolean }[] = [];
-    const c = await client({ allowFiles: true, picture: async (g) => ((drawn = g.nodes), { png: new Uint8Array([1]), width: 1, height: 1, warnings: [] }) });
+    const c = await client({ files: anyFiles(), local: true, picture: async (g) => ((drawn = g.nodes), { png: new Uint8Array([1]), width: 1, height: 1, warnings: [] }) });
     const graph = { nodes: [{ id: 'web', type: 'url-in', params: { url: 'https://example.com/a.png' } }, { id: 'out', type: 'image-out' }], wires: ['web.image -> out.image'] };
     const res = await c.callTool({ name: 'render_picture', arguments: { graph } });
     expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
     expect(drawn.find((n) => n.type === 'url-in')!.bypass).toBe(true);
     expect((res.content as Content[])[0].text).toContain('example.com');
   });
+  it('render_picture save_to keeps a .png in the chosen folder, and says when it cannot', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rsmps-save-')));
+    let folder: string | null = dir;
+    const asked: unknown[] = [];
+    const c = await client({ files: folderFiles(() => folder), local: true, picture: async (_g, o) => (asked.push(o.size, o.maxSize), { png: new Uint8Array([1, 2]), width: 1, height: 1, warnings: [] }) });
+    expect(c.getInstructions()).toContain('render_picture save_to');
+    const graph = { nodes: [{ id: 'o', type: 'object-3d' }, { id: 'out', type: 'image-out' }], wires: ['o.image -> out.image'] };
+    const call = async () => (await c.callTool({ name: 'render_picture', arguments: { graph, save_to: 'card' } })).content as Content[];
+    expect((await call())[0].text).toContain(`Saved ${join(dir, 'card.png')}`);
+    expect([...readFileSync(join(dir, 'card.png'))]).toEqual([1, 2]);
+    expect(asked).toEqual([1920, 4096]);
+    folder = null;
+    const none = await call();
+    expect(none[0].text).toContain('Settings > AI assistant > Folder');
+    expect(none.some((x) => x.type === 'image')).toBe(true);
+    const built = (await c.callTool({ name: 'build_graph', arguments: { ...graph, save_to: 'p' } })).content as Content[];
+    expect(built[0].text).toContain('#g=');
+    expect(built[0].text).toContain('Settings > AI assistant > Folder');
+    rmSync(dir, { recursive: true, force: true });
+  });
+  it('local without files: pictures inline, save_to says it was not saved', async () => {
+    const c = await client({ local: true, picture: async () => ({ png: new Uint8Array([1]), width: 1, height: 1, warnings: [] }) });
+    const tool = (await c.listTools()).tools.find((t) => t.name === 'render_picture')!;
+    expect(Object.keys(tool.inputSchema.properties!)).not.toContain('save_to');
+    expect(c.getInstructions()).not.toContain('render_picture save_to');
+    const res = await c.callTool({ name: 'make_scene', arguments: { parts: { a: { recipe: 'sphere 1' } }, save_to: 'x' } });
+    expect((res.content as Content[])[0].text).toContain('does not write files');
+    expect((res.content as Content[]).some((x) => x.type === 'image')).toBe(true);
+  });
   it('says so plainly without a GPU', async () => {
-    const c = await client({ allowFiles: true, picture: createPictureRenderer(registry, { device: () => Promise.reject(new Error('none')) }) });
+    const c = await client({ files: anyFiles(), local: true, picture: createPictureRenderer(registry, { device: () => Promise.reject(new Error('none')) }) });
     const res = await c.callTool({ name: 'make_scene', arguments: { parts: { a: { recipe: 'sphere 1' } } } });
     expect((res.content as Content[])[0].text).toContain('no usable graphics');
     expect(res.isError).toBeFalsy();

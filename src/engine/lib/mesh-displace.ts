@@ -43,7 +43,8 @@ export interface DisplaceSettings {
   offset: [number, number];
   turn: number;
   place: 'box' | 'uv' | 'front' | 'wrap';
-  grain: 'x' | 'y' | 'z';
+  /** 'piece' that lib/mesh-pieces.ts left alone reads as X. */
+  grain: 'x' | 'y' | 'z' | 'piece';
   frame: 'scene' | 'object';
   /** The part's size along its own axes. */
   size: [number, number, number];
@@ -1269,7 +1270,8 @@ const made = new WeakSet<ParsedModel>();
 
 const reliefOf = (q: ModelPart): ImageValue | null => (q.catcher || !q.mesh.triangleCount || q.matrix.length !== 16 || made.has(q.mesh) ? null : (q.material?.maps.relief ?? null));
 
-function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings {
+/** Where a Material's pictures sit on a part placed by `matrix`, as the settings `placement` takes. */
+export function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings {
   const p = m.phys!;
   const size = [0, 1, 2].map((c) => Math.round(Math.hypot(matrix[c * 4], matrix[c * 4 + 1], matrix[c * 4 + 2]) * 1e5) / 1e5) as [number, number, number];
   return {

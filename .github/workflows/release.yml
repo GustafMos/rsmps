@@ -15,6 +15,8 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'src/mcp/files*'
+      - 'src/draw/**'
       - '.github/workflows/release.yml'
       # dependency changes can break packaging (electron-builder unpacks with tar), so they are checked too
       - 'package-lock.json'
@@ -87,6 +89,8 @@ jobs:
           if ((Cam 'status') -ne 'not-registered') { throw 'expected not-registered after unregister' }
       # No GPU tests here: the runners have no GPU. The GPU suite runs in ci.yml.
       - run: npm run typecheck
+      # The folder an AI assistant may save into: paths and links differ per system, so its limits are tested on each one.
+      - run: npx vitest run src/mcp/files.test.ts desktop/mcp/mcp.test.mjs desktop/draw.test.mjs
       - run: npm run build
       - name: Package (unsigned)
         if: env.HAS_SIGNING != 'true'

@@ -6,7 +6,7 @@ import { createPictureRenderer } from '../cli/picture';
 import { validateGraph } from '../engine/graph';
 import { lookParams } from './looks';
 import { ROOM_EXAMPLE, VILLAGE_EXAMPLE, sceneReference } from './scene-page';
-import { mergeChange, type SceneInput } from './scene-request';
+import { mergeChange, TOP_KEYS, type SceneInput } from './scene-request';
 import { FIT, lampParams } from './scene-stage';
 import { makeScene, type SceneResult } from './scene-tool';
 import { createMcpServer } from './server';
@@ -116,6 +116,17 @@ describe('make_scene: the full request', () => {
     expect(p(set, 'sky')).toMatchObject({ sky: 'sunset' });
   });
 
+  it('the Studio lights the models but only its plain grey stands behind them', async () => {
+    for (const sky of [undefined, 'studio', { sky: 'studio', brightness: 0.3 }]) {
+      const r = await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, ...(sky ? { sky: sky as never } : {}) });
+      expect(p(r, 'scene').skyBehind).toBe(false);
+      expect(wired(r, 'sky.sky', 'scene.sky') && wired(r, 'backdrop.image', 'behind.background')).toBe(true);
+    }
+    // a photographed sky is a place, and a sea needs its horizon
+    expect(p(await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, sky: 'sunset' }), 'scene').skyBehind ?? true).toBe(true);
+    expect(p(await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, sea: {} }), 'scene').skyBehind ?? true).toBe(true);
+  });
+
   it('the focus follows a moving part and a moving camera; a still one keeps its number', async () => {
     const car = { ...box, path: { points: [[0, 0, -60], [0, 0, 60]] } };
     const r = await made({ parts: { car, rock: { ...box, at: [30, 0, 0] } }, camera: { from: [0, 30, -150], to: 'rock', focus: 'car', blur: 0.4 } });
@@ -207,11 +218,14 @@ describe('make_scene: the full request', () => {
 
   it('over MCP: a small description, the request kept beside a saved graph', async () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
-    await createMcpServer(registry, { appUrl: ctx.appUrl, allowFiles: false }).connect(a);
+    await createMcpServer(registry, { appUrl: ctx.appUrl }).connect(a);
     const c = new Client({ name: 't', version: '1' });
     await c.connect(b);
     const tool = (await c.listTools()).tools.find((t) => t.name === 'make_scene')!;
     expect(tool.description!.length).toBeLessThan(900);
+    // a request word missing here is dropped without a word before make_scene sees it (the left out ones need a renderer or files)
+    const words = Object.keys(tool.inputSchema.properties ?? {});
+    expect(TOP_KEYS.filter((k) => !words.includes(k) && !['picture', 'picture_size', 'save_to'].includes(k))).toEqual([]);
     const page = await c.callTool({ name: 'handbook', arguments: { page: 'scene' } });
     expect((page.content as { text: string }[])[0].text).toContain('MAKE_SCENE');
   });

@@ -2,7 +2,7 @@
 
 _Pixel Art_
 
-Builds a full terrain tileset from five source pieces drawn in a row (center, edge, outer corner, inner corner, single): the 47-tile "blob" set or the 16-tile edge set, laid out in a.
+Builds a full terrain tileset from five source pieces drawn in a row: the 47-tile "blob" set or the 16-tile edge set.
 
 ## How to use
 

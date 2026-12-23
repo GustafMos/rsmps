@@ -246,6 +246,11 @@ export interface FaceValue {
 export interface ModelPart {
   /** Optional name the source gave this part (a mesh or object name in a file), shown in lists; absent = "Part N". */
   name?: string;
+  /**
+   * The id path of the node that made the part (`group/node` inside groups). The engine stamps it on the parts of a node's model result that
+   * have none, so a node that spreads an input part keeps it. Used to name unnamed parts after their node (lib/model-save.ts `namedParts`).
+   */
+  from?: string;
   /** Triangles, normals, uvs, colours, materials (and textures) in the model's own space. Never mutate it. */
   mesh: ParsedModel;
   /** Model -> scene transform, column-major 4x4 (16 numbers), in the scene units the 3D nodes share. */
@@ -575,7 +580,7 @@ export interface MaterialPhys {
   /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
   mapFrame?: 'scene' | 'object';
   mapPlace?: 'box' | 'uv' | 'front' | 'wrap';
-  mapGrain?: 'x' | 'y' | 'z';
+  mapGrain?: 'x' | 'y' | 'z' | 'piece';
   /** Degrees. */
   mapTurn?: number;
   /** Set with `maps.relief`: the surface is moved (lib/mesh-displace.ts); 'both' also keeps the shape's own normals and bumps them. */

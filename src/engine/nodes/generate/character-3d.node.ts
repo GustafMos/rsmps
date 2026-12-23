@@ -5,7 +5,7 @@ import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
 import { qConj, qMul, restFacing, restRotation, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
-import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
+import { applyPose, fitToRestPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
 import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model-value';
@@ -97,6 +97,8 @@ export default defineNode({
     clip: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Animation number', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0 && p.playAnimation === true, hint: 'Which animation of the file to play (1 = the first).' },
     // absent = off: a saved character with a Motion keeps the half turn it had
     ahead: { type: 'bool', default: true, absent: false, label: 'Face the way ahead', group: 'Place', advanced: true, hint: 'With a Motion wired: the character faces where it is going. Off: turned the other way round.' },
+    // absent = off: a saved character that was made bigger by hand keeps its size
+    restFit: { type: 'bool', default: true, absent: false, label: 'Correct size', group: 'Place', advanced: true, visibleIf: (p) => (p.character as string[]).length > 0, hint: 'Some files keep the body in centimetres and the bones in metres, and came out about 100 times too small. On: such a character gets its real size. Other files are not changed.' },
     posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Place', hint: 'Scene units.' },
     posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', group: 'Place', hint: 'Up is positive.' },
     posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.' },
@@ -167,7 +169,9 @@ export default defineNode({
     if (ctx.in.parts && own) ctx.note('Body parts are for the mannequin: empty "Character" to use them');
     const partLabel = (own && assetBaseName(ctx.host.assetInfo(p.character[ctx.item.index % p.character.length])?.name)) || (own ? 'Character' : 'Mannequin');
     const loaded = own ? await loadParsedModel(ctx.host, p.character[ctx.item.index % p.character.length]) : null;
-    const model: ParsedModel = loaded ? loaded.model : mannequin().model;
+    const fit = loaded ? fitToRestPose(loaded.model) : null;
+    if (loaded && fit !== loaded.model && !p.restFit) ctx.note('This file is drawn far off its real size: turn on "Correct size" in Advanced settings');
+    const model: ParsedModel = loaded ? (p.restFit ? fit! : loaded.model) : mannequin().model;
     const r = rigged(model, own ? undefined : { slots: mannequin().map, source: 'names' });
     const pose = ctx.in.pose ?? null;
     const sk = r.skeleton;
@@ -327,7 +331,7 @@ export default defineNode({
       // move with the pose (triangles, uvs, colours, materials) is shared. `liveKey` lets a renderer reuse one GPU buffer for it.
       settle();
       applyPose(sk);
-      const { rig: _r, skin: _s, clips: _c, morph: _m, ...rest } = sk.posed;
+      const { rig: _r, skin: _s, clips: _c, morph: _m, restPositions: _p, ...rest } = sk.posed;
       const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
       const part = namedPart(modelPart(mesh, base, ctx.time), partLabel);
       // the body of this pose for nodes that dress or drape it (Cape, Cloth): the same pieces as the Solid, placed with the part's own matrix

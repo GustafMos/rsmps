@@ -35,6 +35,8 @@ Usage
                                                measure 3D shapes written as recipes ("rsmps model help": the language)
   rsmps model  scene <spec.json> --out <file.rsmps.json> [--picture out.png]
                                                parts with recipes and looks -> a finished 3D project (the make_scene tool; docs/CLI.md)
+  rsmps model  save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--scale <metres per unit>]
+                                               a project's 3D as one .glb file with its look (docs/CLI.md)
   rsmps formats [--json]                       every output format, who writes it, and whether it works on this machine
   rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (--help)
 
@@ -230,7 +232,9 @@ async function cmdMcp(argv: string[]): Promise<number> {
   const { startStdio, startHttp, DEFAULT_APP_URL } = await import('../mcp/server');
   const http = one(p, 'http');
   const picture = http === undefined ? (await import('./picture')).createPictureRenderer(createRegistry()) : undefined;
-  const opts = { appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL, allowFiles: http === undefined, picture };
+  // files and "last" only for one person on this computer, not for a server reached over HTTP
+  const files = http === undefined ? (await import('../mcp/files')).anyFiles() : undefined;
+  const opts = { appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL, files, local: http === undefined, picture };
   if (http !== undefined) {
     const port = Number(http);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--http needs a port number, for example: rsmps mcp --http 8787');
@@ -247,8 +251,9 @@ async function cmdModel(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === 'scene') return cmdScene(rest);
+  if (sub === 'save') return (await import('./model-save')).cmdModelSave(rest);
   const p = parseArgs(rest, { gap: { value: true, repeat: true }, preview: { value: true }, view: { value: true }, size: { value: true } });
-  if (sub !== 'check' || !p.positionals.length) throw new Error('Usage: rsmps model check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]  (or: model scene, model help)');
+  if (sub !== 'check' || !p.positionals.length) throw new Error('Usage: rsmps model check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]  (or: model scene, model save, model help)');
   const view = one(p, 'view') ?? 'four';
   if (view !== 'iso' && view !== 'four') throw new Error('--view expects iso or four.');
   const parts: Record<string, string> = {};

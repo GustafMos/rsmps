@@ -2,7 +2,7 @@
 
 _Pixel Art_
 
-The usual pixel-art clean-up after scaling a picture down: hard alpha (no half-transparent edge pixels), stray single pixels removed, one-pixel holes filled, the colors of leftover.
+Cleans up pixel art after scaling a picture down: hard edges, no stray single pixels, small holes filled.
 
 ## How to use
 

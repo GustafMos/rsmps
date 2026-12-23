@@ -2,7 +2,7 @@
 
 _Pixel Art_
 
-Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an.
+Adds a hard-pixel shadow behind a sprite: a drop shadow, a shadow lying on the ground, or a blob under the feet.
 
 ## How to use
 

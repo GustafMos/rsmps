@@ -2,7 +2,7 @@
 
 _Pixel Art_
 
-Keeps a picture on a palette: every pixel snaps to the nearest palette color (measured in OKLab), or the pixels that are off the palette are painted magenta so you can find them, or.
+Keeps a picture on a palette: every pixel snaps to the nearest palette color, or the pixels that are off it are marked.
 
 ## How to use
 

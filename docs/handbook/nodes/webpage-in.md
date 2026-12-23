@@ -41,6 +41,14 @@ Nothing goes in: this node makes its result by itself.
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Sound](../wires/audio.md): Sound.
 
+## Known limitations
+
+Works only in the desktop app: a web page is not allowed to draw another site.
+
+Live preview only: it cannot be exported or recorded.
+
+At most 8 web pages at once.
+
 ## Connect next
 
 - [Merge](merge.md)

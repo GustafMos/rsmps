@@ -421,6 +421,7 @@ export const createIo: CreateIo = async () => {
         return new Blob(encodeAudioOwn(audioRow('wav')!, pcm) as BlobPart[], { type: 'audio/wav' });
       },
     },
+    exclusive: (fn) => gate.exclusive(fn),
     async evaluate(graph, node, opts = {}) {
       const req: EvalRequest = {
         graph,
@@ -436,10 +437,12 @@ export const createIo: CreateIo = async () => {
       if (!opts.use) {
         const r = await gate.evaluate(req);
         opts.onVaries?.(!!r.varies);
+        opts.onErrors?.(r.errors);
         return r.value;
       }
       const res = await gate.evaluateHeld(req);
       try {
+        opts.onErrors?.(res.errors);
         await opts.use(res.value);
       } finally {
         gate.drop(res);

@@ -736,7 +736,7 @@ export class Engine {
       if (entry) {
         entry.lastUsed = this.tick;
         this.gpu.fence();
-        return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map(), still: true, ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+        return { value: this.stampedOutputs(fast.node, entry.outputs)[fast.port] ?? null, errors: new Map(), timings: new Map(), still: true, ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
       }
     }
     this.feedbackRan.clear();
@@ -834,7 +834,7 @@ export class Engine {
     let target: { node: string; port: string | undefined } | null = { node: req.node, port: req.port };
     if (view) target = resolveFlatTarget(view, req.node, req.port, () => undefined);
     const node = target && target.node ? scope.nodes.get(target.node) : undefined;
-    let made: { result: NodeResult; port: string } | null = null;
+    let made: { result: NodeResult; port: string; node: string } | null = null;
     let varies = false;
     scope.rootNode = node?.id;
     scope.rootPort = target?.port ?? (node ? (defOf(this.registry, node)?.previewOutput ?? Object.keys(defOf(this.registry, node)?.outputs ?? {})[0]) : undefined);
@@ -862,7 +862,7 @@ export class Engine {
       if (def && result) {
         const port = target?.port ?? def.previewOutput ?? Object.keys(def.outputs)[0];
         value = port ? (result.outputs[port] ?? null) : null;
-        if (port && !viewDelayed) made = { result, port };
+        if (port && !viewDelayed) made = { result, port, node: node.id };
         // Output-category nodes have no outputs: hand back what arrives on their first input.
         if (!port) {
           const firstIn = Object.keys(def.inputs)[0];
@@ -870,7 +870,7 @@ export class Engine {
           if (edge) {
             const up = await this.evalNode(edge.from.node, scope, false, this.partOfPort(scope, edge.from.node, edge.from.port));
             value = up?.outputs[edge.from.port] ?? null;
-            if (up) made = { result: up, port: edge.from.port };
+            if (up) made = { result: up, port: edge.from.port, node: edge.from.node };
           }
         }
       }
@@ -879,7 +879,7 @@ export class Engine {
     // (a wired Repeat count is evaluated outside the final scope: its time dependence is not in `tv`, so no fast path then)
     // (a picture that is only provisional is never remembered as static: asking again must render again; a still scene's Raytraced picture is that)
     if (made && !counted && !made.result.tv && !scope.errors.size && !this.provisionalNotes.size && this.cache.has(made.result.key) && !hasProcessNodes(graph, this.registry)) {
-      this.staticRoot = { graph: req.graph, req: fastReq, entry: made.result.key, port: made.port };
+      this.staticRoot = { graph: req.graph, req: fastReq, entry: made.result.key, port: made.port, node: made.node };
     }
     // Per-node fast path: remember which node results were static in a clean evaluation of this document (see `staticNodes`).
     if (scope.staticNew?.length && !scope.errors.size && !this.provisionalNotes.size && !hasProcessNodes(graph, this.registry)) {
@@ -1251,7 +1251,7 @@ export class Engine {
     return p;
   }
 
-  private staticRoot: { graph: GraphDoc; req: string; entry: string; port: string } | null = null;
+  private staticRoot: { graph: GraphDoc; req: string; entry: string; port: string; node: string } | null = null;
 
   /**
    * Per-node form of the same idea, for ANIMATED graphs: per document object (immutable in the editor), the cache key of every node whose result
@@ -1538,7 +1538,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         entry.lastUsed = this.tick;
         this.staticNodeHits++;
         this.frontier.add(entry.key);
-        const res = this.heldResult(id, scope, { key: entry.key, outputs: entry.outputs, tv: false }, lite, part);
+        const res = this.stamped(id, this.heldResult(id, scope, { key: entry.key, outputs: entry.outputs, tv: false }, lite, part));
         if (this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, res, id, lite, part);
         const hit = Promise.resolve<NodeResult | null>(res);
         scope.memo.set(memoKey, hit);
@@ -1547,7 +1547,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     const promise = this.evalNodeInner(id, scope, lite, part).then(
       (made) => {
-        const r = made && this.heldResult(id, scope, made, lite, part);
+        const held = made && this.heldResult(id, scope, made, lite, part);
+        const r = held && this.stamped(id, held);
         if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key, `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`]);
         // a node somebody looks back into: this frame's result goes into its history (rendered just now or found in the cache)
         if (r && this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, r, id, lite, part);
@@ -1560,6 +1561,35 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     );
     scope.memo.set(memoKey, promise);
     return promise;
+  }
+
+  /** Model values with `ModelPart.from` filled in, per node that hands them out (the same object again, so what is keyed on it holds). */
+  private readonly fromStamps = new WeakMap<ModelValue, Map<string, ModelValue>>();
+
+  /**
+   * `outputs` with the parts of its models that no node has claimed yet marked as made by node `id` (ModelPart.from). Done on the way out
+   * of the cache, not on the way in: two nodes with the same settings and inputs share one cache entry.
+   */
+  private stampedOutputs(id: string, outputs: Record<string, Value | null>): Record<string, Value | null> {
+    let out = outputs;
+    for (const port in outputs) {
+      const v = outputs[port];
+      if (!v || typeof v !== 'object' || (v as { kind?: string }).kind !== 'model') continue;
+      const model = v as ModelValue;
+      if (model.parts.every((q) => q.from !== undefined)) continue;
+      let by = this.fromStamps.get(model);
+      if (!by) this.fromStamps.set(model, (by = new Map()));
+      let made = by.get(id);
+      if (!made) by.set(id, (made = { ...model, parts: model.parts.map((q) => (q.from !== undefined ? q : { ...q, from: id })) }));
+      if (out === outputs) out = { ...outputs };
+      out[port] = made;
+    }
+    return out;
+  }
+
+  private stamped(id: string, result: NodeResult): NodeResult {
+    const outputs = this.stampedOutputs(id, result.outputs);
+    return outputs === result.outputs ? result : { ...result, outputs };
   }
 
   /** Memo key part: one frame of a shared clock scope can stand for different live moments. Only for what depends on a live source. */

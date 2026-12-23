@@ -71,6 +71,14 @@ function skyInput(shown: number): number {
   return r4(x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
 }
 
+/** The Studio sky's walls, high and level (linear light, as in studioPanorama). */
+const STUDIO_GREY = [0.1, 0.07];
+const greyHex = (linear: number): string => {
+  const v = Math.min(1, linear);
+  const c = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0');
+  return `#${c}${c}${c}`;
+};
+
 /** The cloud colours of a look with the sky's top and low colour taken from the backdrop. */
 function cloudInks(look: CloudLook, backdrop: string[]): Record<string, number[]> {
   const l = LOOKS[look];
@@ -335,7 +343,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const standing = shown.filter((t) => !t.floats);
   const models: string[] = [];
   if (standing.length) {
-    const g = addNode(b, 'world', 'group-3d', worldParams(world));
+    // (the unit is kept for saving as .glb: UNITS counts units in a metre)
+    const g = addNode(b, 'world', 'group-3d', { ...worldParams(world), ...(input.unit ? { unitMetres: 1 / UNITS[input.unit] } : {}) });
     for (const t of standing) wire(`${t.out}.model -> ${g.id}.models`);
     models.push(g.id);
   }
@@ -603,6 +612,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       }).id
     : null;
   const painted = !clouds && skyDef.sky === 'backdrop' && !!backdrop;
+  // the Studio's big white lamp panels are for the light and the reflections: behind the models stands its plain grey (a sea shows its own horizon)
+  const room = !clouds && !backdrop && skyDef.sky === 'studio' && !input.sea;
+  const behindColors = room ? STUDIO_GREY.map((v) => greyHex(v * clamp(skyDef.brightness ?? 1, 0, 8))) : backdrop;
   const sky = clouds
     ? addNode(b, 'sky', 'sky', { sky: 'own' }).id
     : skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
@@ -672,7 +684,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
     ...(sun?.color && sun.color.toLowerCase() !== '#ffffff' ? { sunColor: [...hexRgb(sun.color), 1] } : {}),
-    ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
+    ...((backdrop && sky && !painted) || clouds || room ? { skyBehind: false } : {}),
     ...(disc ? { sunDisc: r4(disc) } : {}),
   }).id;
   if (sunKeys) {
@@ -697,8 +709,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 
   // the picture chain
   let image = `${scene}.image`;
-  if (clouds || (backdrop && !painted)) {
-    const colors = (backdrop ?? []).map(hexRgb);
+  if (clouds || (behindColors && !painted)) {
+    const colors = (behindColors ?? []).map(hexRgb);
     const two = (c: number[][]) => (c.length > 1 ? c : [c[0], c[0]]);
     const m = addNode(b, 'behind', 'merge').id;
     let behind: string;

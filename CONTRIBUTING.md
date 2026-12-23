@@ -33,6 +33,8 @@ Add one file, `src/engine/nodes/<category>/<id>.node.ts`, and its test next to i
 menus, search, inspector controls and sockets come from the definition. Follow the rules in `docs/ENGINE.md`; each one
 exists because breaking it caused a real bug.
 
+If the node has a limitation people should know about, add a line to `src/help/limits.ts`. It shows on the node's Help page and in the wiki. The wiki itself is built from `docs/` (short pages in `docs/wiki/`) and the node definitions by `npm run docs:wiki`, so edit those, never the wiki.
+
 Audio nodes: see `src/engine/audio/README.md`. Plugins: see `docs/PLUGINS.md`.
 
 ## Ground rules

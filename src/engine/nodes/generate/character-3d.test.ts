@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { sdfCount } from '../../lib/sdf-scene';
-import { skinnedStripGlb } from '../../lib/character-testutil';
+import { NAME_SETS, boxManGlb, inCentimetres, pack, skinnedStripGlb } from '../../lib/character-testutil';
 import { BODY } from '../../lib/character-retarget';
 import { harness } from '../../testing';
+import characterNode from './character-3d.node';
 import type { BodyPerson, BodyValue, Host, SdfValue } from '../../types';
 
 const files = new Map<string, ArrayBuffer>();
@@ -174,4 +175,19 @@ it('a body pose with a hips lift moves the whole character down (and up), by its
   expect(d.minY).toBeGreaterThan(a.minY + 8);
   expect(u.minY).toBeLessThan(a.minY - 4);
   expect(Math.abs((d.maxY - d.minY) - (a.maxY - a.minY))).toBeLessThan(3); // the same size, only moved
+});
+
+it('a file with vertices in cm and bones in m is drawn as big as the same file in one unit', async () => {
+  files.set('man', pack(boxManGlb(NAME_SETS.camel)));
+  files.set('man-cm', inCentimetres(pack(boxManGlb(NAME_SETS.camel))));
+  const a = box(await render({ character: ['man'] })), b = box(await render({ character: ['man-cm'] }));
+  expect(a.n).toBeGreaterThan(300);
+  expect(Math.abs(b.n - a.n)).toBeLessThan(0.03 * a.n);
+  expect(Math.abs((b.maxY - b.minY) - (a.maxY - a.minY))).toBeLessThan(3);
+});
+
+it('a project saved before "Correct size" keeps the size it had', async () => {
+  files.set('man-cm', inCentimetres(pack(boxManGlb(NAME_SETS.camel))));
+  expect((characterNode.params as unknown as Record<string, { absent?: unknown }>).restFit.absent).toBe(false);
+  expect(box(await render({ character: ['man-cm'], restFit: false })).n).toBeLessThan(5);
 });

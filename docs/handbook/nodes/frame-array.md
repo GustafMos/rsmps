@@ -2,7 +2,7 @@
 
 _Time_
 
-Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of.
+Shows many frames of a clip at once as panes standing in 3D space, in a stack, row, ring, spiral, block or corridor.
 
 ## How to use
 

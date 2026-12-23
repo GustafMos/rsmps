@@ -26,7 +26,7 @@
 .rs-set__row:last-child { border-bottom: 0; }
 .rs-set__text { min-width: 0; }
 .rs-set__label { display: block; font-size: var(--fs-md); font-weight: 600; }
-.rs-set__hint { margin: 2px 0 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
+.rs-set__hint { overflow-wrap: anywhere; margin: 2px 0 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
 .rs-set__ctl { min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); align-items: stretch; }
 .rs-set__ctl .rs-select, .rs-set__ctl .rs-input { height: 32px; font-size: var(--fs-md); }
 .rs-set__ctl .rs-btn { height: 32px; }

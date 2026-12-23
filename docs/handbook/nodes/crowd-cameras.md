@@ -36,6 +36,12 @@ Nothing goes in: this node makes its result by itself.
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Live preview only: an export has no live picture. Record it first, then use the clip in a Media In.
+
+Needs a small free relay that you put online once on your own Cloudflare account.
+
 ## Connect next
 
 - [Phone Link](phone-link.md)

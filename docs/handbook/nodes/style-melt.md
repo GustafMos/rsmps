@@ -2,7 +2,7 @@
 
 _Filter_
 
-A transition where picture A is repainted with the texture and colours of picture B, melts into its shapes and settles as B: the look of the "AI style transfer" transitions in music.
+A transition where picture A is repainted in the texture and colours of picture B, melts into its shapes and settles as B.
 
 ## How to use
 
