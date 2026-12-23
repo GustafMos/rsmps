@@ -56,7 +56,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let n = normalize(g.rgb);
   // a turn that repeats every 4x4 pixels, which the blur then averages away
   let turn = fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715)))) * 6.2831853;
-  return vec4f(closedIn(q, full, p, n, g.a, u.reach, 0.1, turn, 0.0), g.a, closedIn(q, full, p, n, g.a, u.reach * WIDE, 0.3, turn + 1.3, 1.0), 1.0);
+  // Firm contact (a): once more close by, where lower things count. The two above are already at their most over a wide patch around a
+  // big thing, so this is what draws the line where it stands: a round bottomed cup or a ball curves away and would seem to float
+  var firm = 0.0;
+  if (u.firm > 0.5) { firm = closedIn(q, full, p, n, g.a, u.reach * 0.6, 0.06, turn + 2.6, 0.0); }
+  return vec4f(closedIn(q, full, p, n, g.a, u.reach, 0.1, turn, 0.0), g.a, closedIn(q, full, p, n, g.a, u.reach * WIDE, 0.3, turn + 1.3, 1.0), firm);
 }
 `;
 
@@ -68,7 +72,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let at = vec2i(floor(uv * vec2f(size)));
   let c = textureLoad(A, at, 0);
   if (c.g <= 0.0) { return c; }
-  var near = 0.0; var nw = 0.0; var wide = 0.0; var ww = 0.0;
+  var near = 0.0; var nw = 0.0; var wide = 0.0; var ww = 0.0; var firm = 0.0;
   for (var y = -4; y <= 4; y++) {
     for (var x = -4; x <= 4; x++) {
       let s = textureLoad(A, clamp(at + vec2i(x, y), vec2i(0), size - 1), 0);
@@ -76,13 +80,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let same = exp(-abs(s.g - c.g) / (c.g * 0.01));
       if (abs(x) <= 2 && abs(y) <= 2) {
         let k = same * (1.0 - 0.12 * f32(abs(x) + abs(y)));
-        near += s.r * k; nw += k;
+        near += s.r * k; firm += s.a * k; nw += k;
       }
       let kw = same * (1.0 - 0.1 * f32(abs(x) + abs(y)));
       wide += s.b * kw; ww += kw;
     }
   }
-  return vec4f(near / max(nw, 1e-5), c.g, wide / max(ww, 1e-5), 1.0);
+  return vec4f(near / max(nw, 1e-5), c.g, wide / max(ww, 1e-5), firm / max(nw, 1e-5));
 }
 `;
 
@@ -96,27 +100,27 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let h = uv * vec2f(size) - 0.5;
   let base = vec2i(floor(h));
   let f = h - floor(h);
-  var sum = vec2f(0.0); var w = 0.0;
+  var sum = vec3f(0.0); var w = 0.0;
   for (var y = 0; y < 2; y++) {
     for (var x = 0; x < 2; x++) {
       let s = textureLoad(A, clamp(base + vec2i(x, y), vec2i(0), size - 1), 0);
       if (s.g <= 0.0) { continue; }
       let k = (select(f.x, 1.0 - f.x, x == 0) * select(f.y, 1.0 - f.y, y == 0) + 0.001) * exp(-abs(s.g - d) / (d * 0.01));
-      sum += s.rb * k; w += k;
+      sum += s.rba * k; w += k;
     }
   }
   if (w < 1e-6) { return c; }
   let ao = sum / w;
   // contact takes away more of the light from the sky and the lamps than the broad shade does
-  let lit = (1.0 - u.strength * min(ao.x * 1.7, 1.0)) * (1.0 - u.strength * min(ao.y * 1.4, 1.0));
+  let lit = (1.0 - u.strength * min(ao.x * 1.7, 1.0)) * (1.0 - u.strength * min(ao.y * 1.4, 1.0)) * (1.0 - u.strength * min(ao.z * 3.0, 1.0));
   return vec4f(c.rgb * lit, c.a);
 }
 `;
 
 /** `image` darkened by `strength` (0..1) where the things in `geom` close in on each other within `reach` scene units. A new picture. */
-export function contactShade(gpu: NodeGpu, image: ImageValue, geom: ImageValue, cam: CameraValue, strength: number, reach: number): ImageValue {
+export function contactShade(gpu: NodeGpu, image: ImageValue, geom: ImageValue, cam: CameraValue, strength: number, reach: number, firm = false): ImageValue {
   const half = { width: Math.max(1, image.width >> 1), height: Math.max(1, image.height >> 1), unit: 1 };
-  const raw = gpu.pass({ label: 'contact shading', size: half, format: 'rgba16float', textures: { G: geom }, uniforms: { ...cameraUniforms(cam, image.width, image.height), reach }, wgsl: OCCLUDE_WGSL });
+  const raw = gpu.pass({ label: 'contact shading', size: half, format: 'rgba16float', textures: { G: geom }, uniforms: { ...cameraUniforms(cam, image.width, image.height), reach, firm }, wgsl: OCCLUDE_WGSL });
   const soft = gpu.pass({ label: 'contact shading blur', size: half, format: 'rgba16float', textures: { A: raw }, wgsl: BLUR_WGSL });
   const out = gpu.pass({ label: 'contact shading apply', size: { width: image.width, height: image.height, unit: image.unit }, textures: { src: image, A: soft, G: geom }, uniforms: { strength }, wgsl: APPLY_WGSL });
   gpu.recycle(raw);

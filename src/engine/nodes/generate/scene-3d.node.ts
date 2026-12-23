@@ -161,6 +161,17 @@ export default defineNode({
       hint: 'A soft darkening where things meet, so they look like they stand on each other and not float. 0.5 suits most scenes.',
       visibleIf: (p) => !raytraced(p),
     },
+    contactFirm: {
+      type: 'bool',
+      default: true,
+      absent: false, // scenes saved before this setting keep their contact shading as it was
+      label: 'Firm contact',
+      group: 'Lighting',
+      advanced: true,
+      aka: ['contact shadow', 'grounding', 'floating', 'round bottom'],
+      hint: 'Contact shading also darkens right under things that curve away from where they touch: a cup with a rounded foot, a ball.',
+      visibleIf: (p) => !raytraced(p) && (p.contactShading as number) > 0,
+    },
     shadowDetail: {
       type: 'enum',
       default: 'sharp',
@@ -284,6 +295,7 @@ export default defineNode({
       fireShadows: p.fireShadows !== false,
       sharp: p.shadowDetail === 'sharp' && !rt,
       contact: !rt && typeof p.contactShading === 'number' ? p.contactShading : 0,
+      contactFirm: p.contactFirm === true,
       skyMatched: p.skyLight === 'matched',
       air: typeof p.air === 'number' ? p.air : 0,
       raytraced: rt,

@@ -48,6 +48,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Shadows**: Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut. A switch, off to start with.
 - **Shadow softness** _(advanced)_: How blurry the edge of the shadows is. With Raytraced: the size of the sun. Starts at 0.5. Goes from 0 to 1.
 - **Contact shading**: A soft darkening where things meet, so they look like they stand on each other and not float. 0.5 suits most scenes. Starts at 0. Goes from 0 to 1.
+- **Firm contact** _(advanced)_: Contact shading also darkens right under things that curve away from where they touch: a cup with a rounded foot, a ball. A switch, on to start with.
 - **Shadow detail** _(advanced)_: Sharp: extra shadow detail where the camera looks, so small things touch their shadow, and edges soften with distance. Classic: the older, single shadow map. Choices: Classic; Sharp. Starts as Sharp.
 - **Sky light** _(advanced)_: How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look. Choices: Classic; Matched. Starts as Classic.
 - **Reflections**: The largest flat, glossy surface mirrors what stands on it: a polished floor, a wet street, a sea. Its Material decides: plastic or metal with Roughness under 0.45. Choices: Off; Flat floor, water. Starts as Flat floor, water.
