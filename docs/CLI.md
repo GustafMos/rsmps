@@ -275,6 +275,21 @@ graph as `<name>.scene.json`; `{ "change": "goggles.scene.json", ... }` starts f
 rsmps model scene goggles.json --out goggles.rsmps.json --picture goggles.png
 ```
 
+`model save` writes a project's 3D as one `.glb` file (binary glTF 2.0) with its look, for Blender, game engines and other 3D programs.
+It needs a graphics device (WebGPU).
+
+```
+rsmps model save goggles.rsmps.json --out goggles.glb              # everything wired into the 3D Scene
+rsmps model save goggles.rsmps.json --out lens.glb --node Lens     # one node (label or id; group/node inside a group)
+rsmps model save goggles.rsmps.json --out g.glb --time 1.5 --scale 0.1   # the pose at 1.5 s; 1 scene unit = 0.1 m
+```
+
+Without `--node` it takes the 3D Scene. With several scenes (or no scene and several 3D nodes) it lists them and stops. Each part is one
+named object with its placement; Material pictures are laid on with one projection per triangle, and a Height that moves the surface
+becomes real geometry (at most 300,000 triangles). `--scale` is metres per scene unit (default 1). What the file cannot hold (lights,
+liquids, smoke, shadow catchers, bones, subsurface light, toon and other drawn looks) is listed after saving. The same project gives the
+same file every time.
+
 
 ## Recipes
 
