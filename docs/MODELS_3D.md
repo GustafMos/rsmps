@@ -50,7 +50,7 @@ Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .
 - Real size: a scene made by an assistant with a unit (metres, centimetres...) is saved in metres. In your own project, set **Unit in metres** (advanced, on Group 3D) on the group the models go through. Without it, one scene unit is written as one metre.
 - **Movement.** With **With movement** ticked (it is by default) what moves over the project's time is saved as one animation: one loop with Loop on, else the whole length, one step per frame (at most 30 a second). Untick it for one pose, as the picture stands now.
 - **Bones.** A posed **3D Character** or **Animal 3D** is saved with its skeleton, so another program can pose it further. Face shapes that are used come along.
-- What the file cannot hold is listed under the button after saving: lights, liquids, smoke, toon and other drawn looks; layers placed by a Wear Mask (the material underneath is saved); shapes that change (cloth, water, jelly, bent models), saved as they are at the start; colours and Material settings that change over time; cameras; and the bones of a rigged model that no 3D Character poses.
+- What the file cannot hold is listed under the button after saving: lights, liquids, smoke, toon and other drawn looks; the layers of a posed or rigged model (it keeps the material underneath); shapes that change (cloth, water, jelly, bent models), saved as they are at the start; colours and Material settings that change over time; cameras; and the bones of a rigged model that no 3D Character poses. Wear, rust, dirt and moss placed by a Wear Mask are saved: each still model with layers gets pictures of its own, up to 2048 pixels, with all layers blended into them.
 
 ## Good to know
 

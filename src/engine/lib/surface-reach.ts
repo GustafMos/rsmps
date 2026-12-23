@@ -58,7 +58,7 @@ export const joinedShapes = new WeakSet<ParsedModel>();
 // ---------------------------------------------------------------- welding
 
 /** Pairs of integers, numbered as they come (as in mesh-displace.ts). */
-class Pairs {
+export class Pairs {
   private readonly a: Int32Array;
   private readonly b: Int32Array;
   private readonly id: Int32Array;
@@ -91,7 +91,7 @@ class Pairs {
 }
 
 /** Vertices welded by position: the point of each vertex, and the points. */
-function weldPoints(mesh: ParsedModel): { weld: Int32Array; wp: Float64Array; count: number } {
+export function weldPoints(mesh: ParsedModel): { weld: Int32Array; wp: Float64Array; count: number } {
   const n = mesh.vertexCount, P = mesh.positions;
   const { min, max } = mesh.bounds;
   const cell = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1e-9) * 1e-5;
