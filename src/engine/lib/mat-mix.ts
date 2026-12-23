@@ -89,7 +89,8 @@ interface Side {
 const quarterOf = (m: MaterialValue, host: MaterialValue): number => {
   const p = m.phys!, h = host.phys!;
   // a different grain is a quarter turn on the faces that show both; turns snap to quarters so the tile still wraps
-  const grain = (p.mapGrain ?? 'x') === (h.mapGrain ?? 'x') ? 0 : 90;
+  const way = (g: typeof p.mapGrain) => (g === 'piece' ? 'x' : (g ?? 'x')); // Each piece: the picture's own left-to-right, as with X
+  const grain = way(p.mapGrain) === way(h.mapGrain) ? 0 : 90;
   return ((Math.round(((p.mapTurn ?? 0) - (h.mapTurn ?? 0) + grain) / 90) % 4) + 4) % 4;
 };
 
