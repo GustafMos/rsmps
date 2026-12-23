@@ -34,3 +34,20 @@ describe('make_scene: a graph too long for a link', () => {
     expect(r.build.link).toBe('');
   });
 });
+
+describe('make_scene: every error in one answer', () => {
+  it('request words, recipe errors and preset ranges come together', async () => {
+    const r = await makeScene(ctx, {
+      parts: {
+        road: { recipe: 'box 4 0.1 4', look: { base: 'wet-asphalt', Puddles: 7 }, path: { points: [[0, 0, 0], [1, 0, 0]], easing: 'x' } as never },
+        post: { recipe: 'bax 1 1 1' },
+      },
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    const all = r.errors.join('\n');
+    expect(all).toMatch(/easing/);
+    expect(all).toMatch(/recipe/);
+    expect(all).toMatch(/Puddles/);
+  });
+});

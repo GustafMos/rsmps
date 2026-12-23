@@ -94,6 +94,17 @@ interface Part {
   material: string;
 }
 
+/**
+ * What the graph builder would say about the looks' settings (a preset value out of its range...). Asked when the request has other
+ * errors already, so that all of them come in one answer and not one per try.
+ */
+function lookProblems(ctx: ToolCtx, nodes: SpecNode[]): string[] {
+  const looks = nodes.filter((n) => n.type === 'material' || n.type.startsWith('preset:'));
+  if (!looks.length) return [];
+  const r = buildGraph(ctx, { nodes: looks.map((n) => ({ ...n })) }, MAX_SCENE_NODES);
+  return r.ok ? [] : r.errors.filter((e) => e.startsWith('Node "'));
+}
+
 /** Parts that touch nothing (only worth a line: a lens inside its rim is meant to overlap). */
 function floating(parts: Part[], extent: number): string[] {
   if (parts.length < 2 || parts.length > 8) return [];
@@ -141,7 +152,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput, linkOptional: boolean)
       errors.push(`${name}: recipe error ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  if (errors.length) return { ok: false, errors };
+  if (errors.length) return { ok: false, errors: [...errors, ...lookProblems(ctx, built.map((b, i) => ({ id: `look${i}_${b.look.name.replace(/[^A-Za-z0-9]+/g, '_')}`, type: b.look.preset ? `preset:${b.look.preset}` : 'material', params: b.look.params })))] };
   for (const b of built) taken.add(b.name);
   const partIds = new Set(RESERVED);
   for (const b of built) {
@@ -330,7 +341,19 @@ function feeding(nodes: SpecNode[], wires: string[], ends: string[]): { nodes: S
 async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Promise<SceneResult> {
   const { input, keyed, errors: badKeys } = stripKeys(given);
   const problems = [...badKeys, ...checkRequest(input)];
-  if (problems.length) return { ok: false, errors: problems };
+  if (!problems.length) return buildFull(ctx, given, input, keyed, opts);
+  // the build goes on as far as a wrong request lets it, so that what only it can see is said in the same answer
+  let more: string[] = [];
+  try {
+    const r = await buildFull(ctx, given, input, keyed, opts);
+    if (!r.ok) more = r.errors;
+  } catch {
+    /* what is wrong with the request has been said */
+  }
+  return { ok: false, errors: [...new Set([...problems, ...more])] };
+}
+
+async function buildFull(ctx: ToolCtx, given: SceneInput, input: SceneInput, keyed: ReturnType<typeof stripKeys>['keyed'], opts: SceneOptions): Promise<SceneResult> {
   const [width, height] = (input.size ?? `${PROJECT.width}x${PROJECT.height}`).split('x').map(Number);
   const project = { ...PROJECT, width, height, fps: input.fps ?? PROJECT.fps, duration: input.seconds ?? PROJECT.duration };
   const measure: Measure = async (nodes, wires, ids) => {
@@ -350,7 +373,7 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
   b.nodes.push(...extra.map((n) => ({ ...n, params: { ...n.params } })));
   b.wires.push(...(input.wires ?? []));
   const tops = await buildParts(b, input.parts);
-  if (b.errors.length) return { ok: false, errors: [...new Set(b.errors)] };
+  if (b.errors.length) return { ok: false, errors: [...new Set([...b.errors, ...lookProblems(ctx, b.nodes)])] };
   const box = framed(tops, input);
   const pixels = (project.height * FRAME_FILL) / Math.max(...[0, 1, 2].map((a) => box.max[a] - box.min[a]), 1e-9);
   for (const r of b.recipes) {
@@ -359,7 +382,7 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
     r.node.params!.recipe = text;
   }
   const stage = buildStage(b, tops, project);
-  if (b.errors.length) return { ok: false, errors: b.errors };
+  if (b.errors.length) return { ok: false, errors: [...new Set([...b.errors, ...lookProblems(ctx, b.nodes)])] };
   addNode(b, 'out', 'image-out');
   // 'out' was reserved: the Output keeps that name
   b.nodes[b.nodes.length - 1].id = 'out';
