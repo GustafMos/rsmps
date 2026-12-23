@@ -2704,6 +2704,8 @@ async function renderModelPartsBase(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // the distance picture of the clear glass alone (for the drops on it), when there is rain on glass
+  let glassOut: ImageValue | null = null;
   // Rain's water on things, then what falls, over a picture whose distance picture is `depthT`; takes over `picture`
   const layRain = (q: ModelPart, picture: ImageValue, depthT: ImageValue | null): ImageValue => {
     const l = q.liquid!;
@@ -2712,7 +2714,7 @@ async function renderModelPartsBase(
     const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
     let image = picture;
     if (depthT) {
-      const wetted = drawWet(gpu, { image, depth: depthT, camera: cam, size: frameSize, sky, light: light as [number, number, number], lamps: lampsOf(allParts, 4), wet: l.wet, fine: l.wet.fine, offset });
+      const wetted = drawWet(gpu, { image, depth: depthT, glass: glassOut, camera: cam, size: frameSize, sky, light: light as [number, number, number], lamps: lampsOf(allParts, 4), wet: l.wet, fine: l.wet.fine, offset });
       if (wetted !== image) gpu.recycle(image);
       image = wetted;
     }
@@ -3578,21 +3580,33 @@ async function renderModelPartsBase(
       colorAttachments: [{ view: gpu.view(depthOut.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
       depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
-    for (const c of chunks) {
-      dpass.setBindGroup(0, c.frameBind);
-      for (const d of c.draws) {
-        const r = groupRes[d.gi];
-        if (r.q.over) continue;
-        dpass.setVertexBuffer(0, r.g.vertex);
-        dpass.setIndexBuffer(r.g.index, 'uint32');
-        for (const grp of r.q.mesh.groups) {
-          dpass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
-          dpass.setBindGroup(1, r.matBinds[grp.material]);
-          dpass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+    const drawDistances = (pass: GPURenderPassEncoder, only: (gi: number) => boolean) => {
+      for (const c of chunks) {
+        pass.setBindGroup(0, c.frameBind);
+        for (const d of c.draws) {
+          const r = groupRes[d.gi];
+          if (r.q.over || !only(d.gi)) continue;
+          pass.setVertexBuffer(0, r.g.vertex);
+          pass.setIndexBuffer(r.g.index, 'uint32');
+          for (const grp of r.q.mesh.groups) {
+            pass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
+            pass.setBindGroup(1, r.matBinds[grp.material]);
+            pass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+          }
         }
       }
-    }
+    };
+    drawDistances(dpass, () => true);
     dpass.end();
+    if (hasClear && liquids.some((q) => q.liquid!.wet)) {
+      glassOut = gpu.alloc(W, H, size.unit ?? 1, 'rgba16float');
+      const glassPass = enc.beginRenderPass({
+        colorAttachments: [{ view: gpu.view(glassOut.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+        depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      });
+      drawDistances(glassPass, (gi) => clear[gi]);
+      glassPass.end();
+    }
   }
   device.queue.submit([enc.finish()]);
   gpu.releaseScratchTexture(msaa);
@@ -3614,6 +3628,7 @@ async function renderModelPartsBase(
     const r = layerVolumes(image, depthOut!, sun, gases, liquids, lamps.length ? { buffer: lightsBuf, cube: fireCube ?? undefined } : undefined);
     image = r.image;
     depthOut = r.depth;
+    if (glassOut) gpu.recycle(glassOut);
   }
   // the sun map and its uniform were still read by the gas marches above
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);

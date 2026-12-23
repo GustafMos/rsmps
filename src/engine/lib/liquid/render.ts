@@ -470,6 +470,8 @@ struct VOut {
   @location(4) @interpolate(flat) fade: f32,
   // brightness, kind
   @location(5) @interpolate(flat) what: vec2f,
+  // its length, pixels
+  @location(6) @interpolate(flat) span: f32,
 };
 fn distOf(p: vec3f) -> f32 {
   if (i32(u.proj) == 0) { return dot(p - u.camPos, u.camFwd); }
@@ -511,7 +513,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   }
   let c = corners[vi];
   let across = c.y * (half + 0.75);
-  let cap = select(0.5, half, what.x > 0.5);
+  let cap = select(0.5, half + 1.0, what.x > 0.5);
   let px = mix(pt - dir * cap, ph + dir * cap, c.x) + nrm * across;
   o.pos = vec4f(px / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.5, 1.0);
   o.along = mix(-cap, len + cap, c.x) / max(len, 1e-3);
@@ -520,6 +522,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   o.half = half;
   o.fade = clamp(wide / s.minPx, 0.75, 1.0) * soft;
   o.what = vec2f(head.w, what.x);
+  o.span = max(len, 1e-3);
   return o;
 }
 @fragment
@@ -540,15 +543,17 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let h = clamp(in.along, 0.0, 1.0);
   var a = 0.0;
   if (in.what.y < 0.5) {
-    let taper = sqrt(max(0.0, sin(3.14159265 * h)));
-    let edge = 1.0 - smoothstep(in.half * taper - 0.6, in.half * taper + 0.6, abs(in.across));
+    let taper = pow(max(0.0, sin(3.14159265 * h)), 0.7);
+    // a streak is a line, not a leaf: the ends fade, the width hardly changes
+    let girth = mix(1.0, taper, 0.35);
+    let edge = 1.0 - smoothstep(in.half * girth - max(0.6, 0.5 * in.half), in.half * girth + 0.6, abs(in.across));
     a = s.peak * in.what.x * in.fade * edge * taper;
   } else {
     // a teardrop: round at the head (leading), drawn out to a point behind it
     let len = max(in.half, 1e-3);
     let w = in.half * mix(0.12, 1.0, smoothstep(0.0, 1.0, h));
-    let beyond = max(0.0, in.along - 1.0);
-    let edge = 1.0 - smoothstep(w - 0.8, w + 0.8, length(vec2f(in.across, beyond * len)));
+    let beyond = max(0.0, in.along - 1.0) * in.span;
+    let edge = 1.0 - smoothstep(w - 0.8, w + 0.8, length(vec2f(in.across, beyond)));
     let spark = exp(-8.0 * ((h - 0.85) * (h - 0.85) * 4.0 + (in.across / len + 0.3) * (in.across / len + 0.3)));
     a = clamp(${DRIP_ALPHA} * edge * smoothstep(0.0, 0.4, h + 0.1) + ${DRIP_SPARK} * spark * edge, 0.0, 1.0) * in.fade * in.what.x;
     // less bright than a streak: a drop is seen through

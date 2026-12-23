@@ -36,19 +36,24 @@ const MAX_SLOPE = 1.7;
 /** Lens: how far behind is taken from, against the dome height. */
 const LENS = 0.6;
 /** Wet surface under water, and under the thin film of a trail. */
-const WET_DARK = 0.8;
+const WET_DARK = 0.85;
 const FILM_DARK = 0.15;
 const FILM_SHINE = 0.5;
 /** Sun and lamp glint: sharpness and strength. */
 const GLINT_POWER = 1500;
 const GLINT = 3;
 /** Light gathered on the far side from the light, the dark thin rim, the shadow beside a drop. */
-const GATHER = 1.1;
+const GATHER = 1.7;
 const RIM = 0.35;
 const SHADOW = 0.22;
 const SHADOW_FROM = 0.03;
 /** How bright the sky's reflection is below the horizon. */
 const GROUND = 0.12;
+/** The sky's bright spots in a reflection, against what a mirror would show: water on dark things is seen mostly by them. */
+const SHINE = 1.6;
+/** On clear glass a drop shows the surroundings upside down: how far its slope turns the view, and how much of that is seen. */
+const TURN = 1.15;
+const THROUGH = 0.36;
 const MAX_LAMPS = 4;
 
 /* ---- pass 1 -------------------------------------------------------------------------------------------------------------------- */
@@ -264,23 +269,31 @@ function getPipes(device: GPUDevice): Pipes {
 /* ---- pass 2 -------------------------------------------------------------------------------------------------------------------- */
 
 function shadeWgsl(sky: boolean): string {
-  const lamps = Array.from({ length: MAX_LAMPS }, (_, i) => `if (u.lampCount > ${i}.5) { c += lampGlint(u.l${i}p, u.l${i}c, u.l${i}d, u.l${i}k, P, N, V, F); }`).join('\n  ');
+  const lamps = Array.from({ length: MAX_LAMPS }, (_, i) => `if (u.lampCount > ${i}.5) { c += lampGlint(u.l${i}p, u.l${i}c, u.l${i}d, u.l${i}k, P, N, V, wide); }`).join('\n  ');
   return /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
-fn skyAt(d: vec3f) -> vec3f {
+// the sky that way, as light; wide = the angle one pixel sees of it
+fn around(d: vec3f, wide: f32) -> vec3f {
   ${
     sky
       ? `let r = vec3f(d.x * u.sCos - d.z * u.sSin, d.y, d.z * u.sCos + d.x * u.sSin);
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
-  let x = max(textureSampleLevel(env, smp, suv, min(1.0, u.sMax)).rgb * u.sStr, vec3f(0.0));
-  let c = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));`
+  let x = max(textureSampleLevel(env, smp, suv, clamp(log2(max(1.0, wide * f32(textureDimensions(env).x) / TAU)), min(1.0, u.sMax), u.sMax)).rgb * u.sStr, vec3f(0.0));
+  let c = x;`
       : 'let c = mix(vec3f(0.5, 0.53, 0.58), vec3f(0.2, 0.3, 0.5), clamp(d.y, 0.0, 1.0));'
   }
-  // below the horizon it stays dark
-  return c * mix(${GROUND}, 1.0, smoothstep(-0.15, 0.1, d.y));
+  return c;
 }
-fn lampGlint(p: vec4f, col: vec4f, dir: vec4f, cone: vec2f, P: vec3f, N: vec3f, V: vec3f, F: f32) -> vec3f {
+// as a reflection: below the horizon it stays dark
+fn skyAt(d: vec3f, wide: f32) -> vec3f { return around(d, wide) * mix(${GROUND}, 1.0, smoothstep(-0.15 - wide, 0.1 + wide, d.y)); }
+// a glint as wide as one pixel at least
+fn glint(x: f32, wide: f32) -> f32 {
+  let p = 1.0 / (1.0 / ${GLINT_POWER}.0 + 0.5 * wide * wide);
+  return pow(max(x, 0.0), p) * ${GLINT}.0 * sqrt(p / ${GLINT_POWER}.0);
+}
+fn shown(x: vec3f) -> vec3f { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }
+fn lampGlint(p: vec4f, col: vec4f, dir: vec4f, cone: vec2f, P: vec3f, N: vec3f, V: vec3f, wide: f32) -> vec3f {
   var L = -dir.xyz;
   var at = 1.0;
   if (p.w < 3.5) {
@@ -294,7 +307,7 @@ fn lampGlint(p: vec4f, col: vec4f, dir: vec4f, cone: vec2f, P: vec3f, N: vec3f, 
     if (p.w > 1.5 && p.w < 2.5) { at *= smoothstep(cone.y, max(cone.x, cone.y + 1e-4), dot(-L, dir.xyz)); }
   }
   let H = normalize(L + V);
-  return col.rgb * at * step(0.0, dot(N, L)) * pow(max(dot(N, H), 0.0), ${GLINT_POWER}.0) * ${GLINT}.0;
+  return col.rgb * at * step(0.0, dot(N, L)) * glint(dot(N, H), wide);
 }
 fn surface(px: vec2f, hit: ptr<function, bool>) -> vec3f {
   let q = clamp(px, vec2f(0.5), u.size - vec2f(0.5));
@@ -323,24 +336,24 @@ fn faceAt(px: vec2f, c: vec3f, rd: vec3f) -> vec3f {
 }
 fn screenOf(v: vec3f) -> vec2f { return vec2f(dot(v, u.camRight), -dot(v, u.camUp)); }
 
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let bg = textureLoad(B, vec2i(px), 0);
-  let dp = textureLoad(D, vec2i(px), 0);
-  if (dp.a < 0.5) { return bg; }
-  let a0 = textureLoad(A0, vec2i(px), 0);
-  let b0 = textureLoad(C0, vec2i(px), 0);
+// the picture at one place inside pixel px (at = px + a part of a pixel): colour (linear) and how much of it is lit water
+fn waterAt(px: vec2f, at0: vec2f, bg: vec4f, dp: vec4f) -> vec4f {
+  let fuv = at0 / u.size;
+  let a0 = textureSampleLevel(A0, smp, fuv, 0.0);
+  let b0 = textureSampleLevel(C0, smp, fuv, 0.0);
+  let plain = vec4f(srgbToLinear(unpremul(bg).rgb), 0.0);
   let phi = a0.x + b0.x;
   let film = clamp(a0.z, 0.0, 1.0);
-  if (phi < ${SHADOW_FROM} && film <= 0.001) { return bg; }
+  if (phi < ${SHADOW_FROM} && film <= 0.001) { return plain; }
   var ro = vec3f(0.0);
   var rd = vec3f(0.0, 0.0, 1.0);
-  if (!rayAt(px, &ro, &rd)) { return bg; }
+  if (!rayAt(px, &ro, &rd)) { return plain; }
   let P = ro + rd * dp.r;
   let V = -rd;
   let pix = pixAt(dp.r);
   let r = (a0.y + b0.y) / max(phi, 1e-5);
-  let grad = textureLoad(A1, vec2i(px), 0).xyz + textureLoad(C1, vec2i(px), 0).xyz;
-  let ns = textureLoad(A2, vec2i(px), 0).xyz + textureLoad(C2, vec2i(px), 0).xyz;
+  let grad = textureSampleLevel(A1, smp, fuv, 0.0).xyz + textureSampleLevel(C1, smp, fuv, 0.0).xyz;
+  let ns = textureSampleLevel(A2, smp, fuv, 0.0).xyz + textureSampleLevel(C2, smp, fuv, 0.0).xyz;
   var n = ns;
   if (length(ns) < 0.05 || film > 0.05) {
     let face = faceAt(px, P, rd);
@@ -355,12 +368,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let across = L - n * dot(L, n);
   let away = -across / max(length(across), 1e-4);
 
-  var back = srgbToLinear(unpremul(bg).rgb);
+  var back = plain.rgb;
   // the film a running drop leaves
   back *= 1.0 - ${FILM_DARK} * film;
   if (film > 0.001) {
     let Ff = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
-    back += ${FILM_SHINE} * Ff * skyAt(reflect(rd, n)) * film;
+    back += ${FILM_SHINE} * shown(Ff * ${SHINE} * skyAt(reflect(rd, n), 0.1)) * film;
   }
   // a drop's shadow, beside it and away from the light
   if (phi > ${SHADOW_FROM} && gl > 1e-5) {
@@ -380,25 +393,42 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let len = length(slope);
     let N = normalize(n - slope);
     let height = ${HEIGHT} * r * g;
+    // how much the water's direction turns over one pixel: small drops shine softly instead of sparkling
+    let wide = clamp(1.6 * pix / max(r, 1e-6), 0.004, 1.2);
     // a small lens: what is under it, taken a little to the side
     let s = screenOf(slope);
     var at = px + s / max(length(s), 1e-5) * min(1.0, len) * height * ${LENS} / pix;
     if (textureLoad(D, vec2i(clamp(at, vec2f(0.0), u.size - 1.0)), 0).a < 0.5) { at = px; }
     let under = textureSampleLevel(B, smp, at / u.size, 0.0);
     var base = srgbToLinear(unpremul(under).rgb) * ${WET_DARK};
+    let glass = textureLoad(G, vec2i(px), 0);
+    if (u.glassOn > 0.5 && glass.a > 0.5 && abs(glass.r - dp.r) < 0.003 * dp.r) {
+      let turned = shown(around(normalize(rd + slope * ${TURN}), max(wide, 0.06)));
+      base = mix(base, turned, ${THROUGH});
+    }
     let lean = -slope / max(len, 1e-5);
     base *= 1.0 + ${GATHER} * smoothstep(0.2, 0.9, dot(lean, away)) * min(1.0, len);
     base *= 1.0 - ${RIM} * smoothstep(1.0, ${MAX_SLOPE}, len);
     let F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
-    var c = base * (1.0 - F) + F * skyAt(reflect(rd, N));
+    var c = base * (1.0 - F) + shown(F * ${SHINE} * skyAt(reflect(rd, N), 2.0 * wide));
     let H = normalize(L + V);
-    c += vec3f(1.0, 0.96, 0.9) * step(0.0, dot(n, L)) * pow(max(dot(N, H), 0.0), ${GLINT_POWER}.0) * ${GLINT}.0;
+    c += vec3f(1.0, 0.96, 0.9) * step(0.0, dot(n, L)) * glint(dot(N, H), wide);
     ${lamps}
     col = mix(col, c, cover);
     lit = cover * clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
   }
-  let alpha = max(bg.a, lit);
-  return vec4f(linearToSrgb(clamp(col, vec3f(0.0), vec3f(1.0))) * alpha, alpha);
+  return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), lit);
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let bg = textureLoad(B, vec2i(px), 0);
+  let dp = textureLoad(D, vec2i(px), 0);
+  if (dp.a < 0.5) { return bg; }
+  let a = textureLoad(A0, vec2i(px), 0);
+  if (a.x + textureLoad(C0, vec2i(px), 0).x + a.z < 0.004) { return bg; }
+  // four places in the pixel: the fields are smooth, so the water's edges and glints come out smooth too
+  let sum = waterAt(px, px + vec2f(-0.125, -0.375), bg, dp) + waterAt(px, px + vec2f(0.375, -0.125), bg, dp) + waterAt(px, px + vec2f(0.125, 0.375), bg, dp) + waterAt(px, px + vec2f(-0.375, 0.125), bg, dp);
+  let alpha = max(bg.a, 0.25 * sum.a);
+  return vec4f(linearToSrgb(0.25 * sum.rgb) * alpha, alpha);
 }`;
 }
 
@@ -408,6 +438,8 @@ export interface WetDraw {
   image: ImageValue;
   /** The scene's distance picture (rgba16float, r = distance, a = 1 on a hit). */
   depth: ImageValue;
+  /** The same picture with only the clear glass in it: drops on glass show the surroundings upside down. */
+  glass?: ImageValue | null;
   camera: CameraValue;
   size: { width: number; height: number; unit: number };
   sky?: SkyValue | null;
@@ -480,14 +512,14 @@ export function drawWet(gpu: NodeGpu, o: WetDraw): ImageValue {
     lampU[`l${i}d`] = l ? [...l.dir, l.size] : [0, -1, 0, 0];
     lampU[`l${i}k`] = l ? [l.coneCos[0], l.coneCos[1]] : [0, 0];
   }
-  const textures: Record<string, ImageValue> = { B: o.image, D: o.depth, A0: big[0], A1: big[1], A2: big[2], C0: mist[0], C1: mist[1], C2: mist[2] };
+  const textures: Record<string, ImageValue> = { G: o.glass ?? o.depth, B: o.image, D: o.depth, A0: big[0], A1: big[1], A2: big[2], C0: mist[0], C1: mist[1], C2: mist[2] };
   if (sky) textures.env = { texture: sky.texture } as ImageValue;
   const out = gpu.pass({
     label: 'rain wet shade',
     size: o.size,
     format: o.image.texture.format as 'rgba8unorm',
     textures,
-    uniforms: { ...cameraUniforms(o.camera, W, H), light: o.light, ...lampU, ...(sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {}) },
+    uniforms: { ...cameraUniforms(o.camera, W, H), light: o.light, glassOn: o.glass ? 1 : 0, ...lampU, ...(sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {}) },
     wgsl: shadeWgsl(!!sky),
   });
   for (const t of [...big, ...mist]) gpu.recycle(t);
