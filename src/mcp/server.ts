@@ -285,6 +285,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         nodes: z.array(any).optional().describe('Extra RSMPS nodes, to wire maps into looks'),
         wires: z.array(z.string()).optional(),
         change: z.string().optional().describe('"last" or a saved scene path: send only what differs (request up to 512 KB)'),
+        separate: z.boolean().optional().describe('Every part stays its own node with its name (for saving as .glb)'),
         times: triple.describe('Seconds to draw, up to 4'),
         ...(picture ? { picture: z.enum(jobs ? ['none', 'quick', 'good', 'best'] : ['none', 'quick', 'good']).optional().describe(`default quick${jobs ? '; best = raytraced in the background, returns a job' : ''}`), picture_size: z.number().optional().describe('Longest side, default 768, up to 1600') } : {}),
         ...(jobs ? { clip: clipShape } : {}),

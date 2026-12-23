@@ -22,6 +22,8 @@ export interface GroupParams {
   rollRadius: number;
   rollAxis: string;
   distance: number;
+  /** Metres in one unit of the models wired in; 0 = not set. Read only when saving as .glb (lib/model-save.ts). */
+  unitMetres?: number;
 }
 
 /** The part of a step, at its end, the jump to the next one takes. */
@@ -148,6 +150,7 @@ export default defineNode({
     rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Big hulls already tip less than small things.' },
     speckle: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Speckle', group: 'Surface', aka: ['grain', 'noise', 'dirt', 'pixel texture', 'retro texture'], hint: 'Small square patches of darker and lighter color on the surfaces, the same size on everything in the group. For ground and walls that look too flat.' },
     speckleSize: { type: 'number', default: 0.02, min: 0.0001, max: 1e4, softMin: 0.005, softMax: 0.2, step: 0.001, label: 'Speckle size', group: 'Surface', hint: 'How wide one patch is, in scene units.', visibleIf: (p) => (p.speckle as number) > 0 },
+    unitMetres: { type: 'number', default: 0, min: 0, max: 1000, softMax: 1, step: 0.001, scrubSpan: 1, label: 'Unit in metres', group: 'Object', advanced: true, aka: ['real size', 'metric', 'units'], hint: 'How many metres one unit is for the models wired in: 0.01 if they are built in centimetres. Only used when saving as .glb; the picture does not change. 0 = not set.' },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {

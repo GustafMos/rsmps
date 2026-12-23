@@ -35,6 +35,8 @@ Usage
                                                measure 3D shapes written as recipes ("rsmps model help": the language)
   rsmps model  scene <spec.json> --out <file.rsmps.json> [--picture out.png]
                                                parts with recipes and looks -> a finished 3D project (the make_scene tool; docs/CLI.md)
+  rsmps model  save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--scale <metres per unit>]
+                                               a project's 3D as one .glb file with its look (docs/CLI.md)
   rsmps formats [--json]                       every output format, who writes it, and whether it works on this machine
   rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (--help)
 
@@ -247,8 +249,9 @@ async function cmdModel(argv: string[]): Promise<number> {
     return 0;
   }
   if (sub === 'scene') return cmdScene(rest);
+  if (sub === 'save') return (await import('./model-save')).cmdModelSave(rest);
   const p = parseArgs(rest, { gap: { value: true, repeat: true }, preview: { value: true }, view: { value: true }, size: { value: true } });
-  if (sub !== 'check' || !p.positionals.length) throw new Error('Usage: rsmps model check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]  (or: model scene, model help)');
+  if (sub !== 'check' || !p.positionals.length) throw new Error('Usage: rsmps model check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]  (or: model scene, model save, model help)');
   const view = one(p, 'view') ?? 'four';
   if (view !== 'iso' && view !== 'four') throw new Error('--view expects iso or four.');
   const parts: Record<string, string> = {};

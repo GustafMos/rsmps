@@ -343,7 +343,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const standing = shown.filter((t) => !t.floats);
   const models: string[] = [];
   if (standing.length) {
-    const g = addNode(b, 'world', 'group-3d', worldParams(world));
+    // (the unit is kept for saving as .glb: UNITS counts units in a metre)
+    const g = addNode(b, 'world', 'group-3d', { ...worldParams(world), ...(input.unit ? { unitMetres: 1 / UNITS[input.unit] } : {}) });
     for (const t of standing) wire(`${t.out}.model -> ${g.id}.models`);
     models.push(g.id);
   }

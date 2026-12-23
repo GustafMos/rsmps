@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest';
 import { buildRecipe } from '../engine/lib/recipe';
+import { createRegistry } from '../cli/nodes';
 import { joinRecipes, mergeShapes } from './scene-merge';
-import type { SpecNode } from './tools';
+import type { SceneInput } from './scene-request';
+import { makeScene } from './scene-tool';
+import type { SpecNode, ToolCtx } from './tools';
 
 const box = (recipe: string, size?: number) => ({ recipe, place: size ? { objectScale: size, moveX: 10 } : {} });
 const span = (v: number[]) => [Math.min(...v.filter((_, i) => i % 3 === 0)), Math.max(...v.filter((_, i) => i % 3 === 0))];
@@ -26,6 +29,22 @@ it('a group of many shapes becomes one 3D Modeler per look, and pointed-at shape
   expect(all.nodes.map((n) => n.id).sort()).toEqual(['blue', 'house', 'house_blue', 'house_red', 'red']);
   expect(all.wires).toContain('red.material -> house_red.material');
   expect((await mergeShapes(nodes, wires, new Set(['w0']))).nodes.map((n) => n.id)).toContain('w0');
+});
+
+it('"separate": true keeps five turned oak posts as five named Modelers, also through "change"', async () => {
+  const registry = createRegistry();
+  const ctx: ToolCtx = { registry, appUrl: 'https://example.test/app/' };
+  const posts = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`post${i + 1}`, { recipe: 'box 0.2 1 0.2', look: 'oak', at: [i, 0.5, 0], turn: i * 10 }]));
+  const labels = async (request: Record<string, unknown>) => {
+    const made = await makeScene(ctx, request as unknown as SceneInput, { saves: true });
+    if (!made.ok) throw new Error(made.errors.join('\n'));
+    return made.build.graph.nodes.filter((n) => n.type === 'modeler-3d').map((n) => n.label);
+  };
+  const request = { parts: { fence: { parts: posts } } };
+  expect((await labels(request)).length).toBeLessThan(5);
+  const five = [1, 2, 3, 4, 5].map((i) => `Post ${i}`);
+  expect((await labels({ ...request, separate: true })).sort()).toEqual(five);
+  expect((await labels({ change: 'last', parts: {}, seconds: 3 })).sort()).toEqual(five);
 });
 
 it('a tipped shape is joined only when its pattern does not depend on the way the model stands', async () => {
