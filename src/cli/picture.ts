@@ -7,10 +7,11 @@ import type { Registry } from '../engine/define';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { createPictureRendererWith, type PictureRenderer, type PictureTools } from '../io/picture-core';
 import { NodeHost } from './host';
+import { nodeFiles } from './prepare';
 
 export * from '../io/picture-core';
 
-function nodeTools(device: () => Promise<GPUDevice>): PictureTools {
+function nodeTools(registry: Registry, device: () => Promise<GPUDevice>): PictureTools {
   return {
     gpu: async () => new Gpu(await device()),
     async host(gpu, graph) {
@@ -20,6 +21,8 @@ function nodeTools(device: () => Promise<GPUDevice>): PictureTools {
           const assets = n.params.assets;
           if (!n.bypass && Array.isArray(assets)) for (const id of assets) if (typeof id === 'string') await host.register(id);
         }
+        // a character, LUT or splat file: without it the node says itself what is missing
+        for (const file of nodeFiles(graph.nodes, registry)) await host.register(file).catch(() => null);
       } catch (err) {
         host.close();
         throw err;
@@ -44,5 +47,5 @@ function nodeTools(device: () => Promise<GPUDevice>): PictureTools {
 }
 
 export function createPictureRenderer(registry: Registry, o: { device?: () => Promise<GPUDevice>; limitMs?: number } = {}): PictureRenderer {
-  return createPictureRendererWith(registry, nodeTools(o.device ?? createHeadlessDevice), { limitMs: o.limitMs });
+  return createPictureRendererWith(registry, nodeTools(registry, o.device ?? createHeadlessDevice), { limitMs: o.limitMs });
 }

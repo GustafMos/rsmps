@@ -45,6 +45,9 @@ it('"separate": true keeps five turned oak posts as five named Modelers, also th
   const five = [1, 2, 3, 4, 5].map((i) => `Post ${i}`);
   expect((await labels({ ...request, separate: true })).sort()).toEqual(five);
   expect((await labels({ change: 'last', parts: {}, seconds: 3 })).sort()).toEqual(five);
+  // a short name, or one that is also its look's, is a name too
+  const box = { recipe: 'box 1 1 1', look: 'oak' };
+  expect((await labels({ separate: true, parts: { oak: box, box: { ...box, at: [2, 0, 0] } } })).sort()).toEqual(['Box', 'Oak']);
 });
 
 it('a tipped shape is joined only when its pattern does not depend on the way the model stands', async () => {

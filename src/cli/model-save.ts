@@ -1,19 +1,20 @@
 /** `rsmps model save <project> --out <file.glb>`: the 3D of a project as a file with its look. */
 import { writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { GROUP_TYPE, groupData, PATH_SEP } from '../engine/group';
 import { partsToGlb } from '../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
+import { materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
 import { loadBooleans } from '../engine/lib/recipe';
 import type { GraphDoc, ModelPart, NodeInstance } from '../engine/types';
 import { one, parseArgs, numberOpt } from './args';
 import { NodeHost } from './host';
 import { createRegistry } from './nodes';
-import { loadGraph } from './prepare';
+import { assignInputs, inputFlags, loadGraph, nodeFiles } from './prepare';
 
-const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>]';
+const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--input <node>=<file>] [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>]';
 
 /** Every node with its id path, groups' insides included. */
 function allNodes(nodes: readonly NodeInstance[], prefix = ''): { id: string; node: NodeInstance }[] {
@@ -41,7 +42,7 @@ export function pickModelNode(graph: GraphDoc, registry: Registry, ref: string |
 }
 
 export async function cmdModelSave(argv: string[]): Promise<number> {
-  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, node: { value: true }, time: { value: true }, still: {}, scale: { value: true } });
+  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, input: { value: true, repeat: true }, node: { value: true }, time: { value: true }, still: {}, scale: { value: true } });
   const out = one(p, 'out');
   if (p.positionals.length !== 1 || !out) throw new Error(USAGE);
   const seconds = numberOpt(p, 'time', 0) ?? 0;
@@ -50,7 +51,8 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
   // a given --scale wins over what the project says about its unit
   const scale = numberOpt(p, 'scale', 1e-9);
   const registry = createRegistry();
-  const graph = loadGraph(p.positionals[0]);
+  const { graph, assigned } = assignInputs(loadGraph(p.positionals[0]), registry, { positional: [], targeted: inputFlags(p.values.get('input')) });
+  for (const a of assigned) if (a.skipped.length) console.log(`- ${a.node} cannot take ${a.skipped.map((f) => basename(f)).join(', ')}: skipped.`);
   const id = pickModelNode(graph, registry, one(p, 'node'));
 
   const gpu = new Gpu(
@@ -63,10 +65,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
   const engine = new Engine(gpu, registry, host);
   const kept: GPUTexture[] = [];
   try {
-    for (const { node } of allNodes(graph.nodes)) {
-      const assets = node.params.assets;
-      if (!node.bypass && Array.isArray(assets)) for (const asset of assets) if (typeof asset === 'string') await host.register(asset);
-    }
+    for (const file of nodeFiles(graph.nodes, registry)) await host.register(file);
     let varies = false;
     const at = (when: number) => async (node: string, port: string) => {
       const res = await engine.evaluate({ graph, node, port, seconds: when, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
@@ -90,6 +89,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       const made = await partsToGlb(gpu.facade(), parts, {
         ...(size ? { root: size.root } : { scale }),
         name: graph.name,
+        materialName: materialNamer(graph, registry),
         ...(sampled ? { motion: sampled.motion } : {}),
         decode: async (data) => {
           // (only here: the installed command has no sharp, and needs it for nothing else in this file)

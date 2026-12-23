@@ -650,6 +650,11 @@ export interface MaterialLayer {
 export interface MaterialValue {
   kind: 'material';
   /**
+   * The id path of the node that made the material (`group/node` inside groups), stamped by the engine as `ModelPart.from` is. Used to name
+   * the material in a saved 3D file (lib/model-save.ts `materialNamer`).
+   */
+  from?: string;
+  /**
    * More materials laid over this one by surface masks, bottom to top (Mix Material with a surface mask). They never have layers of
    * their own. Whoever cannot draw them shows this material alone. Drawn by lib/model-render.ts through lib/surface-mask-parts.ts.
    */

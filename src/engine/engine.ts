@@ -451,7 +451,8 @@ function modelSig(m: ModelValue): string {
 
 export function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
-  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
+  // (who made it too: nodes with equal settings share a key, and what is built from each must keep its own `from`)
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}|${(v as MaterialValue).from ?? ''}`;
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'surfaceMask' && maskPictures(v as SurfaceMaskValue).length) return `sm:${sourceKey}`;
   // a sky is its picture's name plus two plain numbers (the GPU texture and the harmonics follow from the name)
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sky') {
@@ -1578,23 +1579,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /** Model values with `ModelPart.from` filled in, per node that hands them out (the same object again, so what is keyed on it holds). */
-  private readonly fromStamps = new WeakMap<ModelValue, Map<string, ModelValue>>();
+  private readonly fromStamps = new WeakMap<ModelValue | MaterialValue, Map<string, ModelValue | MaterialValue>>();
 
   /**
-   * `outputs` with the parts of its models that no node has claimed yet marked as made by node `id` (ModelPart.from). Done on the way out
+   * `outputs` with its materials and the parts of its models that no node has claimed yet marked as made by node `id` (ModelPart.from,
+   * MaterialValue.from). Done on the way out
    * of the cache, not on the way in: two nodes with the same settings and inputs share one cache entry.
    */
   private stampedOutputs(id: string, outputs: Record<string, Value | null>): Record<string, Value | null> {
     let out = outputs;
     for (const port in outputs) {
       const v = outputs[port];
-      if (!v || typeof v !== 'object' || (v as { kind?: string }).kind !== 'model') continue;
-      const model = v as ModelValue;
-      if (model.parts.every((q) => q.from !== undefined)) continue;
-      let by = this.fromStamps.get(model);
-      if (!by) this.fromStamps.set(model, (by = new Map()));
+      const kind = v && typeof v === 'object' ? (v as { kind?: string }).kind : undefined;
+      if (kind !== 'model' && kind !== 'material') continue;
+      const value = v as ModelValue | MaterialValue;
+      if (value.kind === 'model' ? value.parts.every((q) => q.from !== undefined) : value.from !== undefined) continue;
+      let by = this.fromStamps.get(value);
+      if (!by) this.fromStamps.set(value, (by = new Map()));
       let made = by.get(id);
-      if (!made) by.set(id, (made = { ...model, parts: model.parts.map((q) => (q.from !== undefined ? q : { ...q, from: id })) }));
+      if (!made) by.set(id, (made = value.kind === 'model' ? { ...value, parts: value.parts.map((q) => (q.from !== undefined ? q : { ...q, from: id })) } : { ...value, from: id }));
       if (out === outputs) out = { ...outputs };
       out[port] = made;
     }

@@ -28,15 +28,46 @@ function standIn(node: NodeInstance | null, name: string): boolean {
   return node?.type === 'object-3d' && !!node.label?.trim() && node.params.shape !== 'custom' && name.toLowerCase() === String(node.params.shape ?? '').toLowerCase();
 }
 
-/** A part without a name (or with a stand-in one) takes its node's label, else the node's title. New part objects; the others are the same ones. */
+/** A name from an id a person or an assistant wrote ("left_door" gives "Left door"); null for one the app made (`uid` in engine/graph.ts). */
+function nameFromId(id: string): string | null {
+  if (/_(?=[a-z]*\d)[a-z0-9]{10,}$/.test(id) || !/[a-z]{2}/i.test(id)) return null;
+  const words = id.replace(/[_-]+/g, ' ').trim();
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/**
+ * A part without a name (or with a stand-in one) takes its node's label, else the node's id where someone wrote it, else the node's title.
+ * Copies keep their number ("Wheels 2"). New part objects; the others are the same ones.
+ */
 export function namedParts(graph: GraphDoc, registry: Pick<Registry, 'get'>, parts: readonly ModelPart[]): ModelPart[] {
   return parts.map((q) => {
     if (!q.from) return q;
     const node = nodeAtPath(graph, q.from);
-    if (q.name?.trim() && !standIn(node, q.name)) return q;
-    const name = node?.label?.trim() || (node ? defOf(registry as Registry, node)?.title : undefined);
-    return name ? { ...q, name } : q;
+    // 3D Array numbers the copies of a part after the part's own name
+    const [, own, copy] = /^(.*?)((?: \d+)*)$/s.exec(q.name?.trim() ?? '')!;
+    if (own && !standIn(node, own)) return q;
+    const name = node?.label?.trim() || (node && (nameFromId(node.id) ?? defOf(registry as Registry, node)?.title));
+    return name ? { ...q, name: name + copy } : q;
   });
+}
+
+/** A saved file's name for the Material made by the node `from`: the node's own, or the group's when the group is what gives the Material (a preset). */
+export function materialNamer(graph: GraphDoc, registry: Pick<Registry, 'get'>): (from: string) => string | undefined {
+  return (from) => {
+    // (Repeat passes, `~2`, are not nodes)
+    const path = from.split(PATH_SEP).filter((p) => !p.startsWith('~'));
+    let node = nodeAtPath(graph, path.join(PATH_SEP));
+    while (node && path.length > 1) {
+      path.pop();
+      const group = nodeAtPath(graph, path.join(PATH_SEP));
+      if (!group || !groupData(group).outputs.some((o) => o.type === 'material')) break;
+      node = group;
+    }
+    if (!node) return undefined;
+    // (a preset's title says more than its id, which can carry a number)
+    const byId = node.type === GROUP_TYPE ? null : nameFromId(node.id);
+    return node.label?.trim() || byId || defOf(registry as Registry, node)?.title?.trim() || undefined;
+  };
 }
 
 /** Every picture the parts carry: they must stay alive until the file is written. */

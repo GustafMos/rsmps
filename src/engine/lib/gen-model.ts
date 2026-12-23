@@ -38,6 +38,27 @@ export interface ModelMaterial {
   alphaMode: 'opaque' | 'mask' | 'blend';
   alphaCutoff: number;
   texture: ModelTexture | null;
+  /** The material's name in the file. */
+  name?: string;
+  /** The rest of the file's own surface. RSMPS does not draw these: they are only kept, so that saving the model again does not lose them. */
+  file?: FileSurface;
+}
+
+/** An encoded picture of the file, as it is there. `bytes` is a view on the file's buffer, not a copy. */
+export interface FilePicture {
+  bytes: Uint8Array;
+  mime: string;
+}
+
+export interface FileSurface {
+  metallic: number;
+  roughness: number;
+  /** Linear, as in the file. */
+  emissive?: [number, number, number];
+  emissiveStrength?: number;
+  normalScale?: number;
+  occlusionStrength?: number;
+  pictures: { normal?: FilePicture; metallicRoughness?: FilePicture; occlusion?: FilePicture; emissive?: FilePicture };
 }
 
 /** A run of triangles (index range) that share one material. */

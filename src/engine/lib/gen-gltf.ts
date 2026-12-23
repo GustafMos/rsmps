@@ -4,7 +4,8 @@
  * Supported: scenes / node hierarchy (TRS and matrix), meshes with triangle, triangle-strip and triangle-fan
  * primitives, every accessor component type (normalised or not, byteStride, sparse), POSITION, NORMAL (computed when
  * missing), TEXCOORD_0, COLOR_0, indices, materials (baseColorFactor, baseColorTexture, KHR_materials_pbrSpecularGlossiness
- * diffuse, doubleSided, alphaMode). Skins (joints, inverse bind matrices, JOINTS_0 / WEIGHTS_0), the node hierarchy and
+ * diffuse, doubleSided, alphaMode; names, metal / roughness numbers and the normal, metal-roughness, occlusion and glow pictures are kept
+ * for saving only). Skins (joints, inverse bind matrices, JOINTS_0 / WEIGHTS_0), the node hierarchy and
  * animation clips (translation / rotation / scale, LINEAR and STEP; CUBICSPLINE uses its value points) are read into the
  * optional `rig`, `skin` and `clips` of the result; `positions` stay the unposed mesh, so static rendering is unchanged.
  * Morph targets (shape keys) of skinned meshes, their names, default weights and "weights" animation channels, and VRM expressions
@@ -22,6 +23,8 @@ import {
   computeNormals,
   packGroups,
   srgbFromLinear,
+  type FilePicture,
+  type FileSurface,
   type ModelMaterial,
   type ParsedModel,
 } from './gen-model';
@@ -131,6 +134,12 @@ class Reader {
     if (!buf) throw new ModelError(`Broken glTF: missing buffer ${bv.buffer}.`);
     const start = buf.byteOffset + (bv.byteOffset ?? 0);
     return buf.buffer.slice(start, start + bv.byteLength) as ArrayBuffer;
+  }
+
+  /** The same bytes without a copy. */
+  viewOf(index: number): Uint8Array {
+    const v = this.view(index);
+    return new Uint8Array(v.dv.buffer, v.dv.byteOffset + v.offset, v.length);
   }
 
   /** A MAT4 float accessor (inverse bind matrices): 16 numbers per entry. */
@@ -303,6 +312,51 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     textureCache.set(texIndex, out);
     return out;
   };
+  // the pictures kept for saving: one that cannot be had is left out, never an error
+  const pictureCache = new Map<number, FilePicture | undefined>();
+  const keptPicture = (info: Json): FilePicture | undefined => {
+    if (!info || (info.texCoord ?? 0) !== 0 || info.extensions?.KHR_texture_transform) return undefined;
+    const tex = json.textures?.[info.index];
+    const source: number = tex?.source ?? tex?.extensions?.EXT_texture_webp?.source ?? -1;
+    if (pictureCache.has(source)) return pictureCache.get(source);
+    const img = images[source];
+    let out: FilePicture | undefined;
+    try {
+      if (img?.bufferView !== undefined) out = { bytes: reader.viewOf(img.bufferView), mime: img.mimeType ?? 'image/png' };
+      else if (typeof img?.uri === 'string' && img.uri.startsWith('data:')) {
+        const d = decodeDataUri(img.uri);
+        out = { bytes: d.bytes, mime: img.mimeType ?? d.mime };
+      }
+    } catch {
+      out = undefined; // broken
+    }
+    pictureCache.set(source, out);
+    return out;
+  };
+  const surfaceOf = (m: Json, sg: boolean): FileSurface => {
+    const pbr = m.pbrMetallicRoughness ?? {};
+    const pictures: FileSurface['pictures'] = {};
+    const keep = (name: keyof FileSurface['pictures'], info: Json) => {
+      const p = keptPicture(info);
+      if (p) pictures[name] = p;
+    };
+    keep('normal', m.normalTexture);
+    keep('occlusion', m.occlusionTexture);
+    keep('emissive', m.emissiveTexture);
+    if (!sg) keep('metallicRoughness', pbr.metallicRoughnessTexture);
+    // without its picture, a number that only scaled it says something else: the plain surface, and no glow
+    const plain = sg || (!!pbr.metallicRoughnessTexture && !pictures.metallicRoughness);
+    const out: FileSurface = { metallic: plain ? 0 : Number(pbr.metallicFactor ?? 1), roughness: plain ? 0.8 : Number(pbr.roughnessFactor ?? 1), pictures };
+    const e: number[] | undefined = m.emissiveFactor;
+    if (e?.some((v) => v > 0) && (!m.emissiveTexture || pictures.emissive)) {
+      out.emissive = [e[0], e[1], e[2]];
+      const strength = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength;
+      if (strength !== undefined) out.emissiveStrength = strength;
+    }
+    if (pictures.normal && m.normalTexture.scale !== undefined) out.normalScale = m.normalTexture.scale;
+    if (pictures.occlusion && m.occlusionTexture.strength !== undefined) out.occlusionStrength = m.occlusionTexture.strength;
+    return out;
+  };
   const materials: ModelMaterial[] = [];
   const matOf = (m: Json): ModelMaterial => {
     const sg = m.extensions?.KHR_materials_pbrSpecularGlossiness;
@@ -310,7 +364,11 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     const f: number[] = sg ? (sg.diffuseFactor ?? [1, 1, 1, 1]) : (pbr.baseColorFactor ?? [1, 1, 1, 1]);
     const texInfo = sg ? sg.diffuseTexture : pbr.baseColorTexture;
     const mode: string = m.alphaMode ?? 'OPAQUE';
+    const name = nameOf(m.name);
     return {
+      ...(name ? { name } : {}),
+      // (an unlit material has no surface to keep, and its missing numbers would read as bare metal)
+      ...(m.extensions?.KHR_materials_unlit ? {} : { file: surfaceOf(m, !!sg) }),
       baseColor: [srgbFromLinear(f[0]), srgbFromLinear(f[1]), srgbFromLinear(f[2]), f[3] ?? 1],
       doubleSided: !!m.doubleSided,
       alphaMode: mode === 'MASK' ? 'mask' : mode === 'BLEND' ? 'blend' : 'opaque',
