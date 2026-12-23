@@ -92,6 +92,7 @@ export default defineNode({
     const service = getBodyPoseService();
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
+      const liveInput = !!ctx.liveStamps('image')?.newest; // a live source is wired in
       people = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
@@ -99,7 +100,7 @@ export default defineNode({
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
           const grid = readGrid({ gpu: ctx.gpu, src: pic, long: gridLong(BODY_POSE_MODEL.long, live), label: 'body-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
-          return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.people, minConfidence: p.minConfidence });
+          return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.people, minConfidence: p.minConfidence, ...(liveInput ? { liveInput } : {}) });
         },
       }));
     }
