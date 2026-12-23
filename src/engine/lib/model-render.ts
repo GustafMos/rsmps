@@ -17,6 +17,7 @@ import { skyEvenLight } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
 import { drawStreaks, renderLiquid } from './liquid/render';
+import { drawWet } from './liquid/wet-render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
@@ -2703,6 +2704,25 @@ async function renderModelPartsBase(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // Rain's water on things, then what falls, over a picture whose distance picture is `depthT`; takes over `picture`
+  const layRain = (q: ModelPart, picture: ImageValue, depthT: ImageValue | null): ImageValue => {
+    const l = q.liquid!;
+    if (!l.wet) return picture;
+    const offset: [number, number, number] = [q.matrix[12], q.matrix[13], q.matrix[14]];
+    const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
+    let image = picture;
+    if (depthT) {
+      const wetted = drawWet(gpu, { image, depth: depthT, camera: cam, size: frameSize, sky, light: light as [number, number, number], lamps: lampsOf(allParts, 4), wet: l.wet, fine: l.wet.fine, offset });
+      if (wetted !== image) gpu.recycle(image);
+      image = wetted;
+    }
+    const mid = l.box.min.map((v, i) => (v + l.box.max[i]) / 2 + offset[i]);
+    const eye = cameraBasis(cam).position;
+    const drawn = drawStreaks(gpu, { image, depth: depthT, camera: cam, size: frameSize, streaks: l.streaks ?? { data: new Float32Array(0), width: l.spacing / 4 }, drips: l.wet.drips, splashes: l.wet.splashes, offset, sky, focus: Math.hypot(eye[0] - mid[0], eye[1] - mid[1], eye[2] - mid[2]) });
+    if (drawn !== image) gpu.recycle(image);
+    return drawn;
+  };
+
   // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
   const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases, liquidList: readonly ModelPart[] = liquids, lampLight?: { buffer: GPUBuffer; cube?: GPUTexture }): { image: ImageValue; depth: ImageValue | null } => {
     let image = picture;
@@ -2712,8 +2732,7 @@ async function renderModelPartsBase(
       const l = q.liquid!;
       const box = l.box;
       const r = renderLiquid(gpu, {
-        positions: l.split?.pool ?? l.positions,
-        beads: l.split?.beads,
+        positions: l.positions,
         spacing: l.spacing,
         center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
         offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
@@ -2727,12 +2746,13 @@ async function renderModelPartsBase(
         skyHorizon: [0.92, 0.96, 1],
         wantDepth: true,
         scene: { image, depth: sceneDepth },
-        streaks: l.streaks,
+        streaks: l.wet ? undefined : l.streaks,
       });
       gpu.recycle(image);
       gpu.recycle(sceneDepth);
       image = r.image;
       sceneDepth = r.depth!;
+      image = layRain(q, image, sceneDepth);
     }
     // lamps light the smoke too: the scene's own lights buffer and shadow layers, or (over a traced picture) one made here, without shadows
     let gasLamps = lampLight;
@@ -2800,7 +2820,7 @@ async function renderModelPartsBase(
     const tracedGas = new Set(rtTracedGases(allParts));
     const overGases = gases.filter((q) => !tracedGas.has(q));
     // rain's falling drops are not traced: they go on top, hidden by the traced distance
-    const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length);
+    const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length || q.liquid!.wet);
     const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0 || streaked.length > 0;
     // fire lights and lamps, made as the normal picture makes them, for this ask only
     const rtFire = fireSourcesOf(gases);
@@ -2857,6 +2877,10 @@ async function renderModelPartsBase(
         depthT = mergedDepth;
       }
       for (const q of streaked) {
+        if (q.liquid!.wet) {
+          image = layRain(q, image, depthT);
+          continue;
+        }
         const drawn = drawStreaks(gpu, { image, depth: depthT, camera: cam, size: { width: W, height: H, unit: size.unit ?? 1 }, streaks: q.liquid!.streaks!, offset: [q.matrix[12], q.matrix[13], q.matrix[14]], sky });
         if (drawn !== image) gpu.recycle(image);
         image = drawn;
