@@ -18,6 +18,7 @@
  */
 import { cameraBasis } from '../gen-camera';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
+import { SHUTTER } from './streaks';
 import type { CameraValue, ImageValue, NodeGpu, SkyValue, UniformValue } from '../../types';
 
 export type Rgb = [number, number, number];
@@ -54,7 +55,7 @@ const FRAME_BYTES = 128;
 const ROUNDS = 3;
 
 /** The frame struct shared by every shader here: the camera as in object-3d, plus what a stage needs. */
-const FRAME_WGSL_STRUCT = /* wgsl */ `
+export const FRAME_WGSL_STRUCT = /* wgsl */ `
 struct Frame {
   camPos: vec3f, proj: f32,
   camRight: vec3f, fovTan: f32,
@@ -70,7 +71,7 @@ const PI = 3.14159265358979;
 const TAU = 6.28318530717959;
 `;
 
-const PROJECT_WGSL = /* wgsl */ `
+export const PROJECT_WGSL = /* wgsl */ `
 // the particle's centre and radius in normalised device coordinates (the inverse of makeRay), x = -2 when it is not visible
 fn projectSphere(c: vec3f, R: f32, ndc: ptr<function, vec2f>, rn: ptr<function, vec2f>) -> bool {
   let v = c - u.camPos;
@@ -423,7 +424,7 @@ export interface LiquidDraw {
    */
   scene?: { image: ImageValue; depth: ImageValue };
   /** Rain's falling drops, drawn over the surface (and hidden behind what is nearer in `scene`); they leave no depth. */
-  streaks?: { data: Float32Array; width: number };
+  streaks?: { data: Float32Array; width: number; look?: Float32Array };
   /** Rain's lone resting drops (not in `positions`), drawn one by one as little lenses: x y z and size (times `beadRadius`) of each; they leave no depth. */
   beads?: Float32Array;
   beadRadius?: number;
@@ -431,18 +432,34 @@ export interface LiquidDraw {
 
 /* ---- streaks: rain's falling drops ------------------------------------------------------------------------------------------ */
 
-/** Peak opacity of a streak (at its head), and the thinnest it is drawn (pixels): thinner ones fade instead. */
-const STREAK_ALPHA = 0.55;
+/** A streak's strongest opacity (times its own brightness), and the thinnest it is drawn (pixels): thinner ones fade instead. */
+const STREAK_ALPHA = 0.3;
 const STREAK_MIN_PX = 1.2;
+/** Lens blur: pixels of blur = this times the picture's height times |1/distance - 1/focus distance|. */
+const STREAK_BLUR = 0.025;
+/** The least a blurred streak keeps of its opacity. */
+const STREAK_BLUR_FLOOR = 0.06;
+/** How much the picture behind is brightened, how much of the sky's light is added. */
+const STREAK_BEHIND = 1.25;
+const STREAK_SKY = 0.45;
+/** Drips and splashes: opacity of their body, and of their highlight. */
+const DRIP_ALPHA = 0.22;
+const DRIP_SPARK = 0.55;
+/** A splash droplet's opacity against a drip's, and how long the shutter smears it (seconds). */
+const SPLASH_ALPHA = 0.6;
+const SPLASH_SHUTTER = 1 / 160;
+/** vec4 per instance: head and brightness, tail and width, kind (0 streak, 1 drop) and radius. */
+const INSTANCE = 12;
 
-/** A camera-facing ribbon from each streak's tail (clear) to its head, premultiplied over the picture. */
+/** A camera-facing ribbon from each streak's tail to its head (both ends clear), premultiplied over the picture; drips are teardrops. */
 const STREAK_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
-struct S { peak: f32, minPx: f32, hide: f32, bias: f32, skyLod: f32, skyOn: f32, a: f32, b: f32 };
+struct S { peak: f32, minPx: f32, hide: f32, bias: f32, skyLod: f32, skyOn: f32, blur: f32, focus: f32 };
 @group(0) @binding(1) var<storage, read> P: array<vec4f>;
 @group(0) @binding(2) var<uniform> s: S;
 @group(0) @binding(3) var D: texture_2d<f32>;
 @group(0) @binding(4) var sky: texture_2d<f32>;
 @group(0) @binding(5) var smp: sampler;
+@group(0) @binding(6) var back: texture_2d<f32>;
 ${PROJECT_WGSL}
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -451,6 +468,8 @@ struct VOut {
   @location(2) dist: f32,
   @location(3) @interpolate(flat) half: f32,
   @location(4) @interpolate(flat) fade: f32,
+  // brightness, kind
+  @location(5) @interpolate(flat) what: vec2f,
 };
 fn distOf(p: vec3f) -> f32 {
   if (i32(u.proj) == 0) { return dot(p - u.camPos, u.camFwd); }
@@ -462,13 +481,16 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   var corners = array<vec2f, 6>(vec2f(0.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(0.0, -1.0), vec2f(1.0, 1.0), vec2f(0.0, 1.0));
   var o: VOut;
   o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  let head = P[ii * 2u].xyz;
-  let tail = P[ii * 2u + 1u].xyz;
+  let head = P[ii * 3u];
+  let tail = P[ii * 3u + 1u];
+  let what = P[ii * 3u + 2u];
   var nh = vec2f(0.0);
   var rh = vec2f(0.0);
   var nt = vec2f(0.0);
   var rt = vec2f(0.0);
-  if (!projectSphere(head, u.radius, &nh, &rh) || !projectSphere(tail, u.radius, &nt, &rt)) { return o; }
+  // a streak's width, a drip's own radius
+  let rad = select(u.radius * tail.w, what.y, what.x > 0.5);
+  if (!projectSphere(head.xyz, rad, &nh, &rh) || !projectSphere(tail.xyz, rad, &nt, &rt)) { return o; }
   let ph = toPx(nh);
   let pt = toPx(nt);
   let len = length(ph - pt);
@@ -479,16 +501,25 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   let nrm = vec2f(-dir.y, dir.x);
   let wide = rh.x * u.size.x;
   let drawn = max(wide, s.minPx);
-  let half = 0.5 * drawn;
+  var half = 0.5 * drawn;
+  var soft = 1.0;
+  if (s.blur > 0.0 && i32(u.proj) != 0) {
+    let coc = s.blur * abs(1.0 / max(distOf(0.5 * (head.xyz + tail.xyz)), 0.05) - 1.0 / max(s.focus, 0.05));
+    let blurred = sqrt(half * half + coc * coc);
+    soft = max(${STREAK_BLUR_FLOOR}, half / blurred);
+    half = blurred;
+  }
   let c = corners[vi];
   let across = c.y * (half + 0.75);
-  let px = mix(pt, ph, c.x) + dir * (c.x * 2.0 - 1.0) * 0.5 + nrm * across;
+  let cap = select(0.5, half, what.x > 0.5);
+  let px = mix(pt - dir * cap, ph + dir * cap, c.x) + nrm * across;
   o.pos = vec4f(px / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.5, 1.0);
-  o.along = c.x;
+  o.along = mix(-cap, len + cap, c.x) / max(len, 1e-3);
   o.across = across;
-  o.dist = mix(distOf(tail), distOf(head), c.x);
+  o.dist = mix(distOf(tail.xyz), distOf(head.xyz), c.x);
   o.half = half;
-  o.fade = clamp(wide / s.minPx, 0.75, 1.0);
+  o.fade = clamp(wide / s.minPx, 0.75, 1.0) * soft;
+  o.what = vec2f(head.w, what.x);
   return o;
 }
 @fragment
@@ -497,14 +528,32 @@ fn fs(in: VOut) -> @location(0) vec4f {
     let d = textureLoad(D, vec2i(in.pos.xy), 0);
     if (d.a > 0.5 && in.dist > d.r + s.bias) { discard; }
   }
-  // a bright pale version of the sky: seen on dark and on mid grey
-  var col = vec3f(0.86, 0.91, 0.98);
+  var light = vec3f(0.8, 0.86, 0.95);
   if (s.skyOn > 0.5) {
     let x = max(textureSampleLevel(sky, smp, vec2f(0.25, 0.42), s.skyLod).rgb, vec3f(0.0));
-    col = mix(x / (x + 0.6), vec3f(1.0), 0.65);
+    light = x / (x + 0.6);
   }
-  let edge = 1.0 - smoothstep(in.half - 0.6, in.half + 0.6, abs(in.across));
-  let a = s.peak * in.fade * edge * pow(clamp(in.along, 0.0, 1.0), 0.7);
+  // water shows what is behind it, a little brighter, and the sky
+  let b = textureLoad(back, vec2i(in.pos.xy), 0);
+  let behind = mix(light, b.rgb / max(b.a, 1e-4), b.a);
+  var col = clamp(behind * ${STREAK_BEHIND} + light * ${STREAK_SKY} + vec3f(0.05), vec3f(0.0), vec3f(1.0));
+  let h = clamp(in.along, 0.0, 1.0);
+  var a = 0.0;
+  if (in.what.y < 0.5) {
+    let taper = sqrt(max(0.0, sin(3.14159265 * h)));
+    let edge = 1.0 - smoothstep(in.half * taper - 0.6, in.half * taper + 0.6, abs(in.across));
+    a = s.peak * in.what.x * in.fade * edge * taper;
+  } else {
+    // a teardrop: round at the head (leading), drawn out to a point behind it
+    let len = max(in.half, 1e-3);
+    let w = in.half * mix(0.12, 1.0, smoothstep(0.0, 1.0, h));
+    let beyond = max(0.0, in.along - 1.0);
+    let edge = 1.0 - smoothstep(w - 0.8, w + 0.8, length(vec2f(in.across, beyond * len)));
+    let spark = exp(-8.0 * ((h - 0.85) * (h - 0.85) * 4.0 + (in.across / len + 0.3) * (in.across / len + 0.3)));
+    a = clamp(${DRIP_ALPHA} * edge * smoothstep(0.0, 0.4, h + 0.1) + ${DRIP_SPARK} * spark * edge, 0.0, 1.0) * in.fade * in.what.x;
+    // less bright than a streak: a drop is seen through
+    col = mix(mix(behind * 1.12 + light * 0.12, col, 0.3), vec3f(1.0), clamp(spark, 0.0, 1.0));
+  }
   return vec4f(col * a, a);
 }
 `;
@@ -535,9 +584,15 @@ export interface StreakDraw {
   depth?: ImageValue | null;
   camera: CameraValue;
   size: { width: number; height: number; unit: number };
-  streaks: { data: Float32Array; width: number };
+  /** Head x y z, tail x y z each; `look`: brightness and width (times `width`) of each. */
+  streaks: { data: Float32Array; width: number; look?: Float32Array };
+  /** Teardrops falling off rims, and droplets thrown up by hits: x y z, vx vy vz, radius each. */
+  drips?: Float32Array;
+  splashes?: Float32Array;
   offset?: [number, number, number];
   sky?: SkyValue | null;
+  /** Distance the lens is focused at (the liquid's middle); without it nothing is blurred. */
+  focus?: number;
 }
 
 /** A copy of `image` to draw over. */
@@ -545,34 +600,67 @@ function copyOf(gpu: NodeGpu, image: ImageValue, size: StreakDraw['size']): Imag
   return gpu.pass({ label: 'liquid-3d drops under', size, format: image.texture.format as 'rgba8unorm', textures: { S: image }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureLoad(S, vec2i(px), 0); }' });
 }
 
-/** The frame uniform of the streak and bead shaders (the camera, the picture's size and a radius). */
-function dropFrame(camera: CameraValue, W: number, H: number, radius: number): Float32Array<ArrayBuffer> {
+/** The frame uniform of the drop shaders (the camera, the picture's size and a radius). */
+export function frameData(camera: CameraValue, W: number, H: number, radius = 0): Float32Array<ArrayBuffer> {
   const cu = cameraUniforms(camera, W, H) as Record<string, number | number[]>;
   const f = new Float32Array(FRAME_BYTES / 4);
   const v = (k: string) => cu[k] as number[];
   f.set([...v('camPos'), cu.proj as number, ...v('camRight'), cu.fovTan as number, ...v('camUp'), cu.fovRad as number, ...v('camFwd'), cu.orthoHalf as number, ...v('shift'), W, H, radius]);
+  f[24] = cu.pixK as number;
   return f;
 }
 
 /** `image` with the streaks over it, as a new picture (`image` is left as it is); `image` itself when there are none. */
 export function drawStreaks(gpu: NodeGpu, o: StreakDraw): ImageValue {
-  const n = Math.floor(o.streaks.data.length / 6);
+  const lines = Math.floor(o.streaks.data.length / 6);
+  const small = [
+    { data: o.drips, shutter: SHUTTER, alpha: 1 },
+    { data: o.splashes, shutter: SPLASH_SHUTTER, alpha: SPLASH_ALPHA },
+  ];
+  const n = lines + small.reduce((t, s) => t + Math.floor((s.data?.length ?? 0) / 7), 0);
   if (!n) return o.image;
   const device = gpu.device;
   const { width: W, height: H } = o.size;
   const format = o.image.texture.format;
   const out = copyOf(gpu, o.image, o.size);
   const off = o.offset ?? [0, 0, 0];
-  const points = new Float32Array(n * 8);
-  for (let i = 0; i < n * 2; i++) for (let c = 0; c < 3; c++) points[i * 4 + c] = o.streaks.data[i * 3 + c] + off[c];
-  const f = dropFrame(o.camera, W, H, o.streaks.width / 2);
+  const points = new Float32Array(n * INSTANCE);
+  const { data, look } = o.streaks;
+  for (let i = 0; i < lines; i++) {
+    const at = i * INSTANCE;
+    for (let c = 0; c < 3; c++) {
+      points[at + c] = data[i * 6 + c] + off[c];
+      points[at + 4 + c] = data[i * 6 + 3 + c] + off[c];
+    }
+    points[at + 3] = look ? look[i * 2] : 1;
+    points[at + 7] = look ? look[i * 2 + 1] : 1;
+  }
+  let at = lines * INSTANCE;
+  for (const { data: d, shutter, alpha } of small) {
+    if (!d) continue;
+    for (let i = 0; i + 7 <= d.length; i += 7, at += INSTANCE) {
+      const radius = d[i + 6];
+      const speed = Math.hypot(d[i + 3], d[i + 4], d[i + 5]);
+      const length = Math.max(2 * radius, speed * shutter);
+      for (let c = 0; c < 3; c++) {
+        // at a standstill it hangs upright
+        const way = speed > 1e-3 ? d[i + 3 + c] / speed : c === 1 ? -1 : 0;
+        points[at + c] = d[i + c] + off[c];
+        points[at + 4 + c] = d[i + c] + off[c] - way * length;
+      }
+      points[at + 3] = alpha;
+      points[at + 8] = 1;
+      points[at + 9] = radius;
+    }
+  }
+  const f = frameData(o.camera, W, H, o.streaks.width / 2);
   const fbuf = gpu.scratch(FRAME_BYTES, GPUBufferUsage.UNIFORM, 'liquid-3d streak frame');
   const pbuf = gpu.scratch(points.byteLength, GPUBufferUsage.STORAGE, 'liquid-3d streak points');
   const sbuf = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'liquid-3d streak settings');
   const none = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING, label: 'liquid streak none' });
   device.queue.writeBuffer(fbuf, 0, f);
   device.queue.writeBuffer(pbuf, 0, points);
-  device.queue.writeBuffer(sbuf, 0, new Float32Array([STREAK_ALPHA, STREAK_MIN_PX, o.depth ? 1 : 0, 0.01 + o.streaks.width, o.sky ? Math.max(0, o.sky.mips - 1) : 0, o.sky ? 1 : 0, 0, 0]));
+  device.queue.writeBuffer(sbuf, 0, new Float32Array([STREAK_ALPHA, STREAK_MIN_PX, o.depth ? 1 : 0, 0.01 + o.streaks.width, o.sky ? Math.max(0, o.sky.mips - 1) : 0, o.sky ? 1 : 0, o.focus ? STREAK_BLUR * H : 0, o.focus ?? 0]));
   const pipe = streakPipe(device, format);
   const enc = device.createCommandEncoder({ label: 'liquid-3d streaks' });
   const pass = enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(out.texture), loadOp: 'load', storeOp: 'store' }] });
@@ -586,6 +674,7 @@ export function drawStreaks(gpu: NodeGpu, o: StreakDraw): ImageValue {
       { binding: 3, resource: gpu.view(o.depth ? o.depth.texture : none) },
       { binding: 4, resource: o.sky ? o.sky.texture.createView() : gpu.view(none) },
       { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat' }) },
+      { binding: 6, resource: gpu.view(o.image.texture) },
     ],
   }));
   pass.draw(6, n);
@@ -766,7 +855,7 @@ export function drawBeads(gpu: NodeGpu, o: BeadDraw): ImageValue {
   const none = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING, label: 'liquid bead none' });
   const zTex = gpu.scratchTexture({ width: W, height: H, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'liquid bead z' });
   const sky = o.sky ?? null;
-  device.queue.writeBuffer(fbuf, 0, dropFrame(o.camera, W, H, o.radius));
+  device.queue.writeBuffer(fbuf, 0, frameData(o.camera, W, H, o.radius));
   device.queue.writeBuffer(pbuf, 0, points);
   device.queue.writeBuffer(sbuf, 0, new Float32Array([...o.light, BEAD_MIN_PX, o.depth ? 1 : 0, 0.002 + 0.1 * o.radius, o.back ? 1 : 0, sky ? 1 : 0, sky?.strength ?? 1, Math.cos(sky?.turn ?? 0), Math.sin(sky?.turn ?? 0), sky ? Math.max(0, sky.mips - 1) : 0]));
   const pipe = beadPipe(device, out.texture.format);
@@ -819,7 +908,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const thickNorm = (3 * o.spacing ** 3) / (4 * Math.PI * (R * thickMul) ** 3);
   const n = o.points ? o.points.count : Math.floor(o.positions.length / 3);
 
-  const frameData = (w: number, h: number, extra: Partial<{ first: number; dir: [number, number]; sigK: number; sigFix: number }> = {}) => {
+  const stageFrame = (w: number, h: number, extra: Partial<{ first: number; dir: [number, number]; sigK: number; sigFix: number }> = {}) => {
     const cu = cameraUniforms(cam, w, h) as Record<string, number | number[]>;
     const f = new Float32Array(FRAME_BYTES / 4);
     const camPos = cu.camPos as number[];
@@ -864,7 +953,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
     }
     device.queue.writeBuffer(pbuf, 0, padded as BufferSource);
   }
-  const fbuf = ubuf(frameData(wW, wH));
+  const fbuf = ubuf(stageFrame(wW, wH));
   temp.push(fbuf);
   const bind = device.createBindGroup({
     layout: pp.layout,
@@ -919,7 +1008,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
     pass.end();
   };
   const blurStep = (src: GPUTexture, srcB: GPUTexture, dst: GPUTexture, dir: [number, number], first: boolean, sigFix = 0) => {
-    const b = ubuf(frameData(wW, wH, { first: first ? 1 : 0, dir, sigK: (0.8 / Math.sqrt(ROUNDS)) * Math.max(0.1, o.smooth ?? 1), sigFix }));
+    const b = ubuf(stageFrame(wW, wH, { first: first ? 1 : 0, dir, sigK: (0.8 / Math.sqrt(ROUNDS)) * Math.max(0.1, o.smooth ?? 1), sigFix }));
     temp.push(b);
     dispatch(blur, [
       { binding: 0, resource: { buffer: b, size: FRAME_BYTES } },
@@ -940,7 +1029,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const nImg = gpu.alloc(wW, wH, unit, 'rgba16float');
   const tImg = gpu.alloc(wW, wH, unit, 'rgba16float');
   const nPipe = gpu.computePipeline('liquid-3d normals', NORMAL_WGSL);
-  const nb = ubuf(frameData(wW, wH));
+  const nb = ubuf(stageFrame(wW, wH));
   temp.push(nb);
   dispatch(nPipe, [
     { binding: 0, resource: { buffer: nb, size: FRAME_BYTES } },
@@ -1100,7 +1189,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     image = beaded;
   }
   if (o.streaks) {
-    const streaked = drawStreaks(gpu, { image, depth: sc?.depth, camera: cam, size: o.size, streaks: o.streaks, offset: off, sky });
+    const streaked = drawStreaks(gpu, { image, depth: sc?.depth, camera: cam, size: o.size, streaks: o.streaks, offset: off, sky, focus: base });
     if (streaked !== image) gpu.recycle(image);
     image = streaked;
   }

@@ -1,0 +1,495 @@
+/**
+ * Rain's water on things, on the graphics card: a deferred pass over the finished scene picture. Each pixel's surface point comes from the
+ * scene's distance picture; the drops near it add a smooth field (pass 1, one quad a drop), and where the sum passes a threshold a low
+ * water dome is shaded there (pass 2). So water lies ON what was drawn, merges like water, and cannot hang in the air.
+ */
+import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
+import type { LightSpec } from '../lights';
+import { cameraBasis } from '../gen-camera';
+import type { CameraValue, ImageValue, NodeGpu, SkyValue, UniformValue } from '../../types';
+import { FRAME_WGSL_STRUCT, PROJECT_WGSL, frameData } from './render';
+import type { RainWet } from './wet';
+
+/* ---- the numbers to tune ------------------------------------------------------------------------------------------------------- */
+
+/** A drop's field reaches this many radii. */
+const FIELD_REACH = 1.35;
+/** Outlines bent by noise: how far (radii) and how fine. */
+const BEND = 0.22;
+const BEND_FREQ = 0.9;
+/** How much a drop's distance along the surface normal counts (less than 1: forgives a surface point a little off the measured one). */
+const NORMAL_SQUASH = 0.6;
+/** On steep faces: the tail upward is longer than the belly below. */
+const TAIL = 0.35;
+const BELLY = 0.1;
+/** Smallest drop drawn (pixels): smaller ones fade. */
+const MIN_PX = 1.2;
+/** A drop facing away from the eye by more than this is not drawn. */
+const BACK_CULL = -0.1;
+/** The thin body a trail has, against a drop's. */
+const TRAIL_BODY = 0.35;
+/** The field level that is water's edge. */
+const THRESHOLD = 0.22;
+/** Dome height against the radius, the steepest slope. */
+const HEIGHT = 0.55;
+const MAX_SLOPE = 1.7;
+/** Lens: how far behind is taken from, against the dome height. */
+const LENS = 0.6;
+/** Wet surface under water, and under the thin film of a trail. */
+const WET_DARK = 0.8;
+const FILM_DARK = 0.15;
+const FILM_SHINE = 0.5;
+/** Sun and lamp glint: sharpness and strength. */
+const GLINT_POWER = 1500;
+const GLINT = 3;
+/** Light gathered on the far side from the light, the dark thin rim, the shadow beside a drop. */
+const GATHER = 1.1;
+const RIM = 0.35;
+const SHADOW = 0.22;
+const SHADOW_FROM = 0.03;
+/** How bright the sky's reflection is below the horizon. */
+const GROUND = 0.12;
+const MAX_LAMPS = 4;
+
+/* ---- pass 1 -------------------------------------------------------------------------------------------------------------------- */
+
+const SPLAT_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+struct S { offset: vec3f, pad: f32 };
+@group(0) @binding(1) var<storage, read> P: array<vec4f>;
+@group(0) @binding(2) var<uniform> s: S;
+@group(0) @binding(3) var D: texture_2d<f32>;
+@group(0) @binding(4) var W: texture_2d<f32>;
+${RAY_WGSL}
+${FRAME_WGSL}
+${PROJECT_WGSL}
+
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) a: vec3f,
+  @location(1) @interpolate(flat) b: vec3f,
+  // drop: radius, area share, seed. trail: width, fade, 0
+  @location(2) @interpolate(flat) k: vec3f,
+};
+struct FOut {
+  @location(0) t0: vec4f,
+  @location(1) t1: vec4f,
+  @location(2) t2: vec4f,
+};
+fn distOf(p: vec3f) -> f32 {
+  if (i32(u.proj) == 0) { return dot(p - u.camPos, u.camFwd); }
+  return length(p - u.camPos);
+}
+fn quad(vi: u32) -> vec2f {
+  var c = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  return c[vi];
+}
+
+@vertex
+fn vsDrop(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  var o: VOut;
+  o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+  let c = P[ii * 2u].xyz + s.offset;
+  var r = P[ii * 2u].w;
+  let n = P[ii * 2u + 1u].xyz;
+  let toEye = select(normalize(u.camPos - c), -u.camFwd, i32(u.proj) == 0);
+  if (dot(n, toEye) < ${BACK_CULL}) { return o; }
+  let least = ${MIN_PX} * pixAt(distOf(c));
+  var area = 1.0;
+  if (r < least) {
+    area = (r / least) * (r / least);
+    r = least;
+  }
+  var ndc = vec2f(0.0);
+  var rn = vec2f(0.0);
+  if (!projectSphere(c, r * ${FIELD_REACH * 1.9}, &ndc, &rn)) { return o; }
+  o.pos = vec4f(ndc + quad(vi) * (rn * 1.05 + vec2f(2.0) / u.size), 0.5, 1.0);
+  o.a = c;
+  o.b = n;
+  o.k = vec3f(r, area, P[ii * 2u + 1u].w);
+  return o;
+}
+
+@vertex
+fn vsTrail(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  var o: VOut;
+  o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+  let a = P[ii * 2u].xyz + s.offset;
+  let b = P[ii * 2u + 1u].xyz + s.offset;
+  let w = max(P[ii * 2u].w, ${MIN_PX * 0.7} * pixAt(distOf(a)));
+  var na = vec2f(0.0);
+  var nb = vec2f(0.0);
+  var ra = vec2f(0.0);
+  var rb = vec2f(0.0);
+  if (!projectSphere(a, w * 1.4, &na, &ra) || !projectSphere(b, w * 1.4, &nb, &rb)) { return o; }
+  let half = max(ra, rb) + vec2f(2.0) / u.size;
+  let q = quad(vi);
+  let pa = na * u.size * 0.5;
+  let pb = nb * u.size * 0.5;
+  var dir = vec2f(1.0, 0.0);
+  if (length(pb - pa) > 1e-3) { dir = normalize(pb - pa); }
+  if (length(pb - pa) > 0.5 * max(u.size.x, u.size.y)) { return o; }
+  let h = half * u.size * 0.5;
+  let wide = max(h.x, h.y);
+  let p = select(pa - dir * wide, pb + dir * wide, q.x > 0.0) + vec2f(-dir.y, dir.x) * q.y * wide;
+  o.pos = vec4f(p / (u.size * 0.5), 0.5, 1.0);
+  o.a = a;
+  o.b = b;
+  o.k = vec3f(w, P[ii * 2u + 1u].w, 0.0);
+  return o;
+}
+
+fn bend(q: vec3f) -> vec3f {
+  return vec3f(sin(q.y * 2.3 + q.z * 1.7), sin(q.z * 2.1 + q.x * 1.9), sin(q.x * 2.4 + q.y * 1.6));
+}
+
+fn splat(in: VOut) -> FOut {
+  let dp = textureLoad(D, vec2i(in.pos.xy), 0);
+  if (dp.a < 0.5) { discard; }
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!rayAt(in.pos.xy, &ro, &rd)) { discard; }
+  let c = in.a;
+  let n = in.b;
+  let r = in.k.x;
+  // the distance picture is in half floats: where it agrees with the drop's own tangent plane, take the plane (no steps)
+  var t = dp.r;
+  let face = dot(rd, n);
+  if (abs(face) > 0.2) {
+    let plane = dot(c - ro, n) / face;
+    let tol = 0.0012 * dp.r + 1e-4;
+    t = mix(plane, dp.r, smoothstep(tol, 3.0 * tol, abs(plane - dp.r)));
+  }
+  var v = ro + rd * t - c;
+  v += bend(v / r * ${BEND_FREQ} + vec3f(in.k.z)) * (${BEND} * r);
+  v -= n * dot(v, n) * ${1 - NORMAL_SQUASH};
+  // on steep faces a drop hangs: longer upward, heavier below
+  let down = vec3f(0.0, -1.0, 0.0) + n * n.y;
+  if (dot(down, down) > 1e-4) {
+    let g = normalize(down);
+    let along = dot(v, g);
+    v -= g * along * select(${BELLY}, ${TAIL}, along < 0.0) * (1.0 - n.y * n.y);
+  }
+  let R = r * ${FIELD_REACH};
+  let q2 = dot(v, v) / (R * R);
+  if (q2 >= 1.0) { discard; }
+  let f = (1.0 - q2) * (1.0 - q2) * in.k.y;
+  let grad = -4.0 * (1.0 - q2) * v / (R * R) * in.k.y;
+  var o: FOut;
+  o.t0 = vec4f(f, f * r, 0.0, 0.0);
+  o.t1 = vec4f(grad, f);
+  o.t2 = vec4f(n * f, 0.0);
+  return o;
+}
+
+@fragment
+fn fsDrop(in: VOut) -> FOut { return splat(in); }
+
+// the fine mist, wiped where running water or a big drop is
+@fragment
+fn fsFine(in: VOut) -> FOut {
+  var o = splat(in);
+  let big = textureLoad(W, vec2i(in.pos.xy), 0);
+  let keep = (1.0 - smoothstep(0.15, 0.35, big.z)) * (1.0 - smoothstep(0.03, 0.18, big.x));
+  o.t0 *= keep;
+  o.t1 *= keep;
+  o.t2 *= keep;
+  return o;
+}
+
+@fragment
+fn fsTrail(in: VOut) -> FOut {
+  let dp = textureLoad(D, vec2i(in.pos.xy), 0);
+  if (dp.a < 0.5) { discard; }
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!rayAt(in.pos.xy, &ro, &rd)) { discard; }
+  let P0 = ro + rd * dp.r;
+  let w = in.k.x;
+  let ab = in.b - in.a;
+  let h = dot(P0 - in.a, ab) / max(dot(ab, ab), 1e-12);
+  var v = P0 - (in.a + ab * clamp(h, 0.0, 1.0));
+  v += bend(P0 / w * 0.7) * (0.25 * w);
+  let q2 = dot(v, v) / (w * w);
+  if (q2 >= 1.0) { discard; }
+  // two stretches meet end to end: past its end each counts half, so a joint is no thicker than the rest
+  let cap = select(1.0, 0.5, h <= 0.0 || h >= 1.0);
+  let f = (1.0 - q2) * (1.0 - q2) * cap * in.k.y;
+  let body = f * ${TRAIL_BODY};
+  let grad = -4.0 * (1.0 - q2) * v / (w * w) * cap * in.k.y * ${TRAIL_BODY};
+  var o: FOut;
+  o.t0 = vec4f(body, body * w, f, 0.0);
+  o.t1 = vec4f(grad, body);
+  o.t2 = vec4f(0.0);
+  return o;
+}
+`;
+
+interface Pipes {
+  drop: GPURenderPipeline;
+  fine: GPURenderPipeline;
+  trail: GPURenderPipeline;
+  layout: GPUBindGroupLayout;
+  fineLayout: GPUBindGroupLayout;
+}
+const pipes = new WeakMap<GPUDevice, Pipes>();
+
+function getPipes(device: GPUDevice): Pipes {
+  let p = pipes.get(device);
+  if (p) return p;
+  const module = device.createShaderModule({ label: 'rain wet', code: SPLAT_WGSL });
+  const vf = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+  const base: GPUBindGroupLayoutEntry[] = [
+    { binding: 0, visibility: vf, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+    { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+    { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+  ];
+  const layout = device.createBindGroupLayout({ entries: base });
+  const fineLayout = device.createBindGroupLayout({ entries: [...base, { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
+  const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+  const target: GPUColorTargetState = { format: 'rgba16float', blend: { color: add, alpha: add } };
+  const make = (vs: string, fs: string, l: GPUBindGroupLayout) =>
+    device.createRenderPipeline({
+      label: `rain wet ${fs}`,
+      layout: device.createPipelineLayout({ bindGroupLayouts: [l] }),
+      vertex: { module, entryPoint: vs },
+      fragment: { module, entryPoint: fs, targets: [target, target, target] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+    });
+  p = { layout, fineLayout, drop: make('vsDrop', 'fsDrop', layout), fine: make('vsDrop', 'fsFine', fineLayout), trail: make('vsTrail', 'fsTrail', layout) };
+  pipes.set(device, p);
+  return p;
+}
+
+/* ---- pass 2 -------------------------------------------------------------------------------------------------------------------- */
+
+function shadeWgsl(sky: boolean): string {
+  const lamps = Array.from({ length: MAX_LAMPS }, (_, i) => `if (u.lampCount > ${i}.5) { c += lampGlint(u.l${i}p, u.l${i}c, u.l${i}d, u.l${i}k, P, N, V, F); }`).join('\n  ');
+  return /* wgsl */ `
+${RAY_WGSL}
+${FRAME_WGSL}
+fn skyAt(d: vec3f) -> vec3f {
+  ${
+    sky
+      ? `let r = vec3f(d.x * u.sCos - d.z * u.sSin, d.y, d.z * u.sCos + d.x * u.sSin);
+  let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
+  let x = max(textureSampleLevel(env, smp, suv, min(1.0, u.sMax)).rgb * u.sStr, vec3f(0.0));
+  let c = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));`
+      : 'let c = mix(vec3f(0.5, 0.53, 0.58), vec3f(0.2, 0.3, 0.5), clamp(d.y, 0.0, 1.0));'
+  }
+  // below the horizon it stays dark
+  return c * mix(${GROUND}, 1.0, smoothstep(-0.15, 0.1, d.y));
+}
+fn lampGlint(p: vec4f, col: vec4f, dir: vec4f, cone: vec2f, P: vec3f, N: vec3f, V: vec3f, F: f32) -> vec3f {
+  var L = -dir.xyz;
+  var at = 1.0;
+  if (p.w < 3.5) {
+    let to = p.xyz - P;
+    let d2 = dot(to, to);
+    L = to * inverseSqrt(max(d2, 1e-6));
+    let q = d2 / (col.w * col.w);
+    let cut = clamp(1.0 - q * q, 0.0, 1.0);
+    let soft = max(dir.w, 0.02);
+    at = cut * cut / (d2 + soft * soft);
+    if (p.w > 1.5 && p.w < 2.5) { at *= smoothstep(cone.y, max(cone.x, cone.y + 1e-4), dot(-L, dir.xyz)); }
+  }
+  let H = normalize(L + V);
+  return col.rgb * at * step(0.0, dot(N, L)) * pow(max(dot(N, H), 0.0), ${GLINT_POWER}.0) * ${GLINT}.0;
+}
+fn surface(px: vec2f, hit: ptr<function, bool>) -> vec3f {
+  let q = clamp(px, vec2f(0.5), u.size - vec2f(0.5));
+  let v = textureLoad(D, vec2i(q), 0);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  *hit = rayAt(q, &ro, &rd) && v.a > 0.5;
+  return ro + rd * v.r;
+}
+// the surface's own normal from the distance picture (a wide step: it is stored coarsely)
+fn faceAt(px: vec2f, c: vec3f, rd: vec3f) -> vec3f {
+  var h0 = false; var h1 = false; var h2 = false; var h3 = false;
+  let r = surface(px + vec2f(4.0, 0.0), &h0);
+  let l = surface(px - vec2f(4.0, 0.0), &h1);
+  let b = surface(px + vec2f(0.0, 4.0), &h2);
+  let t = surface(px - vec2f(0.0, 4.0), &h3);
+  var dx = r - c;
+  if (!h0 || (h1 && length(c - l) < length(dx))) { dx = c - l; }
+  var dy = b - c;
+  if (!h2 || (h3 && length(c - t) < length(dy))) { dy = c - t; }
+  var n = cross(dy, dx);
+  if (dot(n, n) < 1e-18) { return -rd; }
+  n = normalize(n);
+  if (dot(n, rd) > 0.0) { n = -n; }
+  return n;
+}
+fn screenOf(v: vec3f) -> vec2f { return vec2f(dot(v, u.camRight), -dot(v, u.camUp)); }
+
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let bg = textureLoad(B, vec2i(px), 0);
+  let dp = textureLoad(D, vec2i(px), 0);
+  if (dp.a < 0.5) { return bg; }
+  let a0 = textureLoad(A0, vec2i(px), 0);
+  let b0 = textureLoad(C0, vec2i(px), 0);
+  let phi = a0.x + b0.x;
+  let film = clamp(a0.z, 0.0, 1.0);
+  if (phi < ${SHADOW_FROM} && film <= 0.001) { return bg; }
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!rayAt(px, &ro, &rd)) { return bg; }
+  let P = ro + rd * dp.r;
+  let V = -rd;
+  let pix = pixAt(dp.r);
+  let r = (a0.y + b0.y) / max(phi, 1e-5);
+  let grad = textureLoad(A1, vec2i(px), 0).xyz + textureLoad(C1, vec2i(px), 0).xyz;
+  let ns = textureLoad(A2, vec2i(px), 0).xyz + textureLoad(C2, vec2i(px), 0).xyz;
+  var n = ns;
+  if (length(ns) < 0.05 || film > 0.05) {
+    let face = faceAt(px, P, rd);
+    n = ns + face * max(0.05, film);
+  }
+  n = normalize(n);
+  let tang = grad - n * dot(grad, n);
+  let gl = length(tang);
+  let soft = clamp(gl * pix, 0.012, 0.12);
+  let cover = smoothstep(${THRESHOLD} - soft, ${THRESHOLD} + soft, phi);
+  let L = normalize(u.light);
+  let across = L - n * dot(L, n);
+  let away = -across / max(length(across), 1e-4);
+
+  var back = srgbToLinear(unpremul(bg).rgb);
+  // the film a running drop leaves
+  back *= 1.0 - ${FILM_DARK} * film;
+  if (film > 0.001) {
+    let Ff = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+    back += ${FILM_SHINE} * Ff * skyAt(reflect(rd, n)) * film;
+  }
+  // a drop's shadow, beside it and away from the light
+  if (phi > ${SHADOW_FROM} && gl > 1e-5) {
+    let out_ = -tang / gl;
+    back *= 1.0 - ${SHADOW} * smoothstep(${SHADOW_FROM}, ${THRESHOLD}, phi) * smoothstep(0.1, 0.8, dot(out_, away)) * (1.0 - cover);
+  }
+  var col = back;
+  var lit = 0.0;
+  if (cover > 0.0) {
+    let v = max(0.02, (phi - ${THRESHOLD}) / ${1 - THRESHOLD});
+    let w = v / (v + 0.5);
+    let g = sqrt(w);
+    let dg = 0.25 / (g * (v + 0.5) * (v + 0.5));
+    var slope = tang * (${HEIGHT} * r * dg / ${1 - THRESHOLD});
+    let steep = length(slope);
+    if (steep > ${MAX_SLOPE}) { slope *= ${MAX_SLOPE} / steep; }
+    let len = length(slope);
+    let N = normalize(n - slope);
+    let height = ${HEIGHT} * r * g;
+    // a small lens: what is under it, taken a little to the side
+    let s = screenOf(slope);
+    var at = px + s / max(length(s), 1e-5) * min(1.0, len) * height * ${LENS} / pix;
+    if (textureLoad(D, vec2i(clamp(at, vec2f(0.0), u.size - 1.0)), 0).a < 0.5) { at = px; }
+    let under = textureSampleLevel(B, smp, at / u.size, 0.0);
+    var base = srgbToLinear(unpremul(under).rgb) * ${WET_DARK};
+    let lean = -slope / max(len, 1e-5);
+    base *= 1.0 + ${GATHER} * smoothstep(0.2, 0.9, dot(lean, away)) * min(1.0, len);
+    base *= 1.0 - ${RIM} * smoothstep(1.0, ${MAX_SLOPE}, len);
+    let F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+    var c = base * (1.0 - F) + F * skyAt(reflect(rd, N));
+    let H = normalize(L + V);
+    c += vec3f(1.0, 0.96, 0.9) * step(0.0, dot(n, L)) * pow(max(dot(N, H), 0.0), ${GLINT_POWER}.0) * ${GLINT}.0;
+    ${lamps}
+    col = mix(col, c, cover);
+    lit = cover * clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
+  }
+  let alpha = max(bg.a, lit);
+  return vec4f(linearToSrgb(clamp(col, vec3f(0.0), vec3f(1.0))) * alpha, alpha);
+}`;
+}
+
+/* ---- the pass ------------------------------------------------------------------------------------------------------------------ */
+
+export interface WetDraw {
+  image: ImageValue;
+  /** The scene's distance picture (rgba16float, r = distance, a = 1 on a hit). */
+  depth: ImageValue;
+  camera: CameraValue;
+  size: { width: number; height: number; unit: number };
+  sky?: SkyValue | null;
+  /** Sun direction (world, unit). */
+  light: [number, number, number];
+  /** Wired lamps, strongest first; the first MAX_LAMPS glint in the water. */
+  lamps?: readonly LightSpec[];
+  wet: Pick<RainWet, 'drops' | 'trails'>;
+  fine: Float32Array;
+  /** Where the liquid stands. */
+  offset?: [number, number, number];
+}
+
+/** `image` with the water on things, as a new picture (`image` is left as it is); `image` itself when there is none. */
+export function drawWet(gpu: NodeGpu, o: WetDraw): ImageValue {
+  const sets = [
+    { data: o.wet.drops, name: 'drop' as const },
+    { data: o.wet.trails, name: 'trail' as const },
+    { data: o.fine, name: 'fine' as const },
+  ];
+  if (!sets.some((s) => s.data.length >= 8)) return o.image;
+  const device = gpu.device;
+  const { width: W, height: H, unit } = o.size;
+  const p = getPipes(device);
+  const big = [0, 1, 2].map(() => gpu.alloc(W, H, unit, 'rgba16float'));
+  const mist = [0, 1, 2].map(() => gpu.alloc(W, H, unit, 'rgba16float'));
+  const temp: GPUBuffer[] = [];
+  const buffer = (data: Float32Array, usage: number): GPUBuffer => {
+    const b = gpu.scratch(data.byteLength, usage, 'rain wet');
+    device.queue.writeBuffer(b, 0, data as BufferSource);
+    temp.push(b);
+    return b;
+  };
+  const frame = buffer(frameData(o.camera, W, H), GPUBufferUsage.UNIFORM);
+  const settings = buffer(new Float32Array([...(o.offset ?? [0, 0, 0]), 0]), GPUBufferUsage.UNIFORM);
+  const enc = device.createCommandEncoder({ label: 'rain wet' });
+  const passOf = (targets: ImageValue[]) => enc.beginRenderPass({ colorAttachments: targets.map((t) => ({ view: gpu.view(t.texture), loadOp: 'clear' as const, storeOp: 'store' as const, clearValue: [0, 0, 0, 0] })) });
+  const draw = (pass: GPURenderPassEncoder, set: (typeof sets)[number]) => {
+    const n = Math.floor(set.data.length / 8);
+    if (!n) return;
+    const entries: GPUBindGroupEntry[] = [
+      { binding: 0, resource: { buffer: frame } },
+      { binding: 1, resource: { buffer: buffer(set.data, GPUBufferUsage.STORAGE), size: n * 32 } },
+      { binding: 2, resource: { buffer: settings, size: 16 } },
+      { binding: 3, resource: gpu.view(o.depth.texture) },
+    ];
+    if (set.name === 'fine') entries.push({ binding: 4, resource: gpu.view(big[0].texture) });
+    pass.setPipeline(p[set.name]);
+    pass.setBindGroup(0, device.createBindGroup({ layout: set.name === 'fine' ? p.fineLayout : p.layout, entries }));
+    pass.draw(6, n);
+  };
+  const first = passOf(big);
+  draw(first, sets[0]);
+  draw(first, sets[1]);
+  first.end();
+  const second = passOf(mist);
+  draw(second, sets[2]);
+  second.end();
+  device.queue.submit([enc.finish()]);
+  for (const b of temp) gpu.releaseScratch(b);
+
+  const sky = o.sky ?? null;
+  const lamps = (o.lamps ?? []).slice(0, MAX_LAMPS);
+  const lampU: Record<string, UniformValue> = { lampCount: lamps.length };
+  const kinds = { point: 1, spot: 2, area: 3, sun: 4 } as const;
+  for (let i = 0; i < MAX_LAMPS; i++) {
+    const l = lamps[i];
+    lampU[`l${i}p`] = l ? [...l.pos, kinds[l.kind]] : [0, 0, 0, 0];
+    lampU[`l${i}c`] = l ? [...l.color, l.reach] : [0, 0, 0, 1];
+    lampU[`l${i}d`] = l ? [...l.dir, l.size] : [0, -1, 0, 0];
+    lampU[`l${i}k`] = l ? [l.coneCos[0], l.coneCos[1]] : [0, 0];
+  }
+  const textures: Record<string, ImageValue> = { B: o.image, D: o.depth, A0: big[0], A1: big[1], A2: big[2], C0: mist[0], C1: mist[1], C2: mist[2] };
+  if (sky) textures.env = { texture: sky.texture } as ImageValue;
+  const out = gpu.pass({
+    label: 'rain wet shade',
+    size: o.size,
+    format: o.image.texture.format as 'rgba8unorm',
+    textures,
+    uniforms: { ...cameraUniforms(o.camera, W, H), light: o.light, ...lampU, ...(sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {}) },
+    wgsl: shadeWgsl(!!sky),
+  });
+  for (const t of [...big, ...mist]) gpu.recycle(t);
+  return out;
+}
