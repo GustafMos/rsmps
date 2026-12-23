@@ -40,6 +40,12 @@ Real depth from a neural model (Depth Anything V2 Small) that runs on your own G
 - [Preview](../wires/image.md): A picture (one frame of a picture or video).
 - [Mask (near = white)](../wires/mask.md): A black and white picture that says where an effect applies (white = yes).
 
+## Known limitations
+
+Needs a 50 MB model that you download once in the app.
+
+The command line cannot run the AI model. It uses a result you already made in the app.
+
 ## Connect next
 
 - [Depth from Image](depth-estimate.md)

@@ -2,7 +2,7 @@
 
 _Color_
 
-Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven light, turns the paper white, removes color casts and faint printed guides, and can output just the ink on.
+Cleans up a photo or scan of a drawing on paper: even light, white paper, no color cast. It can also keep only the ink.
 
 ## How to use
 

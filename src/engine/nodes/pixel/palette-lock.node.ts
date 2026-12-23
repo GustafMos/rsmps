@@ -34,7 +34,7 @@ export default defineNode({
     'Keeps a picture on a palette: every pixel snaps to the nearest palette color (measured in OKLab), or the pixels that are off the palette are painted magenta so you can find them, or nothing changes and the node only reports. The numbers say how much of the picture was off the palette and how many colors it uses. ' +
     'No dithering here: use Dither or Quantize for that. With a Palette node wired to several nodes (or Batch Palette) a whole set of sprites shares one palette.',
   guide: {
-    does: 'Keeps a picture on a palette: every pixel snaps to the nearest palette color (measured in OKLab), or the pixels that are off the palette are painted magenta so you can find them, or.',
+    does: 'Keeps a picture on a palette: every pixel snaps to the nearest palette color, or the pixels that are off it are marked.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a color list into Palette and a mask into Mask (optional).',

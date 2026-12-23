@@ -43,6 +43,16 @@ Finds cats, dogs and other four-legged animals in a video, live camera or pictur
 - [Picture with skeleton](../wires/image.md): A picture (one frame of a picture or video).
 - [Animal drawing](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+2D only: positions in the picture, with no depth.
+
+Works best from the side. Fur hides joints, so elbows and knees are guesses.
+
+Animals that are small, curled up or mostly hidden may be missed.
+
+The command line cannot run it: it finds no animals there.
+
 ## Connect next
 
 - [3D Animal](animal-3d.md)

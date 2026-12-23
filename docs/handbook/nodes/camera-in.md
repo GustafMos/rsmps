@@ -48,6 +48,12 @@ Nothing goes in: this node makes its result by itself.
 - [Sound](../wires/audio.md): Sound.
 - [Silent tap (always live)](../wires/audio.md): Sound.
 
+## Known limitations
+
+Live preview only: an export has no live picture. Record it first, then use the clip in a Media In.
+
+A recording made from it has the picture only, no sound.
+
 ## Connect next
 
 - [Phone Camera](phone-camera.md)

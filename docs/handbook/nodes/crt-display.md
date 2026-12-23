@@ -2,7 +2,7 @@
 
 _Stylize_
 
-A physically motivated cathode-ray-tube emulation in linear light, built for pixel art: every picture row becomes one scan line locked to the art pixels, the beam blends dithering into.
+Makes the picture look like an old tube television or arcade monitor: scan lines, phosphor mask, glow and curved glass.
 
 ## How to use
 

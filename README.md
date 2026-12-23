@@ -23,7 +23,7 @@ results along their wires.
 
 > **Beta.** RSMPS is in early development. Many features are new and not fully tested. If something looks wrong or breaks, please [report it](https://github.com/GustafMos/rsmps/issues/new): every report helps.
 
-**Web app:** [stable](https://gustafmos.github.io/rsmps/) or [beta](https://gustafmos.github.io/rsmps/beta/) · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Help:** [Wiki](https://github.com/GustafMos/rsmps/wiki) (short guides and a page for every node) · **Web app:** [stable](https://gustafmos.github.io/rsmps/) or [beta](https://gustafmos.github.io/rsmps/beta/) · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 **Stable or beta?** Stable is the last release that was fully tested. Beta is where every new feature lands first, so it has the newest tools for live shows, but things in it can still break.
 
@@ -332,6 +332,8 @@ and sprite sheets do not. `rsmps formats` lists every format with its route and 
 The showcase renders above were made this way.
 
 ## Documentation
+
+The [wiki](https://github.com/GustafMos/rsmps/wiki) is the easiest way in: short pages, all the guides below, and an entry for every node with its version history and known limitations. It is built from this repository.
 
 | | |
 | --- | --- |

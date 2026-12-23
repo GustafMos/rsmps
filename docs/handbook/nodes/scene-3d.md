@@ -76,6 +76,14 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Raytraced: no focus blur, and no bright light patterns behind glass.
+
+Raytraced: at most 16 pictures on models, each read at 1024 pixels.
+
+Raytraced: Toon, Matcap, Hologram and Wire materials get no raytraced shadows on themselves.
+
 ## Connect next
 
 - [Light](light-3d.md)

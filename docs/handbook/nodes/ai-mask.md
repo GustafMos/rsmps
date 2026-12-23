@@ -37,6 +37,10 @@ Tap the thing you want to cut out and get its mask (1 = what you chose). Select 
 - [Mask](../wires/mask.md): A black and white picture that says where an effect applies (white = yes).
 - [Picture with mask](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Needs a 21 MB model that you download once in the app.
+
 ## Connect next
 
 - [Subject Mask](subject-mask.md)

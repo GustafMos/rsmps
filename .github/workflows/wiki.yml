@@ -1,0 +1,60 @@
+# Publishes the GitHub wiki, generated from the repo (scripts/gen-wiki.mjs). Edits made in the wiki itself are overwritten.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'src/engine/nodes/**'
+      - 'src/help/**'
+      - 'src/io/templates*'
+      - 'src/io/presets/**'
+      - 'crowd-relay/README.md'
+      - 'src/engine/audio/README.md'
+      - 'package.json'
+      - 'CHANGELOG.md'
+      - 'scripts/gen-wiki.mjs'
+      - '.github/workflows/wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # node versions come from the history and the tags
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:wiki
+      - name: Publish to the wiki
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          # the token is read from the environment when git asks, so it is in no URL, file or log
+          git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f'
+          if ! git clone --depth 1 "https://github.com/$REPO.wiki.git" "$RUNNER_TEMP/wiki"; then
+            echo "::warning::No wiki to push to. Tick Wikis in the repository settings and create the first page once, then run this again."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP/wiki"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r "$GITHUB_WORKSPACE/dist/wiki/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is up to date."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Generated from $GITHUB_SHA"
+          git push origin HEAD
