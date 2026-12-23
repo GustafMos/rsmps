@@ -308,13 +308,25 @@ export function isPlain(input: SceneInput): boolean {
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Deep merge for "change": objects merge, null removes, anything else (lists too) replaces. */
-export function mergeChange(base: unknown, patch: unknown): unknown {
+const COPY_FORMS = ['list', 'scatter', 'row', 'grid', 'ring'];
+
+/**
+ * Deep merge for "change": objects merge, null removes, anything else (lists too) replaces. A look with a new "base" is a new look
+ * (none of the old one's words stay with it), words for a look that was a name go on that name, and copies laid out another way drop the
+ * old layout.
+ */
+export function mergeChange(base: unknown, patch: unknown, key?: string): unknown {
   if (!isObj(patch)) return patch;
-  const out: Record<string, unknown> = isObj(base) ? { ...base } : {};
+  let old: Record<string, unknown> = isObj(base) ? base : {};
+  if (key === 'look') {
+    if (typeof base === 'string') old = { base };
+    if (patch.base !== undefined && patch.base !== null && patch.base !== old.base) old = {};
+  }
+  if (key === 'copies' && COPY_FORMS.some((f) => patch[f] != null && old[f] === undefined)) old = Object.fromEntries(Object.entries(old).filter(([k]) => !COPY_FORMS.includes(k)));
+  const out: Record<string, unknown> = { ...old };
   for (const [k, v] of Object.entries(patch)) {
     if (v === null) delete out[k];
-    else out[k] = mergeChange(out[k], v);
+    else out[k] = mergeChange(out[k], v, k);
   }
   return out;
 }

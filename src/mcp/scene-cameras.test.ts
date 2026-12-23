@@ -147,3 +147,23 @@ describe('make_scene says what each picture shows', () => {
     expect(lines[1]).toMatch(/post \d+x100 cut .*top/);
   });
 });
+
+describe('make_scene change', () => {
+  const BASE: SceneInput = { parts: { toy: { parts: { body: { recipe: 'box 2 1 1', look: { base: 'walnut', color: '#643a1e', size: 3 } }, knob: { recipe: 'sphere 0.3 | at 0 0.8 0', look: 'chrome' } } } } };
+  const changed = async (parts: Record<string, unknown>) => {
+    await made(BASE);
+    const r = await makeScene(ctx, { change: 'last', parts } as unknown as SceneInput);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    return (r.request.parts.toy.parts!) as Record<string, { look: unknown; recipe: string }>;
+  };
+
+  it('overrides a part inside a group without its recipe; a preset name or a new base drops the old look', async () => {
+    const named = await changed({ toy: { parts: { body: { look: 'oak' } } } });
+    expect(named.body).toEqual({ recipe: 'box 2 1 1', look: 'oak' });
+    const based = await changed({ toy: { parts: { body: { look: { base: 'oak' } } } } });
+    expect(based.body.look).toEqual({ base: 'oak' });
+    const tuned = await changed({ toy: { parts: { body: { look: { color: '#111111' } }, knob: { look: { roughness: 0.4 } } } } });
+    expect(tuned.body.look).toEqual({ base: 'walnut', color: '#111111', size: 3 });
+    expect(tuned.knob.look).toEqual({ base: 'chrome', roughness: 0.4 });
+  });
+});
