@@ -291,7 +291,7 @@ const PLASTER = material({
 // An old brick wall with its plaster coming off. ONE noise says where (`lost`), pushed up or down by "Fallen off"; every border is a
 // Levels of that same picture at its own threshold, so the hole, the browner coat beside it and the lifted lip always follow each other:
 // the lip just under 0.57, the bare coat from 0.57, brick from 0.62.
-const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.008 });
+const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.012 });
 const OLD_PLASTER = material({
   id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
   nodes: [
@@ -359,7 +359,7 @@ const OLD_PLASTER = material({
     math('lifted', 'add'),
     levels('sunk', { outWhite: 0.5 }),
     math('faceh', 'subtract'),
-    mat('face', { baseColor: lin(0.46, 0.32, 0.15), roughness: 0.93, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Plaster'),
+    mat('face', { baseColor: lin(0.5, 0.385, 0.235), roughness: 0.93, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Plaster'),
     mat('edge', { baseColor: lin(0.68, 0.62, 0.5), roughness: 0.95, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Broken edge'),
     mix('skin', { heightBlend: 0 }),
     mix('m', { heightBlend: 0 }),
