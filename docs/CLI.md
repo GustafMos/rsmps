@@ -315,7 +315,9 @@ Without `--node` it takes the 3D Scene. With several scenes (or no scene and sev
 named object with its placement; Material pictures are laid on with one projection per triangle, and a Height that moves the surface
 becomes real geometry (at most 300,000 triangles). What the file cannot hold is listed after saving: lights, liquids, smoke, shadow
 catchers, subsurface light, toon and other drawn looks, shapes that change over time, colours or Material settings that change over time,
-and the bones of a rigged model that no 3D Character poses. The same project gives the same file every time.
+and the bones of a rigged model that no 3D Character poses. Wear, rust, dirt and moss placed by a Wear Mask are saved: each still model
+with layers gets pictures of its own, up to 2048 pixels, with all layers blended into them (posed and changing models keep the material
+underneath). The same project gives the same file every time.
 
 **Movement.** A project that moves is saved with one animation (LINEAR keys): one loop with Loop on, else the whole length, one sample per
 frame, at most 30 a second and 3000 in all. The command prints it (`Movement: 4 s, 97 keys.`). `--still` or `--time <s>` saves one pose.
