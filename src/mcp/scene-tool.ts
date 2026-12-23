@@ -5,6 +5,7 @@
  * land and model nodes are measured through `measure` when the caller has graphics.
  */
 import { mergeShapes } from './scene-merge';
+import { lookVariants } from './scene-variants';
 import { createGraph } from '../engine/graph';
 import { rainOn, rainParams, type Bounds } from '../engine/lib/liquid-setup';
 import { buildRecipe } from '../engine/lib/recipe';
@@ -372,7 +373,10 @@ async function buildFull(ctx: ToolCtx, given: SceneInput, input: SceneInput, key
   b.keyed = keyed;
   b.nodes.push(...extra.map((n) => ({ ...n, params: { ...n.params } })));
   b.wires.push(...(input.wires ?? []));
-  const tops = await buildParts(b, input.parts);
+  const parts = lookVariants(input.parts, b.errors);
+  // "use" by name is looked up among the request's parts: the shapes made for the looks are among them
+  if (parts !== input.parts) b.input = { ...input, parts };
+  const tops = await buildParts(b, parts);
   if (b.errors.length) return { ok: false, errors: [...new Set([...b.errors, ...lookProblems(ctx, b.nodes)])] };
   const box = framed(tops, input);
   const pixels = (project.height * FRAME_FILL) / Math.max(...[0, 1, 2].map((a) => box.max[a] - box.min[a]), 1e-9);

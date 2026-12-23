@@ -88,3 +88,29 @@ describe('make_scene: puddles on a preset', () => {
     expect((await road('cobbles', { puddles: 0 })).of('mix-material')).toHaveLength(0);
   });
 });
+
+describe('make_scene: copies that vary looks', () => {
+  const street = (colors: Record<string, unknown[]>): SceneInput => ({
+    parts: { houses: { parts: { walls: { recipe: 'box 4 6 4 | at 0 3 0' }, windows: { recipe: 'box 2 1 0.1 | at 0 3 2.1' } }, copies: { row: 12, step: [6, 0, 0], vary: { colors: colors as never } } } },
+  });
+
+  it('makes the thing once per choice and lets the array pick, a repeated look more often', async () => {
+    const r = await makeScene(ctx, street({ windows: ['glowing warm', 'dark glass', 'dark glass'], walls: ['#c0392b', '#f3d9b1'] }));
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const array = r.build.graph.nodes.find((n) => n.type === 'model-array')!;
+    expect(r.build.graph.edges.filter((e) => e.to.node === array.id)).toHaveLength(3);
+    expect(array.params.order).toBe('random');
+    expect(array.params.palette).toMatch(/^walls: #c0392b, #f3d9b1$/);
+    const models = r.build.graph.nodes.filter((n) => n.type === 'material').map((n) => n.params.model);
+    expect(models).toContain('emissive');
+    expect(models).toContain('glass');
+    expect(r.text).toMatch(/houses: \d+ x/);
+  });
+
+  it('says which part name or look is wrong', async () => {
+    const r = await makeScene(ctx, street({ window: ['dark glass'], walls: ['shiny lava'] }));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.join('\n')).toMatch(/unknown look "shiny lava"[\s\S]*no part is called window/);
+  });
+});
