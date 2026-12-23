@@ -77,6 +77,9 @@ describe('make_scene: puddles on a preset', () => {
       const shore = of('levels')[0].params as { inBlack: number; inWhite: number };
       expect(shore.inWhite - shore.inBlack).toBeGreaterThan(0.05);
     }
+    // laid stones fill from the joints; a ground of small grain keeps plain puddles
+    expect(small.of('mix-material')[0].params.fill).toBe(1);
+    expect((await road('concrete', { puddles: 0.5 })).of('mix-material')[0].params.fill ?? 0).toBe(0);
     // puddles per tile x tiles per scene unit: more of them per unit of ground when they are small
     const per = (s: typeof small) => (s.of('texture-noise')[0].params.scale as number) * (s.of('material').find((n) => n.params.roughness !== undefined)!.params.mapScale as number);
     expect(per(small)).toBeGreaterThan(per(big) * 2);

@@ -286,6 +286,8 @@ function spiritLayer(b: Build, name: string, def: SpiritDef, image: string, to: 
 /** A puddle is this far across unless "puddleSize" says: in metres, or in scene units when the unit is not known. */
 const PUDDLE_M = 0.8;
 const PUDDLE_SCENE = 0.2;
+/** How full the joints of a wet paving stand away from the puddles (0..1 of the stones' height). */
+const JOINT_WATER = 0.12;
 /** An edge fades over about this much: metres. */
 const SHORE_M = 0.09;
 
@@ -304,6 +306,12 @@ function sizePuddles(b: Build, k: number, metre: number | null): void {
     const fade = metre ? clamp((SHORE_M * metre * k) / (tile / cells) / 1.5, 0.015, 0.12) : 0.04;
     p.mask.inBlack = r4(1 - level - fade);
     p.mask.inWhite = r4(1 - level + fade);
+    if (p.joints) {
+      // the mask is how deep the water stands: shallow at the shore, and a little in every joint
+      p.mask.inBlack = r4(Math.max(0, 1 - level - 2 * fade));
+      p.mask.inWhite = r4(Math.min(1, 1 - level + 3 * fade));
+      p.mask.outBlack = JOINT_WATER;
+    }
   }
   // a plain wet ground: its Noise is 230 px for puddles about 0.8 scene units across
   for (const p of b.pools) p.params.scale = Math.round(clamp((230 * p.size * k) / 0.8, 8, 4000));
