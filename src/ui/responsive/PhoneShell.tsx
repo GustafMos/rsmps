@@ -248,8 +248,9 @@ function PhoneBar() {
         onFocus={(e) => { if (prompting) e.currentTarget.select(); }}
         onChange={(e) => ed.setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { ed.dismissNamePrompt(); e.currentTarget.blur(); } }} />
       {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
+      {/* while naming, the name gets their room */}
+      {!prompting && <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>}
+      {!prompting && <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>}
       {!scanScreen && <button className="rs-btn rs-btn--primary rs-pbar__export" data-out={outSelected ? 'sel' : undefined} onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>}
       {old && <div className="rs-up__row"><OlderChip /></div>}
     </header>
