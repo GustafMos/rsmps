@@ -15,7 +15,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
-import type { PictureRenderer } from '../cli/picture';
+import { TIME_LIMIT_MS, type PictureRenderer } from '../cli/picture';
 import type { GraphDoc } from '../engine/types';
 import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
 import { describeHeld, holdRemoteNodes } from '../io/remote-hold';
@@ -239,9 +239,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     return { content: [{ type: 'text' as const, text: [out, said].filter(Boolean).join('\n\n') }, ...(first ? [image(first)] : [])], ...('error' in started ? { isError: true } : {}) };
   };
   /** The picture of a graph as content after `out`; a failure is said in words. */
-  const shown = async (out: string, graph: GraphDoc, o: { times?: number[]; quality: 'quick' | 'good'; size?: number }) => {
+  const shown = async (out: string, graph: GraphDoc, o: { times?: number[]; quality: 'quick' | 'good'; size?: number; limitMs?: number }) => {
     try {
-      const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
+      const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)), stepDown: true, ...(o.limitMs ? { limitMs: o.limitMs } : {}) });
       if (p.tone) out += `\n\n${p.tone}`;
       for (const line of whiteParts(graph, p.tone)) out += `\n${line}`;
       if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
@@ -292,6 +292,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       },
     },
     async ({ clip, ...a }: Record<string, unknown>) => {
+      const asked = performance.now();
       const best = a.picture === 'best';
       if (best) delete a.picture;
       const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, saves: opts.allowFiles && typeof a.save_to === 'string', ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
@@ -319,7 +320,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         return background(out, r.build.graph, { clip: clip as boolean | ClipOptions | undefined, time: r.time, size: a.picture_size as number | undefined, file });
       }
       if (!picture || a.picture === 'none') return text(out);
-      return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined });
+      // building the scene counts into the caller's wait: the picture gets what is left of it
+      const limitMs = Math.max(30_000, TIME_LIMIT_MS - (performance.now() - asked));
+      return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined, limitMs });
     },
   );
   if (picture) {
@@ -360,7 +363,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
             const file = beside ? `${resolve(beside).replace(/(\.rsmps)?\.json$|\.mp4$/i, '')}.mp4` : undefined;
             return background('', safe, { clip: more.clip, time: [a.time ?? 0].flat()[0], size: a.size, file });
           }
-          const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
+          const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality, stepDown: true });
           const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
           const said = [p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
           return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.png)] };

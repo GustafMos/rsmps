@@ -12,6 +12,7 @@ import { modelerShape } from '../engine/lib/recipe/node';
 import type { GraphDoc, ImageValue, MaskValue, ModelPart, ModelValue } from '../engine/types';
 import { errorMessage } from '../io/util';
 import { NodeHost } from './host';
+import { hasPresetLooks, lighterScene, plainLooks } from './picture-lighter';
 import { selectOutputs } from './render';
 
 export const MAX_TIMES = 4;
@@ -30,6 +31,8 @@ export interface PictureOptions {
   /** For a picture that takes its time (src/mcp/jobs.ts): stop tracing this many ms after it starts, and give up after `limitMs`. */
   byMs?: number;
   limitMs?: number;
+  /** For a picture someone waits for: a heavy 3D scene that would not fit in the time is drawn with less, and that is said. */
+  stepDown?: boolean;
 }
 
 export interface Picture {
@@ -120,13 +123,14 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}), ...(samples ? { samples } : {}) };
   };
 
-  /** `by`: when the pictures should be done. `soFar` keeps what is drawn, for when the hard limit comes first. */
-  const render = async (input: GraphDoc, opts: PictureOptions, by: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
+  /** `by`: when the pictures should be done, `end`: when they must be. `soFar` keeps what is drawn, for when the hard limit comes first. */
+  const render = async (input: GraphDoc, opts: PictureOptions, by: number, end: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
     const quality = opts.quality ?? 'quick';
     const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
     const asked = opts.times?.length ? opts.times : [0];
     const times = asked.slice(0, MAX_TIMES);
-    const { graph, width, height, raytraced } = forPicture(input, quality, size);
+    let { graph, width, height, raytraced } = forPicture(input, quality, size);
+    const light = opts.stepDown && !raytraced ? lighterScene(graph) : null;
     let samples: Picture['samples'];
     // the same graph, moment and size asked again goes on with the samples it has
     const same = JSON.stringify([graph.nodes.map((n) => [n.id, n.type, n.bypass, n.params]), graph.edges, graph.project]);
@@ -158,20 +162,16 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
       }
       const frames: Buffer[] = [];
-      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, missed(frames.length)]), samples) : null));
-      let slowest = 0;
-      for (const [i, t] of times.entries()) {
-        if (over()) break;
-        const started = performance.now();
-        // not another one when the ones so far took longer than what is left
-        if (frames.length && started + slowest * 0.8 > by) {
-          warnings.add(missed(frames.length));
-          break;
-        }
-        const seconds = Math.min(Math.max(0, t), graph.project.duration);
+      /** What the picture leaves out to fit the time; said with it. */
+      let leftOut: string[] = [];
+      const said = (extra: string[] = []) => new Set([...warnings, ...(leftOut.length ? [`left out so the picture fits the time: ${leftOut.join(', ')}`] : []), ...extra]);
+      soFar(() => (frames.length ? join([...frames], width, height, said(frames.length < times.length ? [missed(frames.length)] : []), samples) : null));
+      /** One moment of `drawn` as a PNG, and how long its 3D Scene and the read-back took. */
+      const frameOf = async (drawn: GraphDoc, t: number, deadline: number): Promise<{ png: Buffer; sceneMs: number }> => {
+        const seconds = Math.min(Math.max(0, t), drawn.project.duration);
         rtExport.last = null;
         rtExport.keep = raytraced ? `${seconds} ${same}` : null;
-        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline: started + Math.max(0, by - started) / (times.length - i) });
+        const res = await engine.evaluate({ graph: drawn, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline });
         for (const note of res.notes?.values() ?? []) if (/stopped at|no time for|Raytrac.*normal (picture|view)|[Rr]aytrac.*(switched off|too)/.test(note)) warnings.add(note);
         rtExport.keep = null;
         if (raytraced) {
@@ -181,32 +181,88 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
           if (!got.done) warnings.add('no raytraced sample was made in the time: this is the normal view, not a raytraced one');
         }
         for (const [id, msg] of res.errors) {
-          const n = graph.nodes.find((x) => x.id === id);
+          const n = drawn.nodes.find((x) => x.id === id);
           // the built-in skies are files the app downloads; only the studio is made in code
           warnings.add(n?.type === 'sky' && n.params.sky !== 'studio' ? 'only the studio sky can be drawn here; the link shows the one you chose' : `${n?.label ?? id}: ${msg}`);
         }
         const v = res.value as ImageValue | MaskValue | null;
         if (!v || typeof v !== 'object' || !('texture' in v)) throw new Error([...warnings][0] ?? 'Nothing is connected to the output.');
+        const reading = performance.now();
         dev.retain(v.texture);
         dev.begin();
         try {
           const data = await dev.read(v, false);
           // over black: a see-through background would look different in every viewer
-          frames.push(
-            await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), { raw: { width: v.width, height: v.height, channels: 4 } })
-              .flatten({ background: '#000000' })
-              .resize(width, height, { fit: 'fill' })
-              .png()
-              .toBuffer(),
-          );
+          const png = await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), { raw: { width: v.width, height: v.height, channels: 4 } })
+            .flatten({ background: '#000000' })
+            .resize(width, height, { fit: 'fill' })
+            .png()
+            .toBuffer();
+          const scene = drawn.nodes.filter((n) => n.type === 'scene-3d').reduce((s, n) => s + (res.timings.get(n.id) ?? 0), 0);
+          return { png, sceneMs: scene + performance.now() - reading };
         } finally {
           dev.end();
           dev.release(v.texture);
         }
+      };
+      /**
+       * The first moment of a heavy scene: drawn light first, so there is a picture whatever happens, then as asked when the time its 3D
+       * Scene took says that fits. Material presets that take too long to make are left for plain colours, at half the size.
+       */
+      const firstLight = async (t: number): Promise<void> => {
+        const lit = light!;
+        const started = performance.now();
+        // presets are made node by node, so they can be given up between two
+        let stopped = false;
+        const giveUp = started + (end - started) * 0.42;
+        engine.shouldAbort = hasPresetLooks(lit.graph) ? () => (stopped ||= performance.now() > giveUp) : null;
+        let drawn: { png: Buffer; sceneMs: number } | null = null;
+        const before = new Set(warnings);
+        try {
+          drawn = await frameOf(lit.graph, t, by);
+        } catch (err) {
+          if (!stopped) throw err;
+        } finally {
+          engine.shouldAbort = null;
+        }
+        if (stopped) {
+          warnings.clear();
+          for (const w of before) warnings.add(w);
+          graph = plainLooks(lit.graph, registry);
+          const k = 0.5;
+          if (graph.project.lengthMode !== 'absolute') graph = { ...graph, project: { ...graph.project, width: Math.max(1, Math.round(graph.project.width * k)), height: Math.max(1, Math.round(graph.project.height * k)) } };
+          (width = Math.max(1, Math.round(width * k))), (height = Math.max(1, Math.round(height * k)));
+          leftOut = [...lit.left, 'plain colours instead of material presets', 'half size'];
+          frames.push((await frameOf(graph, t, by)).png);
+          return;
+        }
+        leftOut = lit.left;
+        frames.push(drawn!.png);
+        // the same picture with everything: only the 3D Scene is drawn again
+        if (over() || performance.now() + drawn!.sceneMs * lit.factor * 1.3 > by) {
+          graph = lit.graph;
+          return;
+        }
+        const full = await frameOf(graph, t, by);
+        frames[0] = full.png;
+        leftOut = [];
+      };
+      let slowest = 0;
+      for (const [i, t] of times.entries()) {
+        if (over()) break;
+        const started = performance.now();
+        // not another one when the ones so far took longer than what is left
+        if (frames.length && started + slowest * 0.8 > by) {
+          warnings.add(missed(frames.length));
+          break;
+        }
+        if (i === 0 && light) await firstLight(t);
+        else frames.push((await frameOf(graph, t, started + Math.max(0, by - started) / (times.length - i))).png);
         slowest = Math.max(slowest, performance.now() - started);
       }
-      return await join(frames, width, height, warnings, samples);
+      return await join(frames, width, height, said(), samples);
     } finally {
+      engine.shouldAbort = null;
       engine.clear();
       host.dropCaches();
       host.close();
@@ -257,7 +313,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         if (late) return;
         if (opts.byMs !== undefined) by = performance.now() + opts.byMs;
         try {
-          resolve(await render(graph, opts, by, () => late, (make) => (partial = make)));
+          resolve(await render(graph, opts, by, end, () => late, (make) => (partial = make)));
         } catch (err) {
           reject(new Error(errorMessage(err)));
         } finally {

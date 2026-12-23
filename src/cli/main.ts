@@ -288,7 +288,7 @@ async function cmdScene(argv: string[]): Promise<number> {
   console.log([r.linkText, r.text, r.noLink].filter(Boolean).join('\n'));
   const png = one(p, 'picture');
   if (png) {
-    const pic = await renderer(r.build.graph, { times: r.times ?? [r.time], quality: input.picture === 'good' ? 'good' : 'quick', size: input.picture_size ?? 768 });
+    const pic = await renderer(r.build.graph, { times: r.times ?? [r.time], quality: input.picture === 'good' ? 'good' : 'quick', size: input.picture_size ?? 768, stepDown: true });
     writeFileSync(png, pic.png);
     for (const w of pic.warnings) console.error(`warning: ${w}`);
   }
