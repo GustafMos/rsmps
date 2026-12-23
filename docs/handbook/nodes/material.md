@@ -74,6 +74,7 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Texture placed by** _(advanced)_: Wrapped box: the pictures run round the corners of the upright sides. Box: each side on its own. Model UVs: the model's own layout (Box where it has none). Front: from the front only. Choices: Wrapped box; Box; Model UVs; Front. Starts as Wrapped box.
 - **Texture turn** _(advanced)_: Starts at 0 degrees. Goes from 0 to 360.
 - **Bump height**: How far the white parts of the Height map stand above the black ones, in scene units. Height does says whether this only shades or moves the surface. Starts at 0.01. Goes from 0 to 0.2.
+- **Relief scale** _(advanced)_: Multiplies Bump height and Height level. 2 = twice as deep, for pictures shown twice as big. Starts at 1. Goes from 0 to 1000.
 - **Height does**: Bump only shades. Displacement moves the surface in a 3D Scene, so the outline and shadows follow. Both adds fine bump on top. Choices: Bump; Displacement; Both. Starts as Bump.
 - **Height level** _(advanced)_: Where mid grey sits, in scene units: 0 = on the shape, lower sinks the whole relief into it. Starts at 0. Goes from -0.2 to 0.2.
 - **Steepest slope** _(advanced)_: How steep the sides of the moved surface may be. Higher = crisper steps, but the pictures stretch more on the sides. Starts at 56 degrees. Goes from 30 to 85.

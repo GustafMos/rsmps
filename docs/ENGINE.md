@@ -986,7 +986,8 @@ How to add one (or a new kind, such as lights):
 4. `nodes`: `{id, type, params}`; only settings that differ from the defaults. `wires`: `"a.out -> b.in"`.
 5. `output`: the `"node.port"` that leaves the group; its type must be the kind's.
 6. `show`: 3 to 6 settings, the most useful first, `min` / `max` for a narrower slider; the rest `advanced: true`.
-7. Every dependency is a real wire inside (materials: the Size setting is a Value node wired to each Texture scale, by `material()`).
+7. Every dependency is a real wire inside (materials: the Size setting is a Value node wired to each Texture scale, and as size over
+   the usual size to each Relief scale, by `material()`, so the depth follows the Size).
 8. `VK_ICD_FILENAMES=... node scripts/preset-thumbs.mjs <id>` writes `public/presets/<kind>/<id>.webp` (check it in; under 12 KB).
 9. `--png <dir>` or `--sheet <file>` renders big pictures to judge it by; redo it if it is not recognisable without its name.
 10. `npx vitest run src/engine/presets` checks every preset.

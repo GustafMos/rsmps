@@ -71,6 +71,18 @@ it.each(listPresets().map((p) => [p.id, p] as const))('%s', (_id, p) => {
   for (const n of p.nodes) expect(p.wires.some((w) => w.includes(`${n.id}.`)) || n.id === outNode, `${n.id} is wired`).toBe(true);
 });
 
+it('relief follows Size: every material with a height or normal picture takes size over the usual size', () => {
+  for (const p of listPresets('material')) {
+    const relieved = p.nodes.filter((n) => n.type === 'material' && p.wires.some((w) => w.endsWith(`-> ${n.id}.heightMap`) || w.endsWith(`-> ${n.id}.normalMap`)));
+    for (const m of relieved) expect(p.wires, p.id).toContain(`relief.value -> ${m.id}.reliefScale`);
+    if (!relieved.length) continue;
+    // 1 at the usual Size
+    expect(p.nodes.find((n) => n.id === 'relief')!.params, p.id).toEqual({ op: 'divide', b: p.nodes.find((n) => n.id === 'size')!.params!.value });
+    expect(p.wires, p.id).toContain('size.value -> relief.a');
+  }
+  expect(findPreset('material', 'brick')!.wires).toEqual(expect.arrayContaining(['relief.value -> brick.reliefScale', 'relief.value -> mortar.reliefScale']));
+});
+
 it('finds presets by plain words', () => {
   expect(searchPresets('sandpaper')[0].id).toBe('grip-tape');
   expect(searchPresets('oak')[0].id).toBe('oak');

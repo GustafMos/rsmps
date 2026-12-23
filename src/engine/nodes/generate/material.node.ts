@@ -111,6 +111,7 @@ export default defineNode({
     mapPlace: { advanced: true, type: 'enum', default: 'wrap', absent: 'box', label: 'Texture placed by', aka: ['triplanar', 'box mapping', 'uv mapping', 'projection', 'wrap around', 'corners'], group: 'Maps', hint: "Wrapped box: the pictures run round the corners of the upright sides. Box: each side on its own. Model UVs: the model's own layout (Box where it has none). Front: from the front only.", options: [{ value: 'wrap', label: 'Wrapped box' }, { value: 'box', label: 'Box' }, { value: 'uv', label: 'Model UVs' }, { value: 'front', label: 'Front' }], visibleIf: physical },
     mapTurn: { advanced: true, type: 'number', default: 0, min: 0, max: 360, step: 1, unit: 'deg', label: 'Texture turn', group: 'Maps', visibleIf: physical },
     bumpHeight: { type: 'number', default: 0.01, min: 0, max: 0.2, step: 0.001, label: 'Bump height', aka: ['bump strength', 'displacement'], group: 'Maps', hint: 'How far the white parts of the Height map stand above the black ones, in scene units. Height does says whether this only shades or moves the surface.', visibleIf: physical, showWhenWired: 'heightMap' },
+    reliefScale: { advanced: true, type: 'number', default: 1, absent: 1, min: 0, max: 1000, softMax: 4, step: 0.01, label: 'Relief scale', group: 'Maps', hint: 'Multiplies Bump height and Height level. 2 = twice as deep, for pictures shown twice as big.', visibleIf: physical, showWhenWired: 'heightMap' },
     heightMode: { type: 'enum', default: 'bump', label: 'Height does', aka: ['displacement', 'true displacement', 'subdivision', 'relief'], group: 'Maps', hint: 'Bump only shades. Displacement moves the surface in a 3D Scene, so the outline and shadows follow. Both adds fine bump on top.', options: [{ value: 'bump', label: 'Bump' }, { value: 'displace', label: 'Displacement' }, { value: 'both', label: 'Both' }], visibleIf: physical, showWhenWired: 'heightMap' },
     heightLevel: { advanced: true, type: 'number', default: 0, min: -0.2, max: 0.2, step: 0.001, label: 'Height level', group: 'Maps', hint: 'Where mid grey sits, in scene units: 0 = on the shape, lower sinks the whole relief into it.', visibleIf: (p) => physical(p) && p.heightMode !== 'bump', showWhenWired: 'heightMap' },
     reliefSlope: { advanced: true, type: 'number', default: 56, min: 30, max: 85, step: 1, unit: 'deg', label: 'Steepest slope', aka: ['cliff', 'sharp edges'], group: 'Maps', hint: 'How steep the sides of the moved surface may be. Higher = crisper steps, but the pictures stretch more on the sides.', visibleIf: (p) => physical(p) && p.heightMode !== 'bump', showWhenWired: 'heightMap' },
@@ -166,8 +167,8 @@ export default defineNode({
       else if (colorMap) colorMap = ctx.gpu.mipped(colorMap);
       // with Displacement alone the height is in the mesh, not in the shading
       const bumped = mode === 'displace' ? null : heightMap;
-      if (normalMap || bumped) normalMap = bakeNormal(ctx.gpu, normalMap, bumped, p.bumpHeight, 1 / p.mapScale);
-      if (mode) relief = bakeRelief(ctx.gpu, heightMap!, p.bumpHeight, p.heightLevel);
+      if (normalMap || bumped) normalMap = bakeNormal(ctx.gpu, normalMap, bumped, p.bumpHeight * p.reliefScale, 1 / p.mapScale);
+      if (mode) relief = bakeRelief(ctx.gpu, heightMap!, p.bumpHeight * p.reliefScale, p.heightLevel * p.reliefScale);
       // a picture on the Roughness pin wins over the Roughness map input
       roughnessMap = roughnessMap && !painted.roughness ? ctx.gpu.mipped(roughnessMap) : null;
       if (emissionMap) emissionMap = ctx.gpu.mipped(emissionMap);

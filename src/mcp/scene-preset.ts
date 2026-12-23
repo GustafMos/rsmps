@@ -10,10 +10,10 @@ type Params = Record<string, unknown>;
 type RGB = [number, number, number];
 
 /**
- * Metres one copy of the pattern covers where the preset's own Size is not the real one (leather's 34 pebbles across 0.25 m are 7 mm
- * each, real grain is 1 to 2 mm; mossy brick's three bricks across 1.43 m are twice a brick).
+ * Metres one copy of the pattern covers where the preset's own Size is not the real one (mossy brick's three bricks across 1.43 m are
+ * twice a brick).
  */
-const REAL_SIZE: Record<string, number> = { leather: 0.06, 'mossy-brick': 0.72 };
+const REAL_SIZE: Record<string, number> = { 'mossy-brick': 0.72 };
 
 export interface Pattern {
   preset: string;
@@ -108,7 +108,8 @@ export function patternWidth(params: Params, pattern: Pattern): number {
 
 /**
  * Writes Size and the relief into `params`. `perUnit` = scene units per unit of the caller, `perMetre` = per metre (null without
- * "unit": the preset's own size then counts in scene units). Relief keeps its proportion to the pattern.
+ * "unit": the preset's own size then counts in scene units). The preset itself keeps the relief in proportion to its Size, so only
+ * the asked "bump" is written here.
  */
 export function sizePreset(params: Params, pattern: Pattern, perUnit: number, perMetre: number | null): void {
   const d = findPreset('material', pattern.preset)!;
@@ -125,6 +126,6 @@ export function sizePreset(params: Params, pattern: Pattern, perUnit: number, pe
   const bump = d.show.find((s) => s.param === 'bumpHeight');
   if (!bump || params[bump.label] !== undefined) return;
   const usualBump = usual(d, bump) as number;
-  const height = within(bump, usualBump * (width / own) * pattern.bump, 0, 0.2);
+  const height = within(bump, usualBump * pattern.bump, 0, 0.2);
   if (height !== Number(usualBump.toPrecision(3))) params[bump.label] = height;
 }

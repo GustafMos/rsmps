@@ -192,6 +192,26 @@ it('a ramp on Height map tilts the surface by the angle its height and size give
   }
 });
 
+it('Relief scale multiplies Bump height and Height level, and a material saved without it keeps its relief', T, async () => {
+  const h = await H();
+  const ramp = h.fromFn(64, 64, (x) => [x * 4, x * 4, x * 4, 255]);
+  const relief = async (params: Record<string, unknown>) => {
+    const g = {
+      ...base,
+      nodes: [node('m', 'material', { model: 'physical', heightMode: 'both', ...params }), node('p', h.source(ramp))],
+      edges: [wire(1, 'p', 'out', 'm', 'heightMap')],
+    };
+    const r = await h.engine.evaluate({ graph: g, node: 'm', port: 'material', quality: 'final' });
+    const maps = (r.value as { maps: { relief: ImageValue; normalMap: ImageValue } }).maps;
+    return { relief: [...(await h.pixels(maps.relief)).data], normal: [...(await h.pixels(maps.normalMap)).data] };
+  };
+  const old = await relief({ bumpHeight: 0.1, heightLevel: 0.1 });
+  expect(await relief({ bumpHeight: 0.1, heightLevel: 0.1, reliefScale: 1 })).toEqual(old);
+  const twice = await relief({ bumpHeight: 0.1, heightLevel: 0.1, reliefScale: 2 });
+  expect(twice).toEqual(await relief({ bumpHeight: 0.2, heightLevel: 0.2 }));
+  expect(twice.relief).not.toEqual(old.relief);
+});
+
 it('fine detail on a floor seen at a slant hardly changes when the camera moves by a part of a pixel', T, async () => {
   const h = await H();
   const fine = h.checker(512, 512, 16);
