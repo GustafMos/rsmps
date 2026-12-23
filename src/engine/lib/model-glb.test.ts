@@ -359,6 +359,21 @@ it('grain along each piece: the file has the UVs the picture is drawn with, and 
   });
 });
 
+it('Fit to pieces: the file has the fitted UVs', async () => {
+  const made = await material({});
+  const m: MaterialValue = { ...made, phys: { ...PHYS_DEFAULTS, ...made.phys, mapPlace: 'fit', mapTiles: [4, 12] }, d: [1, 0, 0, 0] };
+  const parts: ModelPart[] = [{ name: 'Wall', mesh: primitiveMesh('cube')!, matrix: at(0, 0, 0, [1.6, 0.8, 0.2]), material: m }];
+  const drawn = pieceParts(parts)[0].mesh;
+  const file = open(await save(parts));
+  const prim = file.json.meshes[0].primitives[0];
+  const uv = file.read(prim.attributes.TEXCOORD_0), I = file.read(prim.indices);
+  for (let t = 0; t < I.length; t++) {
+    const v = drawn.indices[t];
+    expect(uv[I[t] * 2]).toBeCloseTo(drawn.uvs[v * 2], 4);
+    expect(uv[I[t] * 2 + 1]).toBeCloseTo(drawn.uvs[v * 2 + 1], 4);
+  }
+});
+
 // ---------------------------------------------------------------- what moves
 
 const mirrorZ = (v: number[]) => [v[0], v[1], -v[2]];

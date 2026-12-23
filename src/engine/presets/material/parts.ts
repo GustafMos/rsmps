@@ -38,6 +38,8 @@ export interface MaterialRecipe extends Omit<NodePresetDef, 'kind' | 'output' | 
   show: PresetShow[];
   /** Real width of one copy of the pictures, in scene units. */
   size: number;
+  /** Brickwork: every Material is placed Fit to pieces, with this many bricks across and courses up in one copy. A string is the node that gives the number. */
+  fit?: [number | string, number | string];
   /** The node that gives the finished material (default "m"). */
   out?: string;
 }
@@ -47,7 +49,8 @@ export interface MaterialRecipe extends Omit<NodePresetDef, 'kind' | 'output' | 
  * size" for the Relief scale of every Material with a height or normal picture, so the depth follows the Size.
  */
 export function material(r: MaterialRecipe): NodePresetDef {
-  const { size, out = 'm', ...rest } = r;
+  const { size, out = 'm', fit, ...rest } = r;
+  const fitted: PresetNode[] = !fit ? r.nodes : r.nodes.map((n) => (n.type !== 'material' ? n : { ...n, params: { ...n.params, mapPlace: 'fit', ...(typeof fit[0] === 'number' ? { tilesAcross: fit[0] } : {}), ...(typeof fit[1] === 'number' ? { tilesUp: fit[1] } : {}) } }));
   const mats = r.nodes.filter((n) => n.type === 'material').map((n) => n.id);
   const relief = mats.filter((m) => r.wires.some((w) => w.endsWith(`-> ${m}.heightMap`) || w.endsWith(`-> ${m}.normalMap`)));
   const show = [...r.show];
@@ -58,12 +61,12 @@ export function material(r: MaterialRecipe): NodePresetDef {
     kind: 'material',
     output: `${out}.material`,
     nodes: [
-      ...r.nodes,
+      ...fitted,
       { id: 'size', type: 'value', params: { value: size }, label: 'Size' },
       { id: 'per', type: 'math', params: { op: 'divide', a: 1 }, label: 'Copies per unit' },
       ...(relief.length ? [{ id: 'relief', type: 'math', params: { op: 'divide', b: size }, label: 'Relief' }] : []),
     ],
-    wires: [...r.wires, 'size.value -> per.b', ...mats.map((m) => `per.value -> ${m}.mapScale`), ...(relief.length ? ['size.value -> relief.a', ...relief.map((m) => `relief.value -> ${m}.reliefScale`)] : [])],
+    wires: [...r.wires, ...(['tilesAcross', 'tilesUp'] as const).flatMap((p, i) => (fit && typeof fit[i] === 'string' ? mats.map((m) => `${fit[i]}.value -> ${m}.${p}`) : [])), 'size.value -> per.b', ...mats.map((m) => `per.value -> ${m}.mapScale`), ...(relief.length ? ['size.value -> relief.a', ...relief.map((m) => `relief.value -> ${m}.reliefScale`)] : [])],
     show,
   };
 }

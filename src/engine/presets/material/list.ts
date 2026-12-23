@@ -175,8 +175,10 @@ const VELVET = material({
 // ---------------------------------------------------------------- ground and wall
 
 const BRICK = material({
-  id: 'brick', title: 'Brick', keywords: ['wall', 'masonry', 'mortar', 'clay', 'red', 'building'], description: 'A brick wall: fired clay bricks of uneven color in gritty mortar.', size: 1,
+  id: 'brick', title: 'Brick', keywords: ['wall', 'masonry', 'mortar', 'clay', 'red', 'building'], description: 'A brick wall: fired clay bricks of uneven color in gritty mortar.', size: 1, fit: [4, 'courses'],
   nodes: [
+    // (the Rows setting: the pattern and the Materials that fit it to pieces read the same number)
+    { id: 'courses', type: 'value', params: { value: 12 }, label: 'Rows' },
     tiles('wall', { layout: 'brick', columns: 4, rows: 12, gap: 0.14, bevel: 0.16, rounded: 0.08, chips: 0.35, uneven: 0.45 }),
     gradient('each', [rgb(0.55, 0.45, 0.45), rgb(1, 0.92, 0.86), rgb(0.78, 0.62, 0.55), rgb(1, 1, 1)]),
     noise('grit', rgb(0.68, 0.66, 0.64), WHITE, { scale: 24, contrast: 2, detail: 6, size: '1024' }),
@@ -187,14 +189,14 @@ const BRICK = material({
     mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.016, heightMode: 'both', heightLevel: -0.006, edgeRound: 0.012 }, 'Bricks'),
     mix('m', { heightBlend: 0 }),
   ],
-  wires: ['wall.random -> each.image', 'each.image -> color.image', 'grit.image -> color.b', 'color.image -> brick.colorMap', 'wall.image -> brick.heightMap', 'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'mortar.material -> m.a', 'brick.material -> m.b', 'wall.mask -> m.mask'],
-  show: [colorShow('brick', 'Brick color'), colorShow('mortar', 'Mortar color'), { node: 'wall', param: 'gap', label: 'Mortar width', min: 0.02, max: 0.35 }, { node: 'wall', param: 'chips', label: 'Chipped edges' }, bumpShow('brick', 'Depth', 0.04, true), { node: 'wall', param: 'rows', label: 'Rows', min: 2, max: 32, advanced: true }],
+  wires: ['courses.value -> wall.rows', 'wall.random -> each.image', 'each.image -> color.image', 'grit.image -> color.b', 'color.image -> brick.colorMap', 'wall.image -> brick.heightMap', 'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'mortar.material -> m.a', 'brick.material -> m.b', 'wall.mask -> m.mask'],
+  show: [colorShow('brick', 'Brick color'), colorShow('mortar', 'Mortar color'), { node: 'wall', param: 'gap', label: 'Mortar width', min: 0.02, max: 0.35 }, { node: 'wall', param: 'chips', label: 'Chipped edges' }, bumpShow('brick', 'Depth', 0.04, true), { node: 'courses', param: 'value', label: 'Rows', min: 2, max: 32, advanced: true }],
 });
 
 // Big chunky bricks and thick leafy moss. The relief only grows outward (Height level = half the Bump height: the deepest mortar sits
 // on the shape), so the mortar notches show at the corners of a box too.
 const MOSSY = material({
-  id: 'mossy-brick', title: 'Mossy brick', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'ivy', 'old', 'ruin', 'garden', 'chunky', 'displacement'], description: 'Big uneven bricks with deep mortar joints under thick leafy moss.', size: 1 / 0.7,
+  id: 'mossy-brick', title: 'Mossy brick', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'ivy', 'old', 'ruin', 'garden', 'chunky', 'displacement'], description: 'Big uneven bricks with deep mortar joints under thick leafy moss.', size: 1 / 0.7, fit: [3, 8],
   nodes: [
     tiles('wall', { layout: 'brick', columns: 3, rows: 8, gap: 0.12, bevel: 0.18, chips: 0.45, uneven: 0.55 }),
     { id: 'tones', type: 'gradient-map', params: { palette: [[0.26, 0.09, 0.07], [0.45, 0.16, 0.09], [0.54, 0.25, 0.14], [0.33, 0.12, 0.09]] } },
@@ -220,7 +222,7 @@ const MOSSY = material({
 });
 
 const MOSSY_WALL = material({
-  id: 'mossy-wall', title: 'Mossy wall', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'old', 'ruin', 'garden', 'damp', 'displacement'], description: 'A calm old brick wall: small bricks, sunken mortar and soft cushions of moss.', size: 1,
+  id: 'mossy-wall', title: 'Mossy wall', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'old', 'ruin', 'garden', 'damp', 'displacement'], description: 'A calm old brick wall: small bricks, sunken mortar and soft cushions of moss.', size: 1, fit: [4, 12],
   nodes: [
     tiles('wall', { layout: 'brick', columns: 4, rows: 12, gap: 0.13, bevel: 0.14, rounded: 0.12, chips: 0.6, uneven: 0.55, size: '1024' }),
     gradient('each', [rgb(0.45, 0.36, 0.38), rgb(1, 0.92, 0.86), rgb(0.62, 0.45, 0.42), rgb(0.9, 0.78, 0.62), rgb(0.55, 0.5, 0.5)]),
@@ -298,7 +300,7 @@ const PLASTER = material({
 // the lip just under 0.57, the bare coat from 0.57, brick from 0.62.
 const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.012 });
 const OLD_PLASTER = material({
-  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement', 'damp', 'rain streaks', 'water stains'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
+  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement', 'damp', 'rain streaks', 'water stains'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4, fit: [10, 32],
   nodes: [
     // ---- the brick wall underneath
     tiles('wall', { layout: 'brick', columns: 10, rows: 32, gap: 0.13, bevel: 0.2, rounded: 0.14, chips: 0.6, uneven: 0.65, size: '1024' }),
@@ -530,7 +532,7 @@ const COBBLES = material({
 });
 
 const SETTS = material({
-  id: 'stone-setts', title: 'Stone setts', keywords: ['cobblestone', 'cobbles', 'paving', 'pavement', 'street', 'road', 'sidewalk', 'square', 'granite', 'blocks', 'city', 'ground'], description: 'City paving: flat cut stones in tight staggered rows, with worn edges and sand in the joints.', size: 1,
+  id: 'stone-setts', title: 'Stone setts', keywords: ['cobblestone', 'cobbles', 'paving', 'pavement', 'street', 'road', 'sidewalk', 'square', 'granite', 'blocks', 'city', 'ground'], description: 'City paving: flat cut stones in tight staggered rows, with worn edges and sand in the joints.', size: 1, fit: [7, 9],
   nodes: [
     tiles('set', { layout: 'brick', columns: 7, rows: 9, gap: 0.05, bevel: 0.16, rounded: 0.3, chips: 0.28, uneven: 0.3, seed: 3, size: '2048' }),
     gradient('each', [rgb(0.62, 0.62, 0.64), rgb(0.96, 0.93, 0.88), rgb(0.78, 0.78, 0.8), rgb(1, 0.98, 0.95), rgb(0.7, 0.68, 0.67)]),

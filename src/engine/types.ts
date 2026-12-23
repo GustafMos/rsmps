@@ -585,7 +585,9 @@ export interface MaterialPhys {
   wired?: string[];
   /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
   mapFrame?: 'scene' | 'object';
-  mapPlace?: 'box' | 'uv' | 'front' | 'wrap';
+  mapPlace?: 'box' | 'uv' | 'front' | 'wrap' | 'fit';
+  /** Fit to pieces: bricks across and courses up in one copy of the pictures. */
+  mapTiles?: [number, number];
   mapGrain?: 'x' | 'y' | 'z' | 'piece';
   /** Degrees. */
   mapTurn?: number;
