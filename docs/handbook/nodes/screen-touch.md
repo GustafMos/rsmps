@@ -34,6 +34,10 @@ Where fingers touch the screens of a Screen Wall (phones, tablets, monitors), as
 - [Touches](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 - [Finger count](../wires/number.md): A single number.
 
+## Known limitations
+
+Touches are live only: an export has none.
+
 ## Connect next
 
 - [Screen Wall](screen-wall.md)

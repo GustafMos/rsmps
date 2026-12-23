@@ -61,7 +61,7 @@ export default defineNode({
   description:
     'A physically motivated cathode-ray-tube emulation in linear light, built for pixel art: every picture row becomes one scan line locked to the art pixels, the beam blends dithering into gradients, and a phosphor mask, glow, curved glass, convergence error and more complete the tube. Enlarge pixel art here (Output size) so the mask has room to appear.',
   guide: {
-    does: 'A physically motivated cathode-ray-tube emulation in linear light, built for pixel art: every picture row becomes one scan line locked to the art pixels, the beam blends dithering into.',
+    does: 'Makes the picture look like an old tube television or arcade monitor: scan lines, phosphor mask, glow and curved glass.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',

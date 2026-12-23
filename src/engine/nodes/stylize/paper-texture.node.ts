@@ -9,7 +9,7 @@ export default defineNode({
   description:
     'Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture: multiply, screen or overlay, with scale and an optional hand-made "boil" that shifts the texture a little on every frame and repeats in whole cycles so the loop stays seamless. Pick a texture from your scanned-texture shelf or wire an image.',
   guide: {
-    does: 'Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture: multiply, screen or overlay, with scale and an optional hand-made "boil" that shifts the texture a.',
+    does: 'Lays a scanned texture, such as paper, tape or pencil shading, over the picture, with an optional hand-made "boil".',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a picture into Texture and a mask into Mask (optional).',

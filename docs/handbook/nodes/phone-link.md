@@ -86,6 +86,10 @@ Use your phone as a camera and a controller at once. One QR code links it: its c
 - [Sound](../wires/audio.md): Sound.
 - [Silent tap (always live)](../wires/audio.md): Sound.
 
+## Known limitations
+
+Needs the desktop app or a local copy of RSMPS run with its local server (npm run dev:lan); the hosted web version cannot run it.
+
 ## Connect next
 
 - [3D Object](object-3d.md)

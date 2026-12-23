@@ -113,6 +113,10 @@ Makes objects fall, bounce and pile up on a floor, or splash into water and floa
 - [Position of extra body](../wires/vector.md): Three numbers (x, y, z), such as a position or a direction in 3D.
 - [Rotation of extra body](../wires/vector.md): Three numbers (x, y, z), such as a position or a direction in 3D.
 
+## Known limitations
+
+It cannot loop smoothly: it starts again at every loop.
+
 ## Connect next
 
 - [World AR Camera](world-ar.md)

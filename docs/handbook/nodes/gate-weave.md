@@ -2,7 +2,7 @@
 
 _Stylize_
 
-The unsteadiness of film in a camera or projector: slow drift along the film, a small jump every frame, a trace of tilt, exposure that wavers, and on worn machines a frame that slips.
+The unsteadiness of film in a camera or projector: slow drift, a small jump every frame and exposure that wavers.
 
 ## How to use
 

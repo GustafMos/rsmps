@@ -60,6 +60,16 @@ A square sheet of cloth that falls and drapes over things: a tablecloth, a ghost
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [3D Model](../wires/model.md): A real 3D model made of meshes.
 
+## Known limitations
+
+No self-collision: the cloth can pass through itself.
+
+Things that move very fast can pass through the cloth.
+
+A cone, ring or bowl is treated as a box when the cloth lands on it.
+
+A long thin cloth can slip through a very small object.
+
 ## Connect next
 
 - [Cape](cape.md)

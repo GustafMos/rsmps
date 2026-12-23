@@ -2,7 +2,7 @@
 
 _Color_
 
-Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated.
+Throws color precision away for a crushed digital look, with dither noise and broken-hardware tricks such as swapped channels.
 
 ## How to use
 

@@ -61,6 +61,16 @@ Puts a cape on a 3D Character. It hangs from the shoulders, follows the body and
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [3D Model](../wires/model.md): A real 3D model made of meshes.
 
+## Known limitations
+
+No self-collision: the cloth can pass through itself.
+
+Things that move very fast can pass through the cloth.
+
+Very loose clothes in a character file can poke through the cape by a couple of centimetres.
+
+With a live camera behind the character, the cape may not match the picture exactly.
+
 ## Connect next
 
 - [3D Character](character-3d.md)

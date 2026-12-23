@@ -82,6 +82,16 @@ Turns a clip (or a set of photos) into a 3D Gaussian splat scene you can fly thr
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
 - [Solved camera](../wires/camera.md): A 3D camera: the point of view, field of view and what it carries with it.
 
+## Known limitations
+
+Works only in the desktop app.
+
+Needs the COLMAP and Brush add-ons (130 to 415 MB downloads) and a graphics card that Brush can use.
+
+Needs a still, textured subject and a camera that really moves around it. Tested on made-up scenes only, so real phone footage can be harder.
+
+The command line cannot run it.
+
 ## Connect next
 
 - [Gaussian Splat](splat-3d.md)

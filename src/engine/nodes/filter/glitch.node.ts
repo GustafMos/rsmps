@@ -148,7 +148,7 @@ export default defineNode({
   description:
     'A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, colors split, lines stick, blocks go to coarse steps or wrong colors, the picture freezes, stutters or shows two moments at once, with an occasional flash. Glitches come as abrupt events: a new pattern appears on one frame, is held for a few frames and is gone, in bursts with calm stretches between. Hashed from the seed and the frame, so it is repeatable and loops exactly. It animates by itself; tick Freeze for one fixed glitch. Wire a number into Trigger (sound, beat, tap) to fire a glitch on demand.',
   guide: {
-    does: 'A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, colors split, lines stick, blocks go to coarse steps or wrong colors, the picture freezes, stutters or.',
+    does: 'Looks like a broken video stream: blocks jump, slices tear, colors split and the picture freezes, in bursts with calm in between.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',

@@ -8,8 +8,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Desktop app: the **rsmps command** comes with it. A terminal or another program can render, check graphs, build 3D projects and run the assistant server without Node.js. The Windows installer adds it; elsewhere press Install in Settings, AI assistant, Command line.
 - Desktop app: **Folder for assistants** (Settings, AI assistant). Choose a folder and an AI assistant can save projects there. It can save nowhere else and never replaces your files.
 - Desktop app: AI assistants can now draw pictures and videos, and save them in that folder.
+- **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
+- Help: node pages list the node's known limitations.
 
 ### Fixed
+- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
 - Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
 
 ## [0.90.0-beta.54] - 2026-12-23

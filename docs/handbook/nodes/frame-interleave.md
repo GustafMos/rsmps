@@ -37,6 +37,10 @@ Weave two or more videos frame by frame: frame 1 from video 1, frame 2 from vide
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Picture only: take the sound from one of the clips.
+
 ## Connect next
 
 - [Echo](echo.md)

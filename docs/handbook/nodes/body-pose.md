@@ -36,6 +36,14 @@ Finds a person in a video or live camera and tells the nodes after it where thei
 - [Body pose](../wires/body.md): Body poses found in the picture (where the head, arms and legs are).
 - [Picture with stick figure](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Points that are hidden or out of the picture are guesses, such as the far arm when someone stands sideways.
+
+It does not measure how far away the person is.
+
+The command line cannot run it: it finds nobody there.
+
 ## Connect next
 
 - [3D Character](character-3d.md)

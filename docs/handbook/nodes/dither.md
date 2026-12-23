@@ -55,6 +55,10 @@ Reduces an image to the wired palette with a dither pattern: ordered, pattern, p
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+On very large pictures the error-diffusion methods switch to an ordered pattern.
+
 ## Connect next
 
 - [Batch Palette](batch-palette.md)

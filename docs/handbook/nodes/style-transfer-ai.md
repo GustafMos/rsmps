@@ -46,6 +46,14 @@ A transition made by a real neural network that runs on your own computer, the "
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Needs a 27 MB model that you download once in the app.
+
+It is rendered ahead of time, so its Progress cannot follow a number wire.
+
+The command line cannot run the AI model. It uses a result you already made in the app.
+
 ## Connect next
 
 - [Style Melt](style-melt.md)
