@@ -1,4 +1,4 @@
-import { canSaveModel, modelSaveBlocker, movementChoice, saveModelFile } from '../store/modelSave';
+import { canSaveModel, modelSaveBlocker, movementChoice, ownSizeChoice, saveModelFile } from '../store/modelSave';
 import { canGrade } from '../../engine/lib/grade-setup';
 import { canFollowSurface, canPutPictureOn, offerTrackSurface } from '../../engine/lib/planar-setup';
 import { canPaintOutArea, canPaintPersonOut } from '../../engine/lib/paint-out-setup';
@@ -205,7 +205,7 @@ export function NodeContextMenu() {
       ? [{ label: 'Save for Blender (.glb)', icon: 'save' as const, disabled: !!trackBlocker(app, node), onClick: () => void saveTrackFile(app, node) } as MenuItem]
       : []),
     ...(node && !multi && !boundary && canSaveModel(app, node)
-      ? [{ label: 'Save as .glb', icon: 'save' as const, disabled: !!modelSaveBlocker(app, node), reason: modelSaveBlocker(app, node) ?? undefined, onClick: () => void saveModelFile(app, node, new AbortController().signal, { movement: movementChoice.on }) } as MenuItem]
+      ? [{ label: 'Save as .glb', icon: 'save' as const, disabled: !!modelSaveBlocker(app, node), reason: modelSaveBlocker(app, node) ?? undefined, onClick: () => void saveModelFile(app, node, new AbortController().signal, { movement: movementChoice.on, ownSize: ownSizeChoice.on }) } as MenuItem]
       : []),
   ];
   const hasProcess = sel.some((id) => !!defOf(ed.registry, ed.state.level.nodes.find((n) => n.id === id))?.process);

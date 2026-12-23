@@ -48,6 +48,8 @@ Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .
 
 - A part is named after its node.
 - Real size: a scene made by an assistant with a unit (metres, centimetres...) is saved in metres. In your own project, set **Unit in metres** (advanced, on Group 3D) on the group the models go through. Without it, one scene unit is written as one metre.
+- **File's own size.** When one loaded model goes into the file, tick **File's own size** to give it the size and origin it has in its own file. Off (the default), it is saved as it stands in the scene.
+- A **3D Character** with no character file is saved as the built-in figure, and a note says so.
 - **Movement.** With **With movement** ticked (it is by default) what moves over the project's time is saved as one animation: one loop with Loop on, else the whole length, one step per frame (at most 30 a second). Untick it for one pose, as the picture stands now.
 - **Bones.** A posed **3D Character** or **Animal 3D** is saved with its skeleton, so another program can pose it further. Face shapes that are used come along.
 - What the file cannot hold is listed under the button after saving: lights, liquids, smoke, toon and other drawn looks; the layers of a posed or rigged model (it keeps the material underneath); shapes that change (cloth, water, jelly, bent models), saved as they are at the start; colours and Material settings that change over time; cameras; and the bones of a rigged model that no 3D Character poses. Wear, rust, dirt and moss placed by a Wear Mask are saved: each still model with layers gets pictures of its own, up to 2048 pixels, with all layers blended into them.
@@ -72,4 +74,4 @@ Worn paint, dirt, moss and ivy are placed by the model's shape, so the same setu
 
 A mask reads only the model it is on. A cap stone that is its own model leaves no dirt on the wall under it: a corner counts only where both sides belong to the same model.
 
-For walls, give each kind of stone its own model and material (wall, cap stones, sill, lintel). Make the wall whole stones long and whole courses high, pick **Wrapped box** on its Material so the courses run round the corners, and set Texture scale and Offset so a mortar joint sits on the ground and on the corners. The **Ivy on a wall** template is built that way.
+For walls of brick or stone, pick **Fit to pieces** on the Material (the brick presets already do): every separate piece (wall, pier, ledge, sill, cap) is laid on its own, with whole courses from its bottom edge to its top and bricks turning its corners. Set **Tiles across** and **Tiles up** to the bricks and courses one copy of the picture holds. A hand-set alternative: **Wrapped box**, with the wall whole stones long and whole courses high and Texture scale and Offset set so a mortar joint sits on the ground and on the corners. The **Ivy on a wall** template is built that way.

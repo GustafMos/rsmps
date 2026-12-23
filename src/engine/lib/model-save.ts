@@ -1,10 +1,11 @@
 /** Which parts "save as 3D" takes from a project, and what they are called. Shared by the app and the command line. */
 import type { Registry } from '../define';
+import { defaultParams } from '../engine';
 import { defOf, flattenGraph, groupData, GROUP_TYPE, nodeAtPath, PATH_SEP } from '../group';
 import { modelMotion, partKeys, type ModelMotion, type MotionOptions } from './model-motion';
 import { mul4 } from './path-copies';
 import { IDENTITY4, invert4, scaling } from './place-parts';
-import type { GraphDoc, ImageValue, ModelPart, NodeInstance, Value } from '../types';
+import type { GraphDoc, ImageValue, ModelPart, NodeInstance, ParamDef, Value } from '../types';
 
 /** One node's value on a port, as `Engine.evaluate` gives it (the caller sets time and quality). `node` is an id path. */
 export type ModelEvaluate = (node: string, port: string) => Promise<{ value: Value | null; errors: ReadonlyMap<string, string> }>;
@@ -51,11 +52,13 @@ export function namedParts(graph: GraphDoc, registry: Pick<Registry, 'get'>, par
   });
 }
 
+/** The id path of the node that made a part, without Repeat passes (`~2`), which are not nodes. */
+const nodeOf = (from: string): string => from.split(PATH_SEP).filter((p) => !p.startsWith('~')).join(PATH_SEP);
+
 /** A saved file's name for the Material made by the node `from`: the node's own, or the group's when the group is what gives the Material (a preset). */
 export function materialNamer(graph: GraphDoc, registry: Pick<Registry, 'get'>): (from: string) => string | undefined {
   return (from) => {
-    // (Repeat passes, `~2`, are not nodes)
-    const path = from.split(PATH_SEP).filter((p) => !p.startsWith('~'));
+    const path = nodeOf(from).split(PATH_SEP);
     let node = nodeAtPath(graph, path.join(PATH_SEP));
     while (node && path.length > 1) {
       path.pop();
@@ -160,6 +163,59 @@ export function movingPartsOf(
   );
 }
 
+/** The model wires round the node at `nodeId`. `walk` = every node met from it (a group's insides, a 3D Scene's sources), nearest first. */
+function modelWalk(graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string) {
+  const flat = flattenGraph(graph).graph;
+  const byId = new Map(flat.nodes.map((n) => [n.id, n]));
+  const wires = flat.edges.filter((e) => modelPorts(graph, registry, e.from.node).includes(e.from.port));
+  const isScene = nodeAtPath(graph, nodeId)?.type === SCENE_TYPE;
+  const start = isScene ? modelSources(graph, registry, nodeId).map((s) => s.node) : flat.nodes.filter((n) => n.id === nodeId || n.id.startsWith(nodeId + PATH_SEP)).map((n) => n.id);
+  /** `up` = against the wires, else along them. */
+  const walk = (up: boolean): string[] => {
+    const seen = new Set(start);
+    const queue = [...seen];
+    for (let i = 0; i < queue.length; i++) {
+      for (const e of wires) {
+        const [here, next] = up ? [e.to.node, e.from.node] : [e.from.node, e.to.node];
+        if (here === queue[i] && !seen.has(next)) queue.push((seen.add(next), next));
+      }
+    }
+    return queue;
+  };
+  return { flat, byId, isScene, walk };
+}
+
+/** True when this node reads a model file: a file setting that shows and holds one. A bypassed node reads none. */
+function loadsFile(registry: Pick<Registry, 'get'>, node: NodeInstance | undefined): boolean {
+  const def = node && !node.bypass ? defOf(registry as Registry, node) : null;
+  if (!node || !def) return false;
+  const values: Record<string, unknown> = { ...defaultParams(def), ...node.params };
+  return Object.entries(def.params as Record<string, ParamDef>).some(([key, p]) => p.type === 'assets' && p.accept === 'model' && (p.visibleIf?.(values) ?? true) && !!(values[key] as string[] | undefined)?.length);
+}
+
+/**
+ * The flat ids of the nodes that load a model file into what "save the node at `nodeId`" takes: itself (a group's insides) and everything
+ * upstream along the model wires. Reads only the document.
+ */
+export function loadedFileNodes(graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string): string[] {
+  // (nothing wired into a 3D Scene)
+  if (nodeAtPath(graph, nodeId)?.type === SCENE_TYPE && !flattenGraph(graph).graph.edges.some((e) => e.to.node === nodeId && e.to.port === 'models')) return [];
+  const { byId, walk } = modelWalk(graph, registry, nodeId);
+  return walk(true).filter((id) => loadsFile(registry, byId.get(id)));
+}
+
+/** What to say about each 3D Character among the parts' makers that has no file of its own. */
+export function builtInFigureNotes(graph: GraphDoc, parts: readonly ModelPart[]): string[] {
+  const byId = new Map(flattenGraph(graph).graph.nodes.map((n) => [n.id, n]));
+  const notes: string[] = [];
+  for (const id of new Set(parts.flatMap((q) => (q.from ? [nodeOf(q.from)] : [])))) {
+    const node = byId.get(id);
+    if (node?.type !== 'character-3d' || (node.params.character as string[] | undefined)?.length) continue;
+    notes.push(`"${nodeAtPath(graph, id)?.label ?? id}" has no character file: the built-in figure was saved.`);
+  }
+  return notes;
+}
+
 export interface ModelSize {
   /** From the scene's numbers to the file's (engine space, column-major), for `partsToGlb`'s `root`. */
   root: number[];
@@ -174,29 +230,15 @@ export interface ModelSize {
  * metres. A node upstream of one is not in it yet: its numbers are only scaled.
  */
 export async function modelSizeOf(evaluate: ModelEvaluate, graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string): Promise<ModelSize> {
-  const flat = flattenGraph(graph).graph;
-  const byId = new Map(flat.nodes.map((n) => [n.id, n]));
-  const wires = flat.edges.filter((e) => modelPorts(graph, registry, e.from.node).includes(e.from.port));
-  const isScene = nodeAtPath(graph, nodeId)?.type === SCENE_TYPE;
-  const start = isScene ? modelSources(graph, registry, nodeId).map((s) => s.node) : flat.nodes.filter((n) => n.id === nodeId || n.id.startsWith(nodeId + PATH_SEP)).map((n) => n.id);
+  const { flat, byId, isScene, walk } = modelWalk(graph, registry, nodeId);
   const unitOf = (id: string): number => {
     const n = byId.get(id);
     return n?.type === 'group-3d' && !n.bypass && Number(n.params.unitMetres) > 0 ? Number(n.params.unitMetres) : 0;
   };
-  /** The unit groups met from `start` along the model wires, nearest first. */
-  const walk = (up: boolean): string[] => {
-    const seen = new Set(start);
-    const queue = [...seen];
-    for (let i = 0; i < queue.length; i++) {
-      for (const e of wires) {
-        const [here, next] = up ? [e.to.node, e.from.node] : [e.from.node, e.to.node];
-        if (here === queue[i] && !seen.has(next)) queue.push((seen.add(next), next));
-      }
-    }
-    return queue.filter((id) => unitOf(id));
-  };
-  const through = walk(true);
-  const found = through.length || isScene ? through : walk(false);
+  /** The unit groups met along the model wires, nearest first. */
+  const units = (up: boolean): string[] => walk(up).filter((id) => unitOf(id));
+  const through = units(true);
+  const found = through.length || isScene ? through : units(false);
   if (!found.length) return { root: [...IDENTITY4], metres: false, notes: [] };
   const id = found[0];
   const unit = unitOf(id);
@@ -220,4 +262,27 @@ export async function modelSizeOf(evaluate: ModelEvaluate, graph: GraphDoc, regi
     }
   }
   return { root, metres: true, notes };
+}
+
+/**
+ * The size and origin of the one loaded file among `parts`, for "keep the file's own size": the root undoes where that model stands, so the
+ * file has its numbers and everything else keeps its place beside it. Move, Turn, Size and groups on the way drop out on purpose.
+ */
+export async function ownSizeOf(evaluate: ModelEvaluate, graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string, parts: readonly ModelPart[]): Promise<ModelSize> {
+  const byId = new Map(flattenGraph(graph).graph.nodes.map((n) => [n.id, n]));
+  const nameOf = (id: string) => nodeAtPath(graph, id)?.label ?? id;
+  const loaders = [...new Set(parts.flatMap((q) => (q.from ? [nodeOf(q.from)] : [])))].filter((id) => loadsFile(registry, byId.get(id)));
+  if (!loaders.length) throw new Error("Keeping the file's own size needs a loaded model, and there is none here.");
+  if (loaders.length > 1) throw new Error(`Several loaded models are saved here (${loaders.map((id) => `"${nameOf(id)}"`).join(', ')}), each with its own size. Save one of them on its own.`);
+  const [id] = loaders;
+  let matrix = parts.find((q) => q.from && nodeOf(q.from) === id)!.matrix;
+  // exactly the identity: a node on the way may have put the placement into the mesh (3D Mesh Warp, Jelly), so ask the loading node itself
+  if (matrix.every((v, i) => v === IDENTITY4[i])) matrix = partsIn(graph, await evaluate(id, modelPorts(graph, registry, id)[0]))[0]?.matrix ?? matrix;
+  const back = invert4(matrix);
+  if (!back) throw new Error(`"${nameOf(id)}" is squashed flat here, so its file's own size cannot be worked out.`);
+  // stretched, then turned: undoing that gives a slanted placement, which a .glb node cannot hold
+  const col = (c: number) => back.slice(c * 4, c * 4 + 3);
+  const slant = (a: number[], b: number[]) => Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 1e-4 * Math.hypot(...a) * Math.hypot(...b);
+  if (slant(col(0), col(1)) || slant(col(0), col(2)) || slant(col(1), col(2))) throw new Error(`"${nameOf(id)}" is stretched and turned, so its file's own size cannot be kept. Give it the same scale in X, Y and Z.`);
+  return { root: back.map((v) => (Math.abs(v) < 1e-9 ? 0 : v)), metres: true, notes: [] };
 }

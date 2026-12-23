@@ -309,6 +309,7 @@ rsmps model save goggles.rsmps.json --out g.glb --time 1.5 --scale 0.1   # the p
 rsmps model save hero.rsmps.json --out hero.glb --input Hero=knight.glb    # a file for a node, as in render
 rsmps model save walk.rsmps.json --out walk.glb --still                    # one pose, no animation
 rsmps model save car.rsmps.json --out car.glb                      # a scene made with "unit": real size in metres
+rsmps model save hero.rsmps.json --out hero.glb --node Hero --own-size    # the loaded file's own size and origin
 ```
 
 Without `--node` it takes the 3D Scene. With several scenes (or no scene and several 3D nodes) it lists them and stops. Each part is one
@@ -328,6 +329,8 @@ changes its shape (cloth, water, a bent model) stays as it is at the start. A li
 and pivots. In a project built by hand, set **Unit in metres** (an advanced setting) on the Group 3D the models go through; the file then
 has the numbers that went into that group, in metres. With neither, the file is in scene units and the command says so. `--scale` is metres
 per scene unit and wins over both.
+`--own-size` gives the one loaded model the size and origin it has in its own file, without the Move, Turn, Size and groups on the way.
+Everything else keeps its place beside it. It needs exactly one loaded model and cannot be used with `--scale`.
 
 **Names.** A part is named after its node's label, else the id someone gave the node; copies count on (`Wheels 1`, `Wheels 2`). A material is
 named after the Material node or preset that made it, or keeps the name it had in a loaded file. A loaded file's own normal, roughness,

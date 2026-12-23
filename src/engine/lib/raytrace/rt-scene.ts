@@ -416,7 +416,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     const override = q.tint?.mode === 'override';
     const tint = q.tint;
     const lk = q.liquid?.look;
-    const setKey = lk ? `${mesh.key}|liquid:${lk.color.join(',')}:${lk.deep.join(',')}:${lk.density}:${lk.minOpacity}:${lk.gloss}:${lk.glow}` : `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}${m.phys ? `:${physVectors(m.phys).join(',')}:${[m.maps.packA, m.maps.packB, m.maps.packC].map((im) => (im ? idOf(im) : 0))}${m.phys.mapPlace === 'wrap' ? `:${wrapBounds(q.mesh)}` : ''}` : ''}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
+    const setKey = lk ? `${mesh.key}|liquid:${lk.color.join(',')}:${lk.deep.join(',')}:${lk.density}:${lk.minOpacity}:${lk.gloss}:${lk.glow}` : `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}${m.phys ? `:${physVectors(m.phys).join(',')}:${[m.maps.packA, m.maps.packB, m.maps.packC].map((im) => (im ? idOf(im) : 0))}${m.phys.mapPlace === 'wrap' || m.phys.mapPlace === 'fit' ? `:${wrapBounds(q.mesh)}` : ''}` : ''}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
     let set = matSets.get(setKey);
     if (!set && lk) {
       matRecords.push(liquidMaterial(lk));
@@ -487,7 +487,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
           rec.set([v[28], v[29], v[30], Math.max(1, v[0])], RT_MAT.second / 4);
           rec[RT_MAT.worn / 4] = v[31];
           if ((phys.transmission > 0 || phys.wired?.includes('transmission')) && v[28] + v[29] + v[30] > 0) ru[14] |= RT_MATF_ABSORB;
-          if (phys.mapPlace === 'wrap') rec.set(wrapBounds(q.mesh), RT_MAT.wrap / 4);
+          if (phys.mapPlace === 'wrap' || phys.mapPlace === 'fit') rec.set(wrapBounds(q.mesh), RT_MAT.wrap / 4);
         }
         if (!m || m.pictureOnly) { rec[19] = 0; }
         matRecords.push(rec);
