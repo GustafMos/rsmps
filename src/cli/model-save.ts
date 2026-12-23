@@ -5,7 +5,7 @@ import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { GROUP_TYPE, groupData, PATH_SEP } from '../engine/group';
 import { partsToGlb } from '../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, modelSizeOf, partImages, SCENE_TYPE } from '../engine/lib/model-save';
+import { modelPartsOf, modelPorts, modelSizeOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
 import { loadBooleans } from '../engine/lib/recipe';
 import type { GraphDoc, NodeInstance } from '../engine/types';
 import { one, parseArgs, numberOpt } from './args';
@@ -65,8 +65,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       const assets = node.params.assets;
       if (!node.bypass && Array.isArray(assets)) for (const asset of assets) if (typeof asset === 'string') await host.register(asset);
     }
-    const evaluate = (node: string, port: string) => engine.evaluate({ graph, node, port, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
-    const size = scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
+    const evaluate = remembered((node, port) => engine.evaluate({ graph, node, port, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' }));
     const parts = await modelPartsOf(
       evaluate,
       graph,
@@ -80,6 +79,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
         }
       },
     );
+    const size = scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
     gpu.begin('save glb');
     try {
       const made = await partsToGlb(gpu.facade(), parts, {

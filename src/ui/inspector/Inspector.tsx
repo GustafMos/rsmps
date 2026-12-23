@@ -92,6 +92,8 @@ import { ProjectSettingsPanel } from './ProjectSettings';
 import { BakePanel } from './BakePanel';
 import { DatamoshPanel } from './DatamoshPanel';
 import { ModelerPanel } from './ModelerPanel';
+import { SaveModelPanel } from './SaveModelPanel';
+import { canSaveModel } from '../store/modelSave';
 import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
@@ -345,6 +347,7 @@ function NodePanel({ id }: { id: string }) {
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {node.type === 'terrain-export' && <ExportTerrainPanel node={node} />}
       {node.type === 'modeler-3d' && <ModelerPanel node={node} />}
+      {canSaveModel(app, node) && <SaveModelPanel key={id} node={node} />}
       {node.type === 'sculpt-3d' && <SculptPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
       {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}

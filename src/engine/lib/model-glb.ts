@@ -24,8 +24,8 @@ export interface GlbOptions {
   scale?: number;
   /** Instead of `scale`: from the scene's numbers to the file's (engine space, column-major, uniform scale): lib/model-save.ts `modelSizeOf`. */
   root?: number[];
-  /** Checked between parts: give up quietly (an AbortError). */
-  signal?: AbortSignal;
+  /** Called between parts: throw here to give up. */
+  check?: () => void;
   /** Name of the root node. */
   name?: string;
   /** Turns a mesh texture that is neither PNG nor JPEG (a loaded file's WebP) into a picture. Without it such a texture is left out. */
@@ -589,7 +589,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     else if (q.catcher) note('Shadow catchers are not saved.');
     if (q.liquid || q.volume || q.light || q.catcher || !q.mesh.triangleCount) continue;
     await yieldNow();
-    opts.signal?.throwIfAborted();
+    opts.check?.();
     const mesh = q.mesh;
     if (mesh.liveKey) note('Posed or moving shapes are saved as they are at this moment, without bones.');
     else if (mesh.skin) note('Bones are not saved: a rigged model stays in its rest pose.');

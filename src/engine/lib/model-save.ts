@@ -50,6 +50,17 @@ export function partImages(parts: readonly ModelPart[]): ImageValue[] {
 
 type Evaluated = Awaited<ReturnType<ModelEvaluate>>;
 
+/** `evaluate`, asked once for each port: for one save, at one time. Ask for the parts first (their pictures are kept), then the size. */
+export function remembered(evaluate: ModelEvaluate): ModelEvaluate {
+  const known = new Map<string, Evaluated>();
+  return async (node, port) => {
+    const key = `${node}|${port}`;
+    let res = known.get(key);
+    if (!res) known.set(key, (res = await evaluate(node, port)));
+    return res;
+  };
+}
+
 /** The parts in one evaluation; throws the node's own message when it failed. */
 function partsIn(graph: GraphDoc, res: Evaluated): ModelPart[] {
   const value = res.value;
@@ -133,16 +144,19 @@ export async function modelSizeOf(evaluate: ModelEvaluate, graph: GraphDoc, regi
   let root = scaling(unit);
   if (through.length) {
     // the group's own matrix, whatever made it (move, spin, motion, water): its first part before and after
-    const before: ModelPart[] = [];
-    for (const e of flat.edges) if (e.to.node === id && e.to.port === 'models') before.push(...partsIn(graph, await evaluate(e.from.node, e.from.port)));
     const after = partsIn(graph, await evaluate(id, 'model'));
-    for (let i = 0; i < before.length && i < after.length; i++) {
-      if (before[i].volume || before[i].liquid) continue;
-      const back = invert4(after[i].matrix);
-      if (!back) continue;
-      // unit x (group matrix)^-1, and (group matrix)^-1 = before x after^-1
-      root = mul4(root, mul4(before[i].matrix, back)).map((v) => (Math.abs(v) < 1e-9 ? 0 : v));
-      break;
+    // (the group's parts are its inputs' in order; the inputs are asked one by one only until one part can be measured)
+    let at = 0;
+    search: for (const e of flat.edges) {
+      if (e.to.node !== id || e.to.port !== 'models') continue;
+      for (const before of partsIn(graph, await evaluate(e.from.node, e.from.port))) {
+        const moved = after[at++];
+        const back = moved && !before.volume && !before.liquid ? invert4(moved.matrix) : null;
+        if (!back) continue;
+        // unit x (group matrix)^-1, and (group matrix)^-1 = before x after^-1
+        root = mul4(root, mul4(before.matrix, back)).map((v) => (Math.abs(v) < 1e-9 ? 0 : v));
+        break search;
+      }
     }
   }
   return { root, metres: true, notes };

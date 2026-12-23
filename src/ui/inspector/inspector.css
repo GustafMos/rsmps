@@ -12,6 +12,7 @@
 .rs-insp__hint { margin: 0; color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.5; }
 .rs-insp__warn { margin: 0; color: var(--yellow); font-size: var(--fs-sm); }
 .rs-insp__actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.rs-insp__notes { padding-left: var(--s-4); }
 .rs-insp__group { position: sticky; top: 0; z-index: 3; background: var(--bg-1); margin: calc(var(--s-3) * -1) calc(var(--s-3) * -1) 0; padding: 0 var(--s-3); height: 32px; border: 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: var(--s-1); color: var(--text-dim); text-align: left; }
 .rs-insp__group:hover { color: var(--text); }
 .rs-insp__row { display: grid; grid-template-columns: minmax(84px, 40%) 1fr; align-items: center; gap: var(--s-2); }
