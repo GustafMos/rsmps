@@ -246,7 +246,7 @@ export default defineNode({
       group: 'Retro 3D',
       advanced: true,
       aka: ['PSX', 'low resolution', '320x240', 'pixel art', 'render size'],
-      hint: 'Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the PSX look button does that.',
+      hint: 'Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the Retro 3D look button does that.',
     },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },

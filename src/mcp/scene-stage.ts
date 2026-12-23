@@ -622,7 +622,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   // the drawn sun belongs to a sky of backdrop colours, which has none of its own
   const disc = painted ? (sun?.disc ?? (sunKeys ? 3 : 0)) : 0;
   const style = styleOf(input);
-  if (style && input.raytraced) b.warnings.push('style: the psx look is not drawn raytraced (only its size and colors are)');
+  if (style && input.raytraced) b.warnings.push('style: the retro 3D look is not drawn raytraced (only its size and colors are)');
   const scene = addNode(b, 'scene', 'scene-3d', {
     ...(style ? psxScene(style) : {}),
     shadows: true,

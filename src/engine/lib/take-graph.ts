@@ -173,9 +173,9 @@ function editAtPath(graph: GraphDoc, id: string, fn: (node: NodeInstance, edges:
   return top ? { ...graph, nodes: top.nodes, edges: top.edges } : graph;
 }
 
-/** The Media In that takes the place of a live node: same id and place, so what is wired to its picture stays wired. */
+/** The Media In that takes the place of a live node: same id, place and frame, so what is wired to its picture stays wired. */
 function clipNode(node: NodeInstance, clip: TakeClip, passStart: number, label: string | undefined = node.label): NodeInstance {
-  return { id: node.id, type: 'media-in', x: node.x, y: node.y, params: clipParams(clip, passStart), ...(label ? { label } : {}) };
+  return { id: node.id, type: 'media-in', x: node.x, y: node.y, params: clipParams(clip, passStart), ...(label ? { label } : {}), ...(node.frame ? { frame: node.frame } : {}) };
 }
 
 /** Motion nodes play the take recorded with the picture. */
@@ -339,5 +339,6 @@ export function buildForkGraph(graph: GraphDoc, recorderId: string, clips: reado
     nodes = [...nodes, { id, type: 'image-out', x: recorder.x + 260, y: recorder.y, params: { ...o.output, enabled: true } }];
     wire({ node: recorder.id, port: 'image' }, { node: id, port: 'image' });
   }
-  return { ...g, project, nodes, edges };
+  const { whatsNew: _list, ...rest } = g; // a copy of the test project is the user's own project: its list of things to try stays behind
+  return { ...rest, project, nodes, edges };
 }

@@ -3031,7 +3031,7 @@ export class Editor {
     return m.sceneId;
   }
 
-  /** "PSX look" on a 3D Scene, ONE undo step (lib/psx-setup.ts). */
+  /** "Retro 3D look" on a 3D Scene, ONE undo step (lib/psx-setup.ts). */
   psxLook(sceneId: string): boolean {
     let added = false;
     try {
@@ -3044,7 +3044,7 @@ export class Editor {
       this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
       return false;
     }
-    this.toast(added ? 'PSX look: the scene draws small and wobbly; Dither and Resize were added at the end.' : 'PSX look: the scene settings are set again.', 'ok');
+    this.toast(added ? 'Retro 3D look: the scene draws small and wobbly; Dither and Resize were added at the end.' : 'Retro 3D look: the scene settings are set again.', 'ok');
     return true;
   }
 
