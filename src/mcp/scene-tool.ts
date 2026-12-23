@@ -259,7 +259,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput, linkOptional: boolean)
 }
 
 export interface SceneOptions {
-  /** Evaluates model nodes of a graph on the graphics card (src/cli/picture.ts); absent: their sizes are estimated. */
+  /** Evaluates model nodes of a graph on the graphics card (src/io/picture-core.ts); absent: their sizes are estimated. */
   measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
   /** Reads a saved .scene.json for "change" (absent: this server does not read files). */
   read?: (path: string) => Promise<string>;
@@ -282,8 +282,8 @@ async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneI
     const path = change.replace(/(\.rsmps)?(\.scene)?\.json$/i, '') + '.scene.json';
     try {
       base = JSON.parse(await opts.read(path));
-    } catch {
-      return { error: `change: cannot read ${path} (a scene saved with save_to leaves it beside the graph)` };
+    } catch (err) {
+      return { error: `change: cannot read ${path} (a scene saved with save_to leaves it beside the graph). ${err instanceof Error ? err.message : ''}`.trim() };
     }
   }
   if (!base) return { error: 'change: nothing was made yet in this session; send the whole request' };

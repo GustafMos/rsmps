@@ -1,5 +1,5 @@
 /**
- * What a headless picture can leave out when it would not fit in its time (src/cli/picture.ts). PURE: a copy of the graph is changed for
+ * What a headless picture can leave out when it would not fit in its time (src/io/picture-core.ts). PURE: a copy of the graph is changed for
  * the picture only. First the 3D Scene's Antialiasing and Reflections; then, for graphs whose material presets take too long to make,
  * a plain Material of each preset's own colour.
  */
