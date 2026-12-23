@@ -4,8 +4,8 @@ import type { ImageValue, ModelPart, NodeGpu } from '../../types';
 import { simpleCamera } from '../gen-camera';
 import { emptyMesh } from '../model-value';
 import { collidersFromModels } from './colliders';
-import { LiquidRun, rainAir, type LiquidSpec } from './sim';
-import { rainWet, type WetInput } from './wet';
+import { LiquidRun, rainAir, rainHash, type LiquidSpec } from './sim';
+import { rainWet, airRain, type RainWet, type WetInput } from './wet';
 import { drawWet } from './wet-render';
 
 /** A closed box from -1 to 1, moved and scaled. */
@@ -66,6 +66,81 @@ describe('rain on things (wet)', () => {
     expect(b.length).toBe(a.length);
     for (let i = 0; i < a.length; i += 8) expect(b[i] - a[i]).toBeCloseTo(0.25, 5);
   }, 60_000);
+});
+
+/**
+ * The numbers against a reference: hashes taken from the plain version that worked everything out afresh every frame (before it kept
+ * what does not change). Made-up particles (not the solver's), so that only this file's sums are tested.
+ */
+describe('rain on things (wet): the same numbers as worked out afresh', () => {
+  const shape = collidersFromModels([{ kind: 'model', parts: [box(0.25, 1)] }], true);
+  const flat = collidersFromModels([{ kind: 'model', parts: [BOX] }], false);
+  const set = { boxes: flat.boxes, caps: [{ a: [-1.2, -0.5, 0] as [number, number, number], b: [-1.2, 0.3, 0] as [number, number, number], r: 0.2 }], shapes: shape.shapes, sig: 'reference', ignored: 0 };
+  const N = 900;
+  const d = 0.08;
+  function particles(f: number): Float32Array {
+    const out = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const h = (k: number) => rainHash(i, k, 101);
+      const age = (f + Math.floor(h(1) * 30)) % 30;
+      const kind = i % 6;
+      const fall = 1.5 - age * 0.11;
+      let x = h(2) - 0.5;
+      let z = h(3) - 0.5;
+      let y = Math.max(0.53, fall);
+      // creeping on the top once landed
+      if (kind === 0) x += fall < 0.53 ? age * 0.004 : 0;
+      // running down a side of the box
+      if (kind === 1) [x, y] = [0.54, 0.5 - age * 0.03];
+      // onto the measured shape and the capsule
+      if (kind === 2) [x, y, z] = [1 + x * 0.4, Math.max(0.28, fall), z * 0.4];
+      if (kind === 3) [x, y, z] = [-1.2 + x * 0.3, Math.max(0.52, fall), z * 0.3];
+      // past everything, down to the floor
+      if (kind === 4) [x, y] = [x + 2.5, Math.max(-0.8, fall)];
+      // in the air: a crowd and lone ones
+      if (kind === 5) [x, y, z] = i < 200 ? [3 + x * 0.1, 1 + h(4) * 0.1, z * 0.1] : [x * 6, 2 + h(4), z * 6];
+      out.set([x, y, z], i * 3);
+    }
+    return out;
+  }
+  const frames = new Map<number, Float32Array>();
+  const at = (f: number) => frames.get(f) ?? frames.set(f, particles(f)).get(f)!;
+  const ask = (k: number): WetInput => {
+    const history = [];
+    for (let f = Math.max(0, k - 36); f <= k; f++) if (f % 2 === 0 || f >= k - 6) history.push({ frame: f, positions: at(f) });
+    return { history, frame: k, set, parts: [BOX], spacing: d, fps: 24, birth: [0.6, -3, 0], top: 1.5, floor: -0.8, gravity: 9.81, flow: 1, fineShare: 0.8 };
+  };
+  /** The rows in any order (they are added up when drawn). */
+  const hash = (a: Float32Array, row: number): string => {
+    const rows = Array.from({ length: a.length / row }, (_, i) => a.subarray(i * row, i * row + row).join()).sort().join(';');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < rows.length; i++) h = Math.imul(h ^ rows.charCodeAt(i), 0x01000193);
+    return `${a.length / row}:${(h >>> 0).toString(16)}`;
+  };
+  const sums = (w: RainWet) => [hash(w.drops, 8), hash(w.trails, 8), hash(w.drips, 7), hash(w.splashes, 7), hash(w.fine, 8), hash(w.pool, 3)].join(' ');
+
+  const REFERENCE = {
+    9: '664:d179dc9d 747:3ee9984c 122:8a05979 330:1c700161 3:f4ba65f3 159:a315e564',
+    40: '1475:e58d1f8 2680:cef60fbb 122:2d892edb 325:cbfea578 120:6547f41b 158:ce8b97f',
+    41: '1534:863d2630 2679:aa41509e 122:2d892edb 325:3eb5ba44 120:6af3c55b 159:17c1a0b8',
+    42: '1473:d4772fec 2674:19fabc38 122:9ceeefc3 375:f5e1f867 121:ca77e89f 155:5935724b',
+    43: '1542:23cbd022 2688:b795bd9f 122:9ceeefc3 410:ea01e7ac 124:60ace6bb 159:9721706e',
+    60: '1488:28bc14f0 2681:7b8786bb 123:1ec6f3a3 330:952e52e3 177:870344c1 155:1d003513',
+  };
+  const REFERENCE_AIR = ['1032:407e71b6', '1032:7881b28f'];
+
+  it('forward, jumped to, and back again', () => {
+    const got: Record<string, string> = {};
+    // forward one at a time, a jump ahead, back, far back, and the same again
+    for (const k of [40, 41, 42, 43, 60, 41, 9, 43]) {
+      const now = sums(rainWet(ask(k)));
+      if (got[k]) expect(now).toBe(got[k]);
+      got[k] = now;
+    }
+    expect(got).toEqual(REFERENCE);
+    const air = airRain({ center: [0, 0], boxW: 1.4, boxD: 1.4, floor: -0.8, top: 1.5, birth: [0.6, -3, 0], frame: 33, fps: 24, flow: 1, amount: 0.7 });
+    expect([hash(air.data, 6), hash(air.look, 2)]).toEqual(REFERENCE_AIR);
+  });
 });
 
 it('draws water on what the distance picture holds, and nothing where it holds nothing', async () => {
