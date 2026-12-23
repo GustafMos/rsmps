@@ -1,5 +1,5 @@
 /**
- * "PSX look" on a 3D Scene: the one-step setup for an early 3D console picture. It switches the scene's Retro 3D settings on (a small
+ * "Retro 3D look" on a 3D Scene: the one-step setup for an early 3D console picture. It switches the scene's Retro 3D settings on (a small
  * picture, wobbling corners, swimming textures, light at the corners, hard pixels) and puts Dither (Bits per color) and a Sharp Resize
  * back to full size at the end of the chain that starts at the scene: in front of the Output when there is one. Real nodes and wires
  * only; the editor runs it as one undo step. Pressing it again only sets the scene.

@@ -539,9 +539,9 @@ function PsxLook({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-psx-panel>
       <button className="rs-btn" data-psx-look onClick={() => { if (ed.psxLook(id)) frameGraph(app); }}>
-        PSX look
+        Retro 3D look
       </button>
-      <p className="rs-insp__hint">Makes the scene look like an early 3D console: small picture, wobbly corners, 15-bit dithered color.</p>
+      <p className="rs-insp__hint">Makes the scene look like an old game console: small picture, wobbly corners, 15-bit dithered color.</p>
     </div>
   );
 }

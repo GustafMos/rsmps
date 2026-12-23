@@ -4,8 +4,32 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.54] - 2026-12-23
+
+Keep the preview light and still get the best clip, then open what you recorded as a project of its own. People in 3D scenes can act, and it can snow on them.
+
+### Added
+- **Recorder: Render quality.** Best makes the clip with every node at its finest settings, however low you set them to keep the preview smooth. The Recorder lists what it raises: switch a node off when its low quality is the look. Same as preview uses the settings you have now. The Export window has the same switches.
+- **Recorder: Open as new project.** After a camera recording, this opens a copy of the project where the camera is replaced by the clip it recorded. Set When you stop to Open new project to go there right away, without rendering first.
+- Recorder: **Render again** also works after a finished clip, with the effects and quality you have now.
+- **Action Sequence** (new node): a list of actions for a 3D Character, such as walk, kneel down or fall on the side. It fades from one to the next and keeps the feet planted. Hurt makes the person limp and bend over, Hand on holds a hand on the belly, side or chest.
+- 3D Character: build the body from your own 3D models (Body parts), and attach a lamp or a camera to a hand or the head (Bone motion).
+- **Snowfall** (new node): flakes in 3D around the camera, with wind and swirl, hidden behind what stands in the scene.
+- **Drip Trail** (new node): drops fall from a moving point and leave stains and pools. **Footprints** (new node): prints under a walking character.
+- **Spirit** (new node): a figure of small stars rises out of a body, with fainter copies trailing behind it.
+- **Camera Cut** (new node): a list of times and cameras. Echo, Frame Blend, Motion Blur and Motion Smear do not smear across a cut.
+- 3D Scene: **Retro 3D**, the look of old game consoles: wobbling corners, warped textures, hard pixels. The Retro 3D look button sets it up in one step. Dither has Bits per color.
+- 3D Scene: Sun disc, a sun you can see rise, and Sun color.
+- Group 3D: Speckle, a square pixel grain on models and land. Terrain to Mesh: the look Plain, so land can wear a Material's own color.
+- On a phone, a heavy Depth Smoke or Live Depth setting shows "Heavy for a phone" with a **Use Automatic** button, on the node, in the node list and under the picture. Live Depth says where its model runs.
+- AI assistant: people that act, camera cuts, snow, drips, footprints and spirits, the retro look, and light, camera aim and weather that change over time.
+
+### Changed
+- High quality renders now also raise Live Depth, Depth Smoke and Person Mask.
+
 ### Fixed
 - **The timeline line stays inside its bar.** With Keep going on, or while live, it ran on over the Loop and "…" buttons once the time passed the project's length. It now stays full.
+- A paused 3D Scene gets sharper again while you look at it. In some projects it never did.
 
 ## [0.90.0-beta.53] - 2026-12-22
 
