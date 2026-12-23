@@ -2391,7 +2391,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       if (v === null || v === undefined) continue;
       // plain arrays: a vector has three numbers, a colour four
       const kind = typeof v === 'number' ? 'number' : Array.isArray(v) ? (v.length === 3 ? 'vector' : 'color') : (v as { kind: string }).kind;
-      if (kind !== odef.type) throw new Error(`output "${name}" should be ${odef.type} but render() returned ${kind}`);
+      // (the value of a `surface` socket is called surfaceMask)
+      if (kind !== odef.type && !(kind === 'surfaceMask' && odef.type === 'surface')) throw new Error(`output "${name}" should be ${odef.type} but render() returned ${kind}`);
     }
   }
 

@@ -5,10 +5,11 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { harness } from '../../testing';
-import { toPhysical } from '../../lib/mat-mix';
+import { MAX_LAYERS, mixLayered, mixMaterials, toPhysical } from '../../lib/mat-mix';
+import { MASK_DEFAULTS } from '../../lib/surface-mask';
 import { rtLimits, rtResetForTests } from '../../lib/raytrace/rt-render';
 import { rtPipeline } from '../../lib/raytrace/rt-trace';
-import type { Edge, GraphDoc, ImageValue, MaterialValue, NodeInstance } from '../../types';
+import type { Edge, GraphDoc, ImageValue, MaterialValue, NodeInstance, SurfaceMaskValue } from '../../types';
 
 const T = { timeout: 600_000 };
 const slow = rtLimits.tooSlowTileMs;
@@ -238,4 +239,46 @@ it('matte, plastic and metal keep their raytraced look under a sky when turned i
 it('toPhysical leaves a Physical material alone', () => {
   const m = { kind: 'material', model: 'physical', phys: {} } as unknown as MaterialValue;
   expect(toPhysical(m)).toBe(m);
+});
+
+const plain = (r: number): MaterialValue => toPhysical({
+  kind: 'material', model: 'lambert', flags: { clay: false, triplanar: true, emission: false, rim: false, sky: false, envAmbient: false },
+  base: [r, 0, 0], a: [0.5, 0, 0, 1], b: [0, 0, 0, 0], c: [0, 0, 0, 0], d: [0.5, 0, 0, 0], e: [3, 0.25, 10, 0], f: [3, 0.12, 1, 0],
+  skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0],
+  maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null },
+});
+const mark = (width: number): SurfaceMaskValue => ({ kind: 'surfaceMask', terms: [{ ...MASK_DEFAULTS, width }] });
+const reds = (m: MaterialValue) => [m.base[0], ...(m.layers ?? []).map((l) => l.material.base[0])];
+
+it('a Wear Mask wired into Where lays B over A as a layer, and mixes of mixes keep their order and both masks', T, async () => {
+  const h = await H();
+  const gpu = h.gpu.facade();
+  const first = mixLayered(gpu, plain(0.1), plain(0.2), { mask: mark(1), heightBlend: 0.5 });
+  expect(reds(first)).toEqual([0.1, 0.2]);
+  const both = mixLayered(gpu, plain(0.3), first, { mask: mark(2), heightBlend: 0.5 });
+  expect(reds(both)).toEqual([0.3, 0.1, 0.2]);
+  expect(both.layers!.map((l) => l.mask.terms.map((t) => t.width))).toEqual([[2], [2, 1]]);
+  const onTop = mixLayered(gpu, first, plain(0.4), { mask: mark(3), heightBlend: 0.5 });
+  expect(reds(onTop)).toEqual([0.1, 0.2, 0.4]);
+  const notes: string[] = [];
+  let tall = plain(0);
+  for (let i = 1; i <= MAX_LAYERS + 2; i++) tall = mixLayered(gpu, tall, plain(i / 100), { mask: mark(i), heightBlend: 0, note: (t) => notes.push(t) });
+  expect(tall.layers).toHaveLength(MAX_LAYERS);
+  expect(reds(tall)).toEqual([0, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]);
+  expect(notes.length).toBeGreaterThan(0);
+});
+
+it('a slider over layered materials mixes each pair and keeps the masks', T, async () => {
+  const h = await H();
+  const gpu = h.gpu.facade();
+  const worn = mixLayered(gpu, plain(0.2), plain(0.4), { mask: mark(1), heightBlend: 0.5 });
+  const other = plain(0.8);
+  const opts = { mask: null, heightBlend: 0.5 };
+  expect(reds(await mixMaterials(gpu, worn, other, { ...opts, amount: 0 }))).toEqual([0.2, 0.4]);
+  expect(reds(await mixMaterials(gpu, worn, other, { ...opts, amount: 1 }))).toEqual([0.8]);
+  const half = await mixMaterials(gpu, worn, other, { ...opts, amount: 0.5 });
+  expect(reds(half).map((v) => Math.round(v * 10) / 10)).toEqual([0.5, 0.6]);
+  expect(half.layers![0].mask.terms).toHaveLength(1);
+  const black = h.solid(8, 8, [0, 0, 0, 255]);
+  expect(reds(await mixMaterials(gpu, worn, other, { ...opts, amount: 0.5, mask: black }))).toEqual([0.2, 0.4]);
 });

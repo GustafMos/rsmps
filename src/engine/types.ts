@@ -271,6 +271,12 @@ export interface ModelPart {
    * lighter. Drawn by the 3D Scene's rasteriser only (and not for a lamp's shine or the raytraced picture).
    */
   speckle?: { amount: number; size: number };
+  /**
+   * One layer of a layered material, drawn over its base part (the same triangles) where the surface mask says so. Set only by
+   * lib/surface-mask-parts.ts, for the renderer. `reach` = 4 numbers per vertex, one per distinct term; `terms` say which of them this
+   * layer multiplies (`high` = edges or top), `under` = the bottom material, for its Height map.
+   */
+  over?: { reach: Float32Array; terms: { slot: number; numbers: number[]; high: boolean }[]; heightBlend: number; under: MaterialValue };
   /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
   sea?: SeaDetail;
   /**

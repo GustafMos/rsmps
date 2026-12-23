@@ -4,9 +4,10 @@
  * the result per (upstream result key, port, way id), so a still picture is not re-averaged every frame.
  */
 import type { ConvertEnv, ConvertRunner } from './conversions';
-import type { ImageValue, NodeGpu } from './types';
+import type { ImageValue, NodeGpu, SurfaceMaskTerm, SurfaceMaskValue } from './types';
 import { pictureToAutoMask, pictureToMask, type PictureChannel } from './lib/image-to-mask';
 import { POINTS_RUNNERS } from './lib/points-convert';
+import { MASK_DEFAULTS } from './lib/surface-mask';
 
 /** A color that must become a flat picture the size of the canvas; the evaluator makes it inside its GPU scope (it knows the canvas). */
 export interface PendingColor {
@@ -67,12 +68,25 @@ const maskAsPicture = (v: unknown): ImageValue => ({ ...(v as object), kind: 'im
 /** A picture's brightness, see-through part, red, green or blue as a mask (the same pixels as the Image to Mask node). Holds a texture: made fresh in the receiver's scope. */
 const channelMask = (ch: PictureChannel): ConvertRunner => (v, env) => pictureToMask(env.gpu.facade() as NodeGpu, v as ImageValue, ch);
 
+/**
+ * A painted picture as one rule of a surface mask: white is on, black is off and mid grey is half. With no raggedness the sum is a
+ * smooth step around one threshold with half width `0.02 + 0.4 * softness`, so the strength below puts that threshold at 0.5.
+ */
+export const paintedTerm = (picture: ImageValue): SurfaceMaskTerm => {
+  const softness = 0.3;
+  const half = 0.02 + 0.4 * softness;
+  return { ...MASK_DEFAULTS, where: 'picture', strength: (0.5 + half) / 0.98, breakup: 0, softness, picture };
+};
+const paintedSurface = (picture: ImageValue): SurfaceMaskValue => ({ kind: 'surfaceMask', terms: [paintedTerm(picture)] });
+
 const averageOfPicture: ConvertRunner = (v, env) => averageColor(v as ImageValue, env);
 const averageOfMask: ConvertRunner = (v, env) => averageColor(maskAsPicture(v), env);
 
 /** Way id -> runner. Points ways come from lib/points-convert.ts. */
 export const RUNNERS: Record<string, ConvertRunner> = {
   'mask-picture': (v) => maskAsPicture(v),
+  'painted-surface': (v) => paintedSurface(maskAsPicture(v)),
+  'picture-surface': (v) => paintedSurface(v as ImageValue),
   'picture-brightness': channelMask('luma'),
   'picture-auto': (v, env) => pictureToAutoMask(env.gpu.facade() as NodeGpu, v as ImageValue),
   'picture-alpha': channelMask('alpha'),

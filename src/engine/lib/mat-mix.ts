@@ -6,11 +6,14 @@
  */
 import { PHYS_DEFAULTS } from './gen-physical';
 import { PHYS_PACKS, type PackName } from './mat-bake';
-import type { ImageValue, MaterialPhys, MaterialValue, NodeGpu, UniformValue } from '../types';
+import { bottomOf, maskAnd } from './surface-mask';
+import type { ImageValue, MaterialLayer, MaterialPhys, MaterialValue, NodeGpu, SurfaceMaskValue, UniformValue } from '../types';
 
 type V3 = [number, number, number];
 type V4 = [number, number, number, number];
 const MAX_SIZE = 2048;
+/** Layers a material can have over its bottom one; the lowest are dropped beyond that. */
+export const MAX_LAYERS = 6;
 /** Soft edge of "Blend by height", in height units. */
 const HEIGHT_DEPTH = 0.1;
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -124,6 +127,8 @@ export interface MixOptions {
   heightBlend: number;
   /** The mask changes with time (so the mixed relief does). */
   maskMoves?: boolean;
+  /** Told when layers had to be left out. */
+  note?: (text: string) => void;
 }
 
 /** The darkest and the brightest value of a mask (0..255), looked for in every texel: 8 x 8 blocks at a time, then read back. */
@@ -163,7 +168,53 @@ async function range(gpu: NodeGpu, mask: ImageValue): Promise<[number, number]> 
   return [lo, hi];
 }
 
+function capped(layers: MaterialLayer[], note: ((text: string) => void) | undefined): MaterialLayer[] {
+  if (layers.length <= MAX_LAYERS) return layers;
+  note?.(`Only ${MAX_LAYERS} layers are kept: the lowest ${layers.length - MAX_LAYERS} are left out.`);
+  return layers.slice(layers.length - MAX_LAYERS);
+}
+const layered = (bottom: MaterialValue, layers: MaterialLayer[]): MaterialValue => (layers.length ? { ...bottom, layers } : bottom);
+
+/**
+ * Mix Material with a surface mask wired: nothing is baked. B is laid over A as one more layer where the mask is white, and B's own
+ * layers follow, each only where the mask is too.
+ */
+export function mixLayered(
+  _gpu: NodeGpu,
+  matA: MaterialValue,
+  matB: MaterialValue,
+  opts: { mask: SurfaceMaskValue; amount?: number; heightBlend: number; note?: (text: string) => void },
+): MaterialValue {
+  const over = (l: MaterialLayer): MaterialLayer => ({ ...l, material: toPhysical(l.material) });
+  const layers = [
+    ...(matA.layers ?? []).map(over),
+    { material: toPhysical(bottomOf(matB)), mask: opts.mask, heightBlend: clamp01(opts.heightBlend) },
+    ...(matB.layers ?? []).map((l) => ({ ...over(l), mask: maskAnd(opts.mask, l.mask) })),
+  ];
+  return layered(toPhysical(bottomOf(matA)), capped(layers, opts.note));
+}
+
+/** A mix by the slider or a picture. Where a side has layers of its own, the mix is made of each pair and laid out the same way. */
 export async function mixMaterials(gpu: NodeGpu, matA: MaterialValue, matB: MaterialValue, opts: MixOptions): Promise<MaterialValue> {
+  if (!matA.layers?.length && !matB.layers?.length) return mixBaked(gpu, matA, matB, opts);
+  const amount = clamp01(opts.amount);
+  if (!opts.mask) {
+    if (amount <= 0) return toPhysical(matA);
+    if (amount >= 1) return toPhysical(matB);
+  } else {
+    const [lo, hi] = await range(gpu, opts.mask);
+    if (hi <= 0) return toPhysical(matA);
+    if (lo >= 255) return toPhysical(matB);
+  }
+  const A = bottomOf(matA), B = bottomOf(matB);
+  const bottom = await mixBaked(gpu, A, B, opts);
+  const layers: MaterialLayer[] = [];
+  for (const l of matA.layers ?? []) layers.push({ ...l, material: await mixBaked(gpu, l.material, B, opts) });
+  for (const l of matB.layers ?? []) layers.push({ ...l, material: await mixBaked(gpu, A, l.material, opts) });
+  return layered(bottom, capped(layers, opts.note));
+}
+
+async function mixBaked(gpu: NodeGpu, matA: MaterialValue, matB: MaterialValue, opts: MixOptions): Promise<MaterialValue> {
   const A = toPhysical(matA);
   const B = toPhysical(matB);
   const amount = clamp01(opts.amount);
