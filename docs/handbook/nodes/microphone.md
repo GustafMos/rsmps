@@ -34,6 +34,10 @@ Nothing goes in: this node makes its result by itself.
 - [Audio](../wires/audio.md): Sound.
 - [Tap (for reacting to sound)](../wires/audio.md): Sound.
 
+## Known limitations
+
+Live only. To export the sound, record it first, for example on an Audio Timeline.
+
 ## Connect next
 
 - [Audio Output](audio-out.md)

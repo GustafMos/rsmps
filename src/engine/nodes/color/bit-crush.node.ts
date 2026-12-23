@@ -9,7 +9,7 @@ export default defineNode({
   description:
     'Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated exactly on 8-bit values).',
   guide: {
-    does: 'Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated.',
+    does: 'Throws color precision away for a crushed digital look, with dither noise and broken-hardware tricks such as swapped channels.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',

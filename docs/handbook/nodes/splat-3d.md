@@ -73,6 +73,10 @@ Renders a Gaussian splat scan (a .ply from a 3D Gaussian Splatting trainer, or a
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Compressed .spz files are not supported.
+
 ## Connect next
 
 - [3D Object](object-3d.md)

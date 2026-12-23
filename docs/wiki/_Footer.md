@@ -1,0 +1,1 @@
+These pages are built from the [RSMPS repository](https://github.com/GustafMos/rsmps/tree/main/docs), so changes made here are overwritten. Found a mistake? [Tell us](https://github.com/GustafMos/rsmps/issues/new/choose).

@@ -9,7 +9,7 @@ export default defineNode({
   description:
     'Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven light, turns the paper white, removes color casts and faint printed guides, and can output just the ink on a transparent background.',
   guide: {
-    does: 'Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven light, turns the paper white, removes color casts and faint printed guides, and can output just the ink on.',
+    does: 'Cleans up a photo or scan of a drawing on paper: even light, white paper, no color cast. It can also keep only the ink.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',

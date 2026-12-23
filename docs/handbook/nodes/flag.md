@@ -60,6 +60,14 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [3D Model](../wires/model.md): A real 3D model made of meshes.
 
+## Known limitations
+
+No self-collision: the cloth can pass through itself.
+
+Things that move very fast can pass through the cloth.
+
+The flag is held along its whole pole edge and does not turn round the pole by itself.
+
 ## Connect next
 
 - [3D Scene](scene-3d.md)

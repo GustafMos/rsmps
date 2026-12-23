@@ -67,7 +67,7 @@ export default defineNode({
   category: 'stylize',
   description: 'The unsteadiness of film in a camera or projector: slow drift along the film, a small jump every frame, a trace of tilt, exposure that wavers, and on worn machines a frame that slips and shows the frame line. Moves once per film frame, as film does.',
   guide: {
-    does: 'The unsteadiness of film in a camera or projector: slow drift along the film, a small jump every frame, a trace of tilt, exposure that wavers, and on worn machines a frame that slips.',
+    does: 'The unsteadiness of film in a camera or projector: slow drift, a small jump every frame and exposure that wavers.',
     steps: [
       'Wire a picture into Image.',
       'Change Look, Strength and Drift % in the panel until it looks right. Strength: Multiplies the movement.',

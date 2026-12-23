@@ -61,6 +61,12 @@ A real-time 3D explosion: a fireball bursts out, rises and turns into a rolling 
 - [Blast](../wires/blast.md): An explosion: where and when it goes off, how big and how hard it pushes.
 - [Points](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 
+## Known limitations
+
+Normal and High quality need a real graphics card to play in real time. Use Cache simulation for heavy scenes.
+
+The smoke fades out near the sides and top of its invisible box, so strong wind pushes it into that fade.
+
 ## Connect next
 
 - [Physics](physics.md)

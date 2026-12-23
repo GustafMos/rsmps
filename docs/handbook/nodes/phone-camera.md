@@ -37,6 +37,12 @@ Nothing goes in: this node makes its result by itself.
 - [Sound](../wires/audio.md): Sound.
 - [Silent tap (always live)](../wires/audio.md): Sound.
 
+## Known limitations
+
+Needs the desktop app or a local copy of RSMPS run with its local server (npm run dev:lan); the hosted web version cannot run it.
+
+Live preview only: an export has no live picture. Record it first, then use the clip in a Media In.
+
 ## Connect next
 
 - [Camera In](camera-in.md)
