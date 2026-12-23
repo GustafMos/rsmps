@@ -46,7 +46,7 @@ describe('playing a timeline', () => {
     const gate = new EvalGate(new Engine(gpu, registry, host));
     const asked: { at: number; asset: string; seconds: number }[] = [];
     const transports: { seconds: number; sync?: boolean; playing: boolean }[] = [];
-    const audio = { running: false, wasStarted: false, onStateChange: () => () => undefined, setAssets() {}, hasSignals: () => false, hasAudio: () => false, setGraph() {}, setTransport: (s: never) => void transports.push(s), setVolume() {}, start: async () => undefined, stop() {}, meter: () => null };
+    const audio = { running: false, wasStarted: false, onStateChange: () => () => undefined, setAssets() {}, hasSignals: () => false, hasAudio: () => false, setGraph() {}, setTransport: (s: never) => void transports.push(s), setVolume() {}, start: () => sleep(120), stop() {}, meter: () => null };
     const router = { exporting: false, fps: 24, flushHistory() {}, recordFrame() {}, onExportEnd: null };
     const library = {
       version: 1,
@@ -85,6 +85,17 @@ describe('playing a timeline', () => {
       expect(w.seconds).toBeLessThan(0.3);
       expect(w.seconds * 24).not.toBe(Math.round(w.seconds * 24)); // the clock's own time, not a frame
     }
+    // sound that takes a moment to start joins where the picture is by then, not where Play was pressed
+    transports.length = 0;
+    player.seek(1);
+    (player as unknown as { audioNeeded: boolean }).audioNeeded = true;
+    player.play();
+    await sleep(300);
+    player.pause();
+    const joined = transports.find((s) => s.playing && s.seconds > 1);
+    expect(joined?.sync).toBeUndefined();
+    expect(joined!.seconds).toBeGreaterThan(1.1);
+    expect(joined!.seconds).toBeLessThan(1.3);
     transports.length = 0;
     player.seek(1);
     expect(transports).toHaveLength(1);

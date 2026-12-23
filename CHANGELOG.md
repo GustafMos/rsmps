@@ -17,7 +17,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Media: files added just before the page reloads or closes are no longer lost without a word. The app asks before you leave while files are still being saved, names any file that did not make it on the next start, and says so when the browser has no room to save one.
 - Media Timeline: dragging the round **+** on a cut now trims the clip on that side. A click still adds a transition.
 - Media Timeline: the next clip is made ready before its cut, so playback waits less at cuts and at the loop restart.
-- Sound no longer jumps or clicks when the project loop restarts.
+- Sound starts in step with the picture, and no longer jumps or clicks when the project loop restarts.
 
 ## [0.90.0-beta.55] - 2026-12-23
 

@@ -418,7 +418,7 @@ export class PlayerImpl implements Player {
     };
     const go = () => {
       off();
-      if (audio.wasStarted && !audio.running) audio.start().then(() => this.markChanged(), () => undefined);
+      if (audio.wasStarted && !audio.running) this.startAudio().then(() => this.markChanged(), () => undefined);
     };
     document.addEventListener('pointerdown', go, true);
     document.addEventListener('keydown', go, true);
@@ -508,7 +508,7 @@ export class PlayerImpl implements Player {
     if (this.playing || !this.view) return;
     if (!this.runsOn() && !this.view.graph.project.loop && this.frame >= this.totalFrames - 1) this.frame = 0;
     this.signalEvent('play');
-    if (this.audioNeeded && !this.deps.audio.running) this.deps.audio.start().then(() => this.markChanged(), () => undefined);
+    if (this.audioNeeded && !this.deps.audio.running) this.startAudio().then(() => this.markChanged(), () => undefined);
     this.resetMemoryCap();
     this.playing = true;
     this.deps.library.playing = true;
@@ -1158,7 +1158,7 @@ export class PlayerImpl implements Player {
   }
 
   async enableAudio(): Promise<void> {
-    await this.deps.audio.start();
+    await this.startAudio();
     this.clearPending = this.liveSignals();
     this.dirty = true;
     this.kick();
@@ -1678,12 +1678,21 @@ export class PlayerImpl implements Player {
     }
   }
 
-  private syncTransport(sync = false): void {
+  /** Turn the sound on. That takes a moment while the picture already plays, so the sound then joins where the picture is by now. */
+  private async startAudio(): Promise<void> {
+    await this.deps.audio.start();
+    if (this.playing && !this.disposed) this.syncTransport(false, true);
+  }
+
+  /** `sync`: a loop wrap, only a real drift is corrected. `exact` (always with `sync`): the clock's own time, not rounded to a frame. */
+  private syncTransport(sync = false, exact = sync): void {
     const p = this.view?.graph.project;
     if (!p) return;
     let seconds = this.frame / p.fps;
-    // at a wrap the exact clock time, not rounded to a frame
-    if (sync) seconds = ((this.clockStartFrame / p.fps + Math.max(0, performance.now() - this.clockStartMs) / 1000) % (this.totalFrames / p.fps)) % p.duration;
+    if (exact) {
+      seconds = this.clockStartFrame / p.fps + Math.max(0, performance.now() - this.clockStartMs) / 1000;
+      if (p.loop && !this.runsOn()) seconds = (seconds % (this.totalFrames / p.fps)) % p.duration;
+    }
     // running on: the sound does not wrap at the project length either
     this.deps.audio.setTransport({ playing: this.playing, seconds, ...(sync ? { sync } : {}), duration: this.runsOn() ? 1e7 : p.duration, loopSeconds: this.runsOn() ? 1e7 : clockOf(p).loopSeconds, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
   }
