@@ -1850,7 +1850,6 @@ interface SceneGroup {
   /** 0 = a part itself; 1.. = the layer of a layered material, bottom to top (`ModelPart.over`). */
   layer: number;
 }
-/** Glass you see through: drawn after everything else. */
 const overIds = new WeakMap<object, number>();
 let overId = 0;
 const overIdOf = (o: object): number => {
