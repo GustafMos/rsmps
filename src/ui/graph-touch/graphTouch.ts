@@ -140,9 +140,6 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     window.addEventListener('click', stop, true);
     setTimeout(() => window.removeEventListener('click', stop, true), 450);
   };
-  const dropMergeToast = () => {
-    for (const t of ed.state.toasts) if (t.text.startsWith('Click another output to ')) ed.dismissToast(t.id);
-  };
 
   /* ------------------------------ edge auto-pan ------------------------------ */
 
@@ -313,7 +310,6 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
         // the normal handler has just run (it only knows "merge two outputs"): replace its effect with tap-tap wiring
         setTimeout(() => {
           ctl.pendingOut = null;
-          dropMergeToast();
           if (s.el.isConnected && s.el.dataset.port !== '+') setPending(describe(s.el));
         }, 0);
       }

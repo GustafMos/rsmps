@@ -21,8 +21,10 @@ html[data-vp='phone'] .rs-graph .rs-seltb .rs-seltb__btn { flex: 1 1 44px; min-w
 html[data-vp='phone'] .rs-graph .rs-seltb:has(.rs-seltb__page) { flex-wrap: wrap; }
 html[data-vp='phone'] .rs-graph .rs-seltb .rs-seltb__page { display: flex; flex: 1 0 100%; gap: var(--s-2); padding: var(--s-1); }
 html[data-vp='phone'] .rs-graph .rs-seltb .rs-seltb__page .rs-btn { flex: 1; width: auto; height: 44px; white-space: nowrap; }
-/* the eye button sits above that taller bar, not on it */
-html[data-vp='phone'] .rs-pshell__graph:has(.rs-seltb__page) .rs-pshell__eye { bottom: 112px; }
+/* the eye button sits above the selection bar, not on its last button */
+html[data-vp='phone'] .rs-pshell__graph:has(.rs-pshell__canvas:not([hidden]) .rs-seltb) .rs-pshell__eye { bottom: 58px; }
+/* and above the taller bar of a Page node */
+html[data-vp='phone'] .rs-pshell__graph:has(.rs-pshell__canvas:not([hidden]) .rs-seltb__page) .rs-pshell__eye { bottom: 112px; }
 
 /* collapsed nodes on touch (the header buttons keep their own size, so a drag on the title moves the node) */
 @media (pointer: coarse) {

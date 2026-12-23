@@ -278,6 +278,7 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 .rs-ptp__fill.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; }
 .rs-ptp__audio { flex: none; min-height: var(--touch); padding: 0 var(--s-2); white-space: nowrap; gap: 4px; }
 .rs-ptp__play.is-on { background: var(--accent); }
+html[data-vp='phone'][data-orient='landscape'] .rs-ptp__audioword { display: none; }
 .rs-ptp__loop.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; }
 .rs-pshell__viewer[data-mode='dock'] .rs-ptp { height: 48px; }
 
@@ -349,7 +350,7 @@ html[data-vp='phone'] .rs-graph__crumbs { top: var(--s-2); }
 .rs-more__row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 52px; padding: 0 var(--s-4); background: var(--bg-1); border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-size: 16px; text-align: left; text-decoration: none; }
 .rs-more__row:active { background: var(--bg-3); }
 .rs-more__lbl { flex: 1; min-width: 0; }
-.rs-more__hint { color: var(--text-faint); font-size: 12px; }
+.rs-more__hint { color: var(--text-faint); font-size: 12px; max-width: 45%; text-align: right; }
 .rs-more__row svg:last-child { color: var(--text-faint); flex: none; }
 .rs-more__tabs { overflow-x: auto; background: var(--bg-1); }
 .rs-more__proj { display: flex; align-items: center; min-height: 52px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
@@ -398,6 +399,8 @@ html[data-vp='phone'] .rs-add__cat { width: auto; flex: none; white-space: nowra
 html[data-vp='phone'] .rs-add__cat > svg { display: none; }
 html[data-vp='phone'] .rs-add__items { flex: 1; min-height: 0; padding-bottom: var(--safe-b); }
 html[data-vp='phone'] .rs-add__foot { display: none; }
+html[data-vp='phone'] .rs-add__item-desc { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+html[data-vp='phone'] .rs-add__item .rs-add__assign { display: none; } /* hotkeys need a keyboard */
 .rs-add__x { display: none; }
 html[data-vp='phone'] .rs-add__x { display: inline-flex; }
 html[data-vp='phone'] .rs-add__search .rs-kbd { display: none; }
@@ -422,9 +425,19 @@ html[data-touch] .rs-sp { width: min(360px, calc(100vw - 16px)); }
 html[data-touch] .rs-pop, html[data-touch] .rs-cp-pop { max-width: calc(100vw - 16px); }
 html[data-touch] .rs-mem__pop { left: 8px !important; right: 8px !important; bottom: calc(var(--tabbar-h) + var(--safe-b) + 8px) !important; width: auto !important; max-height: 70dvh; overflow-y: auto; }
 html[data-vp='phone'] .rs-menu { max-width: calc(100vw - 16px); }
-html[data-vp='phone'] .rs-toasts { left: var(--s-2); right: var(--s-2); bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--s-2)); align-items: stretch; }
-html[data-vp='phone'] .rs-toast { max-width: none; }
+/* messages: one at a time at the top, over the project bar, never over the picture, the transport or the tabs */
+html[data-vp='phone'] .rs-toasts { top: calc(var(--safe-t) + 8px); left: 8px; right: 8px; bottom: auto; align-items: stretch; }
+/* landscape: only over the project-name part of the bar, Undo, Redo and Export stay free */
+html[data-vp='phone'][data-orient='landscape'] .rs-toasts { left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 200px); max-width: 480px; }
+/* a full-screen dialog: below its 56 px header, so its close button stays free */
+html[data-vp='phone']:has(.rs-dlg, .rs-set) .rs-toasts { top: calc(var(--safe-t) + 56px + var(--s-1)); }
+html[data-vp='phone'] .rs-toasts > .rs-toast:not(:last-child) { display: none; }
+html[data-vp='phone'] .rs-toast { max-width: none; min-height: 44px; padding: 2px 2px 2px var(--s-3); }
+html[data-vp='phone'] .rs-toast > .rs-btn { flex: none; min-height: 40px; }
+html[data-vp='phone'] .rs-toast > .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; }
 html[data-vp='phone'] .rs-support { left: var(--s-2); right: var(--s-2); width: auto; bottom: calc(var(--tabbar-h) + var(--safe-b) + 70px); }
+/* landscape: the support card stays on the tab side, never over the picture */
+html[data-vp='phone'][data-orient='landscape'] .rs-support { left: auto; right: calc(var(--safe-r) + 8px); width: min(340px, 48vw); top: 60px; bottom: auto; }
 html[data-vp='phone'] .rs-expbars { left: var(--s-2); right: var(--s-2); width: auto; bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--s-2)); }
 html[data-vp='phone'] .rs-qbadge { bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--s-2)); }
 html[data-vp='phone'] .rs-fp { max-width: calc(100vw - 16px); }
@@ -451,6 +464,11 @@ html[data-vp='phone'][data-orient='landscape'] .rs-tabbar {
 html[data-vp='phone'][data-orient='landscape'] .rs-tabbar__btn { flex: 1; height: auto; min-height: 44px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-tabbar__btn.is-active { box-shadow: inset 3px 0 0 var(--accent-hi); }
 html[data-vp='phone'][data-orient='landscape'] .rs-pshell__body { margin-left: calc(64px + var(--safe-l)); }
+/* the float look gives the tab bar a fixed height: as a rail, top and bottom decide */
+html[data-look='float'][data-vp='phone'][data-orient='landscape'] .rs-tabbar { height: auto; top: calc(52px + var(--gap)); }
+/* an open editor: no project bar, the editor needs the height (its header has Undo and Redo) */
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell[data-editing] > .rs-pbar { display: none; }
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell[data-editing] > .rs-tabbar, html[data-look='float'][data-vp='phone'][data-orient='landscape'] .rs-pshell[data-editing] > .rs-tabbar { top: 0; }
 html[data-vp='phone'][data-orient='landscape'] .rs-gtb, html[data-vp='phone'][data-orient='landscape'] .rs-pshell__crumb { height: 48px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-ptp { height: 48px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar { height: 44px; }
@@ -479,6 +497,7 @@ html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar .rs-viewer__chip 
 .rs-esheet__head { display: flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 var(--s-2) 0 var(--s-3); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
 .rs-esheet__title { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-esheet__done { min-width: 84px; height: var(--touch); }
+.rs-esheet__head .rs-btn--icon { width: 44px; min-width: 44px; height: 44px; }
 .rs-esheet__preview { flex: none; border-bottom: 1px solid var(--line); background: var(--bg-0); }
 .rs-esheet__body { flex: 1; min-height: 0; display: flex; flex-direction: column; min-width: 0; position: relative; }
 .rs-pshell[data-editing] .rs-pshell__main { display: none !important; }
