@@ -48,7 +48,7 @@ export default defineNode({
     const p = ctx.params;
     if (p.sky === OWN && ctx.in.picture) {
       // by what arrived, not by the wiring: a moving picture is a new sky every frame
-      const own = await pictureSky(ctx.gpu, ctx.in.picture, `own:${ctx.inputKey?.('picture') || ctx.inputSignature('picture')}`, p.brightness, p.turn);
+      const own = pictureSky(ctx.gpu, ctx.in.picture, `own:${ctx.inputKey?.('picture') || ctx.inputSignature('picture')}`, p.brightness, p.turn);
       return { sky: own, image: ctx.wants('image') ? pictureSkyPreview(ctx.gpu, own) : null };
     }
     const choice = SKY_CHOICES.find((c) => c.id === p.sky) ?? SKY_CHOICES[0];

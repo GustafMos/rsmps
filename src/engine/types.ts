@@ -396,8 +396,6 @@ export interface ModelBody {
 export interface SkyValue {
   kind: 'sky';
   texture: GPUTexture;
-  /** The texture is a pooled one made for this value (a wired picture): the kernel keeps it as long as the value. Absent = lib/sky.ts owns it. */
-  held?: boolean;
   width: number;
   height: number;
   /** Brightness multiplier (1 = as the picture). */
@@ -406,8 +404,13 @@ export interface SkyValue {
   turn: number;
   /** Which picture this is (a built-in sky's name, or the identity of the wired picture). */
   key: string;
-  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. */
-  sh: number[];
+  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. Absent = in `light`. */
+  sh?: number[];
+  /**
+   * A sky made of a wired picture: the same light worked out on the GPU, a 10 x 1 rgba32float row (9 harmonics, then the even light of a
+   * Material at this strength). `texture` and `light` are pooled ones made for this value then, and the kernel keeps them as long as it.
+   */
+  light?: GPUTexture;
   /** Number of mip levels of `texture`. */
   mips: number;
 }

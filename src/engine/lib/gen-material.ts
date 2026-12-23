@@ -394,6 +394,9 @@ export function materialRasterData(m: MaterialValue, o: { light: readonly number
   return d;
 }
 
+/** Where `ambient` sits in the numbers of `materialRasterData`, in bytes (a sky worked out on the GPU is copied there). */
+export const MATERIAL_AMBIENT_OFFSET = ((MAT_BUF_VEC4 - 2) * 4 + 3) * 4;
+
 /** Room for the biggest material (a shader reads only as much as its own kind has). */
 export const MATERIAL_RASTER_BYTES = (MAT_BUF_VEC4 + PHYS_VEC4 + WRAP_VEC4) * 16;
 
