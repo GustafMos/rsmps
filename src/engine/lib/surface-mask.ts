@@ -76,7 +76,11 @@ export const isRuns = (t: SurfaceMaskTerm): boolean => t.where === 'under' && t.
 /** The numbers of an edges term: it is chips, and there is something to show even where the reach is 0 (flecks, scratches). */
 const isChips = (n: readonly number[]): boolean => n[2] >= 2 && n[0] >= 0;
 
-/** The runs below a ledge: their amount (0..1) at a place. `reach` is 1 right under the ledge and falls off going down. */
+/**
+ * The runs below a ledge: their amount (0..1) at a place. `reach` is 1 right under the ledge and falls off going down.
+ * As rain leaves them: a faint uneven film under the ledge, wide clean gaps, and soft runs in groups, each with its own width,
+ * length and darkness. At strength 0.5 the darkest is about 0.6.
+ */
 function runs(reach: number, n: readonly number[], p: V3, push: number): number {
   const l = Math.hypot(n[4], n[5], n[6]) || 1;
   const u: V3 = [n[4] / l, n[5] / l, n[6] / l];
@@ -84,18 +88,22 @@ function runs(reach: number, n: readonly number[], p: V3, push: number): number 
   const f = Math.abs(n[3]), seed = Math.abs(n[7]) * 17.13, strength = Math.min(1, -n[0]), soft = n[1] * 0.4;
   // across the wall only: one value all the way down, so what is picked out is a line. It wanders a very little
   const x = (p[0] - u[0] * d) * f, y = (p[1] - u[1] * d) * f, z = (p[2] - u[2] * d) * f, w = d * f * 0.05;
-  const line = Math.max(
-    smooth(0.56 - soft, 0.74 + soft, noise3(x * 2.1 + seed + w, y * 2.1, z * 2.1 - w)),
-    0.7 * smooth(0.62 - soft, 0.8 + soft, noise3(x * 5.3 - w + seed, y * 5.3 + 7.5, z * 5.3 + w)),
-  );
+  // the columns are squeezed and stretched sideways, or they would stand at even spaces
+  const bent = (noise3(x * 0.7 + seed + 19.7, y * 0.7, z * 0.7) - 0.5) * 1.6 + w;
+  const a = x + bent, b = y + bent, c = z - bent;
+  const group = smooth(0.34, 0.6, noise3(a * 0.45 + seed + 3.3, b * 0.45, c * 0.45));
+  const broad = smooth(0.42 - soft, 0.72 + soft, noise3(a * 1.15 + seed, b * 1.15, c * 1.15))
+    * (0.45 + 0.55 * smooth(0.3, 0.7, noise3(a * 0.8 + 71.3, b * 0.8, c * 0.8 + seed)));
+  const thin = 0.7 * smooth(0.52 - soft, 0.78 + soft, noise3(a * 2.9 + seed, b * 2.9 + 7.5, c * 2.9));
   // each run has its own length, and breaks now and then
-  const length = 0.25 + smooth(0.25, 0.75, noise3(x * 1.7 + 31.7 + seed, y * 1.7, z * 1.7)) * (0.55 + 0.4 * n[2]);
+  const length = 0.12 + smooth(0.25, 0.75, noise3(x * 1.35 + 31.7 + seed, y * 1.35, z * 1.35)) * (0.65 + 0.4 * n[2]);
   const depth = 1 - clamp01(reach / 0.75);
-  const fade = clamp01(1 - depth / length);
-  const gap = 0.25 + 0.75 * smooth(0.3, 0.55, noise3(x * 2 + u[0] * d * f * 0.8 + 53.1, y * 2 + u[1] * d * f * 0.8, z * 2 + u[2] * d * f * 0.8 + seed));
-  // a soft film right under the ledge, where the runs start
-  const top = smooth(0.7, 1, reach) * (0.25 + 0.5 * noise3(x * 0.9 + 11.5, y * 0.9 + seed, z * 0.9));
-  return clamp01((line * fade * gap + top * 0.6) * strength * 1.5 * (1 + push));
+  const left = clamp01(1 - depth / length);
+  const gap = 0.45 + 0.55 * smooth(0.3, 0.55, noise3(x * 2 + u[0] * d * f * 0.8 + 53.1, y * 2 + u[1] * d * f * 0.8, z * 2 + u[2] * d * f * 0.8 + seed));
+  // a faint film right under the ledge, where the runs start
+  const film = smooth(0.62, 1, reach) * (0.04 + 0.4 * noise3(x * 0.9 + 11.5, y * 0.9 + seed, z * 0.9));
+  const run = Math.min(1, 1.7 * Math.max(broad, thin) * group * left * Math.sqrt(left) * gap);
+  return clamp01((run + film * 0.5 * (1 - run)) * strength * 1.2 * (1 + push));
 }
 
 /**
@@ -270,15 +278,19 @@ fn smRuns(reach: f32, a: vec4f, b: vec4f, p: vec3f, push: f32) -> f32 {
   let soft = a.y * 0.4;
   let h = (p - u * d) * f;
   let w = d * f * 0.05;
-  let line = max(
-    smoothstep(0.56 - soft, 0.74 + soft, smNoise(h * 2.1 + vec3f(seed + w, 0.0, -w))),
-    0.7 * smoothstep(0.62 - soft, 0.8 + soft, smNoise(h * 5.3 + vec3f(seed - w, 7.5, w))));
-  let len = 0.25 + smoothstep(0.25, 0.75, smNoise(h * 1.7 + vec3f(31.7 + seed, 0.0, 0.0))) * (0.55 + 0.4 * a.z);
+  let bent = (smNoise(h * 0.7 + vec3f(seed + 19.7, 0.0, 0.0)) - 0.5) * 1.6 + w;
+  let q = h + vec3f(bent, bent, -bent);
+  let group = smoothstep(0.34, 0.6, smNoise(q * 0.45 + vec3f(seed + 3.3, 0.0, 0.0)));
+  let broad = smoothstep(0.42 - soft, 0.72 + soft, smNoise(q * 1.15 + vec3f(seed, 0.0, 0.0)))
+    * (0.45 + 0.55 * smoothstep(0.3, 0.7, smNoise(q * 0.8 + vec3f(71.3, 0.0, seed))));
+  let thin = 0.7 * smoothstep(0.52 - soft, 0.78 + soft, smNoise(q * 2.9 + vec3f(seed, 7.5, 0.0)));
+  let len = 0.12 + smoothstep(0.25, 0.75, smNoise(h * 1.35 + vec3f(31.7 + seed, 0.0, 0.0))) * (0.65 + 0.4 * a.z);
   let depth = 1.0 - clamp(reach / 0.75, 0.0, 1.0);
-  let fade = clamp(1.0 - depth / len, 0.0, 1.0);
-  let gap = 0.25 + 0.75 * smoothstep(0.3, 0.55, smNoise(h * 2.0 + u * (d * f * 0.8) + vec3f(53.1, 0.0, seed)));
-  let top = smoothstep(0.7, 1.0, reach) * (0.25 + 0.5 * smNoise(h * 0.9 + vec3f(11.5, seed, 0.0)));
-  return clamp((line * fade * gap + top * 0.6) * strength * 1.5 * (1.0 + push), 0.0, 1.0);
+  let left = clamp(1.0 - depth / len, 0.0, 1.0);
+  let gap = 0.45 + 0.55 * smoothstep(0.3, 0.55, smNoise(h * 2.0 + u * (d * f * 0.8) + vec3f(53.1, 0.0, seed)));
+  let film = smoothstep(0.62, 1.0, reach) * (0.04 + 0.4 * smNoise(h * 0.9 + vec3f(11.5, seed, 0.0)));
+  let run = min(1.0, 1.7 * max(broad, thin) * group * left * sqrt(left) * gap);
+  return clamp((run + film * 0.5 * (1.0 - run)) * strength * 1.2 * (1.0 + push), 0.0, 1.0);
 }
 /** As cells in lib/surface-mask.ts. */
 struct SmCell { d1: f32, d2: f32, r1: f32, r2: f32, s1: f32, to: vec3f }

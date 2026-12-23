@@ -110,12 +110,12 @@ const KINDS: Record<WearWord, (under: Under) => Layer[]> = {
   },
   dirt: () => [
     { look: paint('#6e604c', 0.95, { specular: 0.1 }), masks: [mask('low', { strength: 0.5, breakup: 0.55, softness: 0.9 })], raise: metres(0) },
-    { look: paint('#2b2217', 0.95, { specular: 0.1 }), masks: [mask('corners', { strength: 0.6, breakup: 0.5, softness: 0.4 })], raise: metres(0) },
+    { look: paint('#3d2f1f', 0.95, { specular: 0.1 }), masks: [mask('corners', { strength: 0.42, breakup: 0.7, softness: 0.9 })], raise: metres(0) },
   ],
   moss: () => [{ look: { base: 'matte', color: '#38501a', sheen: 0.6, sheenTint: [0.7, 0.9, 0.35, 1] }, masks: [mask('top', { up: 'world', strength: 0.52, breakup: 0.85, size: metres(0.25) })], raise: metres(0.012) }],
   snow: () => [{ look: paint('#e6ebf2', 0.6), masks: [mask('top', { up: 'world', strength: 0.75, breakup: 0.35, softness: 0.3 })], raise: metres(0.03) }],
-  grime: () => [{ look: paint('#1d1b14', 0.6), masks: [mask('under', { width: metres(0.4), strength: 0.4, breakup: 0.6, streaks: 0.8, softness: 0.55 })], raise: metres(0) }],
-  damp: (u) => [{ look: paint(u.color ? shade(u.color, 12, 0.55) : '#2e2a20', 0.35), masks: [mask('low', { width: metres(0.45), strength: 0.55, breakup: 0.6, streaks: 0.3, softness: 0.6, size: metres(0.2) })], raise: metres(0) }],
+  grime: () => [{ look: paint('#3f3529', 0.8), masks: [mask('under', { width: metres(0.4), strength: 0.5, breakup: 0.6, streaks: 0.8, softness: 0.55, size: metres(0.1) })], raise: metres(0) }],
+  damp: (u) => [{ look: paint(u.color ? shade(u.color, 12, 0.4) : '#5a4c3a', 0.8), masks: [mask('low', { width: metres(0.45), strength: 0.5, breakup: 0.6, streaks: 0.3, softness: 0.6, size: metres(0.2) })], raise: metres(0) }],
 };
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));

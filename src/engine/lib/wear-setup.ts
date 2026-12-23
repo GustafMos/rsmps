@@ -17,22 +17,23 @@ export const WEAR_LABEL: Record<WearKind, string> = { edges: 'Worn edges', corne
 
 const MASKS: Record<WearKind, Record<string, unknown>> = {
   edges: { where: 'edges', width: 0.06, strength: 0.6, breakup: 0.5 },
-  corners: { where: 'corners', width: 0.12, strength: 0.65, breakup: 0.5 },
+  corners: { where: 'corners', width: 0.12, strength: 0.45, breakup: 0.7, softness: 0.9 },
   // moss grows where the sky is, whichever way the thing was turned
   moss: { where: 'top', up: 'world', strength: 0.6, breakup: 0.75, breakupSize: 0.15 },
-  grime: { where: 'under', width: 0.14, strength: 0.6, breakup: 0.6, streaks: 0.7 },
+  grime: { where: 'under', width: 0.14, strength: 0.6, breakup: 0.6, streaks: 0.7, softness: 0.5 },
 };
 
 /** How high each one lies (Mix Material's Edge height, scene units): paint chipped down, moss thick, dirt a skin. */
-const RAISE: Record<WearKind, number> = { edges: -0.0015, corners: 0.003, moss: 0.02, grime: 0.003 };
+const RAISE: Record<WearKind, number> = { edges: -0.0015, corners: 0.003, moss: 0.02, grime: 0 };
 
 /** The second material of each. Worn edges: bare metal under paint on a metal, otherwise the light wood or plaster underneath. */
 function overMaterial(kind: WearKind, metal: boolean): Record<string, unknown> {
   const look = (r: number, g: number, b: number, roughness: number, more: Record<string, unknown> = {}) => ({ model: 'physical', baseColor: [r, g, b, 1], roughness, metallic: 0, ...more });
   if (kind === 'edges') return metal ? look(0.76, 0.77, 0.8, 0.3, { metallic: 1 }) : look(0.78, 0.66, 0.48, 0.75);
-  if (kind === 'corners') return look(0.14, 0.09, 0.05, 0.95);
+  if (kind === 'corners') return look(0.24, 0.185, 0.12, 0.95);
   if (kind === 'moss') return look(0.2, 0.34, 0.08, 0.9, { sheen: 0.6, sheenTint: [0.7, 0.9, 0.35, 1] });
-  return look(0.08, 0.075, 0.055, 0.55);
+  // rain dirt: a dark warm grey-brown (#3f3529), never black: lighter ones do not show on brick
+  return look(0.247, 0.208, 0.161, 0.8);
 }
 
 const NEEDED = ['mix-material', 'material', 'wear-mask'];
