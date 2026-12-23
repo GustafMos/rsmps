@@ -16,6 +16,8 @@ const MAX_SIZE = 2048;
 export const MAX_LAYERS = 6;
 /** Soft edge of "Blend by height", in height units. */
 const HEIGHT_DEPTH = 0.1;
+/** Soft shore of "Fill low spots", in height units. */
+const SHORE = 0.06;
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
 const lerp = (a: number, b: number, t: number): number => (a === b ? a : a * (1 - t) + b * t);
 const lerp3 = (a: readonly number[], b: readonly number[], t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -125,6 +127,8 @@ export interface MixOptions {
   mask: ImageValue | null;
   /** 0..1: how much the higher of the two height pictures wins near the edge. */
   heightBlend: number;
+  /** 0..1: how much B lies like water, at a level the mix sets: the low places of A fill first, its high places stay dry longest. */
+  fill?: number;
   /** The mask changes with time (so the mixed relief does). */
   maskMoves?: boolean;
   /** Told when layers had to be left out. */
@@ -219,7 +223,8 @@ async function mixBaked(gpu: NodeGpu, matA: MaterialValue, matB: MaterialValue, 
   const B = toPhysical(matB);
   const amount = clamp01(opts.amount);
   const byHeight = opts.heightBlend > 0 && !!A.maps.height && !!B.maps.height;
-  const perPixel = !!opts.mask || byHeight;
+  const fills = (opts.fill ?? 0) > 0 && !!A.maps.height;
+  const perPixel = !!opts.mask || byHeight || fills;
   if (!opts.mask) {
     if (amount <= 0) return A;
     if (amount >= 1) return B;
@@ -248,7 +253,7 @@ async function mixBaked(gpu: NodeGpu, matA: MaterialValue, matB: MaterialValue, 
   for (const s of [sa, sb]) {
     for (const key of [...PICTURES, 'height'] as const) {
       const map = s.m.maps[key];
-      if (!map || (key === 'height' && !byHeight)) continue;
+      if (!map || (key === 'height' && !byHeight && !(fills && s === sa))) continue;
       width = Math.max(width, map.width * s.repeats);
       height = Math.max(height, map.height * s.repeats);
     }
@@ -280,12 +285,13 @@ ${body}`,
   if (perPixel) {
     const textures: Record<string, ImageValue> = {
       ...(opts.mask ? { mk: opts.mask } : {}),
-      ...(byHeight ? { ha: A.maps.height!, hb: B.maps.height! } : {}),
+      ...(byHeight || fills ? { ha: A.maps.height! } : {}),
+      ...(byHeight ? { hb: B.maps.height! } : {}),
     };
     weight = bake(
       'weight',
       textures,
-      { hw: clamp01(opts.heightBlend) },
+      { hw: clamp01(opts.heightBlend), fill: clamp01(opts.fill ?? 0) },
       `fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var t = ${opts.mask ? 'clamp(luma(textureSampleLevel(mk, smp, uv, 0.0).rgb), 0.0, 1.0)' : 'u.t'};
   ${byHeight ? `let ea = luma(readWrap(ha, at_a(uv), u.turn_a.z).rgb) * ${1 - HEIGHT_DEPTH} + (1.0 - t);
@@ -294,6 +300,9 @@ ${body}`,
   let wa = max(ea - top, 0.0);
   let wb = max(eb - top, 0.0);
   t = mix(t, wb / max(wa + wb, 1e-5), u.hw);` : ''}
+  ${fills ? `let level = t * ${1 + 2 * SHORE} - ${SHORE};
+  let ground = luma(readWrap(ha, at_a(uv), u.turn_a.z).rgb);
+  t = mix(t, smoothstep(-${SHORE}, ${SHORE}, level - ground), u.fill);` : ''}
   return vec4f(t, t, t, 1.0);
 }`,
     );

@@ -1,8 +1,9 @@
 /** Graph loading and command-line overrides (inputs, --set, --size, ...). Pure functions over GraphDoc. */
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { Registry } from '../engine/define';
 import { setParam, withEffectiveDuration } from '../engine/graph';
-import { DEFAULT_PROJECT, type GraphDoc, type NodeInstance, type ParamDef } from '../engine/types';
+import { DEFAULT_PROJECT, type AssetsParam, type GraphDoc, type NodeInstance, type ParamDef } from '../engine/types';
 import { EDITION_MAX, MADE_WITH_RE, currentEdition } from '../io/project-upgrade';
 import { expandInputs } from './media';
 import { parseMidiMap } from '../engine/lib/midi-map';
@@ -121,30 +122,50 @@ export interface InputAssignment {
   sequence?: boolean;
 }
 
+const PICTURES = 'pictures, video, sound and MIDI files';
+const TAKES: Record<AssetsParam['accept'], string> = {
+  'image-video': PICTURES,
+  audio: PICTURES,
+  midi: PICTURES,
+  model: '3D models (.glb, .gltf, .vrm, .obj)',
+  lut: 'LUTs (.cube)',
+  splat: 'splats (.ply, .splat)',
+  subtitles: 'subtitles (.srt, .vtt)',
+  any: 'media and data files',
+};
+
+export interface Assigned {
+  node: string;
+  count: number;
+  /** Named files the node cannot take. */
+  skipped: string[];
+}
+
 /** Fill `assets` params from command-line inputs. Returns the new graph and a description per node. */
-export function assignInputs(graph: GraphDoc, registry: Registry, a: InputAssignment): { graph: GraphDoc; assigned: { node: string; count: number }[] } {
+export function assignInputs(graph: GraphDoc, registry: Registry, a: InputAssignment): { graph: GraphDoc; assigned: Assigned[] } {
   let g = graph;
-  const assigned: { node: string; count: number }[] = [];
-  const assetsParam = (node: NodeInstance): string => {
+  const assigned: Assigned[] = [];
+  const assetsParam = (node: NodeInstance): { key: string; accept: AssetsParam['accept'] } => {
     const def = registry.get(node.type);
-    const key = def && Object.entries(def.params).find(([, p]) => (p as ParamDef).type === 'assets')?.[0];
-    if (!key) throw new Error(`Node "${node.label || node.id}" (${node.type}) has no media/assets param.`);
-    return key;
+    const found = def && Object.entries(def.params).find(([, p]) => (p as ParamDef).type === 'assets');
+    if (!found) throw new Error(`Node "${node.label || node.id}" (${node.type}) has no media/assets param.`);
+    return { key: found[0], accept: (found[1] as AssetsParam).accept };
   };
-  const opts = { recursive: a.recursive, sequence: a.sequence };
+  const assign = (node: NodeInstance, paths: string[]) => {
+    const { key, accept } = assetsParam(node);
+    const name = node.label || node.id;
+    const skipped: string[] = [];
+    const ids = expandInputs(paths, { recursive: a.recursive, sequence: a.sequence, accept, skipped });
+    if (!ids.length && skipped.length) throw new Error(`${name} takes ${TAKES[accept]}, not ${skipped.map((f) => basename(f)).join(', ')}.`);
+    g = setParam(g, node.id, key, ids);
+    assigned.push({ node: name, count: ids.length, skipped });
+  };
   if (a.positional.length) {
     const first = g.nodes.find((n) => n.type === 'media-in');
     if (!first) throw new Error('The graph has no Media In node to receive the input files. Use --input <node>=<path> to target another node.');
-    const ids = expandInputs(a.positional, opts);
-    g = setParam(g, first.id, assetsParam(first), ids);
-    assigned.push({ node: first.label || first.id, count: ids.length });
+    assign(first, a.positional);
   }
-  for (const t of a.targeted) {
-    const node = findNode(g, t.node);
-    const ids = expandInputs(t.paths, opts);
-    g = setParam(g, node.id, assetsParam(node), ids);
-    assigned.push({ node: node.label || node.id, count: ids.length });
-  }
+  for (const t of a.targeted) assign(findNode(g, t.node), t.paths);
   return { graph: g, assigned };
 }
 

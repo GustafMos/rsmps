@@ -170,6 +170,29 @@ it('Blend by height lets the higher surface through at the edge', T, async () =>
   expect(with_).toBeGreaterThan(0.8);
 });
 
+it('Fill low spots: B lies at the level of the mix, so the joints fill before the tops', T, async () => {
+  const h = await H();
+  const joints = h.fromFn(64, 64, (x) => (x % 16 < 8 ? [230, 230, 230, 255] : [0, 0, 0, 255]));
+  const flat = { model: 'physical', roughness: 1, specularLevel: 0, bumpHeight: 0 };
+  const mats = {
+    stone: { params: { ...flat, baseColor: [0.9, 0.05, 0.05, 1] }, pictures: { heightMap: joints } },
+    water: { params: { ...flat, baseColor: [0.05, 0.9, 0.05, 1] } },
+  };
+  /** Share of the ground under water at a level. */
+  const wet = async (mask: number, fill = 1) => {
+    const d = await shot({ mats, mixes: { x: { a: 'stone', b: 'water', params: { mask, heightBlend: 0, fill } } }, use: 'x' });
+    let water = 0, all = 0;
+    for (let y = 52; y < 76; y++) for (let x = 48; x < 80; x++) { const i = (y * SIZE + x) * 4; all++; if (d[i + 1] > 3 * d[i]) water++; }
+    return water / all;
+  };
+  expect(await wet(0.03)).toBe(0);
+  const half = await wet(0.4);
+  expect(half).toBeGreaterThan(0.35);
+  expect(half).toBeLessThan(0.65);
+  expect(await wet(1)).toBe(1);
+  expect(await wet(0.4, 0)).toBe(0); // off: an even blend everywhere
+});
+
 it('two texture scales give one tile that wraps, with the finer side repeated a whole number of times', T, async () => {
   const h = await H();
   const fine = h.fromFn(64, 64, (x, y) => { const v = 128 + 100 * Math.sin((x / 64) * Math.PI * 2) * Math.cos((y / 64) * Math.PI * 2); return [v, v, v, 255]; });

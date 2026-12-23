@@ -1,13 +1,27 @@
 /** File-type helpers and input expansion (files, folders, globs). Pure Node, no GPU. */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import type { AssetsParam } from '../engine/types';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.avif', '.heic']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.gif', '.mpg', '.mpeg', '.wmv', '.flv', '.ogv']);
 export const AUDIO_EXT = new Set(['.wav', '.mp3', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.aif', '.aiff']);
 export const MIDI_EXT = new Set(['.mid', '.midi']);
 
-export type MediaKind = 'image' | 'video' | 'audio' | 'midi';
+/** Files that nodes read as they are, such as a 3D Character's .glb. */
+export const DATA_EXT: Record<string, 'model' | 'lut' | 'splat' | 'subtitles'> = {
+  '.glb': 'model',
+  '.gltf': 'model',
+  '.vrm': 'model',
+  '.obj': 'model',
+  '.cube': 'lut',
+  '.ply': 'splat',
+  '.splat': 'splat',
+  '.srt': 'subtitles',
+  '.vtt': 'subtitles',
+};
+
+export type MediaKind = 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles';
 
 export function kindByExtension(file: string): MediaKind | null {
   const e = extname(file).toLowerCase();
@@ -15,11 +29,15 @@ export function kindByExtension(file: string): MediaKind | null {
   if (VIDEO_EXT.has(e)) return 'video';
   if (AUDIO_EXT.has(e)) return 'audio';
   if (MIDI_EXT.has(e)) return 'midi';
-  return null;
+  return DATA_EXT[e] ?? null;
 }
 
-export function isSupportedMedia(file: string): boolean {
-  return kindByExtension(file) !== null;
+/** Can a node with this `accept` take the file? A data node takes only its own kind; other nodes take no data files. */
+export function isSupportedMedia(file: string, accept?: AssetsParam['accept']): boolean {
+  const kind = kindByExtension(file);
+  if (!kind) return false;
+  if (accept === 'model' || accept === 'lut' || accept === 'splat' || accept === 'subtitles') return kind === accept;
+  return accept === 'any' || kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'midi';
 }
 
 /** Natural ordering: frame2 < frame10. */
@@ -102,9 +120,13 @@ export interface ExpandOptions {
   /** Directories become one image-sequence asset each instead of a list of files. */
   sequence?: boolean;
   cwd?: string;
+  /** What the receiving node takes. */
+  accept?: AssetsParam['accept'];
+  /** Collects named or globbed files that the node cannot take. */
+  skipped?: string[];
 }
 
-function filesIn(dir: string, recursive: boolean): string[] {
+function filesIn(dir: string, recursive: boolean, accept?: AssetsParam['accept']): string[] {
   const out: string[] = [];
   for (const name of listDir(dir).sort(naturalCompare)) {
     const p = join(dir, name);
@@ -115,8 +137,8 @@ function filesIn(dir: string, recursive: boolean): string[] {
       continue;
     }
     if (st.isDirectory()) {
-      if (recursive) out.push(...filesIn(p, true));
-    } else if (isSupportedMedia(p)) out.push(p);
+      if (recursive) out.push(...filesIn(p, true, accept));
+    } else if (isSupportedMedia(p, accept)) out.push(p);
   }
   return out;
 }
@@ -125,6 +147,8 @@ function filesIn(dir: string, recursive: boolean): string[] {
 export function expandInputs(inputs: string[], opts: ExpandOptions = {}): string[] {
   const cwd = opts.cwd ?? process.cwd();
   const out: string[] = [];
+  // Only picture nodes read a folder as one sequence; a data node takes the files inside.
+  const sequence = opts.sequence && (!opts.accept || opts.accept === 'image-video' || opts.accept === 'any');
   for (const raw of inputs) {
     const abs = isAbsolute(raw) ? raw : resolve(cwd, raw);
     let matches: string[];
@@ -135,13 +159,14 @@ export function expandInputs(inputs: string[], opts: ExpandOptions = {}): string
     for (const m of matches) {
       const st = statSync(m);
       if (st.isDirectory()) {
-        if (opts.sequence) out.push(resolve(m));
+        if (sequence) out.push(resolve(m));
         else {
-          const files = filesIn(m, !!opts.recursive);
+          const files = filesIn(m, !!opts.recursive, opts.accept);
           if (files.length === 0) throw new Error(`No supported media files in folder: ${raw}`);
           out.push(...files.map((f) => resolve(f)));
         }
-      } else if (isSupportedMedia(m)) out.push(resolve(m));
+      } else if (isSupportedMedia(m, opts.accept)) out.push(resolve(m));
+      else opts.skipped?.push(resolve(m));
     }
   }
   return out;
