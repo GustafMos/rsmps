@@ -56,6 +56,19 @@ const TURN = 1.15;
 const THROUGH = 0.36;
 const MAX_LAMPS = 4;
 
+/**
+ * The scene's distance at a pixel. The distance picture is in half floats, a step of two thousandths at an arm's length: too coarse for a drop
+ * on a round thing. The guide holds the same distance in two parts (and whether it is clear glass); it is used where both see the same thing.
+ */
+const FINE_DISTANCE_WGSL = /* wgsl */ `
+fn fineDistance(px: vec2f) -> vec4f {
+  let d = textureLoad(D, vec2i(px), 0);
+  let g = textureLoad(G, vec2i(px), 0);
+  if (g.a > 0.5 && abs(g.r + g.g - d.r) < 0.003 * d.r) { return vec4f(g.r + g.g, 1.0, g.b, d.a); }
+  return vec4f(d.r, 0.0, 0.0, d.a);
+}
+`;
+
 /* ---- pass 1 -------------------------------------------------------------------------------------------------------------------- */
 
 const SPLAT_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
@@ -64,10 +77,11 @@ struct S { offset: vec3f, pad: f32 };
 @group(0) @binding(2) var<uniform> s: S;
 @group(0) @binding(3) var D: texture_2d<f32>;
 @group(0) @binding(4) var W: texture_2d<f32>;
+@group(0) @binding(5) var G: texture_2d<f32>;
 ${RAY_WGSL}
 ${FRAME_WGSL}
 ${PROJECT_WGSL}
-
+${FINE_DISTANCE_WGSL}
 struct VOut {
   @builtin(position) pos: vec4f,
   @location(0) @interpolate(flat) a: vec3f,
@@ -148,7 +162,7 @@ fn bend(q: vec3f) -> vec3f {
 }
 
 fn splat(in: VOut) -> FOut {
-  let dp = textureLoad(D, vec2i(in.pos.xy), 0);
+  let dp = fineDistance(in.pos.xy);
   if (dp.a < 0.5) { discard; }
   var ro = vec3f(0.0);
   var rd = vec3f(0.0, 0.0, 1.0);
@@ -159,7 +173,7 @@ fn splat(in: VOut) -> FOut {
   // the distance picture is in half floats: where it agrees with the drop's own tangent plane, take the plane (no steps)
   var t = dp.r;
   let face = dot(rd, n);
-  if (abs(face) > 0.2) {
+  if (dp.y < 0.5 && abs(face) > 0.2) {
     let plane = dot(c - ro, n) / face;
     let tol = 0.0012 * dp.r + 1e-4;
     t = mix(plane, dp.r, smoothstep(tol, 3.0 * tol, abs(plane - dp.r)));
@@ -203,7 +217,7 @@ fn fsFine(in: VOut) -> FOut {
 
 @fragment
 fn fsTrail(in: VOut) -> FOut {
-  let dp = textureLoad(D, vec2i(in.pos.xy), 0);
+  let dp = fineDistance(in.pos.xy);
   if (dp.a < 0.5) { discard; }
   var ro = vec3f(0.0);
   var rd = vec3f(0.0, 0.0, 1.0);
@@ -214,7 +228,7 @@ fn fsTrail(in: VOut) -> FOut {
   let h = dot(P0 - in.a, ab) / max(dot(ab, ab), 1e-12);
   var v = P0 - (in.a + ab * clamp(h, 0.0, 1.0));
   // the distance picture is in half floats: its steps along the view are not the surface's
-  let step = 0.0015 * dp.r;
+  let step = select(0.0015 * dp.r, 0.0, dp.y > 0.5);
   v -= rd * clamp(dot(v, rd), -step, step);
   v += bend(P0 / w * 0.7) * (0.25 * w);
   let q2 = dot(v, v) / (w * w);
@@ -251,6 +265,7 @@ function getPipes(device: GPUDevice): Pipes {
     { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
     { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+    { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
   ];
   const layout = device.createBindGroupLayout({ entries: base });
   const fineLayout = device.createBindGroupLayout({ entries: [...base, { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
@@ -276,7 +291,7 @@ function shadeWgsl(sky: boolean): string {
   return /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
-// the sky that way, as light; wide = the angle one pixel sees of it
+${FINE_DISTANCE_WGSL}// the sky that way, as light; wide = the angle one pixel sees of it
 fn around(d: vec3f, wide: f32) -> vec3f {
   ${
     sky
@@ -317,7 +332,7 @@ fn lampGlint(p: vec4f, col: vec4f, dir: vec4f, cone: vec2f, P: vec3f, N: vec3f, 
 }
 fn surface(px: vec2f, hit: ptr<function, bool>) -> vec3f {
   let q = clamp(px, vec2f(0.5), u.size - vec2f(0.5));
-  let v = textureLoad(D, vec2i(q), 0);
+  let v = fineDistance(q);
   var ro = vec3f(0.0);
   var rd = vec3f(0.0, 0.0, 1.0);
   *hit = rayAt(q, &ro, &rd) && v.a > 0.5;
@@ -407,8 +422,7 @@ fn waterAt(px: vec2f, at0: vec2f, bg: vec4f, dp: vec4f) -> vec4f {
     if (textureLoad(D, vec2i(clamp(at, vec2f(0.0), u.size - 1.0)), 0).a < 0.5) { at = px; }
     let under = textureSampleLevel(B, smp, at / u.size, 0.0);
     var base = srgbToLinear(unpremul(under).rgb) * ${WET_DARK};
-    let glass = textureLoad(G, vec2i(px), 0);
-    if (u.glassOn > 0.5 && glass.a > 0.5 && abs(glass.r - dp.r) < 0.003 * dp.r) {
+    if (dp.z > 0.5) {
       let turned = shown(around(normalize(rd + slope * ${TURN}), max(wide, 0.06)));
       base = mix(base, turned, ${THROUGH});
     }
@@ -427,7 +441,7 @@ fn waterAt(px: vec2f, at0: vec2f, bg: vec4f, dp: vec4f) -> vec4f {
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let bg = textureLoad(B, vec2i(px), 0);
-  let dp = textureLoad(D, vec2i(px), 0);
+  let dp = fineDistance(px);
   if (dp.a < 0.5) { return bg; }
   let a = textureLoad(A0, vec2i(px), 0);
   if (a.x + textureLoad(C0, vec2i(px), 0).x + a.z < 0.004) { return bg; }
@@ -444,8 +458,8 @@ export interface WetDraw {
   image: ImageValue;
   /** The scene's distance picture (rgba16float, r = distance, a = 1 on a hit). */
   depth: ImageValue;
-  /** The same picture with only the clear glass in it: drops on glass show the surroundings upside down. */
-  glass?: ImageValue | null;
+  /** The same distance finer (rgba16float: coarse part, the rest, 1 on clear glass, 1 on a hit); without it small drops are a little grainy and glass is not known. */
+  guide?: ImageValue | null;
   camera: CameraValue;
   size: { width: number; height: number; unit: number };
   sky?: SkyValue | null;
@@ -466,10 +480,13 @@ export function drawWet(gpu: NodeGpu, o: WetDraw): ImageValue {
     { data: o.wet.trails, name: 'trail' as const },
     { data: o.fine, name: 'fine' as const },
   ];
-  if (!sets.some((s) => s.data.length >= 8)) return o.image;
   const device = gpu.device;
+  // the first time also with nothing to draw: its shaders are then ready before the first drop lands, in the middle of playing
+  if (pipes.has(device) && !sets.some((s) => s.data.length >= 8)) return o.image;
   const { width: W, height: H, unit } = o.size;
   const p = getPipes(device);
+  // (a distance picture read as a guide never agrees with itself: twice the distance)
+  const guide = o.guide ?? o.depth;
   const big = [0, 1, 2].map(() => gpu.alloc(W, H, unit, 'rgba16float'));
   const mist = [0, 1, 2].map(() => gpu.alloc(W, H, unit, 'rgba16float'));
   const temp: GPUBuffer[] = [];
@@ -491,6 +508,7 @@ export function drawWet(gpu: NodeGpu, o: WetDraw): ImageValue {
       { binding: 1, resource: { buffer: buffer(set.data, GPUBufferUsage.STORAGE), size: n * 32 } },
       { binding: 2, resource: { buffer: settings, size: 16 } },
       { binding: 3, resource: gpu.view(o.depth.texture) },
+      { binding: 5, resource: gpu.view(guide.texture) },
     ];
     if (set.name === 'fine') entries.push({ binding: 4, resource: gpu.view(big[0].texture) });
     pass.setPipeline(p[set.name]);
@@ -518,14 +536,14 @@ export function drawWet(gpu: NodeGpu, o: WetDraw): ImageValue {
     lampU[`l${i}d`] = l ? [...l.dir, l.size] : [0, -1, 0, 0];
     lampU[`l${i}k`] = l ? [l.coneCos[0], l.coneCos[1]] : [0, 0];
   }
-  const textures: Record<string, ImageValue> = { G: o.glass ?? o.depth, B: o.image, D: o.depth, A0: big[0], A1: big[1], A2: big[2], C0: mist[0], C1: mist[1], C2: mist[2] };
+  const textures: Record<string, ImageValue> = { G: guide, B: o.image, D: o.depth, A0: big[0], A1: big[1], A2: big[2], C0: mist[0], C1: mist[1], C2: mist[2] };
   if (sky) textures.env = { texture: sky.texture } as ImageValue;
   const out = gpu.pass({
     label: 'rain wet shade',
     size: o.size,
     format: o.image.texture.format as 'rgba8unorm',
     textures,
-    uniforms: { ...cameraUniforms(o.camera, W, H), light: o.light, glassOn: o.glass ? 1 : 0, ...lampU, ...(sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {}) },
+    uniforms: { ...cameraUniforms(o.camera, W, H), light: o.light, ...lampU, ...(sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {}) },
     wgsl: shadeWgsl(!!sky),
   });
   for (const t of [...big, ...mist]) gpu.recycle(t);
