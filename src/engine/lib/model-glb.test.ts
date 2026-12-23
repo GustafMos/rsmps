@@ -685,3 +685,10 @@ it('a mirrored part turns the right way, and a part that is not there has no siz
   expect([0, 1, 2, 3, 4].map((k) => size(k) > 0.1)).toEqual([false, false, true, true, false]);
   expect(file.json.nodes[1].scale).toEqual([0, 0, 0]);
 });
+
+it('a walking animal keeps its skeleton too', async () => {
+  const m = await moving(build({}, (add) => add('animal-3d')));
+  expect(m.file.json.skins.length).toBe(1);
+  expect(m.file.json.animations.length).toBe(1);
+  await same(m, [0, 5 / 12, 11 / 24, 1.5], 0.05);
+});
