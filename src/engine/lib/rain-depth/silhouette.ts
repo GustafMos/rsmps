@@ -2,11 +2,14 @@
  * The depth the relief is drawn with when a wired camera looks from the side (draw3d.ts). An AI depth map's edges are soft, sit a little beside
  * the picture's and, live, wobble from picture to picture; cut as they are, a person gets saw teeth, spikes and loose specks.
  *
- * (1) LIVE pictures only: where the PICTURE did not change, the depth is blended with what it was (a wobble averages out). Where it did change
- *     something moved and the new depth is taken at once, so nothing trails behind a hand.
- * (2) Where two things meet (the depths around are a jump), every pixel is asked "near or far?" by the pixels around it, those that look like it
- *     in the picture counting most. That gives one smooth line, close to the picture's own edge, without bits of a few pixels; the depth then
- *     goes steeply from one side to the other across it.
+ * (1) CUT OR SKIN. The relief is one connected skin. It is cut only where the depth has a step that is both large and as narrow as a depth map's
+ *     blur (CUT_FROM): a person against a wall. A slope or a small step inside one body (chin, nose,
+ *     an arm across the chest) stays a stretched skin, or the wall would show through them. In between the cut fades in, so nothing pops.
+ * (2) Where there is a cut, every pixel is asked "near or far?" by the pixels around it, those that look like it in the picture counting most.
+ *     That gives one smooth line, close to the picture's own edge, without bits of a few pixels.
+ * (3) LIVE pictures only: where the PICTURE did not change, that answer (and nothing else) is blended with what it was, so a wobbling outline
+ *     averages out. The depths themselves are always this picture's: an AI depth map shifts and rescales as a whole from picture to picture, and
+ *     kept depths beside new ones would make steps that are not there.
  *
  * From the own camera none of this runs (draw3d.ts uses the depth as it is).
  */
@@ -14,14 +17,22 @@ import type { NodeGpu, ImageValue } from '../../types';
 
 /** A difference of nearness above this is a jump between two things, not a slope. */
 export const JUMP = 0.05;
+/**
+ * A step found inside the narrow window (about the blur of a depth map's edge) is a cut from here (not at all) to here (fully). So it has to be
+ * both large and steep: a slope of the same size spread wider never fills the window with it.
+ */
+const CUT_FROM = [0.12, 0.28];
 /** Long side of the cleaned depth at most. */
 const CLEAN_LONG = 1024;
 /** Half window in which a depth edge is looked for, as a share of the long side: the blur of an AI depth map (5 texels of 512). */
 const CLEAN_REACH = 5 / 512;
-/** Share of a new depth taken where the picture stands still. */
+/** Share of a new near-or-far answer taken where the picture stands still. */
 const BLEND = 0.25;
 
-/** What a live picture's depth was, with the picture it belonged to: r = depth, gba = colour. Kept with the node's RainRun. */
+/**
+ * What a live picture was decided to be, with the picture it belonged to: r = how near (0..1) where there is a cut, else the depth; gba = colour,
+ * with 2 added to its red where there was a cut. Kept with the node's RainRun.
+ */
 export class EdgeMemory {
   kept: GPUTexture;
   /** The picture last taken in: the same one again changes nothing. */
@@ -58,25 +69,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(c, 1.0);
 }`;
 
-/** r = the depth to use, gba = the colour now. */
-const STEADY = `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let p = vec2i(px);
-  let last = vec2i(textureDimensions(colours)) - 1;
-  // did the picture change round here (as far as a depth edge may sit from the picture's)?
-  var moved = 0.0;
-  for (var j = -2; j <= 2; j++) {
-    for (var i = -2; i <= 2; i++) {
-      let q = clamp(p + vec2i(i, j) * 2, vec2i(0), last);
-      let d = abs(textureLoad(colours, q, 0).rgb - textureLoad(kept, q, 0).gba);
-      moved = max(moved, max(d.r, max(d.g, d.b)));
-    }
-  }
-  let now = textureSampleLevel(depthMap, smp, uv, 0.0).r;
-  let rate = max(mix(${BLEND}, 1.0, smoothstep(0.06, 0.12, moved)), 1.0 - u.known);
-  return vec4f(mix(textureLoad(kept, p, 0).r, now, rate), textureLoad(colours, p, 0).rgb);
-}`;
-
 /** r = the nearness farthest in the window, g = the nearest; first along x, then along y. */
 const RANGE = (axis: 'x' | 'y', reach: number) => /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -91,32 +83,71 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
 
 /**
- * Where the window's range is a jump: the share of "near" around this pixel (a soft round window, pixels of like colour counting most), and from
- * it the farthest or the nearest depth, steeply but smoothly at one half. `turned` blends it in from the depth as it came.
+ * r = how near this pixel is, g = how strongly the depth is cut here (0..1), gba of the other pass not written. Where there is no cut, r is the
+ * depth itself. "How near" is 0..1 between the farthest and the nearest depth around in THIS picture, asked of the pixels around (a soft round
+ * window, pixels of like colour counting most): a shift or a rescale of the whole map does not change it.
  */
-const CUT = (step: number, hasPic: boolean) => /* wgsl */ `
+const VOTE = (step: number, hasPic: boolean) => /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let z = textureSampleLevel(depthMap, smp, uv, 0.0).r;
-  var out = textureSampleLevel(steady, smp, uv, 0.0).r;
   let r = textureLoad(range, vec2i(px), 0).rg;
-  let amount = smoothstep(${JUMP}, ${2 * JUMP}, r.g - r.r);
-  if (amount > 0.0) {
-    ${hasPic ? 'let here = textureLoad(colours, vec2i(px), 0).rgb;' : ''}
-    var sum = 0.0;
-    var all = 0.0;
-    for (var j = -3; j <= 3; j++) {
-      for (var i = -3; i <= 3; i++) {
-        let q = uv + vec2f(f32(i), f32(j)) * ${step}.0 / u.size;
-        var w = exp(-f32(i * i + j * j) / 6.0);
-        ${hasPic ? `let d = textureSampleLevel(colours, smp, q, 0.0).rgb - here;
-        w *= 0.08 + exp(-dot(d, d) * 60.0);` : ''}
-        sum += w * clamp((textureSampleLevel(steady, smp, q, 0.0).r - r.r) / (r.g - r.r), 0.0, 1.0);
-        all += w;
-      }
+  let narrow = r.g - r.r;
+  let cut = smoothstep(${CUT_FROM[0]}, ${CUT_FROM[1]}, narrow);
+  if (cut <= 0.0) { return vec4f(z, 0.0, 0.0, 1.0); }
+  ${hasPic ? 'let here = textureLoad(colours, vec2i(px), 0).rgb;' : ''}
+  var sum = 0.0;
+  var all = 0.0;
+  for (var j = -3; j <= 3; j++) {
+    for (var i = -3; i <= 3; i++) {
+      let q = uv + vec2f(f32(i), f32(j)) * ${step}.0 / u.size;
+      var w = exp(-f32(i * i + j * j) / 6.0);
+      ${hasPic ? `let d = textureSampleLevel(colours, smp, q, 0.0).rgb - here;
+      w *= 0.08 + exp(-dot(d, d) * 60.0);` : ''}
+      sum += w * clamp((textureSampleLevel(depthMap, smp, q, 0.0).r - r.r) / narrow, 0.0, 1.0);
+      all += w;
     }
-    out = mix(out, mix(r.r, r.g, smoothstep(0.35, 0.65, sum / all)), amount);
   }
-  return vec4f(mix(z, out, u.turned), 0.0, 0.0, 1.0);
+  return vec4f(sum / all, cut, 0.0, 1.0);
+}`;
+
+/** The answer to keep: r = how near (or the depth), gba = the colour now, red + 2 where there is a cut. */
+const STEADY = `
+fn colourOf(k: vec4f) -> vec3f { return vec3f(k.g - select(0.0, 2.0, k.g > 1.5), k.b, k.a); }
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let p = vec2i(px);
+  let last = vec2i(textureDimensions(colours)) - 1;
+  // did the picture change round here (as far as a depth edge may sit from the picture's)?
+  var moved = 0.0;
+  for (var j = -2; j <= 2; j++) {
+    for (var i = -2; i <= 2; i++) {
+      let q = clamp(p + vec2i(i, j) * 2, vec2i(0), last);
+      let d = abs(textureLoad(colours, q, 0).rgb - colourOf(textureLoad(kept, q, 0)));
+      moved = max(moved, max(d.r, max(d.g, d.b)));
+    }
+  }
+  let now = textureLoad(vote, p, 0);
+  let before = textureLoad(kept, p, 0);
+  var rate = max(mix(${BLEND}, 1.0, smoothstep(0.06, 0.12, moved)), 1.0 - u.known);
+  // only an answer is blended with an answer: where there is no cut, or was none, this picture's stands
+  if (now.g <= 0.0 || before.g <= 1.5) { rate = 1.0; }
+  let c = textureLoad(colours, p, 0).rgb;
+  return vec4f(mix(before.r, now.r, rate), c.r + select(0.0, 2.0, now.g > 0.0), c.g, c.b);
+}`;
+
+/**
+ * r = the depth to draw with, g = how strongly it is cut. Where there is a cut the depth goes to the farthest or the nearest around, steeply
+ * but smoothly at one half of "how near", as far as the cut is strong. `turned` blends it in from the depth as it came.
+ */
+const OUT = `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let z = textureSampleLevel(depthMap, smp, uv, 0.0).r;
+  var out = z;
+  let cut = textureLoad(vote, vec2i(px), 0).g;
+  if (cut > 0.0) {
+    let r = textureLoad(range, vec2i(px), 0).rg;
+    out = mix(z, mix(r.r, r.g, smoothstep(0.35, 0.65, textureLoad(decided, vec2i(px), 0).r)), cut);
+  }
+  return vec4f(mix(z, out, u.turned), cut, 0.0, 1.0);
 }`;
 
 /**
@@ -130,21 +161,22 @@ export function cleanedDepth(gpu: NodeGpu, depth: ImageValue, pic: ImageValue | 
   const pass = (label: string, textures: Record<string, { texture: GPUTexture }>, wgsl: string, uniforms?: Record<string, number>) =>
     gpu.pass({ label, size, format: 'rgba16float', textures, wgsl, uniforms });
   const colours = pic ? pass('rain-edge-colours', { pic }, COLOURS) : null;
-  let steady: { texture: GPUTexture } = depth;
+  const across = pass('rain-depth-range-x', { src: depth }, RANGE('x', reach));
+  const range = pass('rain-depth-range', { src: across }, RANGE('y', reach));
+  const vote = pass('rain-edge-vote', colours ? { depthMap: depth, range, colours } : { depthMap: depth, range }, VOTE(step, !!colours));
+  let decided: { texture: GPUTexture } = vote;
   let held: ImageValue | null = null;
   if (memory && colours) {
     if (memory.key !== key) {
-      held = pass('rain-edge-steady', { depthMap: depth, colours, kept: { texture: memory.kept } }, STEADY, { known: memory.key === null ? 0 : 1 });
+      held = pass('rain-edge-steady', { vote, colours, kept: { texture: memory.kept } }, STEADY, { known: memory.key === null ? 0 : 1 });
       const enc = gpu.device.createCommandEncoder({ label: 'rain edge keep' });
       enc.copyTextureToTexture({ texture: held.texture }, { texture: memory.kept }, [size.width, size.height]);
       gpu.device.queue.submit([enc.finish()]);
       memory.key = key;
     }
-    steady = { texture: memory.kept };
+    decided = { texture: memory.kept };
   }
-  const across = pass('rain-depth-range-x', { src: steady }, RANGE('x', reach));
-  const range = pass('rain-depth-range', { src: across }, RANGE('y', reach));
-  const out = pass('rain-depth-clean', colours ? { depthMap: depth, steady, range, colours } : { depthMap: depth, steady, range }, CUT(step, !!colours), { turned });
-  for (const t of [across, range, colours, held]) if (t) gpu.recycle(t);
+  const out = pass('rain-depth-clean', { depthMap: depth, range, vote, decided }, OUT, { turned });
+  for (const t of [across, range, vote, colours, held]) if (t) gpu.recycle(t);
   return out;
 }
