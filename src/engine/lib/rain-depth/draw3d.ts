@@ -170,7 +170,12 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   // divided half way between the two things round the cell, not between the cell's own values: a cell on the foot of a soft edge would cut
   // elsewhere than its neighbour, and the line would be a saw
   // (-0.25: the far copy of a faint cut, which keeps every pixel)
-  o.side = vec2f(select(0.0, select(select(-0.25, -1.0, cut > 0.5), 1.0, ii == 0u), jump), (nearest + farthest) * 0.5);
+  let half = (nearest + farthest) * 0.5;
+  // Where the two sides round the cell are close (less than a real step: two depths of one sloping or round arm, which got its cut from the
+  // wall's edge beside it), the near copy keeps all but what lies clearly behind both, or turning would open slits through the arm. The far
+  // copy still divides half way.
+  let kept = mix(farthest - 0.05, half, smoothstep(0.08, 0.14, nearest - farthest));
+  o.side = vec2f(select(0.0, select(select(-0.25, -1.0, cut > 0.5), 1.0, ii == 0u), jump), select(half, kept, ii == 0u));
   return o;
 }
 

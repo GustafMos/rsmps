@@ -22,6 +22,11 @@ export const JUMP = 0.05;
  * both large and steep: a slope of the same size spread wider never fills the window with it.
  */
 const CUT_FROM = [0.12, 0.28];
+/**
+ * "How near" from which a pixel goes to the near side, from (not at all) to (fully). Below one half: a wrist or forearm farther than the hand
+ * beside it, but in front of the wall, stands about half way, and must not be drawn at the wall's depth.
+ */
+const NEAR_FROM = [0.25, 0.55];
 /** Long side of the cleaned depth at most. */
 const CLEAN_LONG = 1024;
 /** Half window in which a depth edge is looked for, as a share of the long side: the blur of an AI depth map (5 texels of 512). */
@@ -136,7 +141,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 /**
  * r = the depth to draw with, g = how strongly it is cut. Where there is a cut the depth goes to the farthest or the nearest around, steeply
- * but smoothly at one half of "how near", as far as the cut is strong. `turned` blends it in from the depth as it came.
+ * but smoothly (NEAR_FROM of "how near"), as far as the cut is strong. `turned` blends it in from the depth as it came.
  */
 const OUT = `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -145,7 +150,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let cut = textureLoad(vote, vec2i(px), 0).g;
   if (cut > 0.0) {
     let r = textureLoad(range, vec2i(px), 0).rg;
-    out = mix(z, mix(r.r, r.g, smoothstep(0.35, 0.65, textureLoad(decided, vec2i(px), 0).r)), cut);
+    out = mix(z, mix(r.r, r.g, smoothstep(${NEAR_FROM[0]}, ${NEAR_FROM[1]}, textureLoad(decided, vec2i(px), 0).r)), cut);
   }
   return vec4f(mix(z, out, u.turned), cut, 0.0, 1.0);
 }`;

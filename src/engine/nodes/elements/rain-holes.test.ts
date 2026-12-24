@@ -56,9 +56,67 @@ interface Part {
   z: number;
   /** Where on the thing this is (moves with it): for its texture. */
   local: [number, number];
+  /** Part of an arm (the arms person only). */
+  arm?: boolean;
+  /** For a round limb: how far behind its ridge this place is. */
+  dip?: number;
 }
 
-function partAt(n: number, u: number, v: number): Part {
+/** Nearness of the wall behind the arms person. */
+let wallAt = 0.1;
+
+/** 0..1 along the segment a..b, and the distance to it. */
+function along(x: number, y: number, ax: number, ay: number, bx: number, by: number): [number, number] {
+  const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+  return [t, Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t)];
+}
+/** How much farther a round limb is at `d` from its middle line. */
+const round = (d: number, half: number) => 0.08 * (1 - Math.sqrt(Math.max(0, 1 - (d / half) ** 2)));
+
+/**
+ * A person reaching toward the camera: a lower forearm that slopes in depth along its length (0.8 to 0.55) and is round across, from the torso
+ * out over the wall, with a sleeve edge that is a step; a raised hand (0.8) on a narrow wrist, its forearm sloping back to 0.5, then a sleeve a
+ * step behind (0.42). Torso 0.45..0.55, wall 0.1. Depths are shifted up with the wall when the person stands close to it.
+ */
+function armsAt(n: number, u: number, v: number): Part {
+  const sway = Math.sin(n * 0.8);
+  // near the wall the whole person keeps its shape and stands closer: the torso's rim is wallAt + 0.35 away from the wall at 0.1
+  const up = wallAt - 0.1;
+  const at = (z: number) => z + up;
+  const hx = (u - 0.76 - 0.015 * sway) * A;
+  const hy = v - 0.36;
+  let hand = Math.hypot(hx / 0.05, hy / 0.06) < 1;
+  for (let k = 0; k < 4 && !hand; k++) hand = seg(hx, hy, (k - 1.5) * 0.028, -0.03, (k - 1.5) * 0.045, -0.14) < 0.014;
+  if (hand) return { kind: 1, z: at(0.8), local: [hx, hy], arm: true };
+  {
+    const [s, d] = along(hx, hy, 0, 0.04, 0.07, 0.34);
+    const half = 0.022 + 0.026 * s;
+    if (d < half) return { kind: 1, z: at(0.76 - 0.26 * s - round(d, half)), dip: round(d, half), local: [hx, hy], arm: true };
+  }
+  const x = (u - 0.5) * A;
+  const t = (v - 0.56) / 0.44;
+  const half = 0.12 + 0.3 * Math.sin((Math.min(1, Math.max(0, t)) * Math.PI) / 2) ** 0.6;
+  const torso = t > 0 && Math.abs(x) < half;
+  // the lower forearm: from in front of the chest out over the torso's side and the wall, to a sleeve
+  {
+    const [s, d] = along(x, v - 0.01 * sway, 0.1, 0.74, -0.62, 0.9);
+    const w = s < 0.62 ? 0.034 + 0.02 * s : 0.062;
+    if (d < w) return s < 0.62 ? { kind: 1, z: at(0.82 - 0.28 * s - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true } : { kind: 2, z: at(0.57 - 0.22 * (s - 0.62) - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true };
+  }
+  const fx = (u - 0.5 - headShift(n)) * A;
+  const r = Math.hypot(fx / 0.14, (v - 0.34) / 0.19);
+  if (r < 1) return { kind: 1, z: at(0.5 + 0.14 * Math.sqrt(1 - r * r)), local: [fx, v] };
+  if (torso) return { kind: 2, z: at(0.45 + 0.1 * Math.sqrt(Math.max(0, 1 - (x / half) ** 2))), local: [x, v] };
+  if (Math.abs(x) < 0.06 && v > 0.45 && v < 0.62) return { kind: 1, z: at(0.48 + 0.04 * Math.sqrt(Math.max(0, 1 - (x / 0.06) ** 2))), local: [x, v] };
+  // the sleeve of the raised arm, a step behind the forearm
+  if (seg(hx, hy, 0.07, 0.34, 0.11, 0.68) < 0.06) return { kind: 2, z: at(0.42), local: [hx, hy], arm: true };
+  return { kind: 0, z: wallAt, local: [u, v] };
+}
+
+let person: (n: number, u: number, v: number) => Part;
+const partAt = (n: number, u: number, v: number) => person(n, u, v);
+
+function standingAt(n: number, u: number, v: number): Part {
   // the raised hand and its arm
   const hx = (u - 0.76 - handShift(n)) * A;
   const hy = v - 0.42;
@@ -124,24 +182,29 @@ function modelMap(n: number): Uint8Array<ArrayBuffer> {
 }
 
 /** Where the person would be in the turned view, every part of them joined to the next (from the shapes, not from what is drawn). */
-function trueMask(n: number, cam: CameraValue, W: number, H: number): Uint8Array {
+function trueMask(n: number, cam: CameraValue, W: number, H: number, opts: { seen?: number; armsOnly?: boolean; apart?: boolean; ridge?: boolean } = {}): Uint8Array {
+  const seen = opts.seen ?? n;
   const nx = Math.min(W, 960);
   const ny = Math.round(nx / A);
   const project = cameraProjector(cam, W, H);
   const px = new Float32Array((nx + 1) * (ny + 1));
   const py = new Float32Array((nx + 1) * (ny + 1));
   const inside = new Uint8Array((nx + 1) * (ny + 1));
-  const off = (hash(n, 3, 11) - 0.5) * 0.09;
-  const scale = 1 + (hash(n, 5, 23) - 0.5) * 0.11;
+  const near = new Float32Array((nx + 1) * (ny + 1));
+  // the depth it is drawn with is that of picture `seen`
+  const off = (hash(seen, 3, 11) - 0.5) * 0.09;
+  const scale = 1 + (hash(seen, 5, 23) - 0.5) * 0.11;
   for (let j = 0; j <= ny; j++)
     for (let i = 0; i <= nx; i++) {
       const u = i / nx;
       const v = j / ny;
       const p = partAt(n, u, v);
-      if (!p.kind) continue;
+      if (!p.kind || (opts.armsOnly && !p.arm)) continue;
       const k = j * (nx + 1) + i;
       inside[k] = 1;
-      const z = off + scale * (p.z + wobble(u * MW, v * MH, n * 9 + 5, 22) * 0.04);
+      const zp = p.z + (opts.ridge ? (p.dip ?? 0) : 0);
+      near[k] = zp;
+      const z = off + scale * (zp + wobble(u * MW, v * MH, n * 9 + 5, 22) * 0.04);
       const d = DIST + (0.5 - z) * RELIEF * RAIN_HEIGHT;
       const s = (RAIN_HEIGHT * d) / DIST;
       const at = project([(u - 0.5) * (W / H) * s, (0.5 - v) * s, d - DIST]);
@@ -163,7 +226,9 @@ function trueMask(n: number, cam: CameraValue, W: number, H: number): Uint8Array
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
       const k = j * (nx + 1) + i;
-      if (inside[k] && inside[k + 1] && inside[k + nx + 1] && inside[k + nx + 2]) {
+      const zs = [near[k], near[k + 1], near[k + nx + 1], near[k + nx + 2]];
+      // (no skin across a step between two things: turned, what is behind really shows there)
+      if (inside[k] && inside[k + 1] && inside[k + nx + 1] && inside[k + nx + 2] && !(opts.apart && Math.max(...zs) - Math.min(...zs) > 0.05)) {
         triangle(k, k + 1, k + nx + 1);
         triangle(k + nx + 1, k + 1, k + nx + 2);
       }
@@ -188,7 +253,7 @@ let t: Harness;
 let kinds = 0;
 afterAll(() => t && clearRainRuns(t.gpu.device));
 
-async function rig(W: number) {
+async function rig(W: number, lag = 0) {
   const H = (W * 9) / 16;
   t ??= await harness();
   clearRainRuns(t.gpu.device);
@@ -211,7 +276,7 @@ async function rig(W: number) {
     const c = new Uint8Array(W * H * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) c.set([...pictureAt(picture, (x + 0.5) / W, (y + 0.5) / H), 255], (y * W + x) * 4);
     t.gpu.device.queue.writeTexture({ texture: pic.texture }, c, { bytesPerRow: W * 4 }, [W, H]);
-    t.gpu.device.queue.writeTexture({ texture: small.texture }, modelMap(picture), { bytesPerRow: MW * 4 }, [MW, MH]);
+    t.gpu.device.queue.writeTexture({ texture: small.texture }, modelMap(Math.max(0, picture - lag)), { bytesPerRow: MW * 4 }, [MW, MH]);
   };
   const source = (inputs: Record<string, unknown>, render: (ctx: never) => unknown) => {
     const type = `holes-src-${++kinds}`;
@@ -265,6 +330,7 @@ function png(p: Pixels, path: string): void {
  * The band between them is where the drawn outline may run short of the true one (a round head's steep rim is flattened a little).
  */
 async function holes(W: number, degrees: number, frames: number) {
+  person = standingAt;
   const s = await rig(W);
   const cam = orbitBy(s.start, degrees, 0);
   const counts: number[][] = [[], []];
@@ -299,6 +365,85 @@ async function holes(W: number, degrees: number, frames: number) {
   });
   return { edge: Math.max(...shares[0]), deep: Math.max(...shares[1]) };
 }
+
+/**
+ * The arms person, per picture, at 640 wide; the depth is `lag` pictures older than the picture.
+ * `short` = pixels of wall or fill inside the true turned arms (3 pixels from their outline). `slits` = those of them with the person again on
+ * the other side within 10 pixels both ways: a slit through the arm or a strand beside it, not a rim drawn a little narrow. `loose` = person
+ * coloured pixels more than 6 pixels outside the whole true person.
+ */
+async function arms(degrees: number, frames: number, lag: number, wall = 0.1, name = 'arms') {
+  const W = 640;
+  person = armsAt;
+  wallAt = wall;
+  const s = await rig(W, lag);
+  const cam = orbitBy(s.start, degrees, 0);
+  const short: number[] = [];
+  const slits: number[] = [];
+  const loose: number[] = [];
+  for (let n = 0; n < frames; n++) {
+    const p = await s.show(n, cam);
+    const seen = Math.max(0, n - lag);
+    // a round limb may be drawn anywhere between its round shape and a flat one at its ridge: a slit is inside both, loose outside both
+    const round = trueMask(n, cam, s.W, s.H, { seen, armsOnly: true, apart: true });
+    const flat = trueMask(n, cam, s.W, s.H, { seen, armsOnly: true, apart: true, ridge: true });
+    const inArm = shrink(round.map((v, i) => v & flat[i]), s.W, s.H, 3);
+    const all = trueMask(n, cam, s.W, s.H, { seen });
+    const ridge = trueMask(n, cam, s.W, s.H, { seen, ridge: true });
+    const outside = shrink(all.map((v, i) => 1 - (v | ridge[i])), s.W, s.H, 6);
+    const marked = Uint8ClampedArray.from(p.data);
+    let a = 0;
+    let b = 0;
+    let c = 0;
+    for (let i = 0; i < s.W * s.H; i++) {
+      // the wall and the fill are blue; skin and shirt are far redder than blue
+      const isPerson = p.data[i * 4] > p.data[i * 4 + 2] + 30;
+      if (inArm[i] && !isPerson) {
+        c++;
+        const reaches = (step: number) => {
+          for (let k = 1; k <= 10; k++) if (p.data[(i + k * step) * 4] > p.data[(i + k * step) * 4 + 2] + 30) return true;
+          return false;
+        };
+        const through = [1, s.W, s.W + 1, s.W - 1].some((step) => reaches(step) && reaches(-step));
+        if (through) a++;
+        marked.set(through ? [255, 255, 0, 255] : [0, 255, 0, 255], i * 4);
+      }
+      if (outside[i] && isPerson && i < s.W * s.H * 0.88) (b++, marked.set([255, 0, 255, 255], i * 4));
+    }
+    slits.push(a);
+    short.push(c);
+    loose.push(b);
+    if (SHOTS) {
+      mkdirSync(SHOTS, { recursive: true });
+      png(p, `${SHOTS}/${name}-${degrees}-lag${lag}-${n}.png`);
+      png({ ...p, data: marked } as Pixels, `${SHOTS}/${name}-marked-${degrees}-lag${lag}-${n}.png`);
+    }
+  }
+  const sum = (v: number[]) => v.reduce((x, y) => x + y, 0);
+  process.stdout.write(`\n${name} ${degrees} degrees, lag ${lag}, wall ${wall}: slits per picture ${slits.join(' ')} (total ${sum(slits)}) | short (total ${sum(short)}) | loose ${loose.join(' ')} (total ${sum(loose)})\n`);
+  return { slits: sum(slits) / frames, loose: sum(loose) / frames };
+}
+
+describe('Rain through a camera: arms that slope in depth stay whole', () => {
+  const FRAMES = Number(process.env.RAIN_FRAMES ?? 12);
+  it('no slits in the arms and no slices of them on the wall', { timeout: 600_000 }, async () => {
+    const got = [];
+    for (const degrees of [25, 45]) got.push(await arms(degrees, FRAMES, 0));
+    // means per picture (before the arms were kept whole, 25 and 45 degrees: slits 55 and 43)
+    for (const mean of got) {
+      expect(mean.slits).toBeLessThan(32);
+      expect(mean.loose).toBeLessThan(100);
+    }
+  });
+  it('nor when the depth is a picture or two behind', { timeout: 600_000 }, async () => {
+    // (before: 200 and 255 one picture behind, 290 two behind; what lies beside the person then is the older depth's own outline)
+    for (const lag of [1, 2])
+      for (const degrees of [25, 45]) expect((await arms(degrees, FRAMES, lag)).slits).toBeLessThan(lag === 1 ? 190 : 270);
+  });
+  it('a person close to the wall', { timeout: 600_000 }, async () => {
+    for (const wall of [0.3, 0.2]) for (const degrees of [25, 45]) await arms(degrees, 4, 0, wall, `close${wall}`);
+  });
+});
 
 describe('Rain through a camera: a person stays whole on live depth that shifts and wobbles', () => {
   const W = Number(process.env.RAIN_W ?? 640);
