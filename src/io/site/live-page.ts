@@ -6,6 +6,7 @@
 import { inkOn } from '../../engine/lib/page-blocks';
 import { LIVE_LOOK_CSS, titleFontCss } from './live-looks';
 import { discHtml } from './live-disc';
+import { configHtml, extraClasses, extraLookCss, signHtml } from './live-extras';
 import { EMPTY_MEDIA_TEXT, escapeHtml, linkHtml, type PageMedia } from './html';
 import { routeSlug, type Site, type SiteBlock, type SitePage, type SiteSection, type SiteSource } from './model';
 
@@ -92,19 +93,26 @@ function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: st
 /** The title fonts, each file once: a project's `n` in the class pl-tn. */
 export const titleFontIds = (page: SitePage): string[] => [...new Set(page.words.titleFonts ?? [])];
 
-function videoHtml(s: SiteSection, label = 'Play'): string {
-  if (!s.video) return '';
-  const href = s.video.kind === 'youtube' ? `https://www.youtube.com/watch?v=${s.video.id}` : s.video.src;
-  const data = s.video.kind === 'youtube' ? `data-youtube="${escapeHtml(s.video.id)}"` : `data-video="${escapeHtml(s.video.src)}"`;
-  const out = /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
-  return `<p class="pl-video"><a class="pl-word pl-play" ${data} href="${escapeHtml(href)}"${out}>${escapeHtml(label)}</a></p>`;
+/** One button for each of the project's videos, with its name when it has one. */
+function videoHtml(s: SiteSection, label = 'Play', tab = false): string {
+  const list = s.videos ?? (s.video ? [{ name: '', video: s.video }] : []);
+  const buttons = list.map(({ name, video }, k) => {
+    const href = video.kind === 'youtube' ? `https://www.youtube.com/watch?v=${video.id}` : video.src;
+    const data = video.kind === 'youtube' ? `data-youtube="${escapeHtml(video.id)}"` : `data-video="${escapeHtml(video.src)}"`;
+    const out = tab || /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return `<p class="pl-video"><a class="pl-word pl-play" ${data}${tab ? ' data-tab' : ''} href="${escapeHtml(href)}"${out}>${escapeHtml(name || (list.length > 1 ? `${label} ${k + 1}` : label))}</a></p>`;
+  });
+  return buttons.length > 1 ? `<div class="pl-several">${buttons.join('')}</div>` : (buttons[0] ?? '');
 }
 
 /** The class that carries a project's own colours (the rules are in the stylesheet: the page allows no style attributes). */
 const colored = (s: SiteSection, i: number): string => (s.color || s.ink ? ` pl-c${i}` : '');
 
-function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, beside: boolean, onPicture?: string): string {
-  const thumbs = beside || onPicture !== undefined;
+function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, w: SitePage['words']): string {
+  const beside = !!w.beside;
+  const onPicture = w.openAs === 'picture' ? (w.open ?? '') : undefined;
+  // a picture that stays live can be picked from
+  const thumbs = beside || onPicture !== undefined || !!w.keepLive;
   // on the picture a single still is the picture itself
   const shown = onPicture !== undefined && (words.stills.get(s.slug)?.length ?? 0) < 2 ? [] : (words.stills.get(s.slug) ?? []);
   const stills = shown
@@ -119,15 +127,17 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const step = (by: number, label: string, mark: string) => `<a class="pl-word pl-step" data-turn data-dir="${by}" href="#${escapeHtml(other(by).slug)}" aria-label="${label}: ${escapeHtml(other(by).title)}">${mark}</a>`;
   // beside the picture the panel has its own bar at the top: close, previous, next
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
-  const next = !beside && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s, onPicture || undefined)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
+  const next = (!beside || w.turnTitles) && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
-function indexHtml(all: SiteSection[], words: LiveWords, after: string): string {
+function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean): string {
   const tiles = all
     .map((s, i) => {
       const src = words.stills.get(s.slug)?.[0];
-      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '', false) : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
+      // (the drifting mist flicks through a project's pictures under the mouse)
+      const more = flick ? (words.stills.get(s.slug) ?? []).slice(0, 8) : [];
+      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}" data-item="${i}"${more.length > 1 ? ` data-flick="${escapeHtml(more.join(' '))}"` : ''}><span class="pl-cloud">${src ? later('', escapeHtml(src), '', false) : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
     })
     .join('');
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
@@ -135,6 +145,42 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string): string 
 
 const arrow = (dir: -1 | 1, label: string): string =>
   `<button type="button" class="pl-arrow" data-step="${dir}" aria-label="${label}"><svg viewBox="0 0 44 24" width="54" height="30" aria-hidden="true"><path d="${dir < 0 ? 'M42 12H3M13 3 3 12l10 9' : 'M2 12h39M31 3l10 9-10 9'}" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>`;
+
+/** A page about a person: the first picture as a portrait; lists as chips, a question large; mail and social buttons. */
+function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string): string {
+  const pic = p.blocks.find((b) => b.type === 'media');
+  let said = '';
+  let social: string[] = [];
+  let form = !!p.mailForm;
+  const flush = () => {
+    if (social.length) said += `<p class="pl-social">${social.join('')}</p>`;
+    social = [];
+  };
+  for (const b of p.blocks) {
+    if (b === pic) continue;
+    if (b.type === 'button' && b.href && !/^mailto:/i.test(b.href)) {
+      social.push(linkHtml(b.label.trim() || 'Link', b.href, 'pl-word'));
+      continue;
+    }
+    flush();
+    if (b.type === 'button' && b.href) {
+      const to = b.href.slice(7).split('?')[0];
+      said += `<p class="pl-mail"><a class="pl-word pl-mailto" href="${escapeHtml(b.href)}">${escapeHtml(b.label.trim() || to)}</a><button type="button" class="pl-word pl-copy" data-copy="${escapeHtml(to)}">Copy address</button></p>`;
+      if (form) {
+        form = false;
+        said += `<form class="pl-form" data-to="${escapeHtml(to)}"><label>Your name<input name="who" autocomplete="name"></label><label>Message<textarea name="what" rows="4"></textarea></label><button type="submit" class="pl-word">Write mail</button></form>`;
+      }
+    } else if (b.type === 'text') {
+      for (const part of b.text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)) {
+        const rows = part.split(/\r?\n/);
+        if (rows.every((r) => /^[-\u2022\u2013]\s*\S/.test(r))) said += `<ul class="pl-chips">${rows.map((r) => `<li>${escapeHtml(r.replace(/^[-\u2022\u2013]\s*/, ''))}</li>`).join('')}</ul>`;
+        else said += part.endsWith('?') ? `<p class="pl-ask">${lines(part)}</p>` : `<p>${lines(part)}</p>`;
+      }
+    } else said += html([b]);
+  }
+  flush();
+  return `<div class="pl-both">${pic ? `<div class="pl-pic">${html([pic])}</div>` : ''}<div class="pl-said">${said}</div></div>`;
+}
 
 /** Everything inside the page, apart from the picture. */
 export function liveBody(site: Site, words: LiveWords): string {
@@ -174,6 +220,7 @@ export function liveBody(site: Site, words: LiveWords): string {
       const end = p.unlisted ? '' : extra;
       const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}">`;
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
+      if (p.about) return `${open(' pl-about')}${title}${aboutHtml(p, html)}${end}</article>`;
       if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;
       const head = p.blocks[0]?.type === 'heading' ? p.blocks.slice(0, 1) : [];
       const said = p.blocks.filter((b) => b !== pic && !head.includes(b));
@@ -188,7 +235,7 @@ export function liveBody(site: Site, words: LiveWords): string {
   const sideButton = (dir: -1 | 1, label: string) => `<button type="button" class="pl-arrow pl-side" data-step="${dir}" aria-label="${label}"></button>`;
   const one = w.sides ? sideButton : arrow;
   const arrows = w.arrows && all.length > 1 ? `<div class="pl-arrows${w.sides ? ' pl-sides' : ''}" hidden>${one(-1, 'Previous project')}${one(1, 'Next project')}</div>` : '';
-  const hint = w.hint ? `<p class="pl-hint" hidden>${escapeHtml(w.hint)}</p>` : '';
+  const hint = w.hint || w.touchHint ? `<p class="pl-hint"${w.touchHint ? ` data-touch="${escapeHtml(w.touchHint)}"` : ''} hidden>${escapeHtml(w.hint ?? '')}</p>` : '';
   // without an index or a listed sub page the quiet links would be nowhere
   const tail = all.length ? rest + extra : listed ? rest : rest + extra;
   const heading = root.blocks.find((b) => b.type === 'heading');
@@ -198,14 +245,14 @@ export function liveBody(site: Site, words: LiveWords): string {
   const project = (s: SiteSection, i: number): string =>
     w.openAs === 'disc'
       ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}`)
-      : projectHtml(s, i, all, words, !!w.beside, w.openAs === 'picture' ? (w.open ?? '') : undefined).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}`;
+      : projectHtml(s, i, all, words, w).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w)}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
 export const liveClasses = (page: SitePage): string => {
   const w = page.words;
-  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}${w.liquid ? ' pl-liquid' : ''}${w.lens ? ' pl-lensed' : ''}${w.fly ? ' pl-fly' : ''}${w.trailer ? ' pl-trailing' : ''}${w.boldName ? ' pl-boldname' : ''}${w.less ? ' pl-less' : ''}`;
+  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}${w.liquid ? ' pl-liquid' : ''}${w.lens ? ' pl-lensed' : ''}${w.fly ? ' pl-fly' : ''}${w.trailer ? ' pl-trailing' : ''}${w.boldName ? ' pl-boldname' : ''}${w.less ? ' pl-less' : ''}${extraClasses(w)}`;
 };
 
 /** Rules of the extras a page asks for. */
@@ -350,7 +397,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   // only the looks in use are written, so pages without them are as before
   const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
   const more = w.liquid || w.lens || w.fly || w.trailer || w.boldName || w.less ? moreCss(w) : '';
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}`;
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}${extraLookCss(w, !!site && site.pages.some((p) => p.about), !!site && sectionsOf(site).some((s) => (s.videos?.length ?? 0) > 1))}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */

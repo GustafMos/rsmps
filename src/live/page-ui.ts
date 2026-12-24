@@ -6,6 +6,7 @@
 import { openCinema, type Cinema } from './cinema';
 import { mountLens } from './lens';
 import { liquidTile } from './liquid';
+import { flicker, lineStill, mailto, nearest, sectionPosition, signAt, swipeStep, tapRings, twoFaces } from './page-extra';
 
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
@@ -22,6 +23,8 @@ export interface PageUiOptions {
   flies?: boolean;
   /** Seconds a project's picture shows before the next one (Infinity: it stays). */
   every?(seconds: number): void;
+  /** Back to the first section (a click on the name). */
+  home?(): void;
 }
 
 export interface PageUi {
@@ -35,6 +38,8 @@ export interface PageUi {
   pick(item: number): void;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
+  /** Close an open project (a drag or wheel on the picture that closes it). */
+  close(): void;
   destroy(): void;
 }
 
@@ -201,7 +206,19 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const onPicture = root.classList.contains('pl-onpic');
   const disc = root.classList.contains('pl-disc');
   /** A project leaves the picture running and lets it fly there. */
-  const flying = beside || onPicture || disc;
+  const cfg: DOMStringMap = $('.pl-cfg')?.dataset ?? {};
+  /** The picture goes on behind every open page, and an open project is told to it. */
+  const keeps = cfg.keep !== undefined;
+  const flying = beside || onPicture || disc || keeps;
+  /** Seconds before a project's next picture. */
+  const nextAfter = disc ? 6.5 : Number(cfg.next) || Infinity;
+  const faces = root.classList.contains('pl-btn-faces');
+  const dress = () => {
+    if (faces) root.querySelectorAll<HTMLElement>('.pl-nav a, .pl-go, .pl-shut, .pl-close, .pl-play, .pl-page .pl-links a, .pl-sub .pl-word:not(.pl-play)').forEach(twoFaces);
+  };
+  /** The item the caption names when it names what is ahead. */
+  let ahead = -1;
+  let at: [number, number | undefined, number | undefined] = [0, undefined, undefined];
   const big = $('.pl-big');
   const tag = $('.pl-tag');
   const heading = big?.dataset.name ?? '';
@@ -278,7 +295,31 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       }, 7000)
     : 0;
 
+  /* ---- the sign that the picture passes under ---- */
+  const post = $('.pl-post');
+  let signFrom: number | null = null;
+  let signGo = false;
+  if (post) {
+    post.hidden = false;
+    root.classList.add('pl-signing');
+  }
+  const leaveSign = () => (signGo = true);
+  const signTimer = post ? view.setTimeout(leaveSign, 9000) : 0;
+  function passSign(position: number): void {
+    if (!post || post.hidden || !signGo) return;
+    signFrom ??= position;
+    const s = signAt(position - signFrom);
+    post.style.transform = `scale(${s.scale})`;
+    post.style.opacity = String(s.opacity);
+    if (s.gone) {
+      post.hidden = true;
+      root.classList.remove('pl-signing');
+    }
+  }
+
   function frame(position: number, sections?: number, stepAt?: number): void {
+    at = [position, sections, stepAt];
+    passSign(position);
     const w = wordsAt(position, sections || works.length, stepAt);
     if (stepAt !== undefined) {
       started ||= Math.abs(position - stepAt) > 0.05;
@@ -301,17 +342,23 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const middle = Math.round(position - (stepAt ?? 0.5));
     section = count > 0 ? ((middle % count) + count) % count : 0;
     setSmall(top ? started : !w.intro || root.classList.contains('pl-corner'));
+    if (cfg.when === 'always') Object.assign(w, { section: front ? w.section : section, shown: !w.intro });
+    if (cfg.when === 'ahead') Object.assign(w, { section: Math.max(0, ahead), shown: ahead >= 0 });
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
       current = work.dataset.route!;
       const title = work.querySelector('h2')!.textContent ?? '';
       // on the front panel the display pops; elsewhere the letters gather
-      if (front) {
+      if (front || cfg.move === 'fade') {
         link.textContent = title;
         station?.classList.remove('pl-pop');
         void station?.offsetWidth;
         station?.classList.add('pl-pop');
-      } else gather(link, title);
+      } else {
+        gather(link, title);
+        // sliding letters follow close on each other
+        if (cfg.move === 'slide') link.querySelectorAll<HTMLElement>('.pl-ch').forEach((c, i) => (c.style.transitionDelay = `${i * 16}ms`));
+      }
       // a section whose first link is a page of this site (#about) is a door to it: the button says and opens that
       const door = work.querySelector<HTMLAnchorElement>('.pl-links a:first-child');
       const inside = door?.getAttribute('href')?.startsWith('#') && routes.has(door.getAttribute('href')!.slice(1)) ? door : null;
@@ -331,6 +378,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (openLink && root.classList.contains('pl-at-low')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
       if (openLink) cap.classList.toggle('pl-has-go', !openLink.hidden);
       if (root.classList.contains('pl-at-low') && !big) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
+      if (faces && openLink) twoFaces(openLink);
       cap.classList.remove('on');
       void cap.offsetWidth;
       // a long word still fits the window
@@ -364,6 +412,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     root.classList.toggle('pl-open', !!name);
     root.classList.toggle('pl-open-work', work);
     close.hidden = !name;
+    shownThumb = 0;
+    // a row under the mouse was showing in the picture
+    if (rowed && !work) o.project?.(null);
+    rowed = false;
     fit();
     if (name) {
       started = true;
@@ -380,7 +432,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         o.hold?.(false);
         o.project?.(item);
         picture(0);
-        if (onPicture || disc) o.every?.(disc ? 6.5 : Infinity);
+        o.every?.(nextAfter);
         if (disc) {
           if (o.flies) root.classList.remove('pl-arrived');
           else root.classList.add('pl-arrived');
@@ -389,7 +441,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         if (onPicture) tint(works[item]);
       } else {
         if (flying) o.project?.(null);
-        o.hold?.(true);
+        o.hold?.(!keeps);
       }
     } else {
       o.hold?.(false);
@@ -412,6 +464,91 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       delete p.dataset.link;
     }
   }
+
+  /* ---- the pictures of an open project: picked by reading past them, or swiped on the picture ---- */
+  const thumbsOn = () => [...root.querySelectorAll<HTMLElement>('.pl-page.pl-on .pl-thumb')];
+  let shownThumb = 0;
+  function pickThumb(n: number): void {
+    shownThumb = n;
+    o.picture?.(n);
+    picture(n);
+  }
+  const reading = () => {
+    const list = $('.pl-page.pl-on .pl-thumbs');
+    if (!list || !shownRoute || disc || sheet.scrollTop < 4) return;
+    const box = sheet.getBoundingClientRect();
+    const r = list.getBoundingClientRect();
+    const n = lineStill(box.top + box.height * 0.66, r.top, r.height, list.children.length);
+    if (n >= 0 && n !== shownThumb) pickThumb(n);
+  };
+  sheet.addEventListener('scroll', reading, { passive: true });
+  let swipe: { x: number; y: number } | null = null;
+  const swipeFrom = (e: PointerEvent) => {
+    swipe = shownRoute && !disc && !(e.target as Element).closest?.('.pl-page, a, button') ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const swipeTo = (e: PointerEvent) => {
+    const by = swipe ? swipeStep(e.clientX - swipe.x, e.clientY - swipe.y) : 0;
+    swipe = null;
+    const list = thumbsOn();
+    if (!by || !list.length || !shownRoute) return;
+    pickThumb((list.findIndex((t) => t.getAttribute('aria-pressed') === 'true') + by + list.length) % list.length);
+  };
+  view.addEventListener('pointerdown', swipeFrom, { passive: true });
+  view.addEventListener('pointerup', swipeTo, { passive: true });
+
+  /* ---- the rows of the index show their project in the picture ---- */
+  let rowed = false;
+  const rowOver = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || shownRoute !== 'index' || !keeps || !root.classList.contains('pl-ix-rows')) return;
+    const tile = (e.target as Element).closest?.<HTMLElement>('.pl-tile[data-item]');
+    if (!tile) return;
+    rowed = true;
+    o.project?.(Number(tile.dataset.item));
+  };
+  root.addEventListener('pointerover', rowOver);
+  const unflicker = root.classList.contains('pl-ix-dream') ? flicker(root) : null;
+  const unring = cfg.ring !== undefined ? tapRings(root) : null;
+
+  /* ---- the name in the corner as a link ---- */
+  const name = me?.querySelector('h1');
+  const nameGo = () => {
+    const about = pages.find((p) => p.classList.contains('pl-about')) ?? pages.find((p) => p.classList.contains('pl-sub'));
+    if (cfg.name === 'about' && about) return go(about.dataset.route!);
+    if (shownRoute) shut();
+    o.home?.();
+  };
+  const nameKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') nameGo();
+  };
+  if (name && cfg.name) {
+    name.classList.add('pl-namelink');
+    name.setAttribute('role', 'link');
+    name.tabIndex = 0;
+    name.addEventListener('click', nameGo);
+    name.addEventListener('keydown', nameKey);
+  }
+
+  const send = (e: Event) => {
+    const form = (e.target as Element).closest?.<HTMLFormElement>('.pl-form');
+    if (!form) return;
+    e.preventDefault();
+    const field = (n: string) => (form.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '';
+    if (o.routing) view.location.href = mailto(form.dataset.to!, field('who'), field('what'));
+  };
+  root.addEventListener('submit', send);
+
+  /* ---- the hint ---- */
+  let hintGone = 0;
+  if (hint) {
+    const touch = view.matchMedia?.('(pointer: coarse)').matches;
+    if (touch && hint.dataset.touch) hint.textContent = hint.dataset.touch;
+    if (!hint.textContent) hint.hidden = true;
+    if (cfg.bob !== undefined) {
+      hint.classList.add('pl-bob');
+      hintGone = view.setTimeout(() => hint.classList.add('pl-gone'), 14000);
+    }
+  }
+  dress();
 
   /* ---- the disc menu ---- */
   const itemsOf = (work: HTMLElement): HTMLElement[] => [...work.querySelectorAll<HTMLElement>(`.pl-view-${work.dataset.view} .pl-item`)];
@@ -504,15 +641,13 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
 
   /** Words on a live picture: arrow keys choose among the pictures of the open project. */
   function stillKey(e: KeyboardEvent): boolean {
-    if (!onPicture || !shownRoute || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey) return false;
+    if (!shownRoute || disc || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey) return false;
     if ((e.target as Element).closest?.('input, textarea, select, video')) return false;
     const thumbs = [...root.querySelectorAll<HTMLElement>('.pl-page.pl-on .pl-thumb')];
     if (!thumbs.length) return false;
     e.preventDefault();
     const at = thumbs.findIndex((t) => t.getAttribute('aria-pressed') === 'true');
-    const n = stepped(at, e.key, thumbs.length);
-    o.picture?.(n);
-    picture(n);
+    pickThumb(stepped(at, e.key, thumbs.length));
     return true;
   }
 
@@ -598,9 +733,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
 
   /* ---- into the video ---- */
   /** Fly into the video of this project. False when it has none to fly into. */
-  function fly(n: number): boolean {
+  function fly(n: number, chosen?: HTMLAnchorElement): boolean {
     const work = works[n];
-    const a = work?.querySelector<HTMLAnchorElement>('.pl-play');
+    const a = chosen ?? work?.querySelector<HTMLAnchorElement>('.pl-play');
     if (!a || !o.routing || !root.classList.contains('pl-fly')) return false;
     const picture = work.querySelector<HTMLImageElement>('.pl-stills img');
     const spot = seen?.box(n);
@@ -675,6 +810,15 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (disc && info.open > 0.85) root.classList.add('pl-arrived');
     placeTitle(info);
     placeTag(info);
+    const fast = Number(cfg.fast) || 0;
+    if (fast) cap.classList.toggle('pl-fast', Math.abs(info.speed) > fast);
+    if (cfg.when === 'ahead') {
+      const next = nearest(works.length, (i) => info.box(i), { width: root.clientWidth, height: root.clientHeight }, ahead);
+      if (next !== ahead) {
+        ahead = next;
+        frame(...at);
+      }
+    }
   }
 
   function picture(n: number): void {
@@ -748,13 +892,14 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   /** The hint has done its work once the visitor does anything, and the name at the top steps aside. */
   const used = () => {
     hint?.classList.add('pl-gone');
+    leaveSign();
     if (top) {
       started = true;
       setSmall(true);
     }
   };
   const inputs = ['wheel', 'pointerdown', 'keydown'] as const;
-  if (hint || top) for (const type of inputs) view.addEventListener(type, used, { passive: true });
+  if (hint || top || post) for (const type of inputs) view.addEventListener(type, used, { passive: true });
 
   const click = (e: MouseEvent) => {
     const arrow = (e.target as Element).closest?.('.pl-arrow');
@@ -764,27 +909,36 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       return;
     }
     if ((e.target as Element).closest?.('.pl-shut')) return shut();
+    const copy = (e.target as Element).closest?.<HTMLElement>('.pl-copy');
+    if (copy) {
+      void view.navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Copied'));
+      return;
+    }
     const choice = (e.target as Element).closest?.<HTMLElement>('.pl-discwork button.pl-item');
     if (choice) return go_(choice.closest<HTMLElement>('.pl-discwork')!, choice);
     const thumb = (e.target as Element).closest?.('.pl-thumb');
     if (thumb) {
       const n = Number(thumb.getAttribute('data-picture'));
-      o.picture?.(n);
-      picture(n);
+      pickThumb(n);
       return;
     }
     const a = (e.target as Element).closest?.('a');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.classList.contains('pl-play')) {
+      // a new tab is the browser's own business
+      if (o.routing && a.hasAttribute('data-tab')) return;
       e.preventDefault();
       const n = works.findIndex((p) => p.contains(a));
-      if (o.routing && !fly(n)) play(a as HTMLAnchorElement);
+      if (o.routing && !fly(n, a as HTMLAnchorElement)) {
+        stopVideos();
+        play(a as HTMLAnchorElement);
+      }
       return;
     }
     // Watch: the project opens behind, and the flight goes into its video
     if (a === openLink && root.classList.contains('pl-fly')) {
       const n = works.findIndex((p) => `#${p.dataset.route}` === a.getAttribute('href'));
-      if (n >= 0 && works[n].querySelector('.pl-play')) {
+      if (n >= 0 && works[n].querySelector('.pl-play:not([data-tab])')) {
         e.preventDefault();
         go(works[n].dataset.route!);
         fly(n);
@@ -835,7 +989,21 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (work) go(work.dataset.route!);
     },
     picture,
+    close() {
+      if (works.some((p) => p.dataset.route === shownRoute)) shut();
+    },
     destroy() {
+      view.clearTimeout(signTimer);
+      view.clearTimeout(hintGone);
+      view.removeEventListener('pointerdown', swipeFrom);
+      view.removeEventListener('pointerup', swipeTo);
+      sheet.removeEventListener('scroll', reading);
+      root.removeEventListener('pointerover', rowOver);
+      root.removeEventListener('submit', send);
+      name?.removeEventListener('click', nameGo);
+      name?.removeEventListener('keydown', nameKey);
+      unflicker?.();
+      unring?.();
       if (shownRoute) o.hold?.(false);
       if (flying) o.project?.(null);
       view.clearTimeout(later);
@@ -861,7 +1029,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void };
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -889,6 +1057,9 @@ export function startPageUi(doc: Document = document): void {
       if (run?.visitor) run.visitor.every = seconds;
     },
     turn: (dir) => run?.turn?.(dir),
+    home: () => {
+      if (run) run.visitor?.goTo?.(sectionPosition(run.state.position, run.sections, 0, run.stepAt ?? 0.3));
+    },
     project: (i) => {
       item = i;
       shownPicture = 0;
@@ -906,7 +1077,10 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
-      if (run?.visitor) run.visitor.onPick = ui.pick;
+      if (run?.visitor) {
+        run.visitor.onPick = ui.pick;
+        run.visitor.onClose = ui.close;
+      }
       if (item !== null) run?.visitor?.project(item);
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }

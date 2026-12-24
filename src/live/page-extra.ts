@@ -1,0 +1,128 @@
+/**
+ * The optional behaviour of a live page's words (io/site/live-extras.ts writes what is wanted): pure sums first, then the
+ * small things that hang on the page. Styles are only set through element.style, which the page's rules allow.
+ */
+
+/** Which of `count` pictures, laid out from `top` over `height`, the reading line at `line` stands on; -1 above the list. */
+export function lineStill(line: number, top: number, height: number, count: number): number {
+  if (count < 1 || height <= 0 || line < top) return -1;
+  return Math.min(count - 1, Math.floor(((line - top) / height) * count));
+}
+
+/** A sideways swipe: the next picture (1), the one before (-1), or nothing. */
+export const swipeStep = (dx: number, dy: number): number => (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx < 0 ? 1 : -1) : 0);
+
+export interface Spot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The thing "nearest ahead": the largest one in sight, by what of it is inside the window. The one named now stays until
+ * another is clearly larger. -1 when nothing is in sight.
+ */
+export function nearest(count: number, box: (item: number) => Spot | null, win: { width: number; height: number }, now: number): number {
+  let best = -1;
+  let area = 0;
+  let held = 0;
+  for (let i = 0; i < count; i++) {
+    const b = box(i);
+    if (!b) continue;
+    const a = Math.max(0, Math.min(win.width, b.left + b.width) - Math.max(0, b.left)) * Math.max(0, Math.min(win.height, b.top + b.height) - Math.max(0, b.top));
+    if (i === now) held = a;
+    if (a > area) [best, area] = [i, a];
+  }
+  return held > 0 && area < held * 1.15 ? now : best;
+}
+
+/** How the sign looks when the picture has moved `travel` sections since it started to go: it grows and fades over 7.6%. */
+export function signAt(travel: number): { scale: number; opacity: number; gone: boolean } {
+  const p = Math.min(1, Math.max(0, Math.abs(travel) / 0.076));
+  return { scale: 1 + 2.2 * p, opacity: 1 - p * p, gone: p >= 1 };
+}
+
+/** The position, the shortest way from `position`, at which section `item` is in the middle (at `rest` within it). */
+export function sectionPosition(position: number, sections: number, item: number, rest: number): number {
+  if (sections < 1) return rest;
+  const at = Math.round(position - rest);
+  const delta = ((((item - at) % sections) + sections * 1.5) % sections) - sections / 2;
+  return at + Math.floor(delta) + rest;
+}
+
+export const mailto = (to: string, who: string, what: string): string =>
+  `mailto:${to}?subject=${encodeURIComponent(who.trim() ? `From ${who.trim()}` : 'Hello')}&body=${encodeURIComponent(what.trim() + (who.trim() ? `\n\n${who.trim()}` : ''))}`;
+
+/** Two faces on a button's words (the look "Two faces"): the same words stand behind, in the other face. */
+export function twoFaces(el: HTMLElement): void {
+  if (el.querySelector('.pl-two') || el.children.length) return;
+  const text = el.textContent ?? '';
+  if (!text.trim()) return;
+  const two = el.ownerDocument.createElement('span');
+  two.className = 'pl-two';
+  two.dataset.t = text;
+  const front = el.ownerDocument.createElement('span');
+  front.textContent = text;
+  two.append(front);
+  el.replaceChildren(two);
+}
+
+/** The rows of the drifting index flick through their pictures under the mouse. */
+export function flicker(root: HTMLElement): () => void {
+  const view = root.ownerDocument.defaultView!;
+  let timer = 0;
+  let img: HTMLImageElement | null = null;
+  let first = '';
+  const stop = () => {
+    view.clearInterval(timer);
+    if (img) img.src = first;
+    img = null;
+  };
+  const over = (e: Event) => {
+    const tile = (e.target as Element).closest?.<HTMLElement>('.pl-tile[data-flick]');
+    const next = tile?.querySelector('img') ?? null;
+    if (next === img) return;
+    stop();
+    if (!tile || !next) return;
+    const all = tile.dataset.flick!.split(' ');
+    img = next;
+    first = img.src;
+    let n = 0;
+    timer = view.setInterval(() => {
+      if (++n > 8) return stop();
+      next.src = all[n % all.length];
+    }, 170);
+  };
+  root.addEventListener('pointerover', over);
+  return () => {
+    stop();
+    root.removeEventListener('pointerover', over);
+  };
+}
+
+/** A ring where a finger or the mouse tapped the picture. */
+export function tapRings(root: HTMLElement): () => void {
+  const view = root.ownerDocument.defaultView!;
+  let down: { x: number; y: number; at: number } | null = null;
+  const press = (e: PointerEvent) => {
+    down = (e.target as Element).closest?.('a, button, input, textarea, .pl-page') ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp };
+  };
+  const lift = (e: PointerEvent) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10 || e.timeStamp - down.at > 450) return;
+    down = null;
+    const box = root.getBoundingClientRect();
+    const ring = root.ownerDocument.createElement('span');
+    ring.className = 'pl-ring';
+    ring.style.left = `${e.clientX - box.left}px`;
+    ring.style.top = `${e.clientY - box.top}px`;
+    root.append(ring);
+    view.setTimeout(() => ring.remove(), 500);
+  };
+  view.addEventListener('pointerdown', press, { passive: true });
+  view.addEventListener('pointerup', lift, { passive: true });
+  return () => {
+    view.removeEventListener('pointerdown', press);
+    view.removeEventListener('pointerup', lift);
+  };
+}

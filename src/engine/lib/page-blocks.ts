@@ -15,7 +15,7 @@ export interface ButtonBlock { id: string; type: 'button'; label: string; link: 
 export interface MusicBlock { id: string; type: 'music' }
 export interface SectionLink { label: string; link: string }
 /** One project of a Sections block. `video` is a YouTube or video file address; `still` is which item of the Stills wires (1 = the first, 0 = the same number as the project). */
-export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number; color?: string; ink?: string }
+export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number; color?: string; ink?: string; videoName?: string; videos?: SectionLink[] }
 /** A list of projects, one per part of a live page. One per page. */
 export interface SectionsBlock { id: string; type: 'sections'; items: SectionItem[] }
 export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock | SectionsBlock;
@@ -30,6 +30,8 @@ export const MAX_LABEL = 80;
 export const MAX_LINK = 2048;
 export const MAX_SECTIONS = 100;
 export const MAX_SECTION_LINKS = 6;
+/** Videos of one project: the first and this many more. */
+export const MAX_MORE_VIDEOS = 3;
 export const MAX_TITLE = 120;
 export const STILLS_PORT = 'stills';
 export const FONT_EXT = ['woff2', 'woff', 'ttf', 'otf'];
@@ -83,7 +85,11 @@ export function parseSections(raw: unknown): SectionItem[] {
       l && typeof l === 'object' ? [{ label: str((l as Record<string, unknown>).label, MAX_LABEL), link: str((l as Record<string, unknown>).link, MAX_LINK) }] : [],
     );
     const still = Math.round(Number(s.still));
-    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0, ...(isColor(s.color) ? { color: s.color } : {}), ...(isColor(s.ink) ? { ink: s.ink } : {}) });
+    const videos = (Array.isArray(s.videos) ? s.videos.slice(0, MAX_MORE_VIDEOS) : []).flatMap((l): SectionLink[] =>
+      l && typeof l === 'object' ? [{ label: str((l as Record<string, unknown>).label, MAX_LABEL), link: str((l as Record<string, unknown>).link, MAX_LINK) }] : [],
+    );
+    const videoName = str(s.videoName, MAX_LABEL);
+    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0, ...(isColor(s.color) ? { color: s.color } : {}), ...(isColor(s.ink) ? { ink: s.ink } : {}), ...(videoName ? { videoName } : {}), ...(videos.length ? { videos } : {}) });
   }
   return out;
 }
