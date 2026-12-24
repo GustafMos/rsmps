@@ -31,6 +31,7 @@ export default defineNode({
     second: { type: 'image', label: 'Second picture' },
     secondDepth: { type: 'image', label: 'Second depth', visibleIf: (p) => p.__advanced === true || p.__expanded === true },
     push: { type: 'image', label: 'Push map' },
+    behind: { type: 'image', label: 'Behind', visibleIf: (p) => p.__advanced === true || p.__expanded === true },
   },
   outputs: {
     image: { type: 'image', label: 'Image' },
@@ -51,6 +52,7 @@ export default defineNode({
     forms: { advanced: true, type: 'number', default: 0.08, min: -0.2, max: 0.3, step: 0.01, label: 'Formed at' },
     sharp: { advanced: true, type: 'number', default: 0.27, min: 0.1, max: 0.45, step: 0.01, label: 'Sharp at' },
     leaves: { advanced: true, type: 'number', default: 0.77, min: 0.55, max: 0.8, step: 0.01, label: 'Leaves at' },
+    gathered: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Gathered', hint: 'Below 1 the shape has not fully formed yet. Ramp it up to make the first picture gather out of particles.' },
     secondBy: {
       advanced: true,
       type: 'enum',
@@ -79,7 +81,11 @@ export default defineNode({
     const progress = Math.min(1, Math.max(-0.4, num(p.progress, 0.2)));
     // nothing of it shows (the picture waiting behind the one on screen): nothing is prepared for it
     const seen = moment(progress, times);
-    if (seen.form <= 0 || seen.alpha <= 0) return drawNothing(ctx.gpu, size, ctx.wants('depth'));
+    const behind = ctx.in.behind ?? null;
+    if (seen.form <= 0 || seen.alpha <= 0) {
+      const empty = drawNothing(ctx.gpu, size, ctx.wants('depth'));
+      return behind ? { image: behind, depth: empty.depth } : empty;
+    }
     const first = made(picture, depth, key('image'), key('depth'));
     const two = ctx.in.second ?? null;
     // a second picture of another shape would be stretched: it is left out
@@ -91,7 +97,7 @@ export default defineNode({
     const out = drawFlight(
       ctx.gpu,
       size,
-      { first, second, push: ctx.in.push ?? null, aspect: picture.width / picture.height },
+      { first, second, push: ctx.in.push ?? null, behind, aspect: picture.width / picture.height },
       {
         progress,
         lookX: Math.min(1.5, Math.max(-1.5, num(p.lookX, 0))),
@@ -109,6 +115,7 @@ export default defineNode({
         loopSeconds: ctx.time.loopSeconds,
         sway,
         light: lightDevice(),
+        gathered: clamp01(num(p.gathered, 1)),
       },
       ctx.wants('depth'),
     );
