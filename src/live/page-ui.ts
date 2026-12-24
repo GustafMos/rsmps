@@ -341,6 +341,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const count = sections || works.length;
     const middle = Math.round(position - (stepAt ?? 0.5));
     section = count > 0 ? ((middle % count) + count) % count : 0;
+    // at the very top, every time round
+    root.classList.toggle('pl-begin', stepAt === undefined && (count > 0 ? ((position % count) + count) % count : position) < 0.15);
     setSmall(top ? started : !w.intro || root.classList.contains('pl-corner'));
     if (cfg.when === 'always') Object.assign(w, { section: front ? w.section : section, shown: !w.intro });
     if (cfg.when === 'ahead') Object.assign(w, { section: Math.max(0, ahead), shown: ahead >= 0 });

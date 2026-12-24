@@ -142,7 +142,17 @@ const FALLING = `.pl.pl-btn-falling.pl-btn-falling ${KEY} { --r: -4deg; display:
 .pl.pl-btn-falling.pl-btn-falling ${BIG} { font-size: calc(48px * var(--pl-size)); min-height: 64px; }
 .pl.pl-btn-falling .pl-nav::before { display: none; }
 .pl.ui.pl-btn-falling .pl-nav { gap: 18px; padding-right: 4px; }
-@container (max-width: 700px) { .pl.pl-btn-falling.pl-btn-falling .pl-nav a { font-size: 23px; } }
+@container (max-width: 700px) { .pl.pl-btn-falling.pl-btn-falling .pl-nav a { font-size: 23px; }  }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-me h1 { font: 400 22px/1.12 var(--pl-font); letter-spacing: normal; text-transform: none; color: #ffd21a; -webkit-text-stroke: 0.14em #5c0903; paint-order: stroke fill; text-shadow: 0.05em 0.07em 0 #c01c0d, 0.1em 0.14em 0 #c01c0d; white-space: nowrap; }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-me h1 span { display: inline; font: inherit; padding: 0; letter-spacing: inherit; text-transform: none; }
+.pl.ui.pl-btn-falling .pl-me { transition: opacity 0.3s, visibility 0.3s; }
+.pl.ui.pl-btn-falling.pl-begin:not(.pl-open) .pl-me { opacity: 0; visibility: hidden; }
+@container (max-width: 700px) { .pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-me h1 { font-size: 18px; white-space: normal; width: min-content; min-width: 7.6em; } }
+.pl.ui.pl-btn-falling .pl-cap::before { display: none; }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling.pl-btn-falling:not(.pl-open) .pl-nav { flex-wrap: nowrap; max-width: none; }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-hint { left: 0; right: 0; width: auto; text-align: center; bottom: calc(84px + env(safe-area-inset-bottom)); font-style: normal; font-weight: 700; }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-cap h2 { font-family: var(--pl-font); font-size: calc(clamp(32px, 6cqi, 84px) * var(--pl-size)); line-height: 1; font-weight: 900; color: #ffd21a; -webkit-text-stroke: 0.09em #06212f; paint-order: stroke fill; text-shadow: 0 0.03em 0 #b3180d, 0 0.06em 0 #b3180d, 0 0.09em 0 #b3180d, 0 0.12em 0 #b3180d, 0 0.2em 0.25em rgb(0 0 0 / 0.45); }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-cap p { font-size: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; color: #fff; font-weight: 700; text-shadow: 0 0 2px #06212f, 0 0 6px #06212f, 0 0 12px #06212f; }
 `;
 
 /** Words with two faces: italic on a thin rule, turning round to come back upright and bold. */

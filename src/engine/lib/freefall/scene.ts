@@ -3,12 +3,17 @@
  * D being how far the figure has fallen. Pure and the same for the same numbers.
  */
 import type { Spot } from '../../types';
+import { flyOn, kickFigure, knock, lifeStep, moveFigure, stepFilm, type Life, type LiveIn } from './life';
 import type { Sky } from './looks';
 
 export type V3 = [number, number, number];
 /** Metres of fall for each project, and where the figure is at Position 0. */
 export const SLOT = 17;
 const LEAD = 9;
+/** With the opening scene: he has barely begun to fall, so a project's words belong to the picture ahead. */
+const OPENING = 2.5;
+/** With Full world: how many flakes of foil each sky has for one project, and their sizes. */
+const FOIL: Record<string, [number, number, number]> = { blue: [30, 0.1, 0.28], pink: [22, 0.12, 0.3], candy: [0, 0, 0], red: [50, 0.3, 1.1], thermal: [0, 0, 0], sea: [45, 0.15, 0.6], space: [0, 0, 0], spiral: [60, 0.15, 0.55] };
 /** A project's pictures hang from this depth on, this far apart. */
 const FIRST = 15;
 const APART = 3.4;
@@ -36,15 +41,36 @@ export interface Placed {
   x: number;
   z: number;
   h: number;
+  /** Flies across: metres sideways for each metre fallen, and the metres before its spot at which it is in the middle. */
+  fly?: number;
+  from?: number;
+  /** Turns, radians a second. */
+  spin?: number;
+  /** Keeps pace with him for this many projects either side of its spot. */
+  keep?: number;
+  /** A huge face waiting below, whose mouth opens as he drops in. */
+  mouth?: boolean;
 }
 
-/** Lines "number position x z height", numbers from 1. */
+/** Lines "number position x z height", numbers from 1, then words: fly=2.4,19 spin=.1 keep=1.5 mouth. */
 export function parsePlaced(text: string): Placed[] {
   return text
     .split('\n')
-    .map((l) => l.trim().split(/[\s,]+/).map(Number))
-    .filter((v) => v.length >= 5 && v.every(Number.isFinite))
-    .map(([thing, at, x, z, h]) => ({ thing: Math.round(thing) - 1, at, x, z, h }));
+    .map((l) => l.trim().split(/\s+/))
+    .map((words) => ({ v: words.filter((w) => !/^[a-z]/i.test(w)).join(' ').split(/[\s,]+/).filter(Boolean).map(Number), words: words.filter((w) => /^[a-z]/i.test(w)) }))
+    .filter(({ v }) => v.length >= 5 && v.every(Number.isFinite))
+    .map(({ v: [thing, at, x, z, h], words }) => {
+      const out: Placed = { thing: Math.round(thing) - 1, at, x, z, h };
+      for (const word of words) {
+        const [name, value = ''] = word.toLowerCase().split('=');
+        const [a, b] = value.split(',').map(Number);
+        if (name === 'fly' && a) Object.assign(out, { fly: a, from: b || 0 });
+        else if (name === 'spin' && a) out.spin = a;
+        else if (name === 'keep') out.keep = a || 1;
+        else if (name === 'mouth') out.mouth = true;
+      }
+      return out;
+    });
 }
 
 export interface FallInput {
@@ -76,6 +102,14 @@ export interface FallInput {
   confetti: number;
   phase: number;
   loopSeconds: number;
+  /** -1..1 where the visitor has steered to; on a live page he follows it with weight. */
+  lane?: number;
+  /** The opening scene: a huge figure that shrinks as the fall begins, and places for a title and a line of words. */
+  intro?: boolean;
+  /** A fuller world: foil by sky, more cut-outs that turn, clouds that drift. */
+  lively?: boolean;
+  /** Only on a live page: what was remembered, and the visitor's taps. */
+  live?: LiveIn;
 }
 
 export interface Camera {
@@ -102,6 +136,8 @@ export interface Screen {
   fade: number;
   rel: number;
   opened: boolean;
+  /** Shows this picture of the project: one flying off after the picture changed. */
+  show?: number;
 }
 
 export interface Sprite {
@@ -123,6 +159,8 @@ export interface Actor {
   m: number[];
   alpha: number;
   rel: number;
+  /** How far a face's mouth is open. */
+  mouth?: number;
 }
 
 export interface Air {
@@ -151,6 +189,14 @@ export interface Fall {
   figure: Figure;
   ghosts: Figure[];
   portrait: boolean;
+  /** What to remember for the next step, live only. */
+  life: Life | null;
+  /** 0..1 round the loop for the small motions, and where the arms are. */
+  phase: number;
+  beat: number | null;
+  /** The opening scene: where the title stands (metres a picture pixel) and the line of words, if in sight. */
+  title: { at: V3; pixel: number; right: V3; up: V3 } | null;
+  tag: { at: V3; pixel: number; alpha: number; right: V3; up: V3 } | null;
 }
 
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -222,7 +268,9 @@ export function fallScene(o: FallInput): Fall {
   };
 
   /* how far fallen: by Position, and on the way to an opened project's pictures */
-  const flown = (at + (o.fall ? o.phase : 0)) * SLOT + LEAD;
+  const opening = !!o.intro && !o.fall;
+  const lead = opening ? OPENING : LEAD;
+  const flown = (at + (o.fall ? o.phase : 0)) * SLOT + lead;
   let D = flown;
   const openJ = o.fall ? Math.floor((flown - LEAD) / SLOT) : openItem;
   if (open > 0) {
@@ -232,6 +280,14 @@ export function fallScene(o: FallInput): Fall {
   const rel = (depth: number) => mod(depth - D + period / 2, period) - period / 2;
   const v = o.speed * SLOT;
   const fast = Math.min(Math.abs(v), 30) * (1 - open);
+  const stepped = o.live ? lifeStep(o.live, open, D) : null;
+  const life = stepped?.life ?? null;
+  const last = o.live?.last ?? null;
+  /** How far he fell since the last step. */
+  const went = last ? mod(D - last.D + period / 2, period) - period / 2 : 0;
+  const phase = life ? mod(life.time / Math.max(1, o.loopSeconds), 1) : o.phase;
+  /** 1 at the very top, 0 once he has fallen 9 metres. */
+  const top = opening ? 1 - smooth(0, 9, Math.abs(rel(lead))) : 0;
 
   /* the air: each project's sky, melting over the change */
   const air0 = D + 8;
@@ -246,24 +302,31 @@ export function fallScene(o: FallInput): Fall {
   const windAlpha = mix(A.wind, B.wind, t);
 
   /* the figure */
-  const a = o.phase * TAU;
+  const a = phase * TAU;
   /** Whole turns a loop for something of `rate` radians a second. */
   const turns = (rate: number) => a * Math.max(1, Math.round((rate * o.loopSeconds) / TAU));
   const lim = portrait ? 1.9 : 4.6;
   const nearJ = Math.round((D + 6 - FIRST) / SLOT);
   const nearSide = mod(itemOf(nearJ), 2) ? -1 : 1;
-  const wander = (Math.sin(turns(0.53)) * 0.25 - nearSide * (portrait ? 0.35 : 0.9)) * (1 - Math.abs(o.pointerX));
+  const steer = clamp(o.pointerX + (o.lane ?? 0), -1, 1);
+  const wander = (Math.sin(life ? life.time * 0.53 : turns(0.53)) * 0.25 - nearSide * (portrait ? 0.35 : 0.9)) * (1 - Math.abs(steer)) * (opening ? smooth(0, 4, Math.abs(rel(lead))) : 1);
   const kick = clamp(o.kick || 0, 0, 1) * (1 - open);
-  const kickSide = o.pointerX > 0 ? -1 : 1;
-  const manX = o.pointerX * lim + wander + kickSide * kick * 0.7;
-  const rot = Math.sin(turns(0.8)) * 0.13 + Math.sin(turns(1.9)) * 0.05 - o.pointerX * 0.12 + kickSide * kick * (0.45 + Math.sin(turns(11)) * 0.15);
+  const kickSide = steer > 0 ? -1 : 1;
+  const swing = Math.sin(turns(0.8)) * 0.13 + Math.sin(turns(1.9)) * 0.05;
+  let tapDir = 0;
+  if (life && stepped) {
+    if (stepped.tapped && open === 0) tapDir = kickFigure(life, o.live!.tapX);
+    moveFigure(life, steer * lim + wander, swing * (opening ? smooth(0, 3, Math.abs(rel(lead)) + life.time * 0.4) : 1), fast, stepped.dt, stepped.sdt);
+  }
+  const manX = (life ? life.x : steer * lim + wander) + kickSide * kick * 0.7;
+  const rot = (life ? life.rot : swing - steer * 0.12) + kickSide * kick * (0.45 + Math.sin(turns(11)) * 0.15);
 
   /* camera: slow sway, leaning with the figure; an opened project swings it round to the picture */
   const home: V3 = [0, Math.sin(PITCH) * DIST, Math.cos(PITCH) * DIST];
   let forward = norm([-home[0], -home[1], -home[2]]);
   let right = norm(cross(forward, [0, 1, 0]));
   let up = cross(right, forward);
-  const roll = Math.sin(turns(0.31)) * 0.018 - o.pointerX * 0.02;
+  const roll = Math.sin(turns(0.31)) * 0.018 - (life ? life.vx * 0.012 : steer * 0.02);
   [right, up] = [
     [right[0] * Math.cos(roll) + up[0] * Math.sin(roll), right[1] * Math.cos(roll) + up[1] * Math.sin(roll), right[2] * Math.cos(roll) + up[2] * Math.sin(roll)],
     [up[0] * Math.cos(roll) - right[0] * Math.sin(roll), up[1] * Math.cos(roll) - right[1] * Math.sin(roll), up[2] * Math.cos(roll) - right[2] * Math.sin(roll)],
@@ -286,7 +349,11 @@ export function fallScene(o: FallInput): Fall {
       const depth = FIRST + j * SLOT + k * APART;
       const r = depth - D;
       const opened = open > 0.4 && j === openJ && k === 0;
-      if (r > 34 || r < -4.5 || (open > 0.5 && !opened)) continue;
+      const key = `${mod(j, Math.round(period / SLOT))}:${k}`;
+      const was = last?.films[key];
+      if (r > 34 || r < (was?.broken ? -12 : -4.5) || (open > 0.5 && !opened)) continue;
+      // (under the opening scene nothing he has passed is there)
+      if (opening && Math.abs(rel(lead)) < 6 && rel(FIRST + j * SLOT) < 10) continue;
       const px = s * (portrait ? 0.9 - k * 0.7 : 3.9 + (k - 1) * 1.1) + Math.sin(turns(0.7) + item) * 0.1;
       const p: V3 = [px, -r, -0.9 + k * 0.2];
       const yaw = -s * 0.14 + (k - 1) * 0.06 + Math.sin(turns(0.6) + k * 2 + item) * 0.06;
@@ -294,17 +361,47 @@ export function fallScene(o: FallInput): Fall {
       const [x, y, z] = axes(-PITCH + 0.12, yaw, lean);
       // he goes through the ones in his way: they fly apart as he passes
       const inWay = Math.abs(manX - px) < w * 0.55 + 0.5;
-      const broken = !opened && open === 0 && inWay && r < 0.7 ? (0.7 - r) * 0.42 : 0;
-      screens.push({ item, k, m: rows(x, y, z, p), w, h, curve: ((0.45 * w) / 6) * (opened ? 1 - open * 0.7 : 1), broken, hit: [clamp(manX - px, -w / 2, w / 2), (hash(j, k) - 0.5) * 0.4], fade: opened || broken ? 1 : smooth(-4.5, -0.5, r), rel: r, opened });
+      let broken = !opened && open === 0 && inWay && r < 0.7 ? (0.7 - r) * 0.42 : 0;
+      let hit: [number, number] = [clamp(manX - px, -w / 2, w / 2), (hash(j, k) - 0.5) * 0.4];
+      if (life && stepped) {
+        if (open > 0) {
+          if (was) life.films[key] = was;
+        } else {
+          const step = stepFilm(was, { rel: r, prevRel: r + went, inWay, hit, dt: stepped.dt, sdt: stepped.sdt });
+          if (step.film.broken || step.film.t > 0) life.films[key] = step.film;
+          if (step.hitNow) {
+            life.shake = Math.max(life.shake, 0.8);
+            life.vr += s * (1.5 + 1.5 * hash(j, k + 3));
+            life.flail = 2.5;
+          }
+          broken = step.film.t;
+          if (broken) hit = step.film.hit;
+        }
+        if (opened) broken = 0;
+      }
+      const curve = ((0.45 * w) / 6) * (opened ? 1 - open * 0.7 : 1);
+      screens.push({ item, k, m: rows(x, y, z, p), w, h, curve, broken, hit, fade: opened || broken ? 1 : smooth(-4.5, -0.5, r), rel: r, opened });
+      // an open project's picture changed: the old one flies apart over the new
+      if (opened && life) {
+        const now = Math.round(o.live!.picture);
+        life.shown = { item, k: now };
+        const old = last?.shown;
+        const flying = old && old.item === item && old.k !== now && mod(old.k - now, Math.max(1, count)) !== 0 ? { item, k: old.k, t: 0, hit: [(hash(now, 1) - 0.5) * w * 0.4, (hash(now, 2) - 0.5) * 0.4] as [number, number] } : (last?.fly ?? null);
+        if (flying && flying.item === item && flying.t < 2.2) {
+          // (by the real clock: the world nearly stands)
+          life.fly = { ...flying, t: flying.t + stepped!.dt };
+          screens.push({ item, k, show: flying.k, m: rows(x, y, z, add(p, z, 0.02)), w, h, curve, broken: life.fly.t, hit: flying.hit, fade: 1, rel: r - 0.01, opened });
+        }
+      }
       if (j === openJ && k === 0 && open > 0) openScreen = { x, y, z, p, w, h };
     }
   }
   screens.sort((p, q) => q.rel - p.rel);
 
   // the camera shakes on a kick and as he smashes through a picture
-  const smash = screens.reduce((m, s) => (s.broken > 0 && s.broken < 0.6 ? Math.max(m, (1 - s.broken / 0.6) * 0.8) : m), 0);
+  const smash = life ? life.shake : screens.reduce((m, s) => (s.broken > 0 && s.broken < 0.6 ? Math.max(m, (1 - s.broken / 0.6) * 0.8) : m), 0);
   const shake = Math.max(smash, kick * 0.7) * (1 - open);
-  if (shake > 0) eye = add(eye, [Math.sin(turns(57)) * shake * 0.16, Math.sin(turns(71)) * shake * 0.13, 0]);
+  if (shake > 0) eye = add(eye, [Math.sin(life ? life.time * 57 : turns(57)) * shake * (life ? 0.12 : 0.16), Math.sin(life ? life.time * 71 : turns(71)) * shake * (life ? 0.1 : 0.13), 0]);
   if (openScreen) {
     const e = smooth(0, 1, open);
     const th = Math.tan((fov * Math.PI) / 360);
@@ -324,7 +421,9 @@ export function fallScene(o: FallInput): Fall {
   const down = project(makeCamera(home, homeR, homeU, homeF, fov, aspect, [0, -(0.5 - centreY) * 2]), [home[0], home[1] - 1000, home[2]]);
   const vanish: [number, number] = down ? [down[0], 1 - down[1]] : [0.5, 0.1];
   const figureAt = (x: number, turn: number, lift: number, deep: number, alpha: number, tint: Figure['tint']): Figure => {
-    const mh = unitH * (portrait ? 0.25 : 0.39);
+    // at the top he is huge, low and right of the middle, under the title
+    const huge = portrait ? (0.92 * aspect * unitH * 900) / 859 : Math.min(0.62, 0.58 * aspect) * unitH;
+    const mh = mix(unitH * (portrait ? 0.25 : 0.39), huge, top);
     const mw = mh * o.figureAspect;
     const stretch = 1 + Math.min(fast * 0.012, 0.28);
     const angle = 0.63 + turn;
@@ -332,7 +431,8 @@ export function fallScene(o: FallInput): Fall {
     let ax: V3 = [homeR[0] * c + homeU[0] * s, homeR[1] * c + homeU[1] * s, homeR[2] * c + homeU[2] * s];
     let ay: V3 = [homeU[0] * c - homeR[0] * s, homeU[1] * c - homeR[1] * s, homeU[2] * c - homeR[2] * s];
     let az: V3 = [-homeF[0], -homeF[1], -homeF[2]];
-    let p: V3 = add(add([x, 0, 0], homeU, unitH * (portrait ? 0.08 : 0.05) + Math.sin(turns(1.4)) * 0.12 + lift), homeF, deep);
+    let p: V3 = add(add([x, 0, 0], homeU, (unitH * (portrait ? 0.08 : 0.05) + Math.sin(turns(1.4)) * 0.12) * (1 - top) + lift), homeF, deep);
+    if (top) p = add(add(p, homeR, (portrait ? 0.04 : 0.06) * aspect * unitH * top), homeU, -(portrait ? 0.17 : 0.19) * unitH * top);
     let size = 1;
     if (openScreen && open > 0) {
       const to = add(add(add(openScreen.p, openScreen.x, openScreen.w * (portrait ? 0.33 : 0.38)), openScreen.y, openScreen.h * (portrait ? 0.62 : 0.36)), openScreen.z, 0.7);
@@ -346,15 +446,15 @@ export function fallScene(o: FallInput): Fall {
       az = norm(lerp3(az, openScreen.z, open));
     }
     const k = size / Math.sqrt(stretch);
-    return { m: rows([ax[0] * mw * k, ax[1] * mw * k, ax[2] * mw * k], [ay[0] * mh * size * stretch, ay[1] * mh * size * stretch, ay[2] * mh * size * stretch], [az[0] * mh, az[1] * mh, az[2] * mh], p), alpha, flail: Math.min(0.85 + fast * 0.09, 2.6), tint };
+    return { m: rows([ax[0] * mw * k, ax[1] * mw * k, ax[2] * mw * k], [ay[0] * mh * size * stretch, ay[1] * mh * size * stretch, ay[2] * mh * size * stretch], [az[0] * mh, az[1] * mh, az[2] * mh], p), alpha, flail: Math.min(life ? life.flail : 0.85 + fast * 0.09, 2.6), tint };
   };
   const figure = figureAt(manX, rot, 0, 0, 1, [0, 0, 0, 0]);
   figure.flail = Math.min(2.6, figure.flail + kick * 1.6);
-  const trail = clamp((fast - 2.5) / 12, 0, 1) * (1 - open);
+  const trail = clamp((fast - 2.5) / 12 + (life ? Math.abs(life.vx) * 0.04 - 0.05 : 0), 0, 1) * (1 - open);
   const ghosts: Figure[] = [];
   if (trail > 0.02) {
     const tints: Figure['tint'][] = [[1, 0.85, 0.2, 0.55], [1, 0.45, 0.1, 0.4], [1, 0.2, 0.1, 0.25]];
-    tints.forEach((tint, i) => ghosts.push(figureAt(manX - o.pointerX * 0.2 * (i + 1), rot * (1 + 0.3 * (i + 1)), Math.sign(v || 1) * (i + 1) * Math.min(fast * 0.045, 0.7) * trail, 0.12 * (i + 1), trail * (0.55 - i * 0.14), tint)));
+    tints.forEach((tint, i) => ghosts.push(figureAt(manX - (life ? life.vx * 0.09 : steer * 0.2) * (i + 1), rot * (1 + 0.3 * (i + 1)), Math.sign(v || 1) * (i + 1) * Math.min(fast * 0.045, 0.7) * trail, 0.12 * (i + 1), trail * (0.55 - i * 0.14), tint)));
   }
 
   /* things flying up past the camera */
@@ -366,13 +466,15 @@ export function fallScene(o: FallInput): Fall {
   const travelled = (o.fall ? here * SLOT : mod(o.position, n) * SLOT) + (D - flown);
   /** Metres gone for something repeating every `per`, `f` times as fast as the fall: whole repeats over the road and the loop. */
   const gone = (per: number, f: number) => (travelled * Math.max(1, Math.round((length * f) / per)) * per) / length + (o.fall ? o.phase * per * Math.max(1, Math.round((SLOT * f) / per)) : 0);
+  /** Clouds move on by themselves on a live page. */
+  const drift = life && o.lively ? life.time * 0.25 : 0;
   const white: V3 = [1, 1, 1];
   const clouds = Math.round(34 * o.clouds);
   for (let i = 0; i < clouds; i++) {
     const h = (k: number) => hash(i + 1, k);
     const angle = h(1) * TAU;
     const radius = 5.5 + h(2) * 11.5;
-    const r = mod((i / 34) * 58 + h(3) * 3 - gone(58, 1), 58) - 12;
+    const r = mod((i / 34) * 58 + h(3) * 3 - gone(58, 1) - drift, 58) - 12;
     const size = 2.2 + h(4) * 5.3;
     const x = Math.cos(angle) * radius * mix(0.55, 1, side);
     const p: V3 = [x, -r, Math.sin(angle) * radius * 0.8 - 2];
@@ -383,7 +485,7 @@ export function fallScene(o: FallInput): Fall {
   for (let i = 0; i < Math.round(12 * o.clouds); i++) {
     const h = (k: number) => hash(i + 71, k);
     const s = i & 1 ? 1 : -1;
-    const r = mod((i / 12) * 44 - gone(44, 1.35), 44) - 12;
+    const r = mod((i / 12) * 44 - gone(44, 1.35) - drift, 44) - 12;
     const size = 2.4 + h(1) * 2;
     const p: V3 = [s * (3.6 + h(2) * 3.9) * mix(0.55, 1, side), -r, -1 + h(3) * 5];
     const depth = dot(add(p, camera.eye, -1), camera.forward);
@@ -395,7 +497,7 @@ export function fallScene(o: FallInput): Fall {
     const h = (k: number) => hash(i + 201, k);
     const angle = h(1) * TAU;
     const radius = 2.6 + h(2) * 8.4;
-    const r = mod(h(3) * 36 - gone(36, 1.7) - o.phase * 36 * windCycles, 36) - 9;
+    const r = mod(h(3) * 36 - gone(36, 1.7) - phase * 36 * windCycles, 36) - 9;
     const p: V3 = [Math.cos(angle) * radius * mix(0.5, 1, side), -r, Math.sin(angle) * radius * 0.7];
     const depth = dot(add(p, camera.eye, -1), camera.forward);
     const fade = smooth(1, 5, depth) * smooth(27, 14, r) * windAlpha * (1 - open);
@@ -421,8 +523,9 @@ export function fallScene(o: FallInput): Fall {
       }
     };
     const spin = (h: (k: number) => number, k: number, rate: number) => h(k) * TAU + turns(rate) * (h(k + 1) < 0.5 ? -1 : 1);
-    each(Math.round(32 * o.confetti), 1000, (h, _r, p, fade) => {
-      const size = (0.1 + h(4) * h(4) * 0.42) * mix(0.72, 1, side);
+    const [many, small, big] = (o.lively && FOIL[sky.id]) || [32, 0.1, 0.52];
+    each(Math.round(many * o.confetti), 1000, (h, _r, p, fade) => {
+      const size = (small + h(4) * h(4) * (big - small)) * mix(0.72, 1, side);
       const c = lerp3(hex(sky.c1), hex(sky.c2), h(5) * h(5));
       put(mid, 'flake', p, 1, size * 0.6, size, spin(h, 6, 1.6), fade, c, h(8) * TAU + turns(1 + h(9) * 2));
     }, 3, 11);
@@ -432,10 +535,10 @@ export function fallScene(o: FallInput): Fall {
     const which = o.things.length ? o.thingsAt(item) : null;
     if (which) {
       const list = which.length ? which : o.things.map((_, i) => i);
-      each(Math.min(18, list.length * 5), 3000, (h, _r, p, fade) => {
+      each(o.lively ? Math.min(29, list.length * 8) : Math.min(18, list.length * 5), 3000, (h, _r, p, fade) => {
         const thing = list[Math.floor(h(9) * list.length)];
         const size = (1 + h(4) * 1.5) * mix(0.72, 1, side);
-        put(mid, String(thing), p, 0, size * o.things[thing], size, h(5) * 0.8 - 0.4 + Math.sin(turns(0.7) + h(6) * 9) * 0.5, fade, white);
+        put(mid, String(thing), p, 0, size * o.things[thing], size, o.lively ? h(6) * TAU + (life ? life.time * (0.25 + h(7) * 0.65) : turns(0.25 + h(7) * 0.65)) * (h(8) < 0.5 ? -1 : 1) : h(5) * 0.8 - 0.4 + Math.sin(turns(0.7) + h(6) * 9) * 0.5, fade, white);
       }, 2.8, 11);
     }
   }
@@ -445,46 +548,119 @@ export function fallScene(o: FallInput): Fall {
 
   /* things placed by hand */
   const actors: Actor[] = [];
-  for (const p of o.placed) {
-    if (!o.things[p.thing] || open > 0.5) continue;
-    const r = rel(p.at * SLOT + LEAD);
-    if (r > 40 || r < -12) continue;
+  const clock = life ? life.time : phase * o.loopSeconds;
+  o.placed.forEach((p, index) => {
+    if (!o.things[p.thing] || open > 0.5) return;
+    const depth0 = p.at * SLOT + lead;
+    let r = rel(depth0);
+    // (what he has already passed is not there under the opening scene)
+    let alpha = opening && r < 0 && Math.abs(rel(lead)) < 12 ? smooth(6, 12, Math.abs(rel(lead))) : 1;
+    if (alpha < 0.01) return;
     const sc = portrait ? 0.72 : 1;
-    let x = p.x * (portrait ? 0.5 : 1);
-    let lift = 0;
-    let spin = Math.sin(turns(0.5) + p.at * 6) * 0.09;
-    // knocked away when he comes past
-    if (r < 1.3 && Math.abs(x - manX) < p.h * 0.26 + unitH * 0.1) {
-      const k = 1.3 - r;
-      const s = x > manX ? 1 : -1;
-      x += s * k * 1.6;
-      lift = k * 0.5;
-      spin -= s * k * 0.8;
+    let size = p.h * sc;
+    if (p.keep) {
+      const off = -r;
+      if (Math.abs(off) > p.keep * SLOT) return;
+      alpha *= smooth(p.keep * SLOT, p.keep * SLOT - 6, Math.abs(off));
+      r = off * -0.18 + 3 + Math.sin(clock * 0.9) * 1.2;
     }
-    // swatted by a kick
-    if (kick > 0 && Math.abs(r - 6) < 9) {
-      const s = x > manX ? 1 : -1;
-      x += s * kick * 1.4;
-      spin -= s * kick * 0.7;
+    if (r > 40 || r < -12 || (p.mouth && (r > 30 || r < -1.2))) return;
+    let x = p.x * (portrait ? 0.5 : 1);
+    let y = -r;
+    let z = p.z;
+    let spin = p.mouth ? 0 : Math.sin(turns(0.5) + p.at * 6) * 0.09 + (p.spin ? clock * p.spin : 0);
+    let mouth: number | undefined;
+    if (p.fly) {
+      x = clamp(-(r - (p.from ?? 0)) * p.fly * (portrait ? 0.5 : 1), -40, 40) + Math.sin(clock * 0.4) * 0.6;
+      y = -r * 0.8;
+      spin -= p.fly * 0.02;
+    }
+    if (p.mouth) {
+      size = p.h * (portrait ? 17 / 24 : 1);
+      x = -0.05 * size * o.things[p.thing] + manX * 0.4;
+      y = -r - 0.3;
+      z = -0.14 * size;
+      mouth = mix(0.085, 1.3, smooth(7.5, -0.6, r) ** 2);
+    }
+    const loose = !p.fly && !p.mouth;
+    if (life && stepped) {
+      const was = r > 36 ? undefined : last?.things[index];
+      let k = was ? flyOn(was, stepped.sdt) : undefined;
+      if (loose && !k) {
+        const by = x > manX ? 1 : -1;
+        if (Math.abs(r) < 1.3 && Math.abs(x - manX) < p.h * 0.26 + unitH * 0.08) {
+          k = knock(index, life.time, by);
+          life.shake = Math.max(life.shake, 0.45);
+          life.vx -= by * 3.5;
+          life.vr += by * 4;
+          life.flail = 2.2;
+        } else if (tapDir) {
+          // swatted: only what is under the finger
+          const at2 = project(camera, [x, y, z]);
+          const deep = dot(add([x, y, z], camera.eye, -1), camera.forward);
+          if (at2 && deep > 0 && Math.hypot((at2[0] * 2 - 1 - o.live!.tapX) * aspect, 1 - at2[1] * 2 - o.live!.tapY) / 2 < (size * 0.45) / (2 * deep * Math.tan((fov * Math.PI) / 360))) k = knock(index, life.time, tapDir);
+        }
+      }
+      if (k) {
+        life.things[index] = k;
+        x += k.ox;
+        y += k.oy;
+        spin += k.r;
+      }
+    } else if (loose && !p.keep) {
+      // knocked away when he comes past
+      if (r < 1.3 && Math.abs(x - manX) < p.h * 0.26 + unitH * 0.1) {
+        const k = 1.3 - r;
+        const by = x > manX ? 1 : -1;
+        x += by * k * 1.6;
+        y += k * 0.5;
+        spin -= by * k * 0.8;
+      }
+      // swatted by a kick
+      if (kick > 0 && Math.abs(r - 6) < 9) {
+        const by = x > manX ? 1 : -1;
+        x += by * kick * 1.4;
+        spin -= by * kick * 0.7;
+      }
     }
     const c = Math.cos(spin);
-    const s = Math.sin(spin);
-    const w = p.h * sc * o.things[p.thing];
-    const h = p.h * sc;
-    const xAxis: V3 = [homeR[0] * c + homeU[0] * s, homeR[1] * c + homeU[1] * s, homeR[2] * c + homeU[2] * s];
-    const yAxis: V3 = [homeU[0] * c - homeR[0] * s, homeU[1] * c - homeR[1] * s, homeU[2] * c - homeR[2] * s];
-    actors.push({ thing: p.thing, m: rows([xAxis[0] * w, xAxis[1] * w, xAxis[2] * w], [yAxis[0] * h, yAxis[1] * h, yAxis[2] * h], [-homeF[0], -homeF[1], -homeF[2]], [x, -r + lift, p.z]), alpha: 1, rel: r });
-  }
+    const sn = Math.sin(spin);
+    const w = size * o.things[p.thing];
+    const xAxis: V3 = [homeR[0] * c + homeU[0] * sn, homeR[1] * c + homeU[1] * sn, homeR[2] * c + homeU[2] * sn];
+    const yAxis: V3 = [homeU[0] * c - homeR[0] * sn, homeU[1] * c - homeR[1] * sn, homeU[2] * c - homeR[2] * sn];
+    actors.push({ thing: p.thing, m: rows([xAxis[0] * w, xAxis[1] * w, xAxis[2] * w], [yAxis[0] * size, yAxis[1] * size, yAxis[2] * size], [-homeF[0], -homeF[1], -homeF[2]], [x, y, z]), alpha, rel: r, ...(mouth ? { mouth } : {}) });
+  });
   actors.sort((p, q) => q.rel - p.rel);
 
-  return { camera, air, D, vanish, screens, actors, far, mid, near, figure, ghosts, portrait };
+  /* the opening scene's words stand in the world, on planes facing the camera */
+  let title: Fall['title'] = null;
+  let tag: Fall['tag'] = null;
+  if (opening && open === 0) {
+    /** The point `dist` metres from the home camera that shows at (u, t) of the picture, t from the top. */
+    const spot = (u: number, t: number, dist: number): { at: V3; pixel: number } => {
+      const pixel = (2 * dist * Math.tan((fov * Math.PI) / 360)) / o.height;
+      return { at: add(add(add(home, homeF, dist), homeR, (u - 0.5) * o.width * pixel), homeU, (centreY - t) * o.height * pixel), pixel };
+    };
+    const gone = rel(lead);
+    if (gone > -13 && gone < 9) {
+      const s = spot(0.5, portrait ? 0.32 : 0.43, DIST * 1.55);
+      title = { at: [s.at[0], s.at[1] - gone * (gone < 0 ? 2.6 : 1.6), s.at[2]], pixel: s.pixel, right: homeR, up: homeU };
+    }
+    const alpha = smooth(2.9, 2.3, Math.abs(gone));
+    if (alpha > 0.01) {
+      const s = spot(0.5, 0.955, 3);
+      tag = { at: add(s.at, [eye[0] - home[0], 0, 0]), pixel: s.pixel, alpha, right: homeR, up: homeU };
+    }
+  }
+
+  return { camera, air, D, vanish, screens, actors, far, mid, near, figure, ghosts, portrait, life, phase, beat: life ? life.beat : null, title, tag };
 }
 
 /** The four corners of every picture hanging ahead, far ones first. */
 export function fallSpots(fall: Fall, labels: (item: number) => string): Spot[] {
   const out: Spot[] = [];
   for (const s of fall.screens) {
-    if (s.broken > 0.1 || s.fade < 0.4 || s.rel > 24) continue;
+    if (s.broken > 0.1 || s.show !== undefined || s.fade < 0.4 || s.rel > 24) continue;
     const quad: number[] = [];
     for (const [u, v] of [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
       const x = u * s.w;
