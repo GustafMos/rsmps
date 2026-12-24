@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (347)
+## Nodes that make picture (348)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -134,6 +134,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Coating](../nodes/coating.md)
+- [Disc Gallery](../nodes/disc-gallery.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)
@@ -364,7 +365,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (307)
+## Nodes that take picture (308)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -482,6 +483,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Inflated Text](../nodes/chrome-text.md)
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
+- [Disc Gallery](../nodes/disc-gallery.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)

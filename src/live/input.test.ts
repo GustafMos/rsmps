@@ -297,3 +297,26 @@ describe('things in the picture', () => {
     expect(a.run(0.1).hover).toBe(-1);
   });
 });
+
+describe('snap to section', () => {
+  const snapping = () => make({ autoFall: 0, momentum: true, snap: true, restAt: 0 });
+
+  it('a few wheel notches carry over several sections and come to rest on a whole one', () => {
+    const a = snapping();
+    for (let i = 0; i < 6; i++) a.fire('wheel', { deltaY: 100 });
+    const end = a.run(4);
+    expect(end.position).toBeGreaterThanOrEqual(3);
+    expect(end.position).toBeCloseTo(Math.round(end.position), 6);
+    expect(end.speed).toBe(0);
+  });
+
+  it('a key goes one on, a small drag falls back', () => {
+    const a = snapping();
+    a.fire('keydown', { key: 'ArrowDown' });
+    expect(a.run(3).position).toBeCloseTo(1, 4);
+    a.fire('pointerdown', { clientX: 500, clientY: 400 });
+    a.fire('pointermove', { clientX: 500, clientY: 370 });
+    a.fire('pointerup', { clientX: 500, clientY: 370, timeStamp: 600 });
+    expect(a.run(3).position).toBeCloseTo(1, 4);
+  });
+});

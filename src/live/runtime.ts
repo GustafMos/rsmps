@@ -97,6 +97,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
     step: setting<string>('moves', 'fall') === 'step',
     momentum: setting<string>('feel', 'gentle') === 'momentum',
+    snap: setting('snap', false),
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),

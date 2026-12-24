@@ -22,7 +22,12 @@ export interface InputOptions {
   step?: boolean;
   /** Falling only: the hand throws you on and it coasts back to the creep; two fingers pinch. */
   momentum?: boolean;
+  /** With momentum: a throw carries over several sections and comes to rest on the nearest one. */
+  snap?: boolean;
 }
+
+/** Snap to section: how quickly a throw slows, the fastest it goes, and how stiffly it lands. */
+const THROW = { drag: 2.7, most: 14, stiff: 6 };
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
@@ -65,6 +70,9 @@ export class Visitor {
   private vel = 0;
   private target: number | null = null;
   private idleHold = 0;
+  /** Snap to section: where it is coming to rest (null: still coasting), and how long since it was last pushed. */
+  private goal: number | null = null;
+  private idle = 1;
   private fallen = 0;
   private hang = 0;
   private speed = 0;
@@ -114,7 +122,7 @@ export class Visitor {
     private opts: InputOptions,
     private view: Window = window,
   ) {
-    this.s = opts.still || opts.step ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
+    this.s = opts.still || opts.step || opts.snap ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
     const on = (type: string, fn: (e: any) => void, passive = true) => {
       view.addEventListener(type, fn as EventListener, { passive });
       this.off.push(() => view.removeEventListener(type, fn as EventListener));
@@ -130,6 +138,7 @@ export class Visitor {
         if (this.opts.momentum) {
           // (a touchpad's pinch comes as a wheel with Ctrl)
           const raw = clamp(e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? view.innerHeight : 1), -160, 160);
+          if (this.opts.snap) return this.push(raw * (e.ctrlKey ? -0.05 : 0.034));
           return this.push(raw * (e.ctrlKey ? -0.012 : 0.0034));
         }
         const d = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? view.innerHeight : 1), -240, 240);
@@ -149,6 +158,7 @@ export class Visitor {
         const dir = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
         if (e.key === 'Home') this.jump(0);
         else if (e.key === 'End') this.jump(this.opts.sections - 1);
+        else if (this.opts.momentum && this.opts.snap && !this.opts.step && dir !== undefined) this.land(this.nearest(this.goal ?? this.s) + dir);
         else if (this.opts.momentum && !this.opts.step && dir !== undefined) this.push(dir * 0.85);
         // a key held down does not pile up steps
         else if (dir !== undefined) {
@@ -177,6 +187,7 @@ export class Visitor {
       if (this.opts.momentum && !this.opts.step && !this.sitting) {
         this.vel = 0;
         this.target = null;
+        this.goal = this.s;
       }
     });
     on('pointermove', (e: PointerEvent) => {
@@ -228,6 +239,7 @@ export class Visitor {
           this.clock = -TAPPED_HOLD;
         }
       } else if (this.opts.step) this.letGo(p, e.timeStamp);
+      else if (this.opts.momentum && this.opts.snap) this.throwTo(!tapped && e.timeStamp - p.moved < 90 ? p.v : 0);
       else if (tapped) this.tap();
       else if (this.opts.momentum && e.timeStamp - p.moved < 90) this.vel = clamp(p.v, -2.6, 2.6);
     });
@@ -245,6 +257,7 @@ export class Visitor {
       this.down = null;
       this.second = null;
       if (p && this.opts.step && !this.sitting) this.settle(this.sectionNow());
+      else if (p && this.opts.snap && this.opts.momentum && !this.sitting) this.throwTo(0);
     };
     on('pointercancel', drop);
     on('blur', drop);
@@ -261,11 +274,67 @@ export class Visitor {
 
   private push(v: number): void {
     this.acted = true;
-    const most = this.opts.momentum ? 2.6 : 1.6;
+    const most = this.opts.momentum ? (this.opts.snap ? THROW.most : 2.6) : 1.6;
+    this.goal = null;
+    this.idle = 0;
     this.vel = clamp(this.vel + v, -most, most);
     this.target = null;
     this.idleHold = v < 0 && !this.opts.momentum ? 3 : 0;
     this.frozen = false;
+  }
+
+  /** The rest point nearest to a position. */
+  private nearest(s: number): number {
+    return Math.round(s - this.opts.restAt);
+  }
+
+  /** Snap to section: go to this rest point. */
+  private land(section: number): void {
+    this.acted = true;
+    this.goal = this.bound(section + this.opts.restAt);
+    this.target = null;
+    this.frozen = false;
+    this.idle = 1;
+  }
+
+  /** Snap to section: let go with this speed, in sections per second. */
+  private throwTo(v: number): void {
+    const speed = clamp(v, -THROW.most, THROW.most);
+    const { restAt } = this.opts;
+    let n = this.nearest(this.s + speed / THROW.drag);
+    if (n === this.nearest(this.s) && Math.abs(speed) > 0.9) n = speed > 0 ? Math.ceil(this.s - restAt) : Math.floor(this.s - restAt);
+    this.vel = speed;
+    this.land(n);
+  }
+
+  /** Snap to section, one frame: coast, pick the rest point, and settle on it with a spring. */
+  private coast(dt: number): void {
+    this.idle += dt;
+    if (this.down) return;
+    for (let left = Math.min(dt, 0.25); left > 1e-6; left -= 1 / 60) {
+      const h = Math.min(left, 1 / 60);
+      if (this.goal === null) {
+        this.vel *= Math.exp(-THROW.drag * h);
+        this.s = this.bound(this.s + this.vel * h);
+        if (this.idle > 0.1) this.throwTo(this.vel);
+        continue;
+      }
+      const d = this.goal - this.s;
+      if (Math.abs(d) < 0.0015 && Math.abs(this.vel) < 0.02) {
+        this.s = this.goal;
+        this.vel = 0;
+        continue;
+      }
+      if (this.opts.still) {
+        this.s = this.goal;
+        this.vel = 0;
+      } else {
+        // far away: the speed that would arrive by itself; near: a spring
+        if (Math.abs(d) > 1) this.vel += (clamp(d * THROW.drag, -THROW.most, THROW.most) - this.vel) * (1 - Math.exp(-14 * h));
+        else this.vel += (d * THROW.stiff * THROW.stiff - this.vel * THROW.stiff * 1.7) * h;
+        this.s += this.vel * h;
+      }
+    }
   }
 
   private glide(to: number): void {
@@ -294,6 +363,7 @@ export class Visitor {
   }
 
   private jump(section: number): void {
+    if (this.opts.snap && this.opts.momentum && !this.opts.step) return this.land(section);
     if (!this.opts.step) return this.glide(section + this.opts.restAt);
     this.acted = true;
     // going round: the nearest pass of that section
@@ -305,6 +375,7 @@ export class Visitor {
   /** One section on (1) or back (-1): a key or one of the page's arrow buttons. */
   turn(dir: number): void {
     if (this.stopped || this.sitting) return;
+    if (this.opts.snap && this.opts.momentum && !this.opts.step) return this.land(this.nearest(this.goal ?? this.s) + Math.sign(dir));
     if (!this.opts.step) return this.stepTo(dir);
     this.acted = true;
     this.settle((this.way ? Math.round(this.way.to - this.opts.restAt) : this.sectionNow()) + Math.sign(dir));
@@ -372,7 +443,8 @@ export class Visitor {
 
   /** Momentum: the fall follows the finger up and down, and keeps its speed when let go. */
   private swipe(p: Press, x: number, y: number, at: number): void {
-    const ds = (p.lastY - y) / (this.view.innerHeight * 0.62);
+    // with snapping a shorter stroke goes further, and sideways counts too
+    const ds = this.opts.snap ? (p.lastY - y + p.lastX - x) / (this.view.innerHeight * 0.28) : (p.lastY - y) / (this.view.innerHeight * 0.62);
     p.lastY = y;
     p.lastX = x;
     this.s = this.bound(this.s + ds);
@@ -423,6 +495,7 @@ export class Visitor {
       v = 0;
     } else if (far) this.s = this.bound(goal - 0.35 * Math.sign(delta));
     this.sitting = { goal, v };
+    this.goal = goal;
     this.item = item;
     this.count = 0;
     this.clock = -0.4;
@@ -480,6 +553,7 @@ export class Visitor {
   /** Jump to a position (tests, links within the page). */
   goTo(position: number): void {
     this.s = this.bound(position);
+    this.goal = this.s;
     this.way = null;
     this.vel = 0;
     this.target = null;
@@ -526,6 +600,8 @@ export class Visitor {
       this.stepSide(dt);
       if (this.sitting) {
         // the spring above holds the page on the project
+      } else if (this.opts.momentum && this.opts.snap && !this.opts.step) {
+        this.coast(dt);
       } else if (this.opts.step) {
         const way = this.way;
         if (way) {
@@ -551,7 +627,7 @@ export class Visitor {
         }
         this.s += idle * dt + (still ? 0 : this.vel * dt);
       }
-      this.vel *= Math.exp(-(this.opts.momentum ? (still ? 5 : 2.1) : 3.2) * dt);
+      if (!(this.opts.momentum && this.opts.snap)) this.vel *= Math.exp(-(this.opts.momentum ? (still ? 5 : 2.1) : 3.2) * dt);
       this.s = this.bound(this.s);
       this.fallen += this.s - before;
       ph = wrap(this.s, 1);
