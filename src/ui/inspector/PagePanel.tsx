@@ -137,11 +137,18 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
           <SelectField large label="Look" value={node.params.look === 'light' ? 'light' : 'dark'} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} onChange={(v) => ed.setParam(nodeId, 'look', v)} />
           <span className="rs-page__kind">Layout</span>
           <SelectField large label="Layout" value={layout} options={[{ value: 'column', label: 'Column' }, { value: 'cover', label: 'Cover' }, { value: 'live', label: 'Live, full screen' }]} onChange={(v) => ed.setParam(nodeId, 'layout', v)} />
+          <SelectField large label="In top menu" value={node.params.inMenu === false ? 'off' : 'on'} options={[{ value: 'on', label: 'In the top menu' }, { value: 'off', label: 'Not in the menu (sub page)' }]} onChange={(v) => ed.setParam(nodeId, 'inMenu', v === 'on')} />
           {layout === 'live' && (
             <>
               <span className="rs-page__kind">Words</span>
               <SelectField large label="Text font" value={String(node.params.font ?? 'serif')} options={[{ value: 'serif', label: 'System serif' }, { value: 'sans', label: 'System sans' }, { value: 'file', label: 'Font file (add it on a computer)' }]} onChange={(v) => ed.setParam(nodeId, 'font', v)} />
               <SelectField large label="Text size" value={String(node.params.textSize ?? 1)} options={[{ value: '0.8', label: 'Small' }, { value: '1', label: 'Medium' }, { value: '1.25', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'textSize', Number(v))} />
+ <SelectField large label="Title size" value={String(node.params.titleSize ?? 1)} options={[{ value: '0.45', label: 'Small' }, { value: '0.7', label: 'Medium' }, { value: '1', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'titleSize', Number(v))} />
+              <SelectField large label="Arrows" value={node.params.arrows === true ? 'on' : 'off'} options={[{ value: 'off', label: 'No arrows' }, { value: 'on', label: 'Previous and next arrows' }]} onChange={(v) => ed.setParam(nodeId, 'arrows', v === 'on')} />
+              <span className="rs-page__kind">Open button</span>
+              <TextField large value={String(node.params.openText ?? '')} placeholder="Empty: no button" onChange={(v) => ed.setParam(nodeId, 'openText', v)} />
+              <span className="rs-page__kind">Hint</span>
+              <TextField large value={String(node.params.hint ?? '')} placeholder="Empty: no hint" onChange={(v) => ed.setParam(nodeId, 'hint', v)} />
               <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />
             </>
           )}

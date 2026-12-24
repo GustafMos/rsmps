@@ -36,6 +36,10 @@ export interface LiveData {
 }
 
 export interface LiveRun {
+  /** One section on (1) or back (-1). */
+  turn(dir: number): void;
+  /** Set when the page moves step by step: the progress at which it rests. */
+  stepAt?: number;
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
@@ -90,13 +94,14 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const visitor = new Visitor({
     sections: Math.max(1, data.sections),
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
+    step: setting<string>('moves', 'fall') === 'step',
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
     still,
   });
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;

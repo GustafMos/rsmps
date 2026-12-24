@@ -100,3 +100,75 @@ describe('the live visitor', () => {
     expect(a.run(2).position).toBeGreaterThan(at.position + 0.05);
   });
 });
+
+describe('step by step', () => {
+  const at = (over: Partial<InputOptions> = {}) => make({ step: true, restAt: 0.3, autoFall: 0.1, ...over });
+  const swipe = (a: ReturnType<typeof make>, from: [number, number], to: [number, number], ms = 200) => {
+    a.fire('pointerdown', { clientX: from[0], clientY: from[1] });
+    for (let k = 1; k <= 5; k++) a.fire('pointermove', { clientX: from[0] + ((to[0] - from[0]) * k) / 5, clientY: from[1] + ((to[1] - from[1]) * k) / 5 });
+    a.fire('pointerup', { timeStamp: ms });
+  };
+
+  it('starts at the rest point and does not move by itself', () => {
+    expect(at().run(20).position).toBe(0.3);
+  });
+
+  it('one wheel notch goes one section and is there within a second; the rest of the flick is ignored', () => {
+    const a = at();
+    a.fire('wheel', { deltaY: 100, timeStamp: 1000 });
+    for (let k = 1; k <= 30; k++) a.fire('wheel', { deltaY: 100 - k * 3, timeStamp: 1000 + k * 40 });
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+    a.fire('wheel', { deltaY: -100, timeStamp: 4000 });
+    expect(a.run(1).position).toBeCloseTo(0.3, 6);
+    a.fire('wheel', { deltaX: 100, deltaY: 2, timeStamp: 5000 });
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+  });
+
+  it('a swipe either way goes exactly one section, a tap none', () => {
+    for (const [from, to, want] of [[[800, 400], [500, 400], 1.3], [[500, 700], [500, 100], 1.3], [[200, 400], [900, 400], -0.7], [[500, 300], [500, 360], -0.7], [[500, 400], [500, 400], 0.3]] as const) {
+      const a = at();
+      swipe(a, [...from], [...to]);
+      expect(a.run(1.5).position, `${from} ${to}`).toBeCloseTo(want, 6);
+    }
+  });
+
+  it('a slow drag follows the finger and lets go to the nearest', () => {
+    const a = at();
+    a.fire('pointerdown', { clientX: 500, clientY: 600 });
+    a.fire('pointermove', { clientX: 500, clientY: 400 });
+    expect(a.run(0.1).position).toBeCloseTo(0.3 + (200 / 800) * 1.25, 6);
+    a.fire('pointerup', { timeStamp: 2000 });
+    expect(a.run(1.5).position).toBeCloseTo(0.3, 6);
+    swipe(a, [500, 700], [500, 250], 2000);
+    expect(a.run(1.5).position).toBeCloseTo(1.3, 6);
+  });
+
+  it('keys and buttons step, also while gliding; a held key does not pile up; ends stop without Loop', () => {
+    const a = at({ loop: false });
+    a.fire('keydown', { key: 'ArrowLeft' });
+    expect(a.run(1).position).toBeCloseTo(0.3, 6);
+    a.fire('keydown', { key: 'ArrowRight' });
+    a.run(0.2);
+    a.fire('keydown', { key: 'ArrowRight', repeat: true });
+    a.v.turn(1);
+    expect(a.run(1).position).toBeCloseTo(2.3, 6);
+    a.fire('keydown', { key: 'End' });
+    a.v.turn(1);
+    expect(a.run(1).position).toBeCloseTo(3.3, 6);
+    const b = at();
+    b.fire('keydown', { key: 'End' });
+    expect(b.run(1).position).toBeCloseTo(-0.7, 6);
+  });
+
+  it('a page opened mid step finishes it behind the page', () => {
+    const a = at();
+    a.v.turn(1);
+    a.run(0.3);
+    a.v.pause(true);
+    a.v.turn(1);
+    a.fire('wheel', { deltaY: 100, timeStamp: 9000 });
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+    a.v.pause(false);
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+  });
+});

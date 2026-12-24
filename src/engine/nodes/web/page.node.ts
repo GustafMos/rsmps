@@ -98,6 +98,12 @@ export default defineNode({
       visibleIf: live,
       options: [{ value: 'big', label: 'Big' }, { value: 'corner', label: 'In the corner' }],
     },
+    titleSize: { type: 'number', default: 1, min: 0.4, max: 1.5, step: 0.05, label: 'Title size', hint: 'How large the words of the current project are.', visibleIf: live },
+    lineSize: { advanced: true, type: 'number', default: 1, min: 0.6, max: 1.6, step: 0.05, label: 'Line size', hint: 'The small line under each title.', visibleIf: live },
+    arrows: { type: 'bool', default: false, label: 'Arrows', hint: 'Previous and next buttons at the bottom right.', visibleIf: live },
+    openText: { type: 'string', default: '', label: 'Open button', hint: 'Words of a button under the title that opens the project, like Open. Empty = no button.', visibleIf: live },
+    hint: { advanced: true, type: 'string', default: '', label: 'Hint', hint: 'A few words that go away after the first touch, like Swipe it. Empty = none.', visibleIf: live },
+    inMenu: { advanced: true, type: 'bool', default: true, label: 'In top menu', hint: 'For a sub page. Off: it is linked only at the end of the index and of the other sub pages.' },
     halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {

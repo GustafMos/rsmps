@@ -9,7 +9,7 @@ Turns the scroll and pointer of a web page into numbers you can wire into anythi
 1. Add it. It plays a preview by itself: Position runs through the sections once per loop.
 2. Wire Progress into Depth Flight, and Section into Media Switcher Index.
 3. Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.
-4. Auto fall, Rest at and Loop round set how the live page moves by itself.
+4. Choose Moves: Fall drifts by itself, Step by step goes one section for each swipe, wheel notch or arrow.
 
 ## In more detail
 
@@ -22,6 +22,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Preview**: Choices: By time (Runs through all sections once per loop); By hand (Holds the Position you set). Starts as By time.
 - **Position**: Starts at 0.47. Goes from 0 to 1000.
 - **Preview start** _(advanced)_: Starts at 0.1. Goes from 0 to 1000.
+- **Moves**: Choices: Fall (The live page drifts by itself and the visitor pushes it on); Step by step (The live page waits. One swipe, wheel notch, arrow key or button goes one section on). Starts as Fall.
 - **Auto fall**: On the live page: sections per second while nobody touches it. 0 = it waits. Starts at 0.1. Goes from 0 to 1.
 - **Rest at**: Progress at which the fall hangs: where your picture is sharp. Starts at 0.5. Goes from 0.1 to 0.9.
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.

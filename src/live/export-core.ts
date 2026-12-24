@@ -219,7 +219,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const { width, height } = graph.project;
   // where the live page starts (input.ts), so the still is its first frame
   const autoFall = opts.autoFall ?? Number(graph.nodes.find((n) => n.type === 'page-input')?.params.autoFall ?? registry.get('page-input')?.params.autoFall?.default ?? 0);
-  const start = autoFall > 0 ? START_POSITION : 0;
+  const moves = pageInput?.params.moves ?? 'fall';
+  const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
+  const start = moves === 'step' ? restAt : autoFall > 0 ? START_POSITION : 0;
   const first: Record<string, number> = { present: 1, aspect: width / height, position: start, scroll: start / sections };
   host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
   const gpu = new Gpu(env.device);

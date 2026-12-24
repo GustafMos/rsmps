@@ -15,21 +15,24 @@ const PREVIEW_SIDE = 800;
 const TICK_MS = 100;
 
 /** Where the preview's fall is at this moment: what Page Input shows in the editor. */
-function previewPosition(graph: GraphDoc, from: string | null, seconds: number): number {
+function previewPosition(graph: GraphDoc, from: string | null, seconds: number): { position: number; stepAt?: number } {
   const up = from ? upstream(graph, from).add(from) : new Set<string>();
   const input = graph.nodes.find((n) => n.type === 'page-input' && up.has(n.id));
-  if (!input) return 0;
+  if (!input) return { position: 0 };
   const p = graph.project;
   const loop = typeof p.loopLength === 'number' && p.loopLength > 0 && p.loopLength < p.duration ? p.loopLength : p.duration;
   const num = (v: unknown, d: number) => (typeof v === 'number' ? v : d);
-  return previewState({
+  const stepAt = input.params.moves === 'step' ? num(input.params.restAt, 0.5) : undefined;
+  const { position } = previewState({
     preview: input.params.preview === 'hand' ? 'hand' : 'time',
     position: num(input.params.position, 0.47),
     start: num(input.params.start, 0.1),
     sections: num(input.params.sections, 3),
     phase: loop > 0 ? (seconds % loop) / loop : 0,
     loopSeconds: loop,
-  }).position;
+    ...(stepAt === undefined ? {} : { restAt: stepAt, rest: 0.9 }),
+  });
+  return { position, stepAt };
 }
 
 /** The live layout in the viewer: the running picture with the page's words over it, the same HTML and script as the export. */
@@ -90,7 +93,8 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
       if (busy || !root || !canvas || document.hidden) return;
       const s = ed.state;
       const seconds = io.player.getState().seconds;
-      ui.current?.frame(previewPosition(s.graph, src?.node ?? null, seconds));
+      const at = previewPosition(s.graph, src?.node ?? null, seconds);
+      ui.current?.frame(at.position, undefined, at.stepAt);
       if (!src) return;
       // the picture takes the pane's shape, as the live page takes the window's
       const box = canvas.getBoundingClientRect();

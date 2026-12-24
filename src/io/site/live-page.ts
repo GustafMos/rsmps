@@ -97,6 +97,9 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string): string 
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
 }
 
+const arrow = (dir: -1 | 1, label: string): string =>
+  `<button type="button" class="pl-arrow" data-step="${dir}" aria-label="${label}"><svg viewBox="0 0 44 24" width="44" height="24" aria-hidden="true"><path d="${dir < 0 ? 'M42 12H3M13 3 3 12l10 9' : 'M2 12h39M31 3l10 9-10 9'}" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>`;
+
 /** Everything inside the page, apart from the picture. */
 export function liveBody(site: Site, words: LiveWords): string {
   const root = site.pages[0];
@@ -117,13 +120,23 @@ export function liveBody(site: Site, words: LiveWords): string {
   const rest = after.filter((b) => b !== firstMedia).map((b) => blockHtml(b, words, routes, 'h3')).join('');
   const nav = [
     ...(all.length ? ['<a href="#index">Index</a>'] : []),
-    ...site.pages.slice(1).map((p, i) => `<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`),
+    ...site.pages.slice(1).flatMap((p, i) => (p.unlisted ? [] : [`<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`])),
   ].join('');
+  // pages left out of the menu are linked at the end of the index and of the other sub pages (About)
+  const quiet = site.pages.slice(1).flatMap((p, i) => (p.unlisted ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
+  const extra = quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : '';
+  const listed = site.pages.slice(1).some((p) => !p.unlisted);
   const subs = site.pages
     .slice(1)
-    .map((p: SitePage, i) => `<article class="pl-page pl-sub" id="${routes[i]}" data-route="${routes[i]}">${p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`}${p.blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('')}</article>`)
+    .map((p: SitePage, i) => `<article class="pl-page pl-sub" id="${routes[i]}" data-route="${routes[i]}">${p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`}${p.blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('')}${p.unlisted ? '' : extra}</article>`)
     .join('');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden><h2><a href="#index"></a></h2><p></p></div><div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words)).join('')}${subs}${all.length ? indexHtml(all, words, rest) : rest}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
+  const w = root.words;
+  const go = w.open ? `<a class="pl-go" href="#index">${escapeHtml(w.open)}</a>` : '';
+  const arrows = w.arrows && all.length > 1 ? `<div class="pl-arrows" hidden>${arrow(-1, 'Previous project')}${arrow(1, 'Next project')}</div>` : '';
+  const hint = w.hint ? `<p class="pl-hint" hidden>${escapeHtml(w.hint)}</p>` : '';
+  // without an index or a listed sub page the quiet links would be nowhere
+  const tail = all.length ? rest + extra : listed ? rest : rest + extra;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden><h2><a href="#index"></a></h2><p></p>${go}</div>${arrows}${hint}<div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words)).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -131,11 +144,36 @@ export const liveClasses = (page: SitePage): string => `pl pl-${page.look} pl-at
 
 export const EMPTY_LIVE_TEXT = EMPTY_MEDIA_TEXT;
 
+/** Rules only for the settings a page uses, so pages without them are written as before. */
+function extraCss(w: SitePage['words']): string {
+  let css = '';
+  const title = w.titleSize;
+  if (title) css += `.pl-cap h2 { font-size: max(15px, calc(clamp(28px, 6.6cqi, 104px) * var(--pl-size) * ${title})); }\n@container (max-width: 700px) { .pl-cap h2 { font-size: max(15px, calc(clamp(28px, 14cqi, 76px) * var(--pl-size) * ${title})); } }\n`;
+  if (w.lineSize) css += `.pl-cap p { font-size: max(12px, calc(18px * var(--pl-size) * ${w.lineSize})); }\n`;
+  if (w.open) css += `.pl-go { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: 4px; font-weight: 700; font-size: max(20px, calc(34px * var(--pl-size))); text-decoration: none; pointer-events: auto; }\n.pl-go:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }\n.pl:not(.ui) .pl-go, .pl-cap:not(.on) .pl-go { visibility: hidden; pointer-events: none; }\n`;
+  if (w.arrows) {
+    css += `.pl.ui .pl-arrows { display: flex; gap: 8px; z-index: 2; right: max(8px, 2cqi); bottom: calc(env(safe-area-inset-bottom) + 7cqh); }
+.pl-arrow { display: grid; place-items: center; width: 64px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+.pl-arrow:hover svg { transform: scale(1.15); }
+.pl.ui.pl-open .pl-arrows { visibility: hidden; }
+.pl.ui.pl-at-bottom-right .pl-cap { bottom: calc(7cqh + 56px); }
+@container (max-width: 700px) { .pl.ui .pl-arrows { bottom: calc(env(safe-area-inset-bottom) + 18px); } .pl.ui .pl-cap { bottom: calc(env(safe-area-inset-bottom) + ${w.open ? 18 : 74}px) !important; } }
+`;
+  }
+  if (w.hint) {
+    css += `.pl.ui .pl-hint { z-index: 2; margin: 0; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 7cqh + 12px); white-space: nowrap; font-size: 14px; opacity: 0.75; pointer-events: none; transition: opacity 0.4s; }
+.pl.ui .pl-hint.pl-gone, .pl.ui.pl-open .pl-hint { opacity: 0; }
+@container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } }
+`;
+  }
+  return css;
+}
+
 /** The settings of this page as CSS variables, plus its own fonts. */
 export function liveVars(page: SitePage, fonts: readonly FontFile[]): string {
   const own = fonts.map((f) => `@font-face { font-family: PageFont; src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
   const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.length ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n`;
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss(page.words)}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */

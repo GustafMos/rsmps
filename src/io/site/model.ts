@@ -40,6 +40,15 @@ export interface WordStyle {
   halo: number;
   /** The opening words stay small in the corner from the start. */
   corner?: boolean;
+  /** Times the size of the current project's title and of the line under it. Unset = 1. */
+  titleSize?: number;
+  lineSize?: number;
+  /** Previous and next buttons. */
+  arrows?: boolean;
+  /** Words of the button that opens the current project. */
+  open?: string;
+  /** Words that go away after the first input. */
+  hint?: string;
 }
 
 export interface SitePage {
@@ -53,6 +62,8 @@ export interface SitePage {
   accent: string;
   mediaSize: number;
   blocks: SiteBlock[];
+  /** A sub page left out of the top menu. */
+  unlisted?: boolean;
 }
 export interface Site {
   /** The root page first. */
@@ -60,6 +71,25 @@ export interface Site {
 }
 
 const MAX_PAGES = 40;
+const MAX_BUTTON = 24;
+const MAX_HINT = 80;
+
+/** Settings of the live words that are only there when they differ from their default. */
+function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
+  const size = (v: unknown, min: number, max: number): number => Math.min(max, Math.max(min, Number(v ?? 1) || 1));
+  const words = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const titleSize = size(p.titleSize, 0.4, 1.5);
+  const lineSize = size(p.lineSize, 0.6, 1.6);
+  const open = words(p.openText, MAX_BUTTON);
+  const hint = words(p.hint, MAX_HINT);
+  return {
+    ...(titleSize !== 1 ? { titleSize } : {}),
+    ...(lineSize !== 1 ? { lineSize } : {}),
+    ...(p.arrows === true ? { arrows: true } : {}),
+    ...(open ? { open } : {}),
+    ...(hint ? { hint } : {}),
+  };
+}
 
 const sourceOf = (graph: GraphDoc, node: string, port: string): SiteSource | null => {
   const e = graph.edges.find((x) => x.to.node === node && x.to.port === port);
@@ -136,7 +166,9 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' ? p.wordsAt : 'bottom-left',
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
       ...(p.opening === 'corner' ? { corner: true } : {}),
+      ...liveExtras(p),
     },
+    ...(p.inMenu === false ? { unlisted: true } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

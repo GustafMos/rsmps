@@ -8,11 +8,13 @@ export interface PageUiOptions {
   routing: boolean;
   /** True when a page opens over the picture, false when it closes: the picture stands still in between. */
   hold?(on: boolean): void;
+  /** One section on (1) or back (-1): the arrow buttons. */
+  turn?(dir: number): void;
 }
 
 export interface PageUi {
   /** Call when the fall position changed: which words show. `sections`: how many the fall goes round, when known. */
-  frame(position: number, sections?: number): void;
+  frame(position: number, sections?: number, stepAt?: number): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
   destroy(): void;
@@ -22,7 +24,12 @@ export interface PageUi {
  * When the current project's words show: while its picture is sharp. With Loop round the position counts for ever both ways,
  * so the section wraps by `sections`; the intro is only there on the first pass. Pure.
  */
-export function wordsAt(position: number, sections = 0): { section: number; intro: boolean; shown: boolean } {
+export function wordsAt(position: number, sections = 0, stepAt?: number): { section: number; intro: boolean; shown: boolean } {
+  if (stepAt !== undefined) {
+    // step by step: the words belong to the nearest rest point, and leave while the picture is on the way
+    const at = Math.round(position - stepAt);
+    return { section: sections > 0 ? ((at % sections) + sections) % sections : Math.max(0, at), intro: false, shown: Math.abs(position - stepAt - at) < 0.3 };
+  }
   const whole = Math.floor(position);
   const section = sections > 0 ? ((whole % sections) + sections) % sections : Math.max(0, whole);
   const p = position - whole;
@@ -119,8 +126,17 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const pages = [...root.querySelectorAll<HTMLElement>('.pl-page')];
   const works = pages.filter((p) => p.classList.contains('pl-work'));
   const routes = new Set(pages.map((p) => p.dataset.route!));
+  const openLink = cap.querySelector<HTMLAnchorElement>('.pl-go');
+  const arrows = $('.pl-arrows');
+  const hint = $('.pl-hint');
+  const me = $('.pl-me');
+  const nav = $('.pl-nav');
   root.classList.add('ui');
   cap.hidden = false;
+  if (arrows) arrows.hidden = false;
+  if (hint) hint.hidden = false;
+  /** Step by step: the page has left its start, so big opening words stay small. */
+  let started = false;
 
   let current = '';
   let shownRoute = '';
@@ -128,15 +144,42 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   let lastFocus: Element | null = null;
   let masked = false;
 
-  function frame(position: number, sections?: number): void {
-    const w = wordsAt(position, sections || works.length);
-    root.classList.toggle('pl-small', !w.intro || root.classList.contains('pl-corner'));
+  /** On a narrow window the menu stands beside the name when both fit on one line, else under it. */
+  function fit(): void {
+    if (!nav || !me) return;
+    nav.style.cssText = '';
+    const name = me.querySelector('h1');
+    if (!name || root.clientWidth > 700 || shownRoute || !root.classList.contains('pl-small')) return;
+    const words = [...name.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (name.children.length - 1) * 5;
+    const links = [...nav.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (nav.children.length - 1) * 14;
+    if (16 + words + 20 + links + 14 > root.clientWidth) return;
+    nav.style.cssText = `top: calc(env(safe-area-inset-top) + 3px); left: auto; right: 14px; max-width: none; flex-wrap: nowrap`;
+  }
+  const sized = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(fit) : null;
+  sized?.observe(root);
+  void doc.fonts?.ready.then(fit);
+  let small: boolean | undefined;
+
+  function frame(position: number, sections?: number, stepAt?: number): void {
+    const w = wordsAt(position, sections || works.length, stepAt);
+    if (stepAt !== undefined) {
+      started ||= Math.abs(position - stepAt) > 0.05;
+      w.intro = !started && !root.classList.contains('pl-corner');
+      if (w.intro) w.shown = false;
+    }
+    const now = !w.intro || root.classList.contains('pl-corner');
+    root.classList.toggle('pl-small', now);
+    if (now !== small) {
+      small = now;
+      fit();
+    }
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
       current = work.dataset.route!;
       const title = work.querySelector('h2')!.textContent ?? '';
       gather(link, title);
       link.setAttribute('href', `#${current}`);
+      openLink?.setAttribute('href', `#${current}`);
       line.textContent = work.dataset.line ?? '';
       cap.classList.remove('on');
       void cap.offsetWidth;
@@ -170,6 +213,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     root.classList.toggle('pl-open', !!name);
     root.classList.toggle('pl-open-work', work);
     close.hidden = !name;
+    fit();
     if (name) {
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
@@ -236,7 +280,18 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     }
   }
 
+  /** The hint has done its work once the visitor does anything. */
+  const used = () => hint?.classList.add('pl-gone');
+  const inputs = ['wheel', 'pointerdown', 'keydown'] as const;
+  if (hint) for (const type of inputs) view.addEventListener(type, used, { passive: true });
+
   const click = (e: MouseEvent) => {
+    const arrow = (e.target as Element).closest?.('.pl-arrow');
+    if (arrow) {
+      used();
+      o.turn?.(Number(arrow.getAttribute('data-step')));
+      return;
+    }
     const a = (e.target as Element).closest?.('a');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.classList.contains('pl-play')) {
@@ -279,6 +334,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     open: go,
     destroy() {
       if (shownRoute) o.hold?.(false);
+      sized?.disconnect();
+      for (const type of inputs) view.removeEventListener(type, used);
       view.removeEventListener('keydown', key);
       view.removeEventListener('popstate', sync);
       view.removeEventListener('hashchange', sync);
@@ -293,6 +350,8 @@ interface Run {
   pause(on: boolean): void;
   sections: number;
   state: { position: number; frames: number };
+  turn?(dir: number): void;
+  stepAt?: number;
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -309,6 +368,7 @@ export function startPageUi(doc: Document = document): void {
   let held = false;
   const ui = mountPageUi(root, {
     routing: true,
+    turn: (dir) => run?.turn?.(dir),
     hold: (on) => {
       held = on;
       run?.pause(on);
@@ -323,7 +383,7 @@ export function startPageUi(doc: Document = document): void {
     }
     if (run && run.state.position !== last) {
       last = run.state.position;
-      ui.frame(last, run.sections);
+      ui.frame(last, run.sections, run.stepAt);
     }
     // a picture that never starts must not hide the words: back to the plain page
     if (!run && view.performance.now() - started > 15000) {
