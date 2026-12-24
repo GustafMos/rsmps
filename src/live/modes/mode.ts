@@ -13,6 +13,7 @@
  *    `host.pressed` is the finger or button that is down on the picture (its age in seconds grows), else null.
  *  - `down(p)` / `move(p)` / `up(p, tap)`: a press on the picture, not while a project is open. `up` always ends it (also when it
  *    is cancelled); `tap` is true for a tap that opened nothing. What counts as a tap is `tap` (default 450 ms, 9 px).
+ *  - `hover(x, y)`: a mouse over the picture with no button down. `tilt(gamma)`: the phone leans (not while touched).
  *  - `wheel(dx, dy, e)` in pixels, already `preventDefault`ed. A pinch of a touchpad (Ctrl) is not handed on.
  *  - `key(key, down)`: every key press and release (not from fields and buttons; presses not while a project is open); true = used.
  *  - `go(position)`: go there by yourself (page arrows, Home and End, a tap that turns to a thing).
@@ -72,6 +73,10 @@ export interface Mode {
   move?(p: ModePress): void;
   up?(p: ModePress, tap: boolean): void;
   wheel?(dx: number, dy: number, e: WheelEvent): void;
+  /** A mouse moving over the picture with no button down, in window pixels. */
+  hover?(x: number, y: number): void;
+  /** The phone's sideways lean, degrees. */
+  tilt?(gamma: number): void;
   key?(key: string, down: boolean): boolean;
   go?(position: number): void;
   park?(goal: number): void;

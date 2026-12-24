@@ -36,7 +36,7 @@ export function previewState(s: { preview: string; position: number; start: numb
 }
 
 const falls = (p: Record<string, unknown>): boolean => p.moves !== 'step' && p.moves !== 'look';
-const fall = (p: Record<string, unknown>): boolean => p.moves !== 'step' && p.moves !== 'drive' && p.moves !== 'look';
+const fall = (p: Record<string, unknown>): boolean => p.moves === undefined || p.moves === 'fall';
 const drive = (p: Record<string, unknown>): boolean => p.moves === 'drive';
 const snaps = (p: Record<string, unknown>): boolean => fall(p) && p.feel === 'momentum' && p.snap === true;
 
@@ -53,7 +53,7 @@ export default defineNode({
       'Add it. It plays a preview by itself: Position runs through the sections once per loop.',
       'Wire Progress into Depth Flight, and Section into Media Switcher Index.',
       'Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.',
-      'Choose Moves: Fall, Step by step, Drive or Look round. Advanced outputs has Lane to steer with, and Open for projects beside.',
+      'Choose Moves: Fall, Step by step, Drive, Fall and steer or Look round. Advanced outputs has Lane to steer with, and Open for projects beside.',
     ],
     seeAlso: ['media-pick', 'depth-flight', 'pointer-trail', 'page'],
   },
@@ -74,7 +74,7 @@ export default defineNode({
     hover: { type: 'number', label: 'Hover', hint: 'Which thing in the picture the mouse is over, or -1.', visibleIf: advOut },
     picture: { type: 'number', label: 'Picture number', hint: 'Counts up while a project is open; a click on a small picture sets it.', visibleIf: advOut },
     drag: { type: 'number', label: 'Drag', hint: '-1 to 1: how far the visitor has pulled the picture sideways. Pulling left counts up. Wire it into a Turn.', visibleIf: advOut },
-    lane: { type: 'number', label: 'Lane', hint: '-1 left to 1 right: where the visitor has steered. Moves: Drive sets it.', visibleIf: advOut },
+    lane: { type: 'number', label: 'Lane', hint: '-1 left to 1 right: where the visitor has steered. Moves: Drive and Fall and steer set it.', visibleIf: advOut },
     gas: { type: 'number', label: 'Gas', hint: '1 while the visitor holds to go faster.', visibleIf: advOut },
     brake: { type: 'number', label: 'Brake', hint: '1 while the visitor brakes.', visibleIf: advOut },
     taps: { type: 'number', label: 'Taps', hint: 'Counts up by one for each tap on the picture that opened nothing.', visibleIf: advOut },
@@ -113,12 +113,14 @@ export default defineNode({
         { value: 'fall', label: 'Fall' },
         { value: 'step', label: 'Step by step' },
         { value: 'drive', label: 'Drive' },
+        { value: 'steer', label: 'Fall and steer' },
         { value: 'look', label: 'Look round' },
       ],
       optionHints: {
         fall: 'The live page drifts by itself and the visitor pushes it on.',
         step: 'The live page waits. One swipe, wheel notch, arrow key or button goes one section on.',
         drive: 'The live page goes forward by itself. Hold for gas, tap or wheel for a boost, drag sideways to steer. Wire Lane into the steering.',
+        steer: 'Up and down scrolls like a page, dragging sideways or Left and Right steers and stays. A tap only counts. Wire Lane, Taps and Tap X into Free Fall.',
         look: 'The live page stays where it is: a drag or the wheel turns and raises the view, arrow keys pick things. Wire Look X and Look Y into the camera.',
       },
     },
@@ -171,7 +173,7 @@ export default defineNode({
     },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom and Menu view.' },
   },
-  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : 'preview by time'}`),
+  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : 'preview by time'}`),
   render(ctx) {
     const p = ctx.params;
     const read = pageSignal(ctx.host, ctx.time.seconds);
@@ -193,7 +195,7 @@ export default defineNode({
       drag = read('drag');
       finger = [read('fingerX'), read('fingerY')];
       for (const k of Object.keys(hands) as (keyof typeof hands)[]) hands[k] = read(k);
-    } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.moves === 'drive' ? 0 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
+    } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.moves === 'drive' || p.moves === 'steer' ? 0 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
     finger ??= [s.pointerX, s.pointerY];
