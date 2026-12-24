@@ -50,7 +50,25 @@ function kept(ctx: Ctx, key: string, make: () => Words | undefined): Words | und
 function raster(ctx: Ctx, text: string, font: string, sizePx: number, weight: number, maxWidthPx = 0) {
   const bmp = ctx.host.rasterizeText?.({ text, font, sizePx: Math.round(sizePx), weight, italic: false, align: 'center', lineHeight: 1.06, maxWidthPx });
   // (words the host has not drawn yet are asked for again, never kept)
-  return bmp && !(bmp as { pending?: boolean }).pending ? bmp : null;
+  return bmp && !(bmp as { pending?: boolean }).pending ? trimmed(bmp) : null;
+}
+
+/** Without the empty margins to the left and right (words wrapped to a width come as wide as that). */
+export function trimmed(bmp: { data: Uint8ClampedArray; width: number; height: number }): { data: Uint8ClampedArray; width: number; height: number } {
+  let from = bmp.width;
+  let to = -1;
+  for (let y = 0; y < bmp.height; y++) {
+    for (let x = 0; x < bmp.width; x++) {
+      if (!bmp.data[(y * bmp.width + x) * 4 + 3]) continue;
+      from = Math.min(from, x);
+      to = Math.max(to, x);
+    }
+  }
+  if (to < from || (from === 0 && to === bmp.width - 1)) return bmp;
+  const width = to - from + 1;
+  const data = new Uint8ClampedArray(width * bmp.height * 4);
+  for (let y = 0; y < bmp.height; y++) data.set(bmp.data.subarray((y * bmp.width + from) * 4, (y * bmp.width + to + 1) * 4), y * width * 4);
+  return { data, width, height: bmp.height };
 }
 
 /** Big title: on a tall picture each word has its own line. */
