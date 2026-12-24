@@ -281,7 +281,14 @@ fn map(p: vec3f) -> f32 {
   }
   let nd = i32(u.counts.y);
   for (var i = 0; i < nd; i++) { d = smin(d, length(p - D[i].xyz) - D[i].w, 0.17); }
-  if (u.pool.y > 0.001) {
+  if (u.pool.y > 0.001 && u.pool.z < 0.0) {
+    // the puddle of the springy letters: mercury right across the bottom, its surface running; u.wave.x is seconds
+    let t = u.wave.x;
+    let top = u.pool.x + 0.030 * sin(p.x * 3.1 + t * 1.7) + 0.018 * sin(p.x * 7.3 - t * 2.6) + 0.012 * sin(p.x * 13.0 + t * 3.1);
+    let v = vec2f(p.y - top, abs(p.z - 0.05 * sin(p.x * 4.2 - t * 1.1) * sin(p.y * 7.0 + t * 0.9)) - 0.02);
+    let pool = length(max(v, vec2f(0.0))) + min(max(v.x, v.y), 0.0) - 0.16;
+    d = smin(d, pool * 0.9, 0.22);
+  } else if (u.pool.y > 0.001) {
     let top = u.pool.x + u.pool.y * (0.030 * sin(p.x * 3.1 + u.wave.x) + 0.018 * sin(p.x * 7.3 - u.wave.y) + 0.012 * sin(p.x * 13.0 + u.wave.x * 2.0));
     // a rounded puddle: flat top, soft ends, no corners
     let below = max(p.y - top, top - 0.2 - p.y);
@@ -416,13 +423,13 @@ fn studio(r: vec3f, fw: f32) -> vec3f {
   col = mix(col, u.gelA, wash * 0.93 * smoothstep(-0.6, -0.5, el) * (1.0 - smoothstep(0.55, 0.62, el)));
   col = mix(col, u.gelB, mix(0.75, 0.95, wash) * smoothstep(-0.55, -0.75, el) * (1.0 - smoothstep(-1.15, -1.4, el)));
   col = mix(col, u.gelB, wash * 0.8 * smoothstep(0.96, 1.0, el) * (1.0 - smoothstep(1.0, 1.06, el)));
-  col = ring(col, az, el, 0.60, 0.98, 7.0, u.drift, 1.0, fw);
-  col = ring(col, az, el, 0.035, 0.50, 6.0, -u.drift * 1.4, 2.0, fw);
-  col = ring(col, az, el, -0.55, -0.085, 6.0, u.drift * 1.9, 3.0, fw);
+  col = ring(col, az, el, 0.60, 0.98, 7.0, u.drift.x, 1.0, fw);
+  col = ring(col, az, el, 0.035, 0.50, 6.0, u.drift.y, 2.0, fw);
+  col = ring(col, az, el, -0.55, -0.085, 6.0, u.drift.z, 3.0, fw);
   // black horizon
   col = mix(col, vec3f(0.015), smoothstep(-0.085 - fw, -0.085 + fw, el) * (1.0 - smoothstep(0.035 - fw, 0.035 + fw, el)));
   // softboxes: two tall strips and one overhead
-  let s1 = 1.0 - smoothstep(0.075 - fw, 0.075 + fw, abs(az - 0.78 - u.drift * 2.0));
+  let s1 = 1.0 - smoothstep(0.075 - fw, 0.075 + fw, abs(az - 0.78 - u.sway));
   let s2 = 1.0 - smoothstep(0.045 - fw, 0.045 + fw, abs(az + 1.05));
   col = mix(col, vec3f(1.25), max(s1, s2) * smoothstep(-0.6, -0.4, el) * (1.0 - smoothstep(0.95, 1.1, el)));
   col = mix(col, vec3f(1.18), smoothstep(1.03 - fw, 1.03 + fw, el));
