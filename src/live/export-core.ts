@@ -275,7 +275,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     if (!info) throw new Error('A media file is missing. Add it to its node again.');
     const id = `m${i + 1}`;
     ids.set(asset, id);
-    const entry: MediaEntry = { id, name: `${id}.${extOf(info.name)}`, kind: info.kind, width: info.width, height: info.height, large: '' };
+    const entry: MediaEntry = { id, name: `${id}.${extOf(info.name) === 'bin' ? extOf(asset) : extOf(info.name)}`, kind: info.kind, width: info.width, height: info.height, large: '' };
     if (info.kind === 'image') {
       const pic = await env.picture(asset, LARGE_SIDE, 0.82);
       entry.width = pic.width;
