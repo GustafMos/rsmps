@@ -1,5 +1,6 @@
 /** "Fall through pictures": a web page you fall through, with made-up pictures, built only from nodes. */
 import { build } from './templates-build';
+import { DEMO_TEXT } from '../engine/lib/flower-net/graph';
 import { lookParams, LOOKS } from '../engine/lib/rooms/looks';
 import { REST_THEN_TURN } from '../engine/lib/turn-setup';
 import type { GraphDoc } from '../engine/types';
@@ -207,5 +208,28 @@ export function tvWallGraph(): GraphDoc {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
     frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
+  };
+}
+
+const NET_PROJECTS = DEMO_TEXT.split('\n').map((l) => l.split('|').map((v) => v.trim()));
+
+/** "Flower net": projects as glass buds tied by cords, one open as a flower; scroll or swipe for the next. */
+export function flowerNetGraph(): GraphDoc {
+  const items = NET_PROJECTS.map(([title, tags]) => ({ title, line: tags, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+  const g = build(
+    'Flower net',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'net', type: 'flower-net', at: [360, 0], label: 'Your projects', params: { projects: DEMO_TEXT } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, hint: 'Tap a bud', openText: 'Open', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.position>net.position', 'page.pointerX>net.pointerX', 'page.pointerY>net.pointerY', 'page.hover>net.hover', 'page.open>net.open', 'page.openItem>net.openItem', 'net>out', 'net>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: one flower after another opens.  2 Write your own in Projects on Your projects and add their pictures.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
