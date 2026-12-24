@@ -280,7 +280,7 @@ export class Visitor {
         if (this.stopped || this.sitting) return;
         // the arrow buttons of the page keep the arrow keys working after a click; step by step, links and buttons do too
         const arrows = e.key.startsWith('Arrow');
-        const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step ? 'a, button' : '.pl-arrow');
+        const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step || this.opts.moves === 'leaf' ? 'a, button' : '.pl-arrow');
         if (CONTROLS(e.target) && !ours) return;
         this.wait = 0;
         if (this.opts.pinch === 'zoom' && !e.ctrlKey && !e.metaKey && (e.key === '+' || e.key === '=' || e.key === '-')) {
