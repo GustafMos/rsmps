@@ -366,7 +366,7 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
       b.cover.pics.slice(0, 2).forEach((pic, j) => {
         const wide = j ? 0.39 * CW : 0.3 * CW;
         const x0 = (j ? 0.5 : 0.1) * CW;
-        const long = Math.min(1.12, wide / pic.aspect);
+        const long = Math.min(0.98, wide / pic.aspect);
         const at2 = (x: number, z: number): V3 => at(x, 0.0185 + j * 0.0005, z);
         const art = artOf(gpu, { kind: 'card', shape: 'picture', picture: 1, mask: 'rect', colors: [], n: {}, back: '' }, pic.aspect, 512, pic);
         sheets.push(plain({ ...quad(at2(x0, 1.34 - long), at2(x0 + long * pic.aspect, 1.34 - long), at2(x0, 1.34), at2(x0 + long * pic.aspect, 1.34)), art, casts: false }));
