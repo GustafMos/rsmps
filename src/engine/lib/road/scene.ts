@@ -4,7 +4,7 @@
  * and the camera looks towards -z with the car at z = 0.
  */
 import type { Spot } from '../../types';
-import { followCamera, LANE_HALF, LANE_HOME, stepDrive, stepPull, stepTime, type DriveState, type Hands, type Toy } from './drive';
+import { followCamera, LANE_HALF, LANE_REACH, LANE_HOME, stepDrive, stepPull, stepTime, type DriveState, type Hands, type Toy } from './drive';
 import { hasEvent, type RoadEvent } from './events';
 import { rgb, rows } from './geo';
 import type { Look } from './looks';
@@ -32,7 +32,27 @@ const mixC = (a: string, b: string, t: number): V3 => {
 };
 
 /** Where things stand inside a stretch, as shares of its length. */
-export const AT = { sign: 0.11, before: 0.3, hero: 0.52, after: 0.8 };
+export const AT = { sign: 0.0735, before: 0.279, hero: 0.515, after: 0.779 };
+
+/** "1.9:0.6" = 1.9 times as long as an ordinary stretch, 0.6 of that after its last billboard; the rest of the extra leads in. */
+export function parseLengths(text: string): { len: number; tail: number }[] {
+  return text.split(/[\s,;]+/).filter(Boolean).map((v) => {
+    const [a, b] = v.split(':').map(Number);
+    const len = a > 0 ? clamp(a, 0.25, 6) : 1;
+    return { len, tail: b > 0 ? clamp(b, 0, Math.max(0, len - 1)) : 0 };
+  });
+}
+
+/** Where each stretch begins and what stands where in it, in metres. */
+export interface Layout {
+  start: (j: number) => number;
+  len: (j: number) => number;
+  /** Metres before the first sign. */
+  lead: (j: number) => number;
+  /** A share of the ordinary part (see AT), from the start of the stretch. */
+  place: (j: number, share: number) => number;
+  at: (metres: number) => number;
+}
 
 export interface RoadInput {
   width: number;
@@ -63,7 +83,7 @@ export interface RoadInput {
   /** What happens on each project's stretch (parseEvents). */
   events?: RoadEvent[][];
   /** Each project's stretch compared with `stretch`; missing = 1. */
-  lengths?: number[];
+  lengths?: { len: number; tail: number }[];
   lane?: number;
   gas?: number;
   brake?: number;
@@ -159,6 +179,7 @@ export interface Road {
   boards: Board[];
   signs: { item: number; d: number }[];
   portrait: boolean;
+  layout: Layout;
   /** Exhaust puffs of a driven car (null = the looping ones) and its tyre marks, placed from the car. */
   puffs: { x: number; y: number; z: number; k: number }[] | null;
   marks: { x: number; z: number; a: number }[];
@@ -224,7 +245,7 @@ export function roadScene(o: RoadInput): Road {
   const here = Math.floor(at);
 
   /* a stretch per project, `lengths` times as long as the others; a longer one leads in before its first sign */
-  const lens = Array.from({ length: n }, (_, i) => Math.max(CELL * 8, Math.round((P * (o.lengths?.[i] ?? 1)) / CELL) * CELL));
+  const lens = Array.from({ length: n }, (_, i) => Math.max(CELL * 8, Math.round((P * (o.lengths?.[i]?.len ?? 1)) / CELL) * CELL));
   const starts: number[] = [];
   let total = 0;
   for (const len of lens) {
@@ -245,9 +266,9 @@ export function roadScene(o: RoadInput): Road {
     while (starts[k] > inside) k--;
     return Math.floor(m / total) * n + k;
   };
-  const leadOf = (j: number) => Math.max(0, lenOf(j) - P);
+  const leadOf = (j: number) => Math.max(0, lenOf(j) - P - P * (o.lengths?.[itemOf(j)]?.tail ?? 0));
   /** A share of a stretch (see AT), in metres from its start. */
-  const inStretch = (j: number, a: number) => leadOf(j) + a * (lenOf(j) - leadOf(j));
+  const inStretch = (j: number, a: number) => leadOf(j) + a * Math.min(P, lenOf(j));
   const lookOf = (j: number) => o.looks[itemOf(j) % o.looks.length];
   const eventsOf = (j: number) => o.events?.[itemOf(j)];
   const flies = (m: number) => {
@@ -299,6 +320,8 @@ export function roadScene(o: RoadInput): Road {
   const pull = o.live ? stepPull(last?.camera ?? null, park, dt) : { k: park, kv: 0 };
   const k = clamp(pull.k, -0.05, 1.08);
   let s = flown;
+  let aside = 0;
+  let asideFrom = last && last.open > 0 ? last.asideFrom : (last?.aside ?? 0);
   let parked: { x: number; y: number; w: number; h: number; rot: number; s: number; side: number; dist: number; fov: number; carX: number } | null = null;
   if (park > 0 || Math.abs(k) > 0.002) {
     const item = mod(Math.round(o.openItem), n);
@@ -313,8 +336,13 @@ export function roadScene(o: RoadInput): Road {
     parked = { ...b, y: 2.4, s: bs, dist, fov, carX: b.side * (Math.abs(b.x) - (portrait ? 2.6 : 4)) };
     const goal = bs - gap;
     // the shorter way round the loop
-    s = flown + (mod(goal - flown + period / 2, period) - period / 2) * park;
-  }
+    const away = mod(goal - flown + period / 2, period) - period / 2;
+    // (a car that drives off again stays where it stood: it does not roll back to Position)
+    if (!last || o.open >= last.open) aside = asideFrom + (away - asideFrom) * park;
+    else aside = asideFrom = last.aside;
+  } else aside = last ? last.aside : 0;
+  if (last && o.open <= 0) aside -= Math.sign(aside) * Math.min(Math.abs(aside), 3 * dt);
+  s = flown + aside;
   s = mod(s, length);
   const near = (m: number) => mod(m - s + length / 2, length) - length / 2;
 
@@ -329,13 +357,16 @@ export function roadScene(o: RoadInput): Road {
     const about = [-3, -2, -1, 0, 1, 2].map((c) => cell + c);
     const under = stretchAt(s);
     state = stepDrive(last, hands, {
-      s, length, speed: o.speed * P, park, parkX: parked?.carX ?? LANE_HOME, curveX: curve[0],
+      s, length, speed: o.speed * lens[here], park, parkX: parked?.carX ?? LANE_HOME, curveX: curve[0],
       low: hasEvent(eventsOf(under), 'moon'), fly: flies(s), toys: o.car === false ? [] : about.flatMap(toysIn), ramps: about.flatMap((c) => rampIn(c) ?? []),
     }, o.live.seconds);
+    state.aside = aside;
+    state.asideFrom = asideFrom;
+    state.open = o.open;
   }
 
   // streaks and the wider view come with real speed
-  const v = state ? state.v : o.speed * P;
+  const v = state ? state.v : o.speed * lens[here];
   const fast = clamp((Math.abs(v) - 24) / 26, 0, 1) * (1 - park);
   const wide = clamp((Math.abs(v) - 15) / 40, 0, 1);
   const hill = whole(0.011);
@@ -367,7 +398,7 @@ export function roadScene(o: RoadInput): Road {
     // the looping car: the same look, from the slow sway
     const sway = Math.sin(o.phase * TAU);
     sideways = ((1.1 * TAU * Math.cos(o.phase * TAU)) / o.loopSeconds) * (1 - park);
-    let carX = clamp(LANE_HOME + sway * 1.1 + hands.lane * LANE_HALF + o.steer * 6, -LANE_HALF, LANE_HALF);
+    let carX = clamp(LANE_HOME + sway * 1.1 + hands.lane * LANE_REACH + o.steer * 6, -LANE_HALF, LANE_HALF);
     if (parked) carX = mix(carX, parked.carX, park);
     const yaw = -o.steer * 0.05 - sideways * 0.028;
     car = {
@@ -544,7 +575,7 @@ export function roadScene(o: RoadInput): Road {
   const gas = hands.gas > 0.5;
   const puffs = state ? state.puffs.map((p) => ({ x: p.x, y: p.y, z: -near(p.s), k: Math.sin(p.life * Math.PI) * (gas ? 0.04 + (1 - p.life) * 0.14 : 0.03) })) : null;
 
-  return { camera, car, air, ground, s, length, period, turned, curve, hill, v, fast, park, props, boards, signs, portrait, puffs, marks, state };
+  return { camera, car, air, ground, s, length, period, turned, curve, hill, v, fast, park, props, boards, signs, portrait, layout: { start: startOf, len: lenOf, lead: leadOf, place: inStretch, at: stretchAt }, puffs, marks, state };
 }
 
 /** The four corners of every billboard ahead on the picture, far ones first. */

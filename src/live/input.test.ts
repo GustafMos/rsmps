@@ -473,7 +473,7 @@ describe('drive', () => {
     press(a, 500, 400);
     move(a, 600, 400);
     const held = a.run(1).lane;
-    expect(held).toBeCloseTo(((100 / 900) * 24) / 8.6, 3);
+    expect(held).toBeCloseTo(((100 / 900) * 24) / 11, 3);
     lift(a, 600, 400, 1000);
     expect(a.run(0.1).lane).toBeGreaterThan(held * 0.9);
     expect(a.run(12).lane).toBeLessThan(held * 0.05);
@@ -484,7 +484,7 @@ describe('drive', () => {
       const a = drive();
       a.run(20);
       a.fire('wheel', { deltaY: deltaY * 3, deltaX: 60 });
-      expect(a.run(0.02).lane).toBeCloseTo(1 / 8.6, 2);
+      expect(a.run(0.02).lane).toBeCloseTo(1 / 11, 2);
       a.run(0.3);
       expect(speed(a)).toBeGreaterThan(19);
     }
@@ -503,7 +503,7 @@ describe('drive', () => {
       expect(speed(a)).toBeCloseTo(2, 0);
       a.fire('keyup', { key: down });
       a.fire('keydown', { key: right });
-      expect(a.run(0.5).lane).toBeCloseTo((0.5 * 11) / 8.6, 2);
+      expect(a.run(0.5).lane).toBeCloseTo((0.5 * 11) / 11, 2);
     }
   });
 
@@ -514,7 +514,7 @@ describe('drive', () => {
     press(a, 100, 100, { pointerType: 'touch', pointerId: 2 });
     move(a, 900, 700, 32, { pointerType: 'touch', pointerId: 2 });
     lift(a, 900, 700, 50, { pointerType: 'touch', pointerId: 2 });
-    expect(a.run(0.5).lane).toBeCloseTo(((100 / 900) * 24) / 8.6, 3);
+    expect(a.run(0.5).lane).toBeCloseTo(((100 / 900) * 24) / 11, 3);
     expect(a.out.gas).toBe(1);
     a.fire('deviceorientation', { gamma: 0, beta: 80 });
     lift(a, 600, 400, 600, { pointerType: 'touch' });
@@ -526,7 +526,7 @@ describe('drive', () => {
   });
 
   it('a longer section takes longer', () => {
-    const a = drive({ lengths: [2], sections: 1 });
+    const a = drive({ lengths: [{ len: 2, tail: 0 }], sections: 1 });
     a.run(12);
     expect(speed(a)).toBeCloseTo(8.5, 0);
   });

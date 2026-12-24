@@ -113,6 +113,10 @@ export interface DriveState {
   /** 0..1 brake lamps. */
   lamp: number;
   sway: number;
+  /** Metres the car stands from where Position says, and Open the last time. */
+  aside: number;
+  asideFrom: number;
+  open: number;
   park: number;
   parkFrom: number;
   gas: number;
@@ -130,6 +134,8 @@ export interface DriveState {
 
 export const LANE_HOME = 2.4;
 export const LANE_HALF = 8.6;
+/** Lane -1 goes from home to the far left edge. */
+export const LANE_REACH = 11;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
@@ -143,10 +149,10 @@ const rand = (a: number, b: number) => {
 /** Time since the last step: one frame's time when the clock went back, never more than a tenth of a second. */
 export const stepTime = (last: { seconds: number } | null, seconds: number): number => (last && seconds > last.seconds ? Math.min(0.1, seconds - last.seconds) : 1 / 60);
 
-export const wanted = (hands: Hands, sway: number, time: number): number => clamp(LANE_HOME + hands.lane * LANE_HALF + hands.steer * 6 + Math.sin(time * 0.33) * 1.1 * sway, -LANE_HALF, LANE_HALF);
+export const wanted = (hands: Hands, sway: number, time: number): number => clamp(LANE_HOME + hands.lane * LANE_REACH + hands.steer * 6 + Math.sin(time * 0.33) * 1.1 * sway, -LANE_HALF, LANE_HALF);
 
 function fresh(hands: Hands, road: Ground, seconds: number): DriveState {
-  return { time: 0, seconds, s: road.s, v: road.speed, x: wanted(hands, 1, 0), xv: 0, y: 0, vy: 0, yaw: 0, roll: 0, rv: 0, pitch: 0, pv: 0, bob: 0, bv: 0, spin: 0, shake: 0, lamp: 0, sway: 1, park: road.park, parkFrom: LANE_HOME, gas: 0, taps: hands.taps, puffAt: 0, puffs: [], marks: [], markAt: road.s, gone: [], flyers: [], camera: null, screens: {} };
+  return { time: 0, seconds, s: road.s, v: road.speed, x: wanted(hands, 1, 0), xv: 0, y: 0, vy: 0, yaw: 0, roll: 0, rv: 0, pitch: 0, pv: 0, bob: 0, bv: 0, spin: 0, shake: 0, lamp: 0, sway: 1, aside: 0, asideFrom: 0, open: 0, park: road.park, parkFrom: LANE_HOME, gas: 0, taps: hands.taps, puffAt: 0, puffs: [], marks: [], markAt: road.s, gone: [], flyers: [], camera: null, screens: {} };
 }
 
 function launch(toy: Toy, speed: number, carX: number): Flyer {

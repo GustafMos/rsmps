@@ -8,6 +8,7 @@ import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
 import { setLightDevice, setLivePage } from '../engine/lib/device-class';
+import { parseLengths } from '../engine/lib/road/scene';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
@@ -104,7 +105,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const moves = setting<string>('moves', 'fall');
   const momentum = moves === 'fall' && setting<string>('feel', 'gentle') === 'momentum';
   const snap = momentum && setting('snap', false);
-  const lengths = String(setting('lengths', '')).split(/[\s,;]+/).filter(Boolean).map(Number).map((v) => (v > 0 ? v : 1));
+  const lengths = parseLengths(String(setting('lengths', '')));
   const visitor = new Visitor({
     sections: Math.max(1, data.sections),
     autoFall: data.autoFall ?? setting('autoFall', 0.05),

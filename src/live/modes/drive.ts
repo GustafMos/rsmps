@@ -11,7 +11,7 @@ import type { Mode, ModeHost, ModePress } from './mode';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** The lane is -1..1 for this many metres either side. */
-const LANES = 8.6;
+const LANES = 11;
 /** A press longer than this is gas. */
 const GAS_AFTER = 0.12;
 
@@ -35,9 +35,9 @@ export function driveMode(host: ModeHost): Mode {
     intro = false;
     host.acted();
   };
-  const length = () => {
+  const length = (at = host.position) => {
     const n = Math.max(1, opts.sections);
-    return opts.lengths?.[wrap(Math.floor(host.position), n)] || 1;
+    return opts.lengths?.[wrap(Math.floor(at), n)]?.len || 1;
   };
 
   return {
@@ -103,9 +103,9 @@ export function driveMode(host: ModeHost): Mode {
       let from = host.position;
       if (opts.still) from = goal;
       // too far, too close or behind: arrive over the last stretch
-      else if (goal - from > 280 * m || goal - from < 6 * m) from = goal - 34 * m;
+      else if ((goal - from) * length() > 280 * m || (goal - from) * length() < 6 * m) from = goal - (34 * m) / length(goal);
       if (from !== host.position) host.jump(from);
-      park = { from, goal, t: 0, T: clamp((goal - from) / (48 * m), 1.1, 2.4) };
+      park = { from, goal, t: 0, T: clamp(((goal - from) * length(goal)) / (48 * m), 1.1, 2.4) };
     },
     parkStep(dt) {
       if (park.t >= 1) return;

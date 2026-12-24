@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { LANE_HOME, stepDrive, stepPicture, stepPull, type DriveState, type Ground, type Hands } from './drive';
 import { parseEvents, unknownWords } from './events';
 import { ROAD_LOOKS } from './looks';
-import { roadScene, roadSpots, type RoadInput } from './scene';
+import { parseLengths, roadScene, roadSpots, type RoadInput } from './scene';
 
 const hands: Hands = { lane: 0, steer: 0, gas: 0, brake: 0, taps: 0 };
 const ground: Ground = { s: 0, length: 2000, speed: 17, park: 0, parkX: 6, curveX: 0, low: false, fly: false, toys: [], ramps: [] };
@@ -25,7 +25,7 @@ it('changes lane on a spring, leaning and yawing, and comes back', () => {
   const start = run(null, 1).state;
   expect(Math.abs(start.x - LANE_HOME)).toBeLessThan(0.6);
   const { state, all } = run(start, 2, { lane: -1 });
-  expect(state.x).toBeCloseTo(-6.2, 1);
+  expect(state.x).toBeCloseTo(-8.6, 1);
   expect(Math.max(...all.map((a) => a.yaw))).toBeGreaterThan(0.1);
   expect(state.marks.length).toBeGreaterThan(0);
   // far left is reachable, and no lane goes past the edge
@@ -102,11 +102,11 @@ const input = (more: Partial<RoadInput> = {}): RoadInput => ({ width: 390, heigh
 
 it('makes stretches of different length, the longer one leading in before its first sign', () => {
   const even = roadScene(input());
-  const long = roadScene(input({ lengths: [1.5, 1, 1] }));
+  const long = roadScene(input({ lengths: parseLengths('1.5 1 1') }));
   expect([even.length, long.length]).toEqual([720, 840]);
   expect(long.signs.at(-1)!.d - even.signs.at(-1)!.d).toBeCloseTo(120);
   // half way through project 2 is half way along its stretch
-  expect(roadScene(input({ lengths: [1.5, 1, 1], position: 1.5 })).s).toBeCloseTo(480);
+  expect(roadScene(input({ lengths: parseLengths('1.5 1 1'), position: 1.5 })).s).toBeCloseTo(480);
 });
 
 it('lays cones, balloons and ramps where the events ask, and keeps far billboards easy to tap', () => {

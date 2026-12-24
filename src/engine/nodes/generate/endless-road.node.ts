@@ -7,7 +7,9 @@ import { stepPicture, stepTime, type DriveState } from '../../lib/road/drive';
 import { drawRoad, signTexture, type Screen, type Word } from '../../lib/road/draw';
 import { EVENT_WORDS, parseEvents, unknownWords } from '../../lib/road/events';
 import { lookList, ROAD_LOOKS } from '../../lib/road/looks';
-import { mod, roadScene, roadSpots, type Board } from '../../lib/road/scene';
+import { dressRoad, step, type RoadsideState } from '../../lib/road/roadside';
+import { demoCut, roadsidePass, type Cut, type Shape } from '../../lib/road/roadside-draw';
+import { mod, parseLengths, roadScene, roadSpots, type Board } from '../../lib/road/scene';
 import { colorOf } from '../../lib/rooms/looks';
 import { painted } from '../../lib/tvwall/render';
 
@@ -60,12 +62,19 @@ export default defineNode({
     gas: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Gas', hint: 'Engine hum and squat while held. Wire Page Input Gas.' },
     brake: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Brake', hint: 'Lights the brake lamps. Wire Page Input Brake.' },
     tap: { advanced: true, type: 'number', default: 0, min: 0, max: 1000000000, softMax: 100, step: 1, integer: true, label: 'Tap', hint: 'Each new count makes the car squat. Wire Page Input Taps.' },
-    events: { type: 'string', multiline: true, default: '', label: 'Events', hint: 'One line per project, words with commas: cones, balloons, ramps, fly, moon (long jumps).' },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 = the car has pulled over at a billboard.' },
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open pulls over at, 0 = the first.' },
     picture: { type: 'number', default: 0, min: 0, max: 100000, softMax: 8, step: 1, integer: true, label: 'Open picture', hint: 'Which picture of the open project is on its billboard.' },
     looks: { type: 'string', multiline: true, default: '', label: 'Looks', hint: `Landscape of each project, one name per line, taken in turn. Empty = all. ${ROAD_LOOKS.map((l) => l.name).join(', ')}.` },
+    figures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Cut-outs', hint: 'Transparent pictures for Events, numbered from 1.' },
+    events: {
+      type: 'string',
+      multiline: true,
+      default: '',
+      label: 'Events',
+      hint: 'One line per project, commas between: tunnel rings 1, tunnel rainbow, sky 2 spin (badge, float, sit), train, plane 3, fall 4, figures 5 6, cones, balloons, ramps, fly, moon.',
+    },
     car: { type: 'bool', default: true, label: 'Car' },
     paint: { type: 'color', default: colorOf('#e51f18'), label: 'Car colour', visibleIf: (p) => p.car !== false },
     plate: { type: 'string', default: 'GO', label: 'Number plate', visibleIf: (p) => p.car !== false },
@@ -73,7 +82,7 @@ export default defineNode({
     bend: { type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Road bend' },
     scenery: { type: 'number', default: 1, min: 0, max: 1, step: 0.05, label: 'Scenery' },
     stretch: { advanced: true, type: 'number', default: 240, min: 80, max: 800, step: 8, label: 'Stretch length', hint: 'Metres of road for each project.' },
-    lengths: { advanced: true, type: 'string', default: '', label: 'Lengths', hint: 'How long each project\'s road is compared with the others: "1.35 1 1". Empty = all the same.' },
+    lengths: { advanced: true, type: 'string', default: '', label: 'Lengths', hint: 'How long each project\'s road is compared with the others: "1.35 1 1". 1.9:0.6 keeps 0.6 of it for after the last billboard. Empty = all the same.' },
     openAt: { advanced: true, type: 'vec2', default: [0.7, 0.5], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Open: place' },
     openSize: { advanced: true, type: 'vec2', default: [0.5, 0.64], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Open: size' },
     tallAt: { advanced: true, type: 'vec2', default: [0.5, 0.24], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open place', hint: 'On a tall picture, such as a phone.' },
@@ -112,7 +121,7 @@ export default defineNode({
     const events = parseEvents(String(p.events), n);
     const unknown = unknownWords(parseEvents(String(p.events), 1000));
     if (unknown.length) ctx.note(`Events does not know: ${unknown.join(', ')}. Words: ${EVENT_WORDS.join(', ')}`);
-    const lengths = String(p.lengths).split(/[\s,]+/).filter(Boolean).map((v) => (Number(v) > 0 ? clamp(Number(v), 0.25, 6, 1) : 1));
+    const lengths = parseLengths(String(p.lengths));
     // the car has a memory only on a live page: in the editor the picture is the same at the same moment
     const present = pageSignal(ctx.host, seconds)('present') > 0.5;
     const last = present ? (ctx.lastState<DriveState>()?.state ?? null) : null;
@@ -146,6 +155,16 @@ export default defineNode({
       phase,
       loopSeconds,
     });
+
+    /* the big events: tunnels, sky pictures, train, plane, faller and cut-outs */
+    const side = dressRoad(road, events, { count: n, drive: p.drive, position: clamp(p.position, -1e5, 1e5, 0), phase, loopSeconds });
+    let remembered: RoadsideState | null = null;
+    if (present && events.some((list) => list.some((e) => e.word === 'figures' || e.word === 'fall'))) {
+      const last = ctx.lastState<{ roadside?: RoadsideState }>()?.state?.roadside ?? null;
+      const dt = last && seconds > last.seconds ? Math.min(0.1, seconds - last.seconds) : 1 / 60;
+      const went = last ? mod(road.s - last.s + road.length / 2, road.length) - road.length / 2 : 0;
+      remembered = step(last, road.car.x, road.s, went / dt, dt, { figures: side.figures, length: road.length, fall: !!side.fall, narrow: tall, seconds });
+    }
 
     const openItem = mod(Math.round(clamp(p.openItem, 0, 1000, 0)), n);
     const hover = Math.round(clamp(p.hover, -1, 1000, -1));
@@ -187,6 +206,28 @@ export default defineNode({
       screens.push(a ? { a, b: next ?? a, wipe: next ? wipe : 0, bright: b.item === hover && b.hero && open < 0.5 ? 1.14 : 1 } : null);
     }
 
+    const cutOuts = (p.figures as string[]).filter(Boolean);
+    const cuts = new Map<string, Cut | null>();
+    const wanted: [number, Shape, boolean][] = [
+      ...side.figures.map((f): [number, Shape, boolean] => [f.n, 'figure', false]),
+      ...(remembered?.flyers ?? []).map((f): [number, Shape, boolean] => [f.n, 'figure', false]),
+      ...side.tunnels.filter((t) => t.face >= 0).map((t): [number, Shape, boolean] => [t.face, 'face', true]),
+    ];
+    if (side.sky) wanted.push([side.sky.n, side.sky.kind === 'badge' || side.sky.kind === 'spin' ? 'badge' : 'figure', true]);
+    if (side.plane) wanted.push([side.plane.n, 'plane', true]);
+    if (side.fall) wanted.push([side.fall.n, 'figure', false]);
+    for (const [k, shape, large] of wanted) {
+      const key = `${k} ${shape}`;
+      if (!cuts.has(key)) cuts.set(key, k >= 0 && k < cutOuts.length ? await loadPic(ctx.gpu, ctx.host, cutOuts[k], large, at) : demoCut(ctx.gpu, shape, k));
+    }
+    const windows: Cut[] = [];
+    if (side.train) {
+      for (let k = 0; k < Math.min(7, assets.length ? frames(side.train.item) : 7); k++) {
+        const shown = await picture(side.train.item, k, false);
+        if (shown) windows.push(shown);
+      }
+    }
+
     /* words painted by the host (a browser); a run without one has blank signs */
     const fonts = (p.font as string[]).filter(Boolean);
     const own = fonts.length ? await ctx.host.fontFamily?.(fonts) : null;
@@ -215,6 +256,7 @@ export default defineNode({
       road,
       screens,
       signs,
+      roadside: events.some((list) => list.length) ? roadsidePass(ctx.gpu, { scene: side, road, state: remembered, cut: (k, shape) => cuts.get(`${k} ${shape}`) ?? null, windows, phase, loopSeconds }) : undefined,
       plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
       car: p.car,
       paint,
@@ -222,6 +264,6 @@ export default defineNode({
       loopSeconds,
     });
     if (open < 0.5) image.spots = roadSpots(road, (i) => signWords(lines[mod(i, lines.length || 1)] ?? '').title || `Item ${i + 1}`);
-    return state ? { image, state } : { image };
+    return state || remembered ? { image, state: { ...state, roadside: remembered } } : { image };
   },
 });

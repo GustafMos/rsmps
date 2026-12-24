@@ -38,7 +38,7 @@ export interface InputOptions {
   /** A way of moving from modes/ ('drive'); unset for the fall and step by step. */
   moves?: string;
   /** Relative length of each section; a missing one is 1. */
-  lengths?: number[];
+  lengths?: { len: number; tail: number }[];
   /** Progress at which a project that opens is parked; unset or below 0 = restAt. */
   parkAt?: number;
   /** Phone tilt steers the pointer (default true; never with Drive). */
@@ -662,15 +662,18 @@ export class Visitor {
     return now + wrap(section - now + n / 2, n) - Math.floor(n / 2) + at;
   }
 
-  private parkAt(): number {
-    const at = this.opts.parkAt;
-    return at !== undefined && at >= 0 ? at : this.opts.restAt;
+  /** Where a project stands inside its section. A longer section (Section lengths) leads in first. */
+  private parkAt(section: number): number {
+    const set = this.opts.parkAt;
+    const at = set !== undefined && set >= 0 ? set : this.opts.restAt;
+    const long = this.opts.lengths?.[wrap(section, Math.max(1, this.opts.sections))];
+    return long ? (Math.max(0, long.len - 1 - long.tail) + at * Math.min(1, long.len)) / long.len : at;
   }
 
   private jump(section: number): void {
     this.wait = 0;
     this.zoomWant = 0;
-    if (this.mode) return this.mode.go?.(this.around(section, this.s, this.parkAt()));
+    if (this.mode) return this.mode.go?.(this.around(section, this.s, this.parkAt(section)));
     const { restAt } = this.opts;
     if (this.opts.snap && this.opts.momentum && !this.opts.step) return this.land(this.around(section, this.goal ?? this.s, restAt) - restAt);
     if (!this.opts.step) return this.glide(this.around(section, this.target ?? this.s, restAt));
@@ -684,8 +687,10 @@ export class Visitor {
     this.wait = 0;
     this.zoomWant = 0;
     if (this.mode) {
-      const at = this.parkAt();
-      return this.mode.go?.((dir > 0 ? Math.floor(this.s - at + 1e-6) + 1 : Math.ceil(this.s - at - 1e-6) - 1) + at);
+      const here = Math.floor(this.s);
+      const at = here + this.parkAt(here);
+      const to = dir > 0 ? (this.s < at - 1e-6 ? here : here + 1) : this.s > at + 1e-6 ? here : here - 1;
+      return this.mode.go?.(to + this.parkAt(to));
     }
     if (this.opts.snap && this.opts.momentum && !this.opts.step) return this.land(this.nearest(this.goal ?? this.s) + Math.sign(dir));
     if (!this.opts.step) return this.stepTo(dir);
@@ -826,7 +831,7 @@ export class Visitor {
     const { sections, loop, restAt, still } = this.opts;
     const here = Math.floor(this.s + 0.22);
     const delta = loop ? wrap(item - here + sections / 2, sections) - Math.floor(sections / 2) : item - here;
-    const goal = this.opts.stay ? this.s : this.bound(here + delta + this.parkAt());
+    const goal = this.opts.stay ? this.s : this.bound(here + delta + this.parkAt(here + delta));
     // (a mode may drive there itself)
     const drives = !this.opts.stay && !!this.mode?.park;
     if (drives) this.mode!.park!(goal);
