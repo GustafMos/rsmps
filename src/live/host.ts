@@ -270,6 +270,23 @@ export class LiveHost implements Host {
     return held.image;
   }
 
+  assetFrameNow(id: string, maxSide: number): ImageValue | null {
+    const m = this.entries.get(id);
+    if (m?.kind !== 'image') return null;
+    this.askedAt.set(id, ++this.tick);
+    const { w, h } = this.size(m, maxSide);
+    const held = this.pictures.get(`${id}|${w}x${h}`);
+    if (!held) {
+      const tier = this.firstTier(m, false);
+      if (!this.failed.has(`${id}|${w}x${h}|${tier}`)) void this.load(id, w, h, tier).then((got) => got && this.upgraded(id));
+      return null;
+    }
+    held.used = ++this.tick;
+    held.seen = true;
+    if (held.tier < LARGE && this.mayUpgrade(id)) void this.load(id, w, h, LARGE);
+    return held.image;
+  }
+
   /** Is the full picture here at this size (or never coming)? */
   ready(id: string, maxSide: number): boolean {
     const m = this.entries.get(id);
