@@ -402,7 +402,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     }
     // the big title names the one in the middle, half way changes it
     const light = cap.dataset.light?.split(',').map(Number);
-    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) > light[0] && position - Math.floor(position) < light[1]);
+    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) >= light[0] && position - Math.floor(position) < light[1]);
     const count = sections || works.length;
     const middle = Math.round(position - (stepAt ?? 0.5));
     section = count > 0 ? ((middle % count) + count) % count : 0;
@@ -554,6 +554,11 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (n >= 0 && n !== shownThumb) pickThumb(n);
   };
   sheet.addEventListener('scroll', reading, { passive: true });
+  // the film page of the two-faces look: the wheel reads on wherever the mouse stands, over the picture too
+  const readOn = (e: WheelEvent) => {
+    if (!e.ctrlKey && root.classList.contains('pl-open-work') && !sheet.contains(e.target as Node)) sheet.scrollTop += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+  };
+  if (faces) root.addEventListener('wheel', readOn, { passive: true });
   let swipe: { x: number; y: number } | null = null;
   const swipeFrom = (e: PointerEvent) => {
     swipe = shownRoute && !disc && !(e.target as Element).closest?.('.pl-page, a, button') ? { x: e.clientX, y: e.clientY } : null;
@@ -803,7 +808,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     top = named ? (win.height - big.offsetHeight) / 2 : box.bottom - big.offsetHeight + size * 0.1;
     big.style.transform = `translate(${box.left}px, ${Math.round(Math.max(named ? 0 : (nav?.offsetHeight ?? 0) + 8, top))}px)`;
     // (and it leaves while the picture flies into a project)
-    big.style.opacity = String((info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
+    // (the name on the two-faces wall stands through the flight, as a sign does)
+    big.style.opacity = String((faces && named ? 1 : info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
   }
 
   function placeTag(info: LiveInfo): void {
@@ -1138,6 +1144,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       view.removeEventListener('pointerdown', swipeFrom);
       view.removeEventListener('pointerup', swipeTo);
       sheet.removeEventListener('scroll', reading);
+      root.removeEventListener('wheel', readOn);
       root.removeEventListener('pointerover', rowOver);
       root.removeEventListener('submit', send);
       name?.removeEventListener('click', nameGo);

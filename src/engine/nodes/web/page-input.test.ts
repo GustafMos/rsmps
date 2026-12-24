@@ -29,6 +29,11 @@ describe('Page Input', () => {
     expect([out.section, out.progress, out.position, out.speed, out.pointerX, out.pointerY, out.press]).toEqual([5, 0.25, 5.25, -0.5, 0.3, -0.2, 1]);
   });
 
+  it('gives the speed of the pointer for a picture that stirs', async () => {
+    const t = await harness([], hostWith({ present: 1, pointerSpeed: 1.5 }));
+    expect((await t.run('page-input', {})).pointerSpeed).toBe(1.5);
+  });
+
   it('hangs at the rest point in the preview and still repeats with the loop', () => {
     const at = (phase: number) => previewState({ preview: 'time', position: 0, start: 0.1, sections: 3, phase, loopSeconds: 12, restAt: 0.5, rest: 0.75 });
     expect(at(0).position).toBeCloseTo(0.1, 2);

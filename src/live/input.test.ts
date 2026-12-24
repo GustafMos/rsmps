@@ -797,3 +797,36 @@ describe('shared by every way of moving', () => {
     expect(c.v.cursor()).toBe('grab');
   });
 });
+
+describe('two faces: the open project', () => {
+  const dragged = (over: Partial<InputOptions>) => {
+    const a = make({ autoFall: 0, momentum: true, snap: true, restAt: 0, sections: 8, dragSpan: 0.5, ...over });
+    press(a, 500, 500);
+    move(a, 500, 400);
+    return a.run(1 / 60).position;
+  };
+
+  it('Drag measured in Window width goes by the width', () => {
+    // 1000 wide, 800 high
+    expect(dragged({})).toBeCloseTo(0.25, 6);
+    expect(dragged({ dragBy: 'width' })).toBeCloseTo(0.2, 6);
+  });
+
+  it('a tap on the picture of the open project is offered to the page', () => {
+    const a = make({ autoFall: 0 });
+    const offered: number[] = [];
+    a.v.hit = () => 1;
+    a.v.onWatch = (i) => (offered.push(i), true);
+    a.v.project(1);
+    a.run(3);
+    tapAt(a, 500, 400);
+    expect(offered).toEqual([1]);
+  });
+
+  it('a page that is no project can name the thing it shows', () => {
+    const a = make({ autoFall: 0 });
+    a.v.cover(true, 0);
+    expect(a.run(3).openItem).toBe(0);
+    expect(a.out.open).toBeGreaterThan(0.9);
+  });
+});

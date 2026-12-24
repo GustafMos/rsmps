@@ -330,7 +330,7 @@ function moreCss(w: SitePage['words']): string {
 }
 
 /** Words over a picture that is dark at the moment. */
-const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
+const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot, .pl-big) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
 .pl > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { transition: color 0.8s; }
 `;
 
