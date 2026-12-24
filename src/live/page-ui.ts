@@ -1,0 +1,315 @@
+/**
+ * The words of a live page at work, over the picture that src/live/runtime.ts draws. It reads the picture only through
+ * `LiveRun` (visitor.goTo, state.position, state.frames) and works on the HTML that io/site/live-page.ts wrote; the viewer's
+ * preview runs the very same code over the same HTML.
+ */
+export interface PageUiOptions {
+  /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
+  routing: boolean;
+  /** Keep the picture where it is (called while a page is open). */
+  hold?(): void;
+}
+
+export interface PageUi {
+  /** Call when the fall position changed: which words show. */
+  frame(position: number): void;
+  /** Open a project, sub page or "index"; '' closes. */
+  open(route: string): void;
+  destroy(): void;
+}
+
+/** When the current project's words show: while its picture is sharp. Pure. */
+export function wordsAt(position: number): { section: number; intro: boolean; shown: boolean } {
+  const section = Math.max(0, Math.floor(position));
+  const p = position - section;
+  const intro = section === 0 && p < 0.2;
+  return { section, intro, shown: !intro && p > 0.1 && p < 0.76 };
+}
+
+/** A repeatable 0..1 from a number: where each letter comes from. */
+const chance = (n: number): number => {
+  const r = Math.sin(n * 12.9898) * 43758.5453;
+  return r - Math.floor(r);
+};
+
+function gather(a: HTMLElement, title: string): void {
+  a.textContent = '';
+  a.setAttribute('aria-label', title);
+  let i = 0;
+  title.split(/\s+/).forEach((word, w) => {
+    if (w) a.append(' ');
+    const box = a.ownerDocument.createElement('span');
+    box.className = 'pl-letters';
+    box.setAttribute('aria-hidden', 'true');
+    for (const ch of word) {
+      const s = a.ownerDocument.createElement('span');
+      s.className = 'pl-ch';
+      s.textContent = ch;
+      s.style.transitionDelay = `${Math.round(i * 45 + chance(i + title.length) * 260)}ms`;
+      box.append(s);
+      i++;
+    }
+    a.append(box);
+  });
+}
+
+/** Soft ragged edges for the tiles of the Index, drawn once from noise. */
+function cloudMasks(doc: Document): string[] {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const S = 64;
+  const lattice = new Float32Array(S * S).map(rnd);
+  const noise = (x: number, y: number) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    let u = x - ix;
+    let v = y - iy;
+    u = u * u * (3 - 2 * u);
+    v = v * v * (3 - 2 * v);
+    const at = (i: number, j: number) => lattice[((iy + j) % S) * S + ((ix + i) % S)];
+    return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
+  };
+  const fbm = (x: number, y: number) => noise(x, y) * 0.5 + noise(x * 2.1 + 9, y * 2.1) * 0.27 + noise(x * 4.3, y * 4.3 + 5) * 0.15 + noise(x * 8.7 + 3, y * 8.7) * 0.08;
+  const soft = (t: number) => {
+    const k = Math.min(1, Math.max(0, t));
+    return k * k * (3 - 2 * k);
+  };
+  return [0, 1, 2, 3].map((n) => {
+    const c = doc.createElement('canvas');
+    c.width = 150;
+    c.height = 120;
+    const x = c.getContext('2d');
+    if (!x) return '';
+    const d = x.createImageData(c.width, c.height);
+    for (let j = 0; j < c.height; j++) {
+      for (let i = 0; i < c.width; i++) {
+        const u = i / c.width;
+        const v = j / c.height;
+        const e = Math.min(u, 1 - u, v, 1 - v) * 2;
+        d.data[(j * c.width + i) * 4 + 3] = 255 * soft((e - 0.03 + (fbm(u * 5 + n * 13, v * 4 + n * 7) - 0.5) * 0.55) / 0.3) * soft(e / 0.12);
+      }
+    }
+    x.putImageData(d, 0, 0);
+    return `url(${c.toDataURL()})`;
+  });
+}
+
+export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
+  const doc = root.ownerDocument;
+  const view = doc.defaultView!;
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s);
+  const sheet = $('.pl-sheet')!;
+  const cap = $('.pl-cap')!;
+  const link = cap.querySelector('a')!;
+  const line = cap.querySelector('p')!;
+  const close = $<HTMLButtonElement>('.pl-close')!;
+  const pages = [...root.querySelectorAll<HTMLElement>('.pl-page')];
+  const works = pages.filter((p) => p.classList.contains('pl-work'));
+  const routes = new Set(pages.map((p) => p.dataset.route!));
+  root.classList.add('ui');
+  cap.hidden = false;
+
+  let current = '';
+  let shownRoute = '';
+  let pushed = 0;
+  let lastFocus: Element | null = null;
+  let holding = 0;
+  let masked = false;
+
+  function frame(position: number): void {
+    const w = wordsAt(position);
+    root.classList.toggle('pl-small', !w.intro);
+    const work = w.section < works.length ? works[w.section] : null;
+    if (w.shown && work && current !== work.dataset.route) {
+      current = work.dataset.route!;
+      const title = work.querySelector('h2')!.textContent ?? '';
+      gather(link, title);
+      link.setAttribute('href', `#${current}`);
+      line.textContent = work.dataset.line ?? '';
+      cap.classList.remove('on');
+      void cap.offsetWidth;
+      // a long word still fits the window
+      link.style.fontSize = '';
+      const room = root.clientWidth - 32;
+      const widest = Math.max(0, ...[...link.querySelectorAll<HTMLElement>('.pl-letters')].map((b) => b.offsetWidth));
+      if (widest > room) link.style.fontSize = `${Math.floor((parseFloat(view.getComputedStyle(link).fontSize) * room) / widest)}px`;
+    }
+    cap.classList.toggle('on', w.shown && !!work);
+  }
+
+  function show(route: string): void {
+    const name = routes.has(route) ? route : '';
+    if (name === shownRoute) return;
+    const was = shownRoute;
+    shownRoute = name;
+    // a playing video stops with its page
+    for (const p of root.querySelectorAll<HTMLElement>('.pl-video')) {
+      const a = p.dataset.link;
+      if (a !== undefined) {
+        p.replaceChildren(...(templates.get(p) ?? []));
+        delete p.dataset.link;
+      }
+    }
+    for (const p of pages) p.classList.toggle('pl-on', p.dataset.route === name);
+    const work = works.some((p) => p.dataset.route === name);
+    root.classList.toggle('pl-open', !!name);
+    root.classList.toggle('pl-open-work', work);
+    close.hidden = !name;
+    if (name) {
+      if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
+      sheet.scrollTop = 0;
+      if (name === 'index' && !masked) {
+        masked = true;
+        const masks = cloudMasks(doc);
+        root.querySelectorAll<HTMLElement>('.pl-cloud').forEach((c, i) => c.style.setProperty('--m', masks[(i * 7) % 4]));
+      }
+      sheet.focus({ preventScroll: true });
+      o.hold?.();
+      if (!holding && o.hold) holding = view.setInterval(() => o.hold?.(), 400);
+    } else {
+      view.clearInterval(holding);
+      holding = 0;
+      (lastFocus as HTMLElement | null)?.focus?.({ preventScroll: true });
+    }
+  }
+
+  const hashRoute = (): string => {
+    try {
+      return decodeURIComponent(view.location.hash.slice(1));
+    } catch {
+      return '';
+    }
+  };
+  function go(route: string, replace = false): void {
+    if (o.routing) {
+      const url = route ? `#${route}` : view.location.pathname + view.location.search;
+      if (replace) view.history.replaceState(view.history.state, '', url);
+      else {
+        pushed++;
+        view.history.pushState({ rsmpsPage: true }, '', url);
+      }
+    }
+    show(route);
+  }
+  function shut(): void {
+    if (o.routing && pushed > 0) {
+      pushed--;
+      view.history.back();
+    } else go('', true);
+  }
+
+  /** What a video's paragraph held before Play, to put back. */
+  const templates = new Map<HTMLElement, Node[]>();
+  function play(a: HTMLAnchorElement): void {
+    const p = a.parentElement!;
+    templates.set(p, [...p.childNodes]);
+    p.dataset.link = '1';
+    const id = a.dataset.youtube;
+    if (id !== undefined) {
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+      const f = doc.createElement('iframe');
+      f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      f.title = 'Video player';
+      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
+      p.replaceChildren(f);
+    } else {
+      const v = doc.createElement('video');
+      v.controls = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      v.src = a.dataset.video!;
+      p.replaceChildren(v);
+    }
+  }
+
+  const click = (e: MouseEvent) => {
+    const a = (e.target as Element).closest?.('a');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (a.classList.contains('pl-play')) {
+      e.preventDefault();
+      if (o.routing) play(a as HTMLAnchorElement);
+      return;
+    }
+    const href = a.getAttribute('href') ?? '';
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      // Back and Next turn the page without piling up history
+      go(href.slice(1), a.hasAttribute('data-turn'));
+    } else if (!o.routing) e.preventDefault();
+  };
+  root.addEventListener('click', click);
+  close.addEventListener('click', shut);
+  // while a page is open the wheel, fingers and keys scroll that page, not the fall
+  const keep = (e: Event) => {
+    if (shownRoute) e.stopPropagation();
+  };
+  for (const type of ['wheel', 'touchmove', 'keydown'] as const) root.addEventListener(type, keep);
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && shownRoute) shut();
+    else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) go(current);
+  };
+  const escape = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && shownRoute) shut();
+  };
+  root.addEventListener('keydown', escape);
+  const sync = () => show(hashRoute());
+  if (o.routing) {
+    view.addEventListener('keydown', key);
+    view.addEventListener('popstate', sync);
+    view.addEventListener('hashchange', sync);
+    sync();
+  }
+
+  return {
+    frame,
+    open: go,
+    destroy() {
+      view.clearInterval(holding);
+      view.removeEventListener('keydown', key);
+      view.removeEventListener('popstate', sync);
+      view.removeEventListener('hashchange', sync);
+      root.removeEventListener('click', click);
+      root.removeEventListener('keydown', escape);
+      for (const type of ['wheel', 'touchmove', 'keydown'] as const) root.removeEventListener(type, keep);
+    },
+  };
+}
+
+interface Run {
+  visitor: { goTo(position: number): void };
+  state: { position: number; frames: number };
+}
+
+/** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
+export function startPageUi(doc: Document = document): void {
+  const root = doc.querySelector<HTMLElement>('.pl');
+  if (!root) return;
+  const view = doc.defaultView!;
+  const canvas = doc.querySelector('canvas');
+  const supported = !!doc.createElement('canvas').getContext('webgl2');
+  if (!supported || !canvas) return;
+  let run: Run | undefined;
+  let last = -1;
+  const ui = mountPageUi(root, {
+    routing: true,
+    hold: () => run?.visitor.goTo(run.state.position),
+  });
+  ui.frame(0);
+  const started = view.performance.now();
+  const tick = () => {
+    run ??= (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
+    if (run && run.state.position !== last) {
+      last = run.state.position;
+      ui.frame(last);
+    }
+    // a picture that never starts must not hide the words: back to the plain page
+    if (!run && view.performance.now() - started > 15000) {
+      ui.destroy();
+      root.classList.remove('ui', 'pl-open', 'pl-open-work');
+      return;
+    }
+    view.requestAnimationFrame(tick);
+  };
+  view.requestAnimationFrame(tick);
+}
