@@ -561,7 +561,7 @@ export default defineNode({
       const dt = now - state.at;
       const index = perLine ? p.index : 0;
       // time went back or jumped (a scrub, another picture on its own): everything stands at rest again
-      if (!state.sim || state.key !== key || dt < 0 || dt > 0.5 || (dt === 0 && state.sim.film !== Math.round(unwound(index, state.sim.film, list.length)))) {
+      if (!state.sim || state.key !== key || dt < 0 || dt > 2 || (dt === 0 && state.sim.film !== Math.round(unwound(index, state.sim.film, list.length)))) {
         const first = homesOf(Math.round(index));
         state.sim = new BalloonSim(index, first.homes, first.floor);
         Object.assign(state, { key, press: 0, down: false });
@@ -572,7 +572,7 @@ export default defineNode({
       state.press = press;
       state.at = now;
       sim = state.sim;
-      if (dt > 0 && dt <= 0.5) {
+      if (dt > 0 && dt <= 2) {
         const finger = { x: (fx * W) / 2 / ppu, y: (cy - ((1 - fy) / 2) * H) / ppu, down: state.down };
         sim.step({ dt, index, count: list.length, finger, tiltX: px, tiltY: py, halfW: W / 2 / ppu, portrait, floor: sim.floor, greet: true }, homesOf);
       }
