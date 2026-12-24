@@ -70,6 +70,8 @@ export interface ExportEnv {
   addAsset(name: string, baked: Baked): Promise<string>;
   /** The page's program for these node types (the app's prebuilt pieces, or one bundled file). */
   program(types: readonly string[]): Promise<ProgramFiles>;
+  /** For a host that cannot draw text at once: draw what was asked for and missed. True = draw the picture again. */
+  textPending?(): Promise<boolean>;
   signal?: AbortSignal;
   progress?(label: string, fraction: number): void;
 }
@@ -229,7 +231,11 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
   const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
-    const res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    for (let round = 0; round < 8 && (await env.textPending?.()); round++) {
+      engine.clear();
+      res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    }
     await gpu.checkErrors();
     if (res.errors.size) throw new Error(`The picture does not render: ${[...res.errors.values()].join('; ')}`);
     const image = res.value as ImageValue;

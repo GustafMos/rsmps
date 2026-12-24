@@ -166,6 +166,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       started ||= Math.abs(position - stepAt) > 0.05;
       w.intro = !started && !root.classList.contains('pl-corner');
       if (w.intro) w.shown = false;
+      // a quiet caption stays, and changes half way
+      if (root.classList.contains('pl-at-low')) Object.assign(w, { intro: false, shown: true });
     }
     const now = !w.intro || root.classList.contains('pl-corner');
     root.classList.toggle('pl-small', now);

@@ -196,12 +196,19 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 .pl-at-low .pl-cap p { font-size: max(12px, calc(15px * var(--pl-size) * ${w.lineSize ?? 1})); margin-top: 2px; }
 .pl-at-low .pl-go { display: flex; width: fit-content; font: italic 400 calc(44px * var(--pl-size))/1.1 var(--pl-font); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
 .pl.ui.pl-at-low.pl-same .pl-me { visibility: hidden; }
+.pl.ui.pl-at-low .pl-cap h2 a { display: inline-block; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.pl.ui.pl-at-low .pl-cap h2::after { content: ' \\2192'; color: var(--pl-accent); font-size: 0.6em; }
+.pl.ui.pl-at-low .pl-cap:not(.on) h2::after { visibility: hidden; }
+.pl.ui.pl-at-low .pl-nav a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }
+.pl.ui.pl-at-low .pl-hint { left: auto; right: max(14px, 1.8cqi); transform: none; bottom: calc(env(safe-area-inset-bottom) + 7cqh); font-style: italic; font-size: max(14px, 1.45cqi); opacity: 1; }
+.pl.ui.pl-at-low .pl-hint.pl-gone, .pl.ui.pl-at-low.pl-open .pl-hint { opacity: 0; }
 @container (max-width: 700px) {
-  .pl.ui.pl-at-low .pl-cap { left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.words.hint ? 30 : 16}px) !important; }
+  .pl.ui.pl-at-low .pl-hint { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 21cqh); font-size: 19px; }
+  .pl.ui.pl-at-low .pl-cap { left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.hasFoot ? 38 : 16}px) !important; max-width: none; }
   .pl-at-low .pl-cap h2 { font-size: max(15px, calc(26px * var(--pl-size) * ${w.titleSize ?? 1} / 0.9)); }
   .pl-at-low .pl-go { position: absolute; right: 0; bottom: 0; }
   .pl-at-low .pl-cap p { max-width: 62cqi; }
-  .pl.ui.pl-at-low.pl-small .pl-me { max-width: 40cqi; }
+  .pl.ui.pl-at-low.pl-small .pl-me { max-width: 32cqi; }
   .pl.ui.pl-at-low.pl-small .pl-me h1 { font-size: 13px; line-height: 1.15; }
   .pl.ui.pl-at-low.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 4px); left: auto; right: 14px; max-width: 62cqi; justify-content: flex-end; }
 }

@@ -2,7 +2,8 @@
  * The engine's Host on a live page. Pictures come small first and large when they arrive, at the same size either way, so
  * nothing on the page moves when the sharp version lands. Videos play muted. `page.input` signals are what the visitor does.
  */
-import { wrapLines, cssFont } from '../io/text';
+import { loadFontFamily } from '../io/font-face';
+import { rasterText } from '../io/text';
 import type { Gpu } from '../engine/gpu/gpu';
 import type { AssetInfo, Host, ImageValue, TextSpec } from '../engine/types';
 import type { MediaEntry } from './media';
@@ -330,31 +331,18 @@ export class LiveHost implements Host {
     return image;
   }
 
+  fontFamily(ids: readonly string[]): Promise<string | null> {
+    return loadFontFamily(ids, async (id) => {
+      const bytes = await this.assetBytes(id);
+      return bytes ? { name: this.entries.get(id)!.name, bytes } : null;
+    });
+  }
+
   rasterizeText(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null {
-    if (typeof OffscreenCanvas === 'undefined') return null;
     const key = JSON.stringify(spec);
     const hit = this.text.get(key);
     if (hit !== undefined) return hit;
-    const probe = new OffscreenCanvas(8, 8).getContext('2d')!;
-    probe.font = cssFont(spec);
-    const measure = (s: string) => probe.measureText(s).width;
-    const lines = wrapLines(spec.text, Math.max(0, spec.maxWidthPx), measure);
-    const lineHeight = Math.max(1, spec.sizePx * (spec.lineHeight > 0 ? spec.lineHeight : 1.2));
-    const pad = Math.ceil(spec.sizePx * 0.15) + 2;
-    const textWidth = lines.reduce((w, l) => Math.max(w, measure(l)), 0);
-    const width = Math.max(1, Math.ceil(Math.max(spec.maxWidthPx, textWidth) + pad * 2));
-    const height = Math.max(1, Math.ceil(lines.length * lineHeight + pad * 2));
-    let bitmap = null;
-    if (width <= 4096 && height <= 4096) {
-      const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-      ctx.font = probe.font;
-      ctx.fillStyle = '#ffffff';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = spec.align;
-      const x = spec.align === 'left' ? pad : spec.align === 'center' ? width / 2 : width - pad;
-      lines.forEach((line, i) => ctx.fillText(line, x, pad + lineHeight * (i + 0.5)));
-      bitmap = { data: ctx.getImageData(0, 0, width, height).data, width, height };
-    }
+    const bitmap = rasterText(spec);
     this.text.set(key, bitmap);
     if (this.text.size > 64) this.text.delete(this.text.keys().next().value as string);
     return bitmap;
