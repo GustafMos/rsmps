@@ -184,7 +184,7 @@ export default defineNode({
       'Change Seed for a different pattern of damage. Turn Shimmer on to let the damage flicker.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
-    seeAlso: ['compression-artifacts', 'analog-video', 'chroma-smear'],
+    seeAlso: ['compression-artifacts', 'analog-video', 'chroma-smear', 'carrier-loss'],
   },
   keywords: ['vhs', 'tape', 'copy', 'copies', 'photocopy', 'xerox', 'degrade', 'compression', 'jpeg', 'artifacts', 'worn', 'dub', 'lofi', 'decay', 'analog'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },

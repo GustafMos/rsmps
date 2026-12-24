@@ -16,7 +16,7 @@ import { madeNodeTemplates } from './templates-made';
 import { freeFallGraph, roadTripGraph, flowerNetGraph, popupBookGraph, endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
-import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
+import { beadBallGraph, brokenBroadcastGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
@@ -988,6 +988,13 @@ export const TEMPLATES: Template[] = [
     group: 'Video art',
     description: 'A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.',
     graph: oscilloscopePortraitGraph(),
+  }),
+  make({
+    id: 'broken-broadcast',
+    title: 'Broken Broadcast',
+    group: 'Video art',
+    description: 'A head in side light and drifting smoke, seen as a failing video signal: streaks, leaking blue light and torn lines. Loops exactly. Swap the made head for your own portrait.',
+    graph: brokenBroadcastGraph(),
   }),
   make({
     id: 'tape-decay-loop',

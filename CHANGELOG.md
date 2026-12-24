@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Carrier Loss** shows a picture as a failing video signal: vertical streaks, blue light leaking over the dark, shredded half tones and torn lines, while light areas stay clean. New template **Broken Broadcast**.
+
 ### Changed
 - Desktop app: an assistant's first raytraced picture after each start of the app comes sooner.
 - Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.

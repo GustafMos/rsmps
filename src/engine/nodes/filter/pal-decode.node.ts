@@ -23,7 +23,7 @@ export default defineNode({
       'Raise Chroma Bandwidth to smear the colour sideways. Open Advanced settings for line noise, Cross-Color and the line count.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
-    seeAlso: ['analog-video', 'chroma-smear', 'crt-display'],
+    seeAlso: ['analog-video', 'chroma-smear', 'crt-display', 'carrier-loss'],
   },
   keywords: ['pal', 'phase alternating line', 'analog', 'vhs', 'chroma', 'glitch', 'color bleed', 'hanover bars', 'tv', 'composite', 'yuv', 'delay line', 'hue shift'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },

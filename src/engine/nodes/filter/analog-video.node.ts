@@ -32,7 +32,7 @@ export default defineNode({
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
     ],
-    seeAlso: ['specks', 'chroma-smear', 'film-gauge'],
+    seeAlso: ['specks', 'chroma-smear', 'film-gauge', 'carrier-loss'],
   },
   keywords: ['vhs', 'composite', 'ntsc', 'tape', 'rf', 'signal', 'chroma', 'dot crawl', 'rainbow', 'jitter', 'tracking', 'glitch', 'retro', 'console', 'dropout'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
