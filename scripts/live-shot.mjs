@@ -3,6 +3,7 @@
  * Opens an exported live page in a headless browser with WebGPU switched off, scrolls it to the positions asked for and takes
  * a screenshot of each, standing still at time --at (seconds) once everything is loaded; prints the first-frame time and the cost of a frame (software graphics: far slower than a real card).
  *   node scripts/live-shot.mjs <site dir> <shots dir> [--positions 0.35,0.95] [--size 1280x720] [--browser firefox] [--at 1]
+ *       [--hash about]   open a page of the site by its address    [--wait 700]   milliseconds to wait before each picture (words gather)
  */
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -18,6 +19,8 @@ const positions = flag('--positions', '0.35,0.95').split(',').map(Number);
 const [width, height] = flag('--size', '1280x720').split('x').map(Number);
 const browserName = flag('--browser', 'chromium');
 const at = Number(flag('--at', '1'));
+const hash = flag('--hash', '');
+const wait = Number(flag('--wait', '700'));
 const [site, shots] = args.map((a) => resolve(a));
 mkdirSync(shots, { recursive: true });
 
@@ -41,7 +44,7 @@ const browser = await launch(browserName);
 const page = await browser.newPage({ bypassCSP: true });
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('  [page]', m.text().slice(0, 300)));
 await page.setViewportSize({ width, height });
-await page.goto(url);
+await page.goto(hash ? `${url}#${hash.replace(/^#/, '')}` : url);
 /** Wait in the page until `test` is true (both browsers understand a promise). */
 const until = (test, ms = 90_000) =>
   page.evaluate(
@@ -65,8 +68,9 @@ if (!(await until('window.rsmpsLive && window.rsmpsLive.state.firstFrameMs !== n
   for (const p of positions) {
     // stand still: the same position and time every run, full size, and wait until every picture it needs has arrived
     await page.evaluate(([to, seconds]) => window.rsmpsLive.hold(to, seconds), [p, at]);
-    if (!(await until('window.rsmpsLive.state.settled >= 2', 90_000))) console.log(`position ${p}: did not settle`);
-    await new Promise((r) => setTimeout(r, 700));
+    // (behind a page opened by its address the picture may rest and never count as settled: not waited for long)
+    if (!(await until('window.rsmpsLive.state.settled >= 2', hash ? 6_000 : 90_000)) && !hash) console.log(`position ${p}: did not settle`);
+    await new Promise((r) => setTimeout(r, wait));
     const file = join(shots, `${browserName}-${p}.png`);
     await page.screenshot({ path: file });
     const s = await page.evaluate(() => ({ ...window.rsmpsLive.state }));

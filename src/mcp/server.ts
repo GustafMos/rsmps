@@ -7,6 +7,10 @@
  */
 import { whiteParts } from './white-parts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { EXPORT_DESCRIPTION, SHOT_DESCRIPTION, WEBSITE_INSTRUCTIONS, type WebsiteMaker } from './website';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -93,6 +97,8 @@ export interface ServerOptions {
   picture?: PictureRenderer;
   /** Pictures that take their time (./jobs.ts): only for a server that outlives one request. */
   jobs?: Jobs;
+  /** `export_website` and `screenshot_website` (./website.ts): with `local` and `files`, from a copy of the repository. */
+  website?: WebsiteMaker;
 }
 
 const MAX_GRAPH_FILE = 4 * 1024 * 1024;
@@ -139,7 +145,8 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   const ctx: ToolCtx = { registry, appUrl: opts.appUrl };
   const { files, local } = opts;
   const picture = local ? opts.picture : undefined;
-  const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS + (files && picture ? SAVE_PICTURES : '') });
+  const website = local && files ? opts.website : undefined;
+  const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS + (files && picture ? SAVE_PICTURES : '') + (website ? WEBSITE_INSTRUCTIONS : '') });
 
   /** Writes the graph file when asked; returns what to say about it, and where it went. */
   const save = async (res: BuildSuccess, saveTo: string): Promise<{ saved: boolean; note: string; path?: string }> => {
@@ -331,6 +338,23 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined, limitMs });
     },
   );
+  const mediaShape = z
+    .record(z.string(), z.array(z.string()))
+    .optional()
+    .describe('Your own files from this computer for media slots, only for this call: { node_id: ["/path/a.jpg", ...] } (a folder also works). Saved projects keep no media.');
+  /** A graph from a file, link, text or spec, with `media` put into its nodes. Nothing in it loads from the internet. */
+  const drawable = async (input: unknown, media: Record<string, string[]> | undefined) => {
+    const f = await fileInput(input, files);
+    if ('error' in f) return f;
+    // a file from this computer is read as the CLI reads it (with its media)
+    let graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
+    if ('error' in graph) return graph;
+    // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
+    const { graph: asIs, held } = holdRemoteNodes(graph, ctx.registry);
+    graph = asIs;
+    if (media) graph = (await import('../cli/prepare')).assignInputs(graph, ctx.registry, { positional: [], targeted: Object.entries(media).map(([node, paths]) => ({ node, paths })) }).graph;
+    return { graph, held, path: f.path };
+  };
   if (picture) {
     server.registerTool(
       'render_picture',
@@ -341,6 +365,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
           size: z.number().optional().describe(`Longest side in pixels, default 512${files ? " (with save_to: the project's own size, up to 4096)" : ''}`),
           quality: z.enum(['quick', 'good']).optional(),
+          ...(files && local && website ? { media: mediaShape } : {}),
           raytraced: z.boolean().optional().describe('Draw its 3D scenes raytraced, or not; default: as the graph says'),
           ...(jobs
             ? {
@@ -357,14 +382,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         const more = a as { picture?: string; clip?: boolean | ClipOptions; save_to?: string; job?: number; stop?: boolean };
         if (jobs && more.job !== undefined) return jobSaid(more.stop ? await jobs.stop(more.job) : await jobs.status(more.job));
         if (a.graph === undefined) return text('Give "graph" (or "job").', true);
-        const f = await fileInput(a.graph, files);
-        if ('error' in f) return text(f.error, true);
         try {
-          // a file from this computer is read as the CLI reads it (with its media)
-          const graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
-          if ('error' in graph) return text(graph.error, true);
-          // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
-          const { graph: asIs, held } = holdRemoteNodes(graph, ctx.registry);
+          const f = await drawable(a.graph, (a as { media?: Record<string, string[]> }).media);
+          if ('error' in f) return text(f.error, true);
+          const { graph: asIs, held } = f;
           const safe = a.raytraced === undefined ? asIs : withRaytraced(asIs, a.raytraced);
           const flat = a.raytraced && !safe.nodes.some((n) => n.type === 'scene-3d') ? 'raytraced changes nothing here: the graph has no 3D scene (scene-3d)' : '';
           if (jobs && (more.picture === 'best' || more.clip)) {
@@ -384,6 +405,61 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           const notes = [...p.warnings, ...(flat ? [flat] : []), ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
           const said = [kept, p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
           return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.preview ?? p.png)] };
+        } catch (err) {
+          return text(err instanceof Error ? err.message : String(err), true);
+        }
+      },
+    );
+  }
+  if (website) {
+    /** Folders this server wrote a website into: only these may be written again. */
+    const mine = new Set<string>();
+    server.registerTool(
+      'export_website',
+      {
+        description: EXPORT_DESCRIPTION,
+        inputSchema: { graph: graphInput, folder: z.string().describe('A new or empty folder on this computer'), media: mediaShape },
+      },
+      async (a) => {
+        const work = await mkdtemp(join(tmpdir(), 'rsmps-site-'));
+        try {
+          const f = await drawable(a.graph, a.media);
+          if ('error' in f) return text(f.error, true);
+          if (!f.graph.nodes.some((n) => n.type === 'page' && n.params.layout === 'live')) return text('NOT EXPORTED: the graph has no Page node with Layout "live". Add a Page node, set its layout to "live" and wire the moving picture into its media1.', true);
+          const folder = resolve(a.folder);
+          const there = await readdir(folder).catch(() => [] as string[]);
+          if (there.length && !mine.has(folder)) return text(`NOT EXPORTED: ${folder} is not empty. Give a new or empty folder.`, true);
+          const project = join(work, 'site.rsmps.json');
+          await writeFile(project, JSON.stringify(f.graph));
+          mine.add(folder);
+          const log = await website.exportSite(project, folder);
+          const notes = f.held.length ? `\nSwitched off because they load from the internet: ${describeHeld(f.held)}` : '';
+          return text(`Exported to ${folder}. Put the whole folder on a web host (it does not run from a file:// address).\n${log}${notes}`);
+        } catch (err) {
+          return text(`NOT EXPORTED: ${err instanceof Error ? err.message : String(err)}`, true);
+        } finally {
+          await rm(work, { recursive: true, force: true });
+        }
+      },
+    );
+    server.registerTool(
+      'screenshot_website',
+      {
+        description: SHOT_DESCRIPTION,
+        inputSchema: {
+          folder: z.string().describe('A folder made by export_website'),
+          size: z.string().regex(/^\d{2,4}x\d{2,4}$/).optional().describe('Window "width x height" in pixels, default "1440x900"'),
+          position: z.union([z.number().min(0), z.array(z.number().min(0)).max(4)]).optional().describe('Scroll position in sections, default 0.47; up to 4'),
+          page: z.string().regex(/^#?[A-Za-z0-9_-]{1,80}$/).optional().describe('A page of the site by its address: "index", "about" or a project\'s name in small letters with dashes'),
+        },
+      },
+      async (a) => {
+        const folder = resolve(a.folder);
+        if (!(await stat(join(folder, 'index.html')).catch(() => null))) return text(`There is no index.html in ${folder}. Use export_website first.`, true);
+        try {
+          const positions = [a.position ?? 0.47].flat();
+          const r = await website.shoot(folder, { size: a.size ?? '1440x900', positions, ...(a.page ? { page: a.page.replace(/^#/, '') } : {}) });
+          return { content: [{ type: 'text' as const, text: r.log }, ...r.pngs.map(image)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
         }
