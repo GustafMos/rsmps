@@ -362,7 +362,7 @@ export class BalloonSim {
     this.lastIndex = index;
     if (index === this.film) return this.film;
     const up = index > last || (index === last && index > this.film);
-    return up ? Math.ceil(index - 0.04) : Math.floor(index + 0.04);
+    return up ? Math.ceil(index - 0.004) : Math.floor(index + 0.004);
   }
 
   private change(to: number): void {
