@@ -90,7 +90,7 @@ ${sel}:hover { transform: translateX(7px); letter-spacing: normal; text-decorati
 const SIGNS = `.pl.pl-btn-signs { --face: #0f4bab; --a: 22px; }
 ${arrowPlate(`.pl.pl-btn-signs.pl-btn-signs :is(.pl-nav a, .pl-page .pl-links .pl-word, .pl-sub .pl-word)`)}
 .pl.pl-btn-signs.pl-btn-signs :is(.pl-nav a, .pl-page .pl-links .pl-word, .pl-sub .pl-word) { min-height: 48px; padding: 2px 38px 0 18px; font-size: 24px; line-height: 1.1; }
-.pl.ui.pl-btn-signs .pl-nav { flex-direction: column; align-items: stretch; gap: 5px; right: 12px; }
+.pl.ui.pl-btn-signs .pl-nav { flex-direction: column; align-items: stretch; gap: 5px; left: auto; right: 12px; }
 .pl.ui.pl-btn-signs .pl-nav::before { display: none; }
 .pl.ui.pl-btn-signs.pl-small .pl-me h1 { display: inline-block; padding: 4px 14px 0; line-height: 1.6; font-weight: 900; color: #111; background: #fff; border-radius: 4px; text-shadow: none; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px #111; }
 .pl.ui.pl-btn-signs.pl-small .pl-me::before { display: none; }
@@ -106,6 +106,29 @@ ${arrowPlate(`.pl.pl-btn-signs.pl-btn-signs .pl-play`)}
 .pl.ui.pl-btn-signs .pl-cap:has(.pl-go) .pl-go::after { content: ''; position: absolute; inset: 0; }
 .pl.ui.pl-btn-signs .pl-cap:has(.pl-go) h2 { font-size: 18px; }
 .pl.ui.pl-btn-signs .pl-cap:has(.pl-go) p { display: none; }
+.pl.ui.pl-btn-signs .pl-cap.on:has(.pl-go:not([hidden])) { width: max-content; max-width: calc(100% - 24px); min-height: 88px; justify-content: center; padding-left: 82px; }
+.pl.ui.pl-btn-signs .pl-cap.on:has(.pl-go:not([hidden]))::after { content: ''; position: absolute; left: 20px; top: 50%; width: 44px; height: 44px; margin-top: -22px; background: #fff; clip-path: polygon(30% 11%, 89% 11%, 89% 70%, 70% 51%, 30% 93%, 7% 70%, 49% 30%); }
+.pl.ui.pl-btn-signs .pl-cap:has(.pl-go) h2 a { text-decoration: none; }
+.pl.ui.pl-btn-signs .pl-cap:has(.pl-go) h2 a::after { content: none; }
+.pl.ui.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-cap:has(.pl-go) { bottom: calc(env(safe-area-inset-bottom) + 58px) !important; }
+.pl.ui.pl-btn-signs .pl-hint { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 12px); font-style: normal; font-size: 17px; white-space: nowrap; }
+.pl.ui.pl-btn-signs .pl-bar .pl-shut { order: 2; margin-left: auto; }
+.pl.pl-btn-signs.pl-btn-signs .pl-bar .pl-step { font-size: 0; }
+.pl.pl-btn-signs.pl-btn-signs .pl-bar .pl-step::after { content: '\\00ab'; font: 900 46px/0.8 var(--pl-font); }
+.pl.pl-btn-signs.pl-btn-signs .pl-bar .pl-step[data-dir="1"]::after { content: '\\00bb'; }
+.pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-sheet { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-sheet::before { display: none; }
+.pl.ui.pl-btn-signs.pl-open .pl-sheet .pl-page.pl-on:is(.pl-index, .pl-sub:not(.pl-poster)) { box-sizing: border-box; width: calc(100% - 24px); max-width: 640px; min-height: calc(100cqh - 24px); margin: 12px auto; padding: 16px 16px 28px; color: #fff; --pl-ink: #fff; text-shadow: none; background: #0f4bab; border: 4px solid #fff; border-radius: 16px; box-shadow: 0 0 0 5px #0f4bab; }
+.pl.ui.pl-btn-signs.pl-open .pl-sheet .pl-page.pl-on.pl-index.pl-index.pl-index { max-width: 960px; }
+.pl.ui.pl-btn-signs .pl-about h2 { font-size: 30px; line-height: 1.15; }
+.pl.ui.pl-btn-signs .pl-index > h2.pl-unseen { position: static; width: auto; height: auto; overflow: visible; clip-path: none; margin: 0 0 16px; padding: 0 0 14px; min-height: 58px; font-size: 30px; line-height: 58px; border-bottom: 3px solid #fff; }
+.pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-nav { display: none; }
+.pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-close { top: calc(env(safe-area-inset-top) + 26px); right: max(28px, calc(50% - 305px)); }
+.pl.ui.pl-btn-signs.pl-btn-signs.pl-open-index .pl-close { right: max(28px, calc(50% - 465px)); }
+.pl.pl-btn-signs.pl-ix-exits .pl-wall li { filter: drop-shadow(2px 0 0 #fff); }
+.pl.ui.pl-btn-signs .pl-about .pl-both { display: block; }
+.pl.ui.pl-btn-signs .pl-about .pl-pic { float: right; width: 40%; margin: 62px 0 8px 10px; }
+.pl.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-sub.pl-about .pl-mail .pl-mailto { --face: #ffd618; --said: #111; --edge: #111; --a: 26px; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 62px; padding: 4px 34px 0 16px; font-size: 18px; position: relative; isolation: isolate; background: var(--face); color: var(--said); clip-path: polygon(0 0, calc(100% - var(--a)) 0, 100% 50%, calc(100% - var(--a)) 100%, 0 100%); }
 @keyframes pl-signin { from { transform: translateY(60%) scale(0.6); opacity: 0; } }
 @container (max-width: 700px) { .pl.pl-btn-signs.pl-btn-signs .pl-nav a { min-width: 122px; font-size: 21px; } .pl.ui.pl-btn-signs .pl-cap.on:has(.pl-go:not([hidden])) { min-width: 260px; max-width: calc(100% - 24px); left: 50% !important; right: auto !important; transform: translateX(-50%); animation: none; } .pl.pl-btn-signs.pl-btn-signs :is(.pl-shut, .pl-close) { width: 64px; height: 64px; min-height: 64px; font-size: 18px; } }
 `;
