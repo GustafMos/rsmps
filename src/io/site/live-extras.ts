@@ -160,9 +160,9 @@ ${BOARD}.pl-sub { inset-inline: max(20px, calc(50% - 312px)); }
 .pl.ui.pl-btn-signs .pl-about p { font-size: 17px; line-height: 1.45; margin-top: 10px; }
 .pl.ui.pl-btn-signs.pl-btn-signs .pl-about .pl-ask { clear: both; margin-top: 20px; font: 900 24px/1.25 var(--pl-font); }
 .pl.ui.pl-btn-signs .pl-chips { display: block; margin-top: 12px !important; }
-.pl.ui.pl-btn-signs .pl-chips li { display: inline; padding: 0; border: 0; font-size: 16px; }
+.pl.ui.pl-btn-signs .pl-chips li { display: inline; padding: 0; border: 0; font-family: PageBody, var(--pl-font); font-size: 17px; }
 .pl.ui.pl-btn-signs .pl-chips li:not(:last-child)::after { content: ', '; }
-.pl.ui.pl-btn-signs .pl-copy { display: none; }
+.pl.ui.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-sub.pl-about .pl-copy { display: none; }
 .pl.ui.pl-btn-signs .pl-about .pl-social { gap: 8px 14px; }
 .pl.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-sub.pl-about .pl-social .pl-word { --a: 18px; }
 .pl.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-sub.pl-about .pl-mail .pl-mailto { --face: #ffd618; --said: #111; --edge: #111; --a: 26px; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 62px; padding: 8px 32px 6px 14px; font-size: 20px; }
@@ -178,6 +178,7 @@ ${PANEL} { inset: 26px 26px 26px auto; padding: 0; background: #0f4bab; ${FRAME}
 .pl.ui.pl-btn-signs .pl-thumb { aspect-ratio: 16 / 10; border: 0; border-radius: 3px; background: #0a2f70; box-shadow: 0 0 0 2px #ffffff55; }
 .pl.ui.pl-btn-signs .pl-thumb[aria-pressed="true"] { outline: 0; box-shadow: 0 0 0 4px #ffd618; }
 ${SIGN_PHONE} {
+  .pl.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-sub.pl-about .pl-mail .pl-mailto { font-size: 17px; }
   .pl.pl-btn-signs.pl-btn-signs.pl-btn-signs .pl-nav a { min-width: 122px; min-height: 46px; padding: 3px 34px 0 15px; font-size: 22px; }
   .pl.ui.pl-btn-signs.pl-btn-signs.pl-small .pl-me h1 { width: min-content; min-width: 7.6em; }
   ${PILL} { min-width: 260px; min-height: 82px; }
