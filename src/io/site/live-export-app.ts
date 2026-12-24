@@ -126,10 +126,16 @@ export async function buildLiveZip(
       full.close();
       return { data: await toWebp(canvas, quality), width: canvas.width, height: canvas.height };
     },
-    encode: async (rgba, width, height, quality) => {
+    encode: async (rgba, width, height, quality, side) => {
       const canvas = new OffscreenCanvas(width, height);
       canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
-      return toWebp(canvas, quality);
+      const k = side ? Math.min(1, side / Math.max(width, height)) : 1;
+      if (k === 1) return toWebp(canvas, quality);
+      const small = new OffscreenCanvas(Math.round(width * k), Math.round(height * k));
+      const c = small.getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(canvas, 0, 0, small.width, small.height);
+      return toWebp(small, quality);
     },
     bake: async (project, source): Promise<Baked> => {
       // the ordinary website bake does the work: a still or a loop of what one wire shows

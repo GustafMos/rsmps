@@ -7,13 +7,14 @@ import './gpu-constants';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
-import { setLightDevice } from '../engine/lib/device-class';
+import { setLightDevice, setLivePage } from '../engine/lib/device-class';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
+import { Pace } from './pace';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -25,6 +26,8 @@ export interface LiveData {
   port?: string;
   sections: number;
   media: MediaEntry[];
+  /** One file with the tiny pictures that are not inside the page, by id; fetched after the first picture. */
+  smalls?: string;
   /** Longest side of the picture in texels, on a computer and on a phone. */
   maxSide?: number;
   phoneSide?: number;
@@ -48,7 +51,9 @@ export interface LiveRun {
   stop(): void;
 }
 
-const SCALES = [1, 0.8, 0.64, 0.5, 0.4];
+/** The least picture pixels per CSS pixel that still look good, on a phone and on a computer, and the least at all. */
+const GOOD_RATIO = { phone: 0.5, computer: 0.6 };
+const LEAST_RATIO = 0.3;
 
 export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book: ShaderBook, registry: Registry, onShown: () => void, onLost: () => void): Promise<LiveRun | null> {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -57,6 +62,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
   setLightDevice(phone);
   const device = createLiveDevice(gl, { program: (key) => book[key] });
+  setLivePage(device, true);
   device.warm(Object.values(book));
   await device.compiled();
   const gpu = new Gpu(device);
@@ -65,6 +71,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const host = new LiveHost(gpu, data.media);
   host.budget = (phone ? 128 : 384) * 1024 * 1024;
   const lists = mediaLists(data.graph);
+  // on a metered or slow line nothing beyond the next section is fetched
+  const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const farthest = line?.saveData || /(^|-)(2g|3g)$/.test(line?.effectiveType ?? '') ? 1 : 2;
+  /** How many sections ahead may be fetched: nothing before the first picture, then more as the visitor stays and moves. */
+  let reach = -1;
+  /** Pictures whose full file may be fetched now, and all pictures that lists hand out. */
+  let allowed = new Set<string>();
+  const inLists = new Set(lists.flatMap((l) => l.assets));
+  host.mayUpgrade = (id) => reach >= 0 && (!inLists.has(id) || allowed.has(id));
   for (const list of lists) if (list.depth) for (const id of list.assets) host.depthIds.add(id);
   const engine = new Engine(gpu, registry, host);
   engine.cacheBudget = (phone ? 96 : 256) * 1024 * 1024;
@@ -89,9 +104,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let resized = false;
   let busy = false;
   let shown = false;
-  let step = 0;
-  let slow = 0;
-  let fast = 0;
+  const pace = new Pace();
+  /** Picture pixels per CSS pixel at full size. */
+  let fullRatio = 1;
   let tick = 0;
   let seconds = 0;
   let held: number | null = null;
@@ -111,14 +126,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const k = Math.min(1, cap / (Math.max(w, h) * dpr)) * dpr * SCALES[step];
+    fullRatio = Math.min(1, cap / (Math.max(w, h) * dpr)) * dpr;
+    const k = fullRatio * pace.scale;
     const width = Math.max(16, Math.round((w * k) / 2) * 2);
     const height = Math.max(16, Math.round((h * k) / 2) * 2);
     host.input.aspect = width / height;
     if (width === run.state.width && height === run.state.height) return;
     run.state.width = width;
     run.state.height = height;
-    run.state.scale = SCALES[step];
+    run.state.scale = pace.scale;
     resized = true;
     dirty = true;
   }
@@ -166,7 +182,11 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       if (!shown) {
         shown = true;
         run.state.firstFrameMs = performance.now();
+        shownAt = performance.now();
+        firstSection = ((Math.floor(host.input.position) % data.sections) + data.sections) % data.sections;
+        reach = 0;
         host.blocking = false;
+        if (data.smalls) void host.loadSmalls(data.smalls);
         onShown();
       }
     } catch (e) {
@@ -174,7 +194,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       console.warn(`Live picture: ${run.state.error}`);
     } finally {
       busy = false;
-      pace(performance.now() - from);
+      timed(performance.now() - from);
     }
   }
 
@@ -183,29 +203,20 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     pinned = true;
     visitor.hold(position);
     run.state.settled = 0;
-    step = 0;
+    pace.reset();
     resize();
     dirty = true;
   }
 
-  /** Step the size down when pictures come slowly, and up again after a long good stretch. */
-  function pace(ms: number): void {
+  /** Draw smaller when pictures come slowly, and larger again after a long good stretch (pace.ts). */
+  function timed(ms: number): void {
     const now = performance.now();
-    const frame = drawnAt ? Math.min(500, now - drawnAt) : ms;
+    const frame = drawnAt ? Math.min(1000, now - drawnAt) : ms;
     drawnAt = now;
     run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + frame * 0.1 : frame;
-    if (run.state.frames < 5 || pinned) return;
-    slow = run.state.frameMs > 42 ? slow + 1 : 0;
-    fast = run.state.frameMs < 19 ? fast + 1 : 0;
-    if (slow > 20 && step < SCALES.length - 1) {
-      step++;
-      slow = 0;
-      resize();
-    } else if (fast > 300 && step > 0) {
-      step--;
-      fast = 0;
-      resize();
-    }
+    if (!shown || pinned) return;
+    const floor = Math.min(1, (phone ? GOOD_RATIO.phone : GOOD_RATIO.computer) / fullRatio);
+    if (pace.sample(frame, floor, Math.min(floor, LEAST_RATIO / fullRatio))) resize();
   }
 
   /** The last item asked of each list whose number no plan can work out. */
@@ -219,13 +230,36 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     return best;
   }
 
-  /** The current and the next two items of every list, a few at a time, at the size their node will ask for. */
+  let shownAt = 0;
+  let firstSection = 0;
+
+  /**
+   * The pictures of this section first, then (once the page has stood for a second, or the visitor moves) the next one, then
+   * (once the visitor moves on) the one after: a later picture is never asked for while an earlier one is on its way.
+   */
   function fetchAhead(): void {
+    if (!shown) return;
     const { width, height } = run.state;
-    for (const { id, list } of preloadPlan(lists, Math.floor(host.input.position % data.sections + data.sections) % data.sections, host.input.speed, lastAsked)) {
-      if (host.busyLoads >= (phone ? 2 : 4)) return;
-      const info = host.assetInfo(id);
-      if (info) host.preload(id, mediaMaxSide(info, list.fullRes, 1, { width, height }));
+    const section = ((Math.floor(host.input.position) % data.sections) + data.sections) % data.sections;
+    const moved = visitor.acted;
+    const on = moved || section !== firstSection;
+    reach = Math.max(reach, Math.min(farthest, on ? 2 : moved || performance.now() - shownAt > 1000 ? 1 : 0));
+    const room = phone ? 2 : 4;
+    for (let step = 0; step <= reach; step++) {
+      const plan = preloadPlan(lists, section, host.input.speed, lastAsked, step);
+      if (step === 0) allowed = new Set();
+      for (const { id } of plan) allowed.add(id);
+      let waiting = false;
+      for (const { id, list } of plan) {
+        const info = host.assetInfo(id);
+        if (!info) continue;
+        const side = mediaMaxSide(info, list.fullRes, 1, { width, height });
+        if (host.ready(id, side)) continue;
+        waiting = true;
+        if (host.busyLoads < room) host.preload(id, side);
+      }
+      if (step === 0) host.upgradeDrawn(inLists);
+      if (waiting) return;
     }
   }
 

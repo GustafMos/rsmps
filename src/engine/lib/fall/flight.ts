@@ -5,6 +5,7 @@
 import type { ImageValue, NodeGpu } from '../../types';
 import { Frame, clamp01, depthBuffer, gridIndex, mix, noiseTexture, pipe, puffTexture, smooth, type Draw, type Tex } from './gpu';
 import type { Prepared } from './prepare';
+import { livePage } from '../device-class';
 
 const TANH = 0.466;
 
@@ -177,6 +178,7 @@ fn plaster(uv: vec2f, d: f32) -> Plaster {
 /** How far the relief is open at a depth step, seen from where the camera is: 0 = whole. Straight on nothing opens. */
 const GAP = /* wgsl */ `
 fn gapAt(uv: vec2f, cam: vec4f) -> f32 {
+  if (u.look.w <= 0.0) { return 0.0; }
   let e = vec2f(0.0045, 0.008);
   let gx = abs(depthAt(uv + vec2f(e.x, 0.0)) - depthAt(uv - vec2f(e.x, 0.0)));
   let gy = abs(depthAt(uv + vec2f(0.0, e.y)) - depthAt(uv - vec2f(0.0, e.y)));
@@ -195,6 +197,7 @@ struct V {
   @location(0) uvw: vec3f,
   @location(1) d: f32,
   @location(2) clip: vec4f,
+  @location(3) @interpolate(flat) cam: vec4f,
 }
 @vertex fn vs(@builtin(vertex_index) vi: u32) -> V {
   let nx = u32(u.g.w);
@@ -205,7 +208,8 @@ struct V {
   var p = relief(uv, dd);
   if (u.c.w > 0.5) { p *= 1.035; }
   var o: V;
-  o.pos = project(p, camera());
+  o.cam = camera();
+  o.pos = project(p, o.cam);
   o.clip = o.pos;
   o.uvw = vec3f(uv, 1.0) * o.pos.w;
   o.d = d;
@@ -229,7 +233,7 @@ fn cover(i: V) -> Cover {
   var d: f32;
   if (back) { d = i.d; } else { d = depthAt(uv); }
   var alpha = u.a.w;
-  if (!back) { alpha *= 1.0 - gapAt(uv, camera()); } // no rubber sheets: open softly where a depth step is pulled apart
+  if (!back) { alpha *= 1.0 - gapAt(uv, i.cam); } // no rubber sheets: open softly where a depth step is pulled apart
   let paint = paintAt(i.clip);
   let wake = smoothstep(0.08, 0.75, paint.x + (n - 0.5) * 0.45);
   // condense out of fog, near parts first
@@ -425,6 +429,12 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   let part = particle(ii);
   let uv = part.uv;
   let r = part.a;
+  // once the picture stands (and nothing tears or pushes it) only the few loose motes and what still gathers can be seen
+  let least = clamp(u.a.x * 1.75 - 0.5 - r.x * 0.3, 0.0, 1.0);
+  let gathered = least * least * (3.0 - 2.0 * least);
+  if (u.a.z <= 0.0 && u.e.w < 0.5 && (r.w < 0.93 || u.b.z >= 1.0) && (1.0 - gathered) * 0.55 + (1.0 - u.b.x) * 0.41 < 0.012) {
+    return P(vec4f(2.0, 2.0, 2.0, 1.0), vec4f(0.0), vec2f(0.0), vec2f(0.0));
+  }
   let d = depthAt(uv);
   let R3 = relief(uv, d);
   let k = clamp(u.a.x * 1.75 - (1.0 - d) * 0.5 - r.x * 0.3, 0.0, 1.0);
@@ -479,6 +489,21 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
 }
 `;
 
+const UNDER = /* wgsl */ `
+struct U { a: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var rep: sampler;
+@group(0) @binding(3) var src: texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  return textureSampleLevel(src, smp, pos.xy * u.a.xy, 0.0);
+}
+`;
+
 export interface FlightSettings {
   progress: number;
   lookX: number;
@@ -528,8 +553,10 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const p = s.progress;
   const m = moment(p, s.times);
   const image = gpu.alloc(W, H, size.unit);
-  // the depth picture only says where smoke goes behind what: half the size is plenty, and a quarter of the work
-  const depthImage = wantDepth ? gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2, 'rgba8unorm') : null;
+  // the depth picture only says where smoke goes behind what: half the size is plenty, and a quarter of the work (a live page: a quarter)
+  const live = livePage(gpu.device);
+  const down = live ? 4 : 2;
+  const depthImage = wantDepth ? gpu.alloc(Math.max(1, Math.floor(W / down)), Math.max(1, Math.floor(H / down)), size.unit / down, 'rgba8unorm') : null;
   const frame = new Frame(gpu);
   const main = p >= 0;
   const framing = frameOf(input.aspect, A, s.focus, s.whole);
@@ -596,17 +623,27 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
 
   // the far layer first; while the picture is still a grey ghost only the figure stands in the fog
   const behind = smooth(0.06, 0.2, p);
+  // on a live page the far layer (soft colours, seen through gaps only) is drawn at half size and laid in first
+  let far: ImageValue | null = null;
+  let zFar: Tex | null = null;
   if (behind > 0.01) {
-    frame.pass(image, [{ pipe: meshPipe, uniforms: uni({ back: 1, alpha: m.alpha * behind, gx: 128, gy: 72 }), textures, verts: backGrid.count, index: backGrid.buffer }], { depth: zbuf });
+    const draw: Draw = { pipe: meshPipe, uniforms: uni({ back: 1, alpha: m.alpha * behind, gx: 128, gy: 72 }), textures, verts: backGrid.count, index: backGrid.buffer };
+    if (live) {
+      far = gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2);
+      zFar = depthBuffer(gpu, far.width, far.height);
+      frame.pass(far, [draw], { depth: zFar });
+      const under = pipe(gpu, { key: 'flight under', code: UNDER, vs: 'vs', fs: 'fs', textures: 1, format: image.texture.format });
+      frame.pass(image, [{ pipe: under, uniforms: new Float32Array([1 / W, 1 / H, 0, 0]), textures: [far.texture], verts: 3 }]);
+    } else frame.pass(image, [draw], { depth: zbuf });
   }
   // a new depth buffer: the far layer only ever shows through gaps, it can never stand in front of the picture
   const draws: Draw[] = [{ pipe: meshPipe, uniforms: uni({ gx: nx, gy: ny }), textures, verts: grid.count, index: grid.buffer }];
 
-  const maxDiscs = light ? 13000 : 34000;
+  const maxDiscs = light ? (live ? 9000 : 13000) : live ? 22000 : 34000;
   const discs = Math.floor(maxDiscs * share);
   const area = (((u1 - u0) * hx) / half) * W * (hy / TANH) * H;
   if (s.cloud > 0.01) draws.push({ pipe: discPipe, uniforms: uni({ px: Math.sqrt(area / Math.max(1, discs)) * 2.1, count: discs, gx: nx, gy: ny }), textures, verts: 3, instances: discs });
-  const columns = Math.min(light ? 250 : 560, Math.max(64, Math.round(W * 0.39)));
+  const columns = Math.min(light ? (live ? 210 : 250) : live ? 400 : 560, Math.max(64, Math.round(W * 0.39)));
   const all = columns * Math.round(columns * 0.643);
   const count = Math.floor(all * share * Math.min(2, Math.max(0, s.dust)));
   if (count > 0) {
@@ -625,5 +662,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   }
   frame.submit();
   gpu.releaseScratchTexture(zbuf);
+  if (far) gpu.recycle(far);
+  if (zFar) gpu.releaseScratchTexture(zFar);
   return { image, depth: depthImage };
 }

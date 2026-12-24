@@ -38,13 +38,13 @@ const wrap = (i: number, n: number) => ((Math.floor(i) % n) + n) % n;
 
 /**
  * What to fetch, nearest first: for every list the current item, then every list's next one, then the one after (and the one
- * before while the visitor goes back up). `asked` is the last item asked of a list whose number the plan cannot work out.
+ * before while the visitor goes back up). `reach` cuts the plan after that many items on either side. `asked` is the last item asked of a list whose number the plan cannot work out.
  */
-export function preloadPlan(lists: MediaList[], section: number, speed: number, asked: (list: MediaList) => number): { id: string; list: MediaList }[] {
+export function preloadPlan(lists: MediaList[], section: number, speed: number, asked: (list: MediaList) => number, reach = 2): { id: string; list: MediaList }[] {
   const out: { id: string; list: MediaList }[] = [];
   const seen = new Set<string>();
   const steps = speed < -0.05 ? [0, -1, 1, -2] : [0, 1, 2];
-  for (const step of steps) {
+  for (const step of steps.filter((s) => Math.abs(s) <= reach)) {
     for (const list of lists) {
       const n = list.assets.length;
       const at = list.index === 'section' ? section : (list.index ?? asked(list));

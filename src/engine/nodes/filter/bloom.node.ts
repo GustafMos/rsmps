@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlurLow as gaussianBlur } from '../../lib/blur-low';
+import { livePage } from '../../lib/device-class';
 import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
@@ -35,20 +36,22 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     if (p.intensity <= 0 || p.radius < 0.5) return { image: ctx.in.image };
+    // a live page works the glow (all soft) out at half size
+    const k = livePage(ctx.gpu.device) ? 2 : 1;
     const bright = ctx.gpu.pass({
       label: 'bloom-bright',
-      size: ctx.in.image,
+      size: k === 1 ? ctx.in.image : { width: Math.max(1, ctx.in.image.width >> 1), height: Math.max(1, ctx.in.image.height >> 1), unit: ctx.in.image.unit / 2 },
       textures: { src: ctx.in.image },
       uniforms: { threshold: p.threshold, knee: Math.max(0.001, p.softness * 0.5) },
       wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let s = textureSampleLevel(src, smpNearest, uv, 0.0);
+  let s = textureSampleLevel(src, ${k === 1 ? 'smpNearest' : 'smp'}, uv, 0.0);
   let w = smoothstep(u.threshold - u.knee, u.threshold + u.knee, luma(unpremul(s).rgb));
   return s * w;
 }`,
     });
-    const tight = gaussianBlur(ctx.gpu, bright, p.radius);
-    const wide = gaussianBlur(ctx.gpu, bright, p.radius * 2.5);
+    const tight = gaussianBlur(ctx.gpu, bright, p.radius / k);
+    const wide = gaussianBlur(ctx.gpu, bright, (p.radius * 2.5) / k);
     const cs = colorSources(ctx, ['tint']);
     const image = ctx.gpu.pass({
       label: 'bloom-add',
