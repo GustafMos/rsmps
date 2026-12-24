@@ -147,9 +147,9 @@ const ON_PICTURE = `.pl.ui.pl-onpic.pl-open-work .pl-sheet { inset: 68px auto 0 
 .pl.ui.pl-onpic .pl-onwork .pl-word { text-shadow: none; }
 .pl.ui.pl-onpic .pl-onwork .pl-play { font-size: calc(72px * var(--pl-size)); }
 .pl.pl-onpic .pl-onwork .pl-thumbs { grid-template-columns: 1fr; gap: 14px; }
-.pl.pl-onpic .pl-onwork .pl-thumb { width: 74%; aspect-ratio: auto; border: 0; border-radius: 0; background: none; transition: width 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.pl.pl-onpic .pl-onwork .pl-thumb { display: block; width: 74%; min-height: 44px; padding: 0; cursor: pointer; color: inherit; border: 0; background: none; transition: width 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .pl.pl-onpic .pl-onwork .pl-thumb[aria-pressed="true"] { width: 100%; outline: 4px solid currentColor; outline-offset: 0; }
-.pl.pl-onpic .pl-onwork .pl-thumbs img { height: auto; }
+.pl.pl-onpic .pl-onwork .pl-thumbs img { display: block; width: 100%; height: auto; -webkit-mask: none; mask: none; }
 .pl.ui.pl-onpic .pl-onwork .pl-turns { justify-content: flex-start; }
 .pl.ui.pl-onpic .pl-onwork .pl-turn { max-width: 100%; margin: 0; text-align: left; }
 .pl.ui.pl-onpic .pl-onwork .pl-turn small { display: none; }
@@ -172,6 +172,8 @@ const ON_PICTURE = `.pl.ui.pl-onpic.pl-open-work .pl-sheet { inset: 68px auto 0 
 /** A project as a disc menu: a big title, a list with little arrows beside the chosen line, and the views it leads to. */
 const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; overflow: hidden; }
 .pl.ui.pl-disc.pl-open-work .pl-sheet::before { display: none; }
+/* (visibility must not ease, or the first line cannot take the keyboard) */
+.pl.ui.pl-disc main, .pl.ui .pl-discwork * { transition-property: transform, opacity, color; }
 .pl.ui.pl-disc.pl-open-work .pl-nav, .pl.ui.pl-disc.pl-open-work .pl-close { display: none !important; }
 .pl.ui.pl-disc main { height: 100%; }
 .pl.ui.pl-disc .pl-page.pl-discwork { position: absolute; inset: 0; max-width: none; margin: 0; padding: 0; text-align: center; color: var(--pl-fg, #f4f1ea); text-shadow: 0 2px 3px #000, 0 0 14px #000c; transition: opacity 0.35s; }

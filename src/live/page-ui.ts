@@ -207,6 +207,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     nav.style.cssText = '';
     const name = me.querySelector('h1');
     if (!name || root.clientWidth > 700 || shownRoute || !root.classList.contains('pl-small') || root.classList.contains('pl-at-low')) return;
+    // With no caption and a hint the menu stands at the bottom, placed by the stylesheet alone.
+    if (root.classList.contains('pl-at-none') && root.querySelector('.pl-hint')) return;
     const words = [...name.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (name.children.length - 1) * 5;
     const links = [...nav.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (nav.children.length - 1) * 14;
     if (16 + words + 20 + links + 14 > root.clientWidth) return;
@@ -379,7 +381,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     work.dataset.view = name;
     const items = itemsOf(work);
     // going back, the line that led here is chosen again
-    choose(work, items.find((b) => b.dataset.go === from) ?? items.find((b) => b.getAttribute('aria-pressed') === 'true') ?? items[0], true);
+    choose(work, (from ? items.find((b) => b.dataset.go === from) : undefined) ?? items.find((b) => b.getAttribute('aria-pressed') === 'true') ?? items[0], true);
     if (name === 'main') {
       fitTitle(work);
       void doc.fonts?.ready.then(() => fitTitle(work));
@@ -667,7 +669,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const key = (e: KeyboardEvent) => {
     if (turnPanel(e) || discKey(e) || stillKey(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
-    else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) go(current);
+    else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) {
+      e.preventDefault(); // or the key would also press whatever the opening page focuses
+      go(current);
+    }
   };
   const escape = (e: KeyboardEvent) => {
     if (turnPanel(e) || discKey(e) || stillKey(e)) return;
