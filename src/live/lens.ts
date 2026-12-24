@@ -109,6 +109,11 @@ export function mountLens(root: HTMLElement): Lens {
     s.qx += (s.x - s.qx) * Math.min(1, dt * 9);
     s.qy += (s.y - s.qy) * Math.min(1, dt * 9);
     if (!gl || !canvas) return;
+    // its page was left
+    if (image && !image.closest('.pl-page.pl-on')) {
+      s.on = false;
+      s.a = s.va = 0;
+    }
     const box = root.getBoundingClientRect();
     const k = Math.min(1.5, view.devicePixelRatio || 1);
     const w = Math.round(box.width * k);
