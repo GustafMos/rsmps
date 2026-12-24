@@ -102,9 +102,17 @@ export interface GalleryScene {
   panels: Panel[];
   /** The large sharp picture: which item, its box, how solid. */
   hero: (Box & { item: number; alpha: number }) | null;
+  /** The room the large picture has. */
+  area: Box;
   /** Where the discs of a gathering wall are going. */
   gather: Box | null;
 }
+
+/** The order of the panel that stands for the open picture once it has arrived: over everything. */
+export const STAGE = 2000;
+
+/** The open picture as a panel of its own, `turn` of the way into its next still. Pure. */
+export const stagePanel = (item: number, box: Box, turn: number): Panel => ({ ...base(item), x: box.x + box.w / 2, y: box.y + box.h / 2, w: box.w, h: box.h, turn, order: STAGE });
 
 const base = (item: number): Panel => ({ item, x: 0, y: 0, w: 1, h: 1, ry: 0, turn: 0, frames: [0, 0], back: null, mess: 0, stream: [0, 0], alpha: 1, pale: 0, density: 1, lift: 0, order: 0, g: 0, shadow: null, cover: false });
 
@@ -213,7 +221,7 @@ export const frameCount = (stills: number): number => 1 + Math.max(1, stills);
 
 export function galleryScene(s: GalleryInput): GalleryScene {
   const n = s.aspects.length;
-  if (!n) return { panels: [], hero: null, gather: null };
+  if (!n) return { panels: [], hero: null, gather: null, area: s.area };
   const { W, H, position } = s;
   const tall = isTall(W, H);
   const px = unitOf(W, H);
@@ -276,7 +284,7 @@ export function galleryScene(s: GalleryInput): GalleryScene {
     }
     // the grown tile lies over its neighbours
     panels.sort((a, b) => a.order - b.order);
-    return { panels, hero: open > 0.9 ? { ...target, item, alpha: smooth((open - 0.9) / 0.1) } : null, gather: open > 0 ? target : null };
+    return { panels, hero: open > 0.9 ? { ...target, item, alpha: smooth((open - 0.9) / 0.1) } : null, gather: open > 0 ? target : null, area: s.area };
   }
 
   const tilt = clamp((1 - s.pointerY) / 2, 0, 1);
@@ -355,7 +363,7 @@ export function galleryScene(s: GalleryInput): GalleryScene {
     panels.push(p);
   }
   panels.sort((a, b) => a.order - b.order);
-  return { panels, hero: null, gather: null };
+  return { panels, hero: null, gather: null, area: s.area };
 }
 
 /** The camera distance of the gallery, in pixels of the screen it was made for. */

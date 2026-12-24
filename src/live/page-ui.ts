@@ -18,7 +18,8 @@ export interface PageUiOptions {
   /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
   project?(item: number | null): void;
   /** A page that is no project opens over the live picture (or leaves): the picture hears Open all the same. */
-  cover?(on: boolean): void;
+  /** `item`: the thing of the picture that stands for that page (a page about a person: the first one). */
+  cover?(on: boolean, item?: number): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
   /** The view a disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing. */
@@ -42,6 +43,8 @@ export interface PageUi {
   openNamed(): void;
   /** Open the project with this number (a thing in the picture was clicked). */
   pick(item: number): void;
+  /** The open project's picture was tapped: fly into its video. False when the page has no such flight. */
+  watch(item: number): boolean;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
   /** Close an open project (a drag or wheel on the picture that closes it). */
@@ -459,7 +462,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (name === shownRoute) return;
     const was = shownRoute;
     shownRoute = name;
-    if (cfg.cover !== undefined) o.cover?.(!!name && !works.some((p) => p.dataset.route === name));
+    if (cfg.cover !== undefined) {
+      const sub = pages.find((p) => p.dataset.route === name && !p.classList.contains('pl-work'));
+      o.cover?.(!!sub, sub?.classList.contains('pl-about') ? 0 : undefined);
+    }
     const item = works.findIndex((p) => p.dataset.route === name);
     const work = item >= 0;
     const side = flying && work;
@@ -830,25 +836,30 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const box = spot ? { x: spot.left, y: spot.top, w: spot.width, h: spot.height } : { x: (root.clientWidth - side) / 2, y: (root.clientHeight - side) / 2, w: side, h: side };
     const youtube = a.dataset.youtube;
     cinema?.close(true);
+    // Back closes the film alone, not the page under it
+    if (o.routing && !view.history.state?.rsmpsFilm) view.history.pushState({ rsmpsFilm: true }, '');
     cinema = openCinema(root, {
       title: work.querySelector('h2')?.textContent ?? '',
       still: picture?.getAttribute('data-src') ?? picture?.getAttribute('src') ?? '',
       box,
       ...(youtube !== undefined ? (/^[A-Za-z0-9_-]{11}$/.test(youtube) ? { youtube } : {}) : { file: a.dataset.video }),
       stop: 'Stop',
-      onStop: () => {
-        cinema?.close();
-        cinema = null;
-      },
+      onStop: () => stopFilm(),
     });
     return true;
+  }
+  /** Leave the film: its step of history goes with it. */
+  function stopFilm(): void {
+    if (!cinema) return;
+    cinema.close();
+    cinema = null;
+    if (o.routing && view.history.state?.rsmpsFilm) view.history.back();
   }
   const escapeCinema = (e: KeyboardEvent) => {
     if (!cinema || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    cinema.close();
-    cinema = null;
+    stopFilm();
   };
   view.addEventListener('keydown', escapeCinema, true);
 
@@ -1085,7 +1096,13 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (e.key === 'Escape' && shownRoute) shut();
   };
   root.addEventListener('keydown', escape);
-  const sync = () => show(hashRoute());
+  const sync = () => {
+    if (cinema && !view.history.state?.rsmpsFilm) {
+      cinema.close();
+      cinema = null;
+    }
+    show(hashRoute());
+  };
   if (o.routing) {
     view.addEventListener('keydown', key);
     view.addEventListener('popstate', sync);
@@ -1108,6 +1125,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (work) go(door && routes.has(door) ? door : work.dataset.route!);
     },
     picture,
+    watch(item) {
+      const work = works[item];
+      return !!work && work.dataset.route === shownRoute && !cinema && fly(item);
+    },
     close() {
       if (works.some((p) => p.dataset.route === shownRoute)) shut();
     },
@@ -1150,7 +1171,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
+  visitor?: { cover?(on: boolean, item?: number): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; onWatch?: (item: number) => boolean; goTo?(position: number): void; menuView?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -1169,6 +1190,7 @@ export function startPageUi(doc: Document = document): void {
   let held = false;
   let item: number | null = null;
   let covered = false;
+  let stands: number | undefined;
   let shownPicture = 0;
   let every: number | undefined;
   const ui = mountPageUi(root, {
@@ -1188,9 +1210,10 @@ export function startPageUi(doc: Document = document): void {
       run?.visitor?.project(i);
     },
     picture: (n) => run?.visitor?.picture(n),
-    cover: (on) => {
+    cover: (on, i) => {
       covered = on;
-      run?.visitor?.cover?.(on);
+      stands = i;
+      run?.visitor?.cover?.(on, i);
     },
     view: (n) => {
       if (run?.visitor) run.visitor.menuView = n;
@@ -1210,9 +1233,10 @@ export function startPageUi(doc: Document = document): void {
         run.visitor.onPick = ui.pick;
         run.visitor.onOpen = ui.openNamed;
         run.visitor.onClose = ui.close;
+        run.visitor.onWatch = ui.watch;
       }
       if (item !== null) run?.visitor?.project(item);
-      if (covered) run?.visitor?.cover?.(true);
+      if (covered) run?.visitor?.cover?.(true, stands);
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));

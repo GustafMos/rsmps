@@ -67,6 +67,7 @@ export default defineNode({
     pointerY: { type: 'number', label: 'Pointer Y', hint: 'Bottom is -1, top is 1.', visibleIf: advOut },
     fingerX: { type: 'number', label: 'Finger X', hint: 'Where the pointer or finger really is, without the weight of Pointer X: -1 to 1.', visibleIf: advOut },
     fingerY: { type: 'number', label: 'Finger Y', hint: 'Where the pointer or finger really is: -1 bottom to 1 top.', visibleIf: advOut },
+    pointerSpeed: { type: 'number', label: 'Pointer speed', hint: '0 to 1: how fast the mouse or finger moves.', visibleIf: advOut },
     press: { type: 'number', label: 'Press', hint: '1 while the visitor holds the pointer down.', visibleIf: advOut },
     restTime: { type: 'number', label: 'Rest time', hint: 'Seconds the page has been hanging at the rest point.', visibleIf: advOut },
     open: { type: 'number', label: 'Open', hint: '0 to 1 while a project is open beside the picture.', visibleIf: advOut },
@@ -161,7 +162,8 @@ export default defineNode({
     throwMost: { advanced: true, visibleIf: snaps, type: 'number', default: 14, min: 1, max: 60, softMax: 30, step: 0.5, label: 'Throw top speed', hint: 'The fastest a throw goes, in sections per second.' },
     throwStiff: { advanced: true, visibleIf: snaps, type: 'number', default: 6, min: 1, max: 20, step: 0.5, label: 'Landing stiffness', hint: 'How firmly it settles on a section.' },
     wheelPush: { advanced: true, visibleIf: snaps, type: 'number', default: 0.034, min: 0.001, max: 0.5, softMax: 0.1, step: 0.001, label: 'Wheel push', hint: 'Speed the wheel gives for each pixel turned.' },
-    dragSpan: { advanced: true, visibleIf: snaps, type: 'number', default: 0.28, min: 0.02, max: 4, softMax: 1, step: 0.01, label: 'Drag per section', hint: 'How far a finger drags for one section, in window heights.' },
+    dragSpan: { advanced: true, visibleIf: snaps, type: 'number', default: 0.28, min: 0.02, max: 4, softMax: 1, step: 0.01, label: 'Drag per section', hint: 'How far a finger drags for one section, in window heights (or widths, see Drag measured in).' },
+    dragBy: { advanced: true, visibleIf: snaps, type: 'enum', default: 'height', label: 'Drag measured in', options: [{ value: 'height', label: 'Window height' }, { value: 'width', label: 'Window width' }], optionHints: { width: 'Good for pictures that move sideways. A window wider than 1120 pixels counts as that wide.' } },
     dragAxis: {
       advanced: true,
       visibleIf: snaps,
@@ -171,7 +173,7 @@ export default defineNode({
       options: [{ value: 'both', label: 'Both' }, { value: 'up', label: 'Up and down' }, { value: 'locked', label: 'First stroke' }],
       optionHints: { both: 'Up and sideways both move the page.', up: 'Only up and down moves it.', locked: 'The way a stroke starts is the way it counts.' },
     },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom and Menu view.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom and Menu view.' },
   },
   summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : 'preview by time'}`),
   render(ctx) {
@@ -183,7 +185,7 @@ export default defineNode({
     let drag = 0;
     let finger: [number, number] | undefined;
     // what only a visitor does: at rest in the editor
-    const hands = { lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0 };
+    const hands = { pointerSpeed: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0 };
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
