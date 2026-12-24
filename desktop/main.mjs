@@ -144,7 +144,10 @@ function registerAppProtocol() {
 
 // ---- drawing for AI assistants (desktop/draw.mjs): hidden windows in a session of their own -------------------------------
 
-const DRAW_PARTITION = 'assistant-draw'; // no "persist:": nothing is kept between runs
+// "persist:" only for the graphics driver's compiled programs (the first raytraced picture waits seconds for them otherwise); whatever
+// else a page could have left is cleared at every start
+const DRAW_PARTITION = 'persist:assistant-draw';
+const DRAW_CLEARED = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage'];
 let drawSessionMade = null;
 /** @type {null | ReturnType<typeof createDrawWindow>} */
 let draw = null;
@@ -156,6 +159,7 @@ let draw = null;
 function drawSession() {
   if (drawSessionMade) return drawSessionMade;
   const ses = session.fromPartition(DRAW_PARTITION);
+  void ses.clearStorageData({ storages: DRAW_CLEARED }).catch((err) => console.warn('[draw] storage not cleared:', err?.message ?? err));
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   ses.setPermissionCheckHandler(() => false);
   ses.setDevicePermissionHandler(() => false);

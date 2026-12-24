@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Changed
+- Desktop app: an assistant's first raytraced picture after each start of the app comes sooner.
+
 ## [0.90.0-beta.56] - 2026-12-24
 
 Rain wets your 3D models, bricks fit every piece of a wall, and the phone layout is tidied up, also sideways.
