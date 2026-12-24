@@ -52,6 +52,9 @@ export function pulled(value: number, d: number): number {
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
+/** A finger that strokes from one of these still scrolls; a tap stays theirs. */
+const LINKS = (t: EventTarget | null) => typeof HTMLElement !== 'undefined' && t instanceof HTMLElement && !!t.closest('a, button') && !t.closest('input, textarea, select, video, iframe');
+
 /** Where a falling page starts: a little inside the first section, where its picture is already gathering. */
 export const START_POSITION = 0.09;
 
@@ -79,6 +82,8 @@ interface Press {
   id?: number;
   /** A finger: it points only while it rests or strokes sideways, and leaves nothing behind. */
   touch?: boolean;
+  /** It went down on a link or a button. */
+  link?: boolean;
   /** Where it is now, seconds it has been down, and whether the stroke is a scroll. */
   cx: number;
   cy: number;
@@ -206,14 +211,15 @@ export class Visitor {
       this.point(e.clientX, e.clientY, touch);
       this.lastX = this.tx;
       this.lastY = this.ty;
-      if (CONTROLS(e.target) || e.button > 0 || this.inPanel(e.target)) return;
+      const link = touch && LINKS(e.target);
+      if ((CONTROLS(e.target) && !link) || e.button > 0 || this.inPanel(e.target)) return;
       if (this.down && this.opts.momentum && !this.opts.step && !this.sitting && e.pointerId !== this.down.id) {
         this.second = { id: e.pointerId, x: e.clientX, y: e.clientY };
         this.pinch = Math.hypot(e.clientX - this.down.lastX, e.clientY - this.down.lastY);
         this.down.far = 99;
         return;
       }
-      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, cx: e.clientX, cy: e.clientY, age: 0 };
+      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, link, cx: e.clientX, cy: e.clientY, age: 0 };
       if (this.opts.momentum && !this.opts.step && !this.sitting) {
         this.vel = 0;
         this.target = null;
@@ -264,6 +270,7 @@ export class Visitor {
       if (!p) return;
       if (p.touch) this.tx = this.ty = 0;
       const tapped = isTap(p.far, e.timeStamp - p.at, this.opts.momentum ? 12 : 9);
+      if (tapped && p.link) return;
       // a tap on a thing in the picture opens it, and does not move the page
       const item = tapped && this.onPick ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
       if (item >= 0 && !(this.sitting && item === this.item)) {
