@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { fallThroughGraph } from './templates-web';
+import { fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2463,6 +2463,15 @@ export const TEMPLATES: Template[] = [
     description: 'Scroll down and fall through your pictures: cloud gathers, each turns sharp, and you fly through it into the next.',
     requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail'],
     graph: fallThroughGraph(),
+  },
+  {
+    id: 'live-portfolio',
+    title: 'Live portfolio page',
+    group: 'Web pages',
+    description: 'A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page'],
+    graph: livePortfolioGraph(),
   },
   {
     id: 'one-page-site',
