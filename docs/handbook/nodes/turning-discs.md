@@ -20,7 +20,7 @@ Two pictures in one cloud of soft discs. Seen from the front it is the first pic
 
 ## Settings
 
-- **Progress**: 0 is A sharp, 1 is B sharp, in between the cloud turns. Starts at 0.3. Goes from 0 to 1.
+- **Progress**: 0 is A sharp, 1 is B sharp, in between the cloud turns. Starts at 0.15. Goes from 0 to 1.
 - **Discs**: Discs across the picture. Phones use at most 178. Starts at 230. Goes from 40 to 360, whole numbers only.
 - **Disc size**: Starts at 1. Goes from 0.4 to 2.5.
 - **Depth**: How strong the perspective is while it turns. Starts at 1. Goes from 0 to 2.
