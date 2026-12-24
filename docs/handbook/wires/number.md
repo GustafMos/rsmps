@@ -14,7 +14,7 @@ Wire a number into the small socket beside a setting to make that setting follow
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make number (56)
+## Nodes that make number (57)
 
 - [Envelope Follower](../nodes/audio-level.md)
 - [Beat Detector](../nodes/beat-detect.md)
@@ -72,8 +72,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Media Timeline](../nodes/media-timeline.md)
 - [Marker Camera](../nodes/marker-camera.md)
 - [Region Info](../nodes/region-info.md)
+- [Page Input](../nodes/page-input.md)
 
-## Nodes that take number (19)
+## Nodes that take number (20)
 
 - [Draw Arena](../nodes/arena-view.md)
 - [Arena Walker](../nodes/arena-walker.md)
@@ -82,6 +83,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Health](../nodes/health.md)
 - [Horde](../nodes/horde.md)
 - [Voxel World](../nodes/block-world.md)
+- [Inflated Text](../nodes/chrome-text.md)
 - [Physics](../nodes/physics.md)
 - [Ragdoll](../nodes/ragdoll.md)
 - [Platformer](../nodes/platformer.md)

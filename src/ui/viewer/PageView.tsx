@@ -9,6 +9,7 @@ import { InDock, useIsPhone } from './toolDock';
 import { openPageSheet } from '../inspector/pageSheet';
 import { ExportWebsiteButton } from '../inspector/PagePanel';
 import { useApp, useEd } from '../store/context';
+import { LivePageView } from './LivePageView';
 import './page-view.css';
 
 /** Longest side of the preview pictures: plenty for a page column, cheap to read back every few frames. */
@@ -69,6 +70,11 @@ function useMusic(source: SiteSource | null): string | undefined {
  * styles stay out of it (not an iframe: the desktop app forbids frames). Its pictures are live frames of whatever is wired in.
  */
 export function PageView({ nodeId }: { nodeId: string }) {
+  const layout = useEd((s) => s.graph.nodes.find((n) => n.id === nodeId)?.params.layout);
+  return layout === 'live' ? <LivePageView nodeId={nodeId} /> : <FlowPageView nodeId={nodeId} />;
+}
+
+function FlowPageView({ nodeId }: { nodeId: string }) {
   const { io, ed } = useApp();
   const graph = useEd((s) => s.graph);
   const phone = useIsPhone();

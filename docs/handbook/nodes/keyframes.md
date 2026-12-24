@@ -56,4 +56,5 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 
 These templates use it. Open one and press play.
 
+- **Picture from cloud** (template): A colorful orb gathers out of soft cloud over a dark sky, rests, and drifts apart again. Put your picture in its place.
 - **Hand-drawn title** (template): A handwritten word that draws itself over a soft background, then holds. Draw your own on The word; Writing speed sets the timing.

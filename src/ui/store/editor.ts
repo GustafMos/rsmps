@@ -4,6 +4,7 @@
  */
 import { PAGE_TYPE, addBlocksForNewWires, mediaPort } from '../../engine/lib/page-blocks';
 import { buildWebsiteZip, ioBakeDeps, type BakeDeps } from '../../io/site/bake';
+import { buildLiveZip } from '../../io/site/live-export-app';
 import { persistPatches, withPersisted } from '../../engine/lib/persist-state';
 import { statefulNow } from '../../engine/engine';
 import { storedFloatViewer } from '../graph/floatViewer';
@@ -18,6 +19,7 @@ import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { relightThis } from '../../engine/lib/relight-setup';
+import { formFromParticles } from '../../engine/lib/particle-reveal-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
@@ -2635,6 +2637,29 @@ export class Editor {
   }
 
   /**
+   * "Form from particles": Particle Reveal after the picture and Keyframes into its Amount, ONE undo step. Shows the Particle Reveal.
+   * Returns its id (null on an error, which is a toast).
+   */
+  formFromParticles(picId: string): string | null {
+    let out: { revealId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = formFromParticles(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { revealId: string } | null;
+    if (!r) return null;
+    this.select([r.revealId]);
+    this.setViewed(this.fullId(r.revealId));
+    return r.revealId;
+  }
+
+  /**
    * "Relight this": Live Depth fed by the source, Relight with Image and Depth wired, and a Light wired into it, ONE undo step. Shows the
    * Relight and selects the Light (so it can be moved at once). Returns the Relight's id (null on an error, which is a toast).
    */
@@ -4584,6 +4609,45 @@ export class Editor {
     }
   }
 
+  /** File → Save with media: the project and every file it uses as one `.rsmps.zip` download. Clears the dirty dot like Save. */
+  async saveWithMedia(): Promise<void> {
+    if (this.exportBusy) {
+      this.toast(this.exportBusy, 'info');
+      return;
+    }
+    const id = this.state.activeProject;
+    this.persistLiveState();
+    const graph: GraphDoc = isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph);
+    const ac = new AbortController();
+    this.exportAbort = ac;
+    this.patch({ exportJob: { label: 'Packing…', fraction: 0 } });
+    try {
+      const { packProject } = await import('../../io/project-package');
+      const res = await packProject(
+        graph,
+        this.registry,
+        async (asset) => {
+          const rec = this.io.library.assetRecord(asset);
+          return rec && { name: rec.info.name, kind: rec.info.kind, blob: rec.blob, frames: rec.frames, fps: rec.info.fps };
+        },
+        { signal: ac.signal, onProgress: (fraction, label) => this.patch({ exportJob: { label, fraction } }) },
+      );
+      const name = (graph.name || 'project').replace(/[\\/:*?"<>|]/g, '_').trim() || 'project';
+      download(`${name}.rsmps.zip`, res.blob, 'application/zip');
+      if (id) {
+        await this.io.projects.markSaved(id);
+        this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });
+      }
+      const left = res.missing ? ` ${res.missing} file${res.missing === 1 ? ' was' : 's were'} missing and left out.` : '';
+      this.toast(`Project saved with ${res.files} file${res.files === 1 ? '' : 's'} (${(res.blob.size / 1048576).toFixed(1)} MB).${left}`, res.missing ? 'info' : 'ok');
+    } catch (err) {
+      if (!ac.signal.aborted) this.toast(`Could not save: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      this.exportAbort = null;
+      this.patch({ exportJob: null });
+    }
+  }
+
   /** File → Open: the file becomes a NEW tab. */
   async openFileTab(): Promise<void> {
     try {
@@ -4593,6 +4657,8 @@ export class Editor {
       const { graph: g, held } = holdRemoteNodes(opened, this.registry);
       await this.newProjectTab(g);
       if (held.length) setRemoteHold({ held, projectId: this.state.activeProject });
+      const lost = this.io.projects.lastOpenMissing;
+      if (lost) this.toast(`${lost} file${lost === 1 ? ' was' : 's were'} not in the package, so ${lost === 1 ? 'its node is' : 'their nodes are'} empty.`, 'info');
     } catch (err) {
       this.toast(`Could not open: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -4759,6 +4825,24 @@ export class Editor {
           });
         },
       };
+      if (graph.nodes.find((n) => n.id === nodeId)?.params.layout === 'live') {
+        const live = await buildLiveZip(this.io, deps, graph, nodeId, {
+          item: this.state.item,
+          signal: ac.signal,
+          renderQuality: this.exportPrefs(this.state.activeProject).renderQuality,
+          onProgress: (p) => this.patch({ exportJob: p }),
+        });
+        if (ac.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        download(live.fileName, live.zip, 'application/zip');
+        const said = [
+          `Website saved: ${Math.round(live.programBytes / 1024)} KB before media, ${(live.zip.size / 1048576).toFixed(1)} MB in total. Put the unzipped folder on a web host.`,
+          ...(live.baked.length ? [`Turned into video or picture, because they cannot run live: ${live.baked.join(', ')}.`] : []),
+          ...live.notes,
+        ];
+        this.toast(said.join(' '), live.notes.length || live.baked.length ? 'info' : 'ok');
+        setTimeout(() => this.maybeSupport('export'), 1200);
+        return true;
+      }
       const { zip, fileName, loopSeconds } = await buildWebsiteZip(deps, graph, nodeId, {
         item: this.state.item,
         signal: ac.signal,

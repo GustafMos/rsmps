@@ -56,10 +56,11 @@ export function fileMatches(file: File, accept: Accept): boolean {
   if (accept === 'model') return /\.(glb|gltf|obj|vrm)$/.test(n);
   if (accept === 'lut') return n.endsWith('.cube');
   if (accept === 'splat') return n.endsWith('.ply') || n.endsWith('.splat');
+  if (accept === 'font') return /\.(woff2?|ttf|otf)$/.test(n);
   if (accept === 'subtitles') return n.endsWith('.srt') || n.endsWith('.vtt');
   if (accept === 'midi') return n.endsWith('.mid') || n.endsWith('.midi');
   return true; // an accept kind this build does not know: let the node decide
 }
 
-export const ACCEPT_ATTR: Record<string, string> = { 'image-video': 'image/*,video/*', audio: 'audio/*', midi: '.mid,.midi', model: '.glb,.gltf,.obj,.vrm', lut: '.cube', splat: '.ply,.splat', subtitles: '.srt,.vtt', any: '' };
-export const ACCEPT_LABEL: Record<string, string> = { 'image-video': 'images and videos', audio: 'audio', midi: 'MIDI files', model: '3D models', lut: 'LUT files (.cube)', splat: 'Gaussian splats (.ply, .splat)', subtitles: 'subtitles (.srt, .vtt)', any: 'files' };
+export const ACCEPT_ATTR: Record<string, string> = { 'image-video': 'image/*,video/*', audio: 'audio/*', midi: '.mid,.midi', model: '.glb,.gltf,.obj,.vrm', lut: '.cube', splat: '.ply,.splat', subtitles: '.srt,.vtt', font: '.woff2,.woff,.ttf,.otf', any: '' };
+export const ACCEPT_LABEL: Record<string, string> = { 'image-video': 'images and videos', audio: 'audio', midi: 'MIDI files', model: '3D models', lut: 'LUT files (.cube)', splat: 'Gaussian splats (.ply, .splat)', subtitles: 'subtitles (.srt, .vtt)', font: 'font files (.woff2, .ttf)', any: 'files' };

@@ -29,6 +29,8 @@ export const OPEN_FILE_MAX_BYTES = 50 * 1024 * 1024;
 const OPEN_LIMITS = { maxDepth: 200, maxKeys: 5_000_000, maxString: 20_000_000, maxArray: 2_000_000 };
 
 const FILE_TYPES = [{ description: 'RSMPS project', accept: { 'application/json': ['.rsmps.json', '.json'] } }];
+/** Opening also takes a project saved with its media (io/project-package.ts). */
+const OPEN_TYPES = [{ description: 'RSMPS project', accept: { 'application/json': ['.rsmps.json', '.json'], 'application/zip': ['.zip'] } }];
 
 interface StoredPreset {
   id: string;
@@ -146,6 +148,10 @@ export class ProjectStoreImpl implements ProjectStore {
     put: (k, v) => idbPut('projects', k, v),
     delete: (k) => idbDelete('projects', k),
   });
+  /** Where the files of a project saved with media go (set by createIo). */
+  media: import('./project-package').PackageLibrary | null = null;
+  /** Files the last opened package did not bring. */
+  lastOpenMissing = 0;
   /** Problems found in the last opened file (unknown node types, bad wires). The nodes are kept. */
   lastOpenProblems: { nodeId?: string; message: string }[] = [];
 
@@ -330,7 +336,7 @@ export class ProjectStoreImpl implements ProjectStore {
     let file: File | null = null;
     if (typeof w.showOpenFilePicker === 'function') {
       try {
-        const [handle] = await w.showOpenFilePicker({ types: FILE_TYPES, multiple: false });
+        const [handle] = await w.showOpenFilePicker({ types: OPEN_TYPES, multiple: false });
         file = await handle.getFile();
       } catch (err) {
         if ((err as { name?: string }).name === 'AbortError') return null;
@@ -339,9 +345,21 @@ export class ProjectStoreImpl implements ProjectStore {
       }
     } else file = await pickWithInput();
     if (!file) return null;
-    if (file.size > OPEN_FILE_MAX_BYTES) throw new Error(`"${file.name}" is too large to open (${Math.round(file.size / 1024 / 1024)} MB).`);
     const notes: string[] = [];
-    const graph = parseProjectText(await file.text(), file.name, { registry: this.registry, notes });
+    const zip = /\.zip$/i.test(file.name);
+    const tooLarge = () => new Error(`"${file.name}" is too large to open (${Math.round(file.size / 1024 / 1024)} MB).`);
+    let graph: GraphDoc;
+    this.lastOpenMissing = 0;
+    if (zip && this.media) {
+      const { importProjectPackage, PACKAGE_MAX_BYTES } = await import('./project-package');
+      if (file.size > PACKAGE_MAX_BYTES) throw tooLarge();
+      const got = await importProjectPackage(new Uint8Array(await file.arrayBuffer()), this.media, this.registry, file.name, notes);
+      graph = got.graph;
+      this.lastOpenMissing = got.missing;
+    } else {
+      if (file.size > OPEN_FILE_MAX_BYTES) throw tooLarge();
+      graph = parseProjectText(await file.text(), file.name, { registry: this.registry, notes });
+    }
     this.lastOpenProblems = [...validateGraph(graph, this.registry), ...notes.map((message) => ({ message }))];
     if (this.lastOpenProblems.length) {
       // Unknown node types stay in the graph (a plugin may be missing); the player reports them per node.
@@ -469,7 +487,7 @@ function pickWithInput(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,.rsmps.json,application/json';
+    input.accept = '.json,.rsmps.json,application/json,.zip,application/zip';
     input.style.display = 'none';
     const done = (file: File | null) => {
       input.remove();

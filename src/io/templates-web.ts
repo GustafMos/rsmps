@@ -1,0 +1,117 @@
+/** "Fall through pictures": a web page you fall through, with made-up pictures, built only from nodes. */
+import { build } from './templates-build';
+import type { GraphDoc } from '../engine/types';
+
+const smoothCurve = (keys: [number, number][]) => ({ keys: keys.map(([t, v]) => ({ t, v, interp: 'smooth' })) });
+
+export function fallThroughGraph(): GraphDoc {
+  const curve = (id: string, at: [number, number], label: string, keys: [number, number][]) => ({ id, type: 'curve-remap', at, label, params: { curve: smoothCurve(keys) } });
+  const g = build(
+    'Fall through pictures',
+    [
+      { id: 'page', type: 'page-input', at: [0, 300], label: 'Scroll and pointer', params: { sections: 3, start: 0.3, advOut: true } },
+      { id: 'pics', type: 'media-pick', at: [320, 0], label: 'Your pictures' },
+      { id: 'trail', type: 'pointer-trail', at: [320, 1100] },
+      { id: 'before', type: 'math', at: [320, 560], label: 'The next one, further off', params: { op: 'subtract', b: 1 } },
+      { id: 'flight', type: 'depth-flight', at: [640, 0], label: 'This picture' },
+      { id: 'coming', type: 'depth-flight', at: [640, 560], label: 'Next picture' },
+      { id: 'both', type: 'merge', at: [960, 300] },
+      curve('deep', [640, 1100], 'Colors deepen', [[0, 0], [0.12, 0], [0.27, 1], [0.9, 1], [1, 0]]),
+      curve('amount', [640, 1400], 'Smoke amount', [[0, 0.6], [0.12, 0.6], [0.27, 0.3], [0.77, 0.3], [1, 0.75]]),
+      curve('blend', [640, 1700], 'Air turns to the next', [[0, 0], [0.75, 0], [1, 1]]),
+      { id: 'sky', type: 'cloud-tunnel', at: [1280, 0], label: 'Sky and smoke', params: { repeat: 3 } },
+      { id: 'shafts', type: 'light-shafts', at: [1600, 0], params: { amount: 0.22 } },
+      { id: 'bloom', type: 'bloom', at: [1920, 0], params: { threshold: 0.7, softness: 0.3, radius: 22, intensity: 0.2 } },
+      { id: 'grain', type: 'grain', at: [2240, 0], params: { amount: 0.08, size: 1 } },
+      { id: 'out', type: 'image-out', at: [2560, 0] },
+    ],
+    [
+      'page.section>pics.index',
+      'pics>flight',
+      'page.progress>flight.progress',
+      'page.pointerX>flight.lookX',
+      'page.pointerY>flight.lookY',
+      'page.progress>before.a',
+      'pics.next>coming',
+      'before.value>coming.progress',
+      'page.pointerX>coming.lookX',
+      'page.pointerY>coming.lookY',
+      'coming>both.background',
+      'flight>both.foreground',
+      'trail.map>flight.push',
+      'trail.map>sky.push',
+      'page.progress>deep.value',
+      'page.progress>amount.value',
+      'page.progress>blend.value',
+      'both>sky.behind',
+      'flight.depth>sky.depth',
+      'page.position>sky.fall',
+      'pics>sky.colors',
+      'pics.next>sky.nextColors',
+      'deep.value>sky.deep',
+      'amount.value>sky.amount',
+      'blend.value>sky.blend',
+      'sky>shafts',
+      'shafts>bloom',
+      'bloom>grain',
+      'grain>out',
+    ],
+    { duration: 12, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: you fall through three pictures.  2 Add your own to Your pictures and set Sections on Scroll and pointer.  3 Wire a depth map into a Depth map for more depth.', color: '#8ab4ff' }],
+  };
+}
+
+/** Three made-up projects for "Live portfolio page". */
+const SAMPLE_PROJECTS = [
+  { title: 'Paper Lanterns', line: 'Music video, 2025', text: 'A made-up project to show the shape of a page. Write what it is, what you did and who you did it with.', links: [{ label: 'Website', link: 'https://example.com' }], video: '', still: 0 },
+  { title: 'Slow Tide', line: 'Short film, 2024', text: 'Put your own words here. Paste a YouTube address into Video and a Play button appears.', links: [], video: '', still: 0 },
+  { title: 'Night Market', line: 'Installation, 2023', text: 'Add as many projects as you like, and set Sections on Scroll and pointer to the same number.', links: [], video: '', still: 0 },
+];
+
+/** "Live portfolio page": the fall through pictures with a Page node on it, ready for Export website. */
+export function livePortfolioGraph(): GraphDoc {
+  const g = fallThroughGraph();
+  const blocks = [
+    { id: 'b1', type: 'heading', text: 'Your Name' },
+    { id: 'b2', type: 'text', text: 'What you make, and where you are.' },
+    { id: 'b3', type: 'media', slot: 1 },
+    { id: 'b4', type: 'sections', items: SAMPLE_PROJECTS },
+  ];
+  return {
+    ...g,
+    name: 'Live portfolio page',
+    nodes: [...g.nodes, { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', blocks }, frame: 'steps' }],
+    edges: [
+      ...g.edges,
+      { id: 'p1', from: { node: 'grain', port: 'image' }, to: { node: 'site', port: 'media1' } },
+      { id: 'p2', from: { node: 'pics', port: 'image' }, to: { node: 'site', port: 'stills' } },
+    ],
+    frames: [{ id: 'steps', label: '1 Press Export website on the Page node and put the unzipped folder on a web host.  2 Add your own pictures to Your pictures.  3 Change the words in the Page panel and set Sections to the number of projects.', color: '#8ab4ff' }],
+  };
+}
+
+/** "Chrome words page": scroll a web page and one chrome word melts into the next; a made-up name and words. */
+export function chromeWordsGraph(): GraphDoc {
+  const g = build(
+    'Chrome words page',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll', params: { sections: 3, start: 0.3, autoFall: 0.03, restAt: 0.32, rest: 0.9 } },
+      { id: 'turn', type: 'curve-remap', label: 'Rest, then change', params: { curve: { keys: [[0, 0], [0.55, 0], [1, 1]].map(([t, v]) => ({ t, v, interp: 'linear' })) } } },
+      { id: 'number', type: 'math', label: 'Word number', params: { op: 'add' } },
+      { id: 'chrome', type: 'chrome-text', label: 'Your words', params: { perLine: true, text: 'DREAM\n:heart:\nHELLO', motion: 1 } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.progress>turn.value', 'page.section>number.a', 'turn.value>number.b', 'number.value>chrome.index', 'chrome>site.media1', 'chrome>out'],
+    { duration: 9, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: one word melts into the next.  2 Type your own words into Your words, one per line, and set Sections on Scroll to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}

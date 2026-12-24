@@ -10,3 +10,9 @@
 .rs-page--sheet { flex: 1; min-height: 0; overflow: auto; padding: var(--s-3); }
 html[data-vp='phone'] .rs-page .rs-btn, html[data-vp='phone'] .rs-page input, html[data-vp='phone'] .rs-page .rs-select, html[data-vp='phone'] .rs-page .rs-color { min-height: var(--touch); }
 html[data-vp='phone'] .rs-page__head .rs-btn { min-width: var(--touch); }
+.rs-page__projects, .rs-page__project, .rs-page__stills, .rs-page__link { display: flex; flex-direction: column; gap: 6px; }
+.rs-page__project { border-top: 1px solid var(--line); padding-top: 4px; }
+.rs-page__projname { flex: 1; justify-content: flex-start; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rs-page__link { flex-direction: row; flex-wrap: wrap; }
+.rs-page__link > :not(button):not(.rs-page__warn) { flex: 1 1 120px; min-width: 0; }
+.rs-page__still { display: flex; align-items: center; gap: 8px; }

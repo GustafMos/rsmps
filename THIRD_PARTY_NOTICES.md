@@ -57,6 +57,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Compiled into the live page translator
+
+`public/live/rsmps-shaders.wasm` (loaded only while a live web page is exported, never part of an exported page) is built from `rust/shaders` and contains:
+
+| Crate | Version | License | Project |
+| --- | --- | --- | --- |
+| naga | 31.0.1 | MIT OR Apache-2.0 (used under MIT) | <https://github.com/gfx-rs/wgpu> |
+| serde, serde_json | 1.x | MIT OR Apache-2.0 (used under MIT) | <https://github.com/serde-rs/serde> |
+
+naga is Copyright (c) 2025 the gfx-rs developers.
+
 ## Bundled AI model
 
 | Model | License | Source |

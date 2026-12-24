@@ -1,0 +1,319 @@
+/**
+ * The HTML and CSS of a live website: the running picture fills the window and the project's words lie over it. Every word is real
+ * text in the HTML, so without script the page is simply a long page a search engine reads; src/live/page-ui.ts turns it into the
+ * overlay. Pure. All user text is escaped, links were checked in model.ts and only a parsed video id ever reaches YouTube.
+ */
+import { EMPTY_MEDIA_TEXT, escapeHtml, linkHtml, type PageMedia } from './html';
+import { routeSlug, type Site, type SiteBlock, type SitePage, type SiteSection, type SiteSource } from './model';
+
+export interface LiveWords {
+  /** Still pictures of a project's own page, by project address. */
+  stills: ReadonlyMap<string, readonly string[]>;
+  /** Pictures and sounds wired into sub pages. */
+  media(source: SiteSource, slot: number): PageMedia | null;
+}
+
+export interface FontFile {
+  url: string;
+  format: 'woff2' | 'woff' | 'truetype' | 'opentype';
+}
+
+const lines = (s: string) => escapeHtml(s).replace(/\r?\n/g, '<br>');
+const paragraphs = (s: string, cls = '') => s.split(/\n\s*\n/).filter((x) => x.trim()).map((x) => `<p${cls ? ` class="${cls}"` : ''}>${lines(x.trim())}</p>`).join('');
+
+/** Projects of the root page, in order. */
+export const sectionsOf = (site: Site): SiteSection[] => site.pages[0].blocks.flatMap((b) => (b.type === 'sections' ? b.items : []));
+
+/** Addresses of the sub pages, never the same as a project's or "index". */
+export function subRoutes(site: Site): string[] {
+  const used = new Set(['index', ...sectionsOf(site).map((s) => s.slug)]);
+  return site.pages.slice(1).map((p) => {
+    const base = routeSlug(p.title) || 'page';
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
+    used.add(name);
+    return name;
+  });
+}
+
+function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: string): string {
+  switch (b.type) {
+    case 'heading':
+      return `<${heading}>${lines(b.text)}</${heading}>`;
+    case 'text':
+      return paragraphs(b.text);
+    case 'button': {
+      const label = b.label.trim() || 'Link';
+      if (b.page !== null) return `<p><a class="pl-word" href="#${b.page === 0 ? '' : routes[b.page - 1]}">${escapeHtml(label)}</a></p>`;
+      return b.href === null ? `<p>${escapeHtml(label)}</p>` : `<p>${linkHtml(label, b.href, 'pl-word')}</p>`;
+    }
+    case 'media': {
+      const m = b.source ? words.media(b.source, b.slot) : null;
+      if (!m || m.kind === 'audio' || m.kind === 'canvas') return '';
+      return m.kind === 'image'
+        ? `<img class="pl-media" src="${escapeHtml(m.src)}" alt="" loading="lazy">`
+        : `<video class="pl-media" muted loop playsinline controls preload="none"${m.poster ? ` poster="${escapeHtml(m.poster)}"` : ''} src="${escapeHtml(m.src)}"></video>`;
+    }
+    case 'music': {
+      const m = b.source ? words.media(b.source, 0) : null;
+      return m?.kind === 'audio' && m.src ? `<audio class="pl-audio" controls loop preload="none" src="${escapeHtml(m.src)}"></audio>` : '';
+    }
+    default:
+      return '';
+  }
+}
+
+function videoHtml(s: SiteSection): string {
+  if (!s.video) return '';
+  const href = s.video.kind === 'youtube' ? `https://www.youtube.com/watch?v=${s.video.id}` : s.video.src;
+  const data = s.video.kind === 'youtube' ? `data-youtube="${escapeHtml(s.video.id)}"` : `data-video="${escapeHtml(s.video.src)}"`;
+  const out = /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
+  return `<p class="pl-video"><a class="pl-word pl-play" ${data} href="${escapeHtml(href)}"${out}>Play</a></p>`;
+}
+
+function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords): string {
+  const stills = (words.stills.get(s.slug) ?? []).map((src, n) => `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(`${s.title}, picture ${n + 1}`)}" loading="lazy"></figure>`).join('');
+  const turn = (to: SiteSection, label: string) => `<a class="pl-turn" data-turn href="#${escapeHtml(to.slug)}"><small>${label}</small><span>${escapeHtml(to.title)}</span></a>`;
+  const next = all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${turn(all[(i + all.length - 1) % all.length], 'Back')}${turn(all[(i + 1) % all.length], 'Next')}</nav>` : '';
+  return `<article class="pl-page pl-work" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}"><h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(s.line)}</p>` : ''}${paragraphs(s.text)}${videoHtml(s)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills">${stills}</div>` : ''}${next}</article>`;
+}
+
+function indexHtml(all: SiteSection[], words: LiveWords, after: string): string {
+  const tiles = all
+    .map((s) => {
+      const src = words.stills.get(s.slug)?.[0];
+      return `<li><a class="pl-tile" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(s.line)}</span>` : ''}</span></a></li>`;
+    })
+    .join('');
+  return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
+}
+
+/** Everything inside the page, apart from the picture. */
+export function liveBody(site: Site, words: LiveWords): string {
+  const root = site.pages[0];
+  const all = sectionsOf(site);
+  const routes = subRoutes(site);
+  const at = root.blocks.findIndex((b) => b.type === 'sections');
+  const before = at < 0 ? root.blocks : root.blocks.slice(0, at);
+  const after = at < 0 ? [] : root.blocks.slice(at + 1);
+  const firstMedia = root.blocks.find((b) => b.type === 'media');
+  const opening = before
+    .filter((b) => b !== firstMedia)
+    .map((b) => {
+      if (b.type !== 'heading') return blockHtml(b, words, routes, 'h2');
+      const parts = b.text.trim().split(/\s+/);
+      return `<h1${parts.length <= 3 ? ' class="pl-stack"' : ''}>${parts.map((w) => `<span>${escapeHtml(w)}</span>`).join(' ')}</h1>`;
+    })
+    .join('');
+  const rest = after.filter((b) => b !== firstMedia).map((b) => blockHtml(b, words, routes, 'h3')).join('');
+  const nav = [
+    ...(all.length ? ['<a href="#index">Index</a>'] : []),
+    ...site.pages.slice(1).map((p, i) => `<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`),
+  ].join('');
+  const subs = site.pages
+    .slice(1)
+    .map((p: SitePage, i) => `<article class="pl-page pl-sub" id="${routes[i]}" data-route="${routes[i]}">${p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`}${p.blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('')}</article>`)
+    .join('');
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden><h2><a href="#index"></a></h2><p></p></div><div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words)).join('')}${subs}${all.length ? indexHtml(all, words, rest) : rest}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
+}
+
+/** The classes of the element around `liveBody` (and the preview's). */
+export const liveClasses = (page: SitePage): string => `pl pl-${page.look} pl-at-${page.words.wordsAt}${page.words.corner ? ' pl-corner' : ''}`;
+
+export const EMPTY_LIVE_TEXT = EMPTY_MEDIA_TEXT;
+
+/** The settings of this page as CSS variables, plus its own fonts. */
+export function liveVars(page: SitePage, fonts: readonly FontFile[]): string {
+  const own = fonts.map((f) => `@font-face { font-family: PageFont; src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
+  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.length ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n`;
+}
+
+/** Rules for the page around the words: the still, the canvas and the hand-over between them. */
+export const LIVE_FRAME_CSS = `html, body { margin: 0; padding: 0; min-height: 100%; background: #0b0910; }
+#live { position: fixed; inset: 0; }
+#live img, #live canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+#live canvas { opacity: 0; transition: opacity 0.6s; }
+.live-on #live canvas { opacity: 1; }
+.live-on #live img { visibility: hidden; transition: visibility 0s 0.6s; }
+.live-on, .live-on body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
+`;
+
+/** The words. `.ui` is set by page-ui.ts; without it everything flows as one readable page. */
+export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-type: inline-size; min-height: 100%; color: var(--pl-ink); font-family: var(--pl-font); line-height: 1.55; -webkit-text-size-adjust: 100%; }
+.pl * { box-sizing: border-box; }
+.pl h1, .pl h2, .pl h3, .pl p, .pl ul, .pl figure { margin: 0; padding: 0; }
+.pl h1, .pl h2, .pl h3 { font-weight: 400; line-height: 1.1; text-wrap: balance; }
+.pl a { color: inherit; }
+.pl [hidden] { display: none !important; }
+.pl :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 3px; }
+.pl-dark { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; --pl-fog: 16 12 24; color-scheme: dark; }
+.pl-light { --pl-ink: #1b1526; --pl-halo: 238 234 240; --pl-fog: 235 231 236; color-scheme: light; }
+.pl-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* without script: one page over the still */
+.pl:not(.ui) { background: rgb(var(--pl-fog) / 0.82); padding: 24px 20px 60px; }
+.pl:not(.ui) .pl-page { max-width: 720px; margin: 56px auto 0; }
+.pl:not(.ui) .pl-nav, .pl:not(.ui) .pl-me { max-width: 720px; margin: 0 auto; }
+
+.pl-me h1 { font-size: calc(clamp(30px, 8.4cqi, 132px) * var(--pl-size)); line-height: 1.02; }
+.pl-me h1 span { display: inline-block; }
+.pl-me h1.pl-stack span { display: block; }
+.pl-me h1.pl-stack span + span { padding-left: 0.45em; }
+.pl-me h1.pl-stack span + span + span { padding-left: 0.9em; }
+.pl-me p, .pl-me h2 { font-size: calc(17px * var(--pl-size)); max-width: 34em; margin-top: 12px; }
+.pl-me .pl-word { font-size: calc(26px * var(--pl-size)); }
+
+.pl-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 26px; }
+.pl-nav a, .pl-close, .pl-word { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 2px; font: italic 400 26px/1.1 var(--pl-font); text-decoration: none; background: none; border: 0; color: inherit; cursor: pointer; text-shadow: 0 0 6px rgb(var(--pl-halo)), 0 0 16px rgb(var(--pl-halo)); transition: letter-spacing 0.22s; }
+.pl-nav a:hover, .pl-close:hover, .pl-word:hover { letter-spacing: 0.04em; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }
+
+.pl-page h2 { font-size: calc(clamp(40px, 7cqi, 84px) * var(--pl-size)); }
+.pl-page h3 { font-size: calc(26px * var(--pl-size)); margin-top: 32px; }
+.pl-page p { font-size: calc(17px * var(--pl-size)); margin-top: 14px; max-width: 36em; overflow-wrap: anywhere; }
+.pl-page .pl-by { font-style: italic; font-size: calc(22px * var(--pl-size)); }
+.pl-page .pl-word { font-size: calc(24px * var(--pl-size)); }
+.pl-links { display: flex; flex-wrap: wrap; gap: 4px 30px; }
+.pl-page .pl-play { font-size: calc(64px * var(--pl-size)); min-height: 72px; }
+.pl-video iframe, .pl-video video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+.pl-video { max-width: none !important; }
+.pl-media, .pl-audio { display: block; width: 100%; max-width: 520px; height: auto; margin-top: 20px; }
+.pl-stills { display: grid; gap: 16px; margin-top: 34px; }
+.pl-stills img { display: block; width: 100%; height: auto; -webkit-mask: linear-gradient(#0000, #000 5%, #000 95%, #0000), linear-gradient(90deg, #0000, #000 4%, #000 96%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(#0000, #000 5%, #000 95%, #0000), linear-gradient(90deg, #0000, #000 4%, #000 96%, #0000); mask-composite: intersect; }
+.pl-turns { display: flex; justify-content: space-between; gap: 16px; margin-top: 44px; }
+.pl-turn { display: flex; flex-direction: column; min-height: 52px; max-width: 48%; text-decoration: none; }
+.pl-turn:last-child { text-align: right; margin-left: auto; }
+.pl-turn small { font-size: 14px; font-style: italic; }
+.pl-turn span { font-size: calc(24px * var(--pl-size)); line-height: 1.2; }
+
+.pl-wall { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(42cqi, 260px), 1fr)); gap: 0; }
+.pl-wall li { position: relative; aspect-ratio: 4 / 3; }
+.pl a.pl-tile { position: absolute; inset: 0; display: block; color: #fff; text-decoration: none; transition: opacity 0.6s; }
+.pl-cloud { position: absolute; inset: -13%; overflow: hidden; background: #241c33; -webkit-mask: var(--m, radial-gradient(closest-side, #000 62%, #0000)) center / 100% 100% no-repeat; mask: var(--m, radial-gradient(closest-side, #000 62%, #0000)) center / 100% 100% no-repeat; transition: transform 0.8s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.pl-cloud img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-name { position: absolute; z-index: 1; left: 12%; right: 8%; bottom: 10%; text-shadow: 0 0 3px #150e22, 0 0 10px #150e22, 0 1px 22px #150e22; }
+.pl-name b { display: block; font-weight: 400; font-size: calc(22px * var(--pl-size)); line-height: 1.2; }
+.pl-name span { display: block; font-size: 13px; }
+.pl-wall li:has(.pl-tile:hover), .pl-wall li:has(.pl-tile:focus-visible) { z-index: 3; }
+.pl-wall:has(.pl-tile:hover) .pl-tile:not(:hover) { opacity: 0.5; }
+.pl-tile:hover .pl-cloud, .pl-tile:focus-visible .pl-cloud { transform: scale(1.3); }
+.pl-tile:focus-visible { outline: none; }
+.pl-tile:focus-visible b { text-decoration: underline; }
+.pl-after { padding: 40px 20px; }
+
+/* the live overlay */
+.pl.ui { position: fixed; inset: 0; min-height: 0; overflow: hidden; container-type: size; }
+.pl.ui > * { position: absolute; }
+.pl.ui .pl-me, .pl.ui .pl-cap { z-index: 2; isolation: isolate; }
+.pl.ui .pl-nav::before { content: ''; position: absolute; inset: -22px -60px; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.5) 20%, rgb(var(--pl-halo) / 0.28) 60%, rgb(var(--pl-halo) / 0)); }
+.pl.ui .pl-me, .pl.ui .pl-cap { text-shadow: 0 0 6px rgb(var(--pl-halo) / var(--pl-halo-on)), 0 1px 22px rgb(var(--pl-halo) / var(--pl-halo-on)); }
+.pl.ui .pl-nav { isolation: isolate; }
+.pl.ui.pl-open .pl-nav::before { display: none; }
+.pl-me::before, .pl-cap::before { content: ''; position: absolute; inset: -30% -16%; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.9) 35%, rgb(var(--pl-halo) / 0.65) 65%, rgb(var(--pl-halo) / 0)); }
+.pl.ui .pl-me:not(:is(.pl-small *)) { left: max(18px, 4cqi); right: 18px; bottom: calc(env(safe-area-inset-bottom) + 5cqh); width: fit-content; max-width: min(92cqi, 900px); }
+.pl.ui.pl-small .pl-me { left: max(16px, 2cqi); right: auto; bottom: auto; top: calc(env(safe-area-inset-top) + 10px); max-width: 55cqi; }
+.pl.ui.pl-small .pl-me h1 { font-size: calc(22px * var(--pl-size)); line-height: 44px; }
+.pl.ui.pl-small .pl-me h1 span { display: inline; padding: 0; animation: none; }
+.pl.ui.pl-small .pl-me > :not(h1) { display: none; }
+.pl.ui .pl-me h1 span { animation: pl-gather 1.5s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards; }
+.pl.ui .pl-me h1 span + span { animation-delay: 0.18s; }
+.pl.ui .pl-me h1 span + span + span { animation-delay: 0.34s; }
+@keyframes pl-gather { from { filter: blur(6px); opacity: 0; transform: translateY(10px) scale(1.03); } }
+.pl.ui .pl-nav { z-index: 4; top: calc(env(safe-area-inset-top) + 10px); right: max(14px, 1.6cqi); max-width: 100%; }
+.pl.ui.pl-small .pl-nav { max-width: 45cqi; }
+.pl.ui .pl-cap { max-width: min(52cqi, 760px); pointer-events: none; }
+.pl.ui.pl-at-bottom-left .pl-cap { left: 4cqi; bottom: 7cqh; }
+.pl.ui.pl-at-bottom-right .pl-cap { right: 4cqi; bottom: 7cqh; text-align: right; }
+.pl.ui.pl-at-top-left .pl-cap { left: 4cqi; top: 16cqh; }
+.pl-cap::before { transition: opacity 1s; }
+.pl-cap:not(.on)::before { opacity: 0; }
+.pl-cap h2 { font-size: calc(clamp(28px, 6.6cqi, 104px) * var(--pl-size)); line-height: 1.16; }
+.pl-cap h2 a { display: block; text-decoration: none; pointer-events: auto; }
+.pl-cap:not(.on) h2 a { pointer-events: none; visibility: hidden; transition: visibility 0s 0.7s; }
+.pl-cap p { font-size: calc(18px * var(--pl-size)); margin-top: 8px; opacity: 0; transition: opacity 0.5s; }
+.pl-cap.on p { opacity: 1; transition: opacity 1s 0.7s; }
+.pl-letters { display: inline-block; white-space: nowrap; }
+.pl-ch { display: inline-block; opacity: 0; filter: blur(16px); transform: translate(0, -26px) scale(1.5); transition: opacity 0.5s, filter 0.6s, transform 0.8s; }
+.pl-cap.on .pl-ch { opacity: 1; filter: blur(0); transform: none; transition: opacity 1.1s, filter 1.3s, transform 1.6s cubic-bezier(0.2, 0.9, 0.2, 1.15); }
+.pl.ui .pl-sheet { z-index: 3; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; visibility: hidden; opacity: 0; transition: opacity 0.45s, visibility 0s 0.45s; outline: none; background: rgb(var(--pl-fog) / 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.pl.ui.pl-open .pl-sheet { visibility: visible; opacity: 1; transition: opacity 0.6s; }
+.pl.ui .pl-page { display: none; padding: 90px max(18px, 6cqi) 70px; }
+.pl.ui .pl-page.pl-on { display: block; }
+.pl.ui .pl-work, .pl.ui .pl-sub { max-width: 940px; margin: 0 auto; }
+.pl.ui .pl-index { padding: 80px 0 30px; }
+.pl.ui.pl-open .pl-me, .pl.ui.pl-open .pl-cap { visibility: hidden; }
+.pl.ui.pl-open .pl-sheet::before { content: ''; position: sticky; display: block; top: 0; height: 70px; margin-bottom: -70px; z-index: 5; background: linear-gradient(rgb(var(--pl-fog)) 55%, rgb(var(--pl-fog) / 0)); }
+.pl.ui.pl-open .pl-nav { right: calc(max(14px, 1.6cqi) + 96px); max-width: calc(100% - 120px); }
+.pl.ui.pl-open-work .pl-nav { display: none; }
+.pl.ui .pl-close { z-index: 6; top: calc(env(safe-area-inset-top) + 10px); right: max(14px, 1.6cqi); }
+
+@container (max-width: 700px) {
+  .pl-nav { gap: 0 14px; }
+  .pl-nav a, .pl-close { font-size: 19px; }
+  .pl.ui.pl-open .pl-index { padding-top: 112px; }
+  .pl.ui.pl-open-index .pl-sheet::before, .pl.ui.pl-open .pl-sheet::before { height: 104px; margin-bottom: -104px; }
+  .pl.ui.pl-open-work .pl-sheet::before { height: 70px; margin-bottom: -70px; }
+  .pl.ui.pl-small .pl-me { max-width: calc(100cqi - 32px); }
+  .pl.ui.pl-small .pl-me h1 { font-size: 17px; line-height: 30px; }
+  .pl.ui.pl-small .pl-nav { top: calc(env(safe-area-inset-top) + 40px); right: auto; left: 16px; max-width: calc(100cqi - 32px); justify-content: flex-start; }
+  .pl.ui:not(.pl-small) .pl-nav { justify-content: flex-end; }
+  .pl.ui.pl-open .pl-nav { top: calc(env(safe-area-inset-top) + 10px); left: 16px; right: auto; justify-content: flex-start; max-width: calc(100cqi - 120px); }
+  .pl.ui .pl-me h1 { font-size: calc(clamp(32px, 16cqi, 84px) * var(--pl-size)); }
+  .pl.ui .pl-cap { left: 16px !important; right: 16px !important; bottom: calc(env(safe-area-inset-bottom) + 30px) !important; top: auto !important; max-width: none; text-align: left !important; }
+  .pl-cap h2 { font-size: calc(clamp(28px, 14cqi, 76px) * var(--pl-size)); }
+  .pl-name b { font-size: 18px; }
+  .pl.ui .pl-page h2 { font-size: calc(46px * var(--pl-size)); }
+}
+@media (hover: none) { .pl-name span { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pl *, .pl *::before { animation: none !important; transition-duration: 0.01s !important; transition-delay: 0s !important; } }
+`;
+
+export const liveCss = (page: SitePage, fonts: readonly FontFile[]): string => LIVE_FRAME_CSS + LIVE_WORDS_CSS + liveVars(page, fonts);
+
+/**
+ * Only our own files run; nothing outside is contacted until the visitor asks: YouTube only as a frame made after a click, a video
+ * file address only when Play is pressed. `data:` and `blob:` are the page's own small pictures.
+ */
+export const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' data: blob:; font-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'";
+
+export interface LiveDocument {
+  site: Site;
+  words: LiveWords;
+  /** The first picture, a data URL (shown until the live one runs, and when it cannot). */
+  still: string;
+  /** The graph, media list and shader file name for src/live/main.ts. */
+  data: unknown;
+  /** Scripts: `module` for the app's chunks, `classic` for one bundled file. */
+  script: { src: string; module: boolean };
+  preload?: readonly string[];
+}
+
+export function liveDocument(d: LiveDocument): string {
+  const page = d.site.pages[0];
+  const first = sectionsOf(d.site);
+  const description = [...page.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])), ...first.map((s) => s.title)].join(' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const json = JSON.stringify(d.data).replace(/</g, '\\u003c');
+  const preload = (d.preload ?? []).map((f) => `<link rel="modulepreload" href="${escapeHtml(f)}">`).join('\n');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${escapeHtml(LIVE_CSP)}">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>${escapeHtml(page.title)}</title>
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}<link rel="stylesheet" href="style.css">
+<link rel="preload" href="shaders.json" as="fetch" crossorigin>
+${preload}
+</head>
+<body>
+<div id="live"><img alt="" src="${escapeHtml(d.still)}"><canvas aria-hidden="true"></canvas></div>
+<div class="${liveClasses(page)}" id="page">
+${liveBody(d.site, d.words)}
+</div>
+<script type="application/json" id="live-data">${json}</script>
+<script ${d.script.module ? 'type="module"' : 'defer'} src="${escapeHtml(d.script.src)}"></script>
+</body>
+</html>
+`;
+}

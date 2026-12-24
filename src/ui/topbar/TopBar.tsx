@@ -82,6 +82,7 @@ export function TopBar() {
     { label: 'Import files…', onClick: () => pickAndImportFiles(app), shortcut: 'Ctrl+I' },
     { label: IMPORT_EDIT_LIST_LABEL, onClick: () => pickEditList(app) },
     { label: 'Save…', onClick: save, shortcut: 'Ctrl+S' },
+    { label: 'Save with media…', onClick: () => void ed.saveWithMedia() },
     { sep: true },
     { label: 'Presets…', onClick: () => ed.openDialog('presets') },
     { label: 'Save as preset…', onClick: () => ed.openDialog('savePreset') },

@@ -71,6 +71,7 @@ const MODEL_EXT = ['glb', 'gltf', 'obj', 'vrm']; // .vrm is a .glb with a humano
 const LUT_EXT = ['cube'];
 const SPLAT_EXT = ['ply', 'splat'];
 const SUBTITLE_EXT = ['srt', 'vtt'];
+const FONT_FILE_EXT = ['woff2', 'woff', 'ttf', 'otf']; // only the Page node takes them
 
 /** First bytes of a file say whether it really is a 3D model of the kind its name claims. */
 export function sniffModel(ext: string, head: Uint8Array): { ok: boolean; reason?: string } {
@@ -91,6 +92,7 @@ export function detectKind(file: { name: string; type: string }): Kind | null {
   if (LUT_EXT.includes(ext)) return 'lut';
   if (SPLAT_EXT.includes(ext)) return 'splat';
   if (SUBTITLE_EXT.includes(ext)) return 'subtitles';
+  if (FONT_FILE_EXT.includes(ext)) return 'font';
   if (MODEL_EXT.includes(ext) || type === 'model/gltf-binary' || type === 'model/gltf+json' || type === 'model/obj') return 'model';
   if (MIDI_EXT.includes(ext) || type === 'audio/midi' || type === 'audio/x-midi' || type === 'audio/mid') return 'midi';
   if (type.startsWith('image/') || IMAGE_EXT.includes(ext)) return 'image';
@@ -756,9 +758,9 @@ export class Library implements MediaLibrary {
     if (!kind) {
       // Unknown name: a GLB is still recognised by its magic bytes.
       if (isGlbMagic(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) kind = 'model';
-      else throw new Error('Unsupported file type. Images, videos, audio, MIDI, 3D models (.glb, .gltf, .vrm, .obj), LUTs (.cube), subtitles (.srt, .vtt) and Gaussian splats (.ply, .splat) can be imported.');
+      else throw new Error('Unsupported file type. Images, videos, audio, MIDI, 3D models (.glb, .gltf, .vrm, .obj), LUTs (.cube), fonts (.woff2, .ttf), subtitles (.srt, .vtt) and Gaussian splats (.ply, .splat) can be imported.');
     }
-    if (kind === 'lut' || kind === 'splat' || kind === 'subtitles') return { id, name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
+    if (kind === 'lut' || kind === 'splat' || kind === 'subtitles' || kind === 'font') return { id, name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
     if (kind === 'model') {
       const verdict = sniffModel(extOf(file.name) || 'glb', new Uint8Array(await file.slice(0, 64).arrayBuffer()));
       if (!verdict.ok) throw new Error(verdict.reason);
@@ -1363,7 +1365,7 @@ export class Library implements MediaLibrary {
   private async makeThumbnail(info: AssetInfo): Promise<string | null> {
     const blob = this.blobs.get(info.id);
     if (!blob) return null;
-    if (info.kind === 'model' || info.kind === 'lut' || info.kind === 'splat' || info.kind === 'subtitles') return MODEL_ICON; // a neutral placeholder: models are not rendered for thumbnails
+    if (info.kind === 'model' || info.kind === 'lut' || info.kind === 'splat' || info.kind === 'subtitles' || info.kind === 'font') return MODEL_ICON; // a neutral placeholder: models are not rendered for thumbnails
     if (info.kind === 'image' || this.sequences.has(info.id)) {
       const long = Math.max(info.width, info.height);
       const scale = Math.min(1, THUMB_SIDE / Math.max(1, long));

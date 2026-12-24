@@ -480,6 +480,8 @@ export interface ProjectStore {
   /** Save / open a `.rsmps.json` file through the browser file dialogs. */
   saveToFile(graph: GraphDoc): Promise<void>;
   openFromFile(): Promise<GraphDoc | null>;
+  /** Files the last opened "Save with media" package did not bring. */
+  lastOpenMissing?: number;
   /** User presets (graphs without media), stored in the browser. */
   listPresets(): Promise<{ id: string; name: string; builtin: boolean; thumbnail?: string }[]>;
   loadPreset(id: string): Promise<GraphDoc | null>;

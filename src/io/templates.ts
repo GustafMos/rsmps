@@ -13,6 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
+import { chromeWordsGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -1046,6 +1047,22 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'chrome-letters',
+    title: 'Chrome letters',
+    group: 'Design',
+    description: 'A word in liquid chrome balloons that sway and mirror colour panels, with a soft glow and film grain. Type your word and wire your own pictures into Reflections.',
+    graph: build(
+      'Chrome letters',
+      [
+        { id: 'chrome', type: 'chrome-text', label: 'Your word', params: { text: 'DREAM', motion: 1 } },
+        { id: 'glow', type: 'bloom', params: { threshold: 0.92, softness: 0.08, radius: 18, intensity: 0.2 } },
+        { id: 'grain', type: 'grain', params: { amount: 0.07, size: 1.2, animated: true } },
+        OUT,
+      ],
+      ['chrome>glow', 'glow>grain', 'grain>out'],
+    ),
+  }),
+  make({
     id: 'logo-zoom',
     title: 'Logo fall with Infinite Zoom',
     group: 'Video art',
@@ -1152,6 +1169,27 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  make({
+    id: 'picture-from-cloud',
+    title: 'Picture from cloud',
+    group: 'Design',
+    description: 'A colorful orb gathers out of soft cloud over a dark sky, rests, and drifts apart again. Put your picture in its place.',
+    graph: build(
+      'Picture from cloud',
+      [
+        { id: 'colors', type: 'noise', label: 'Replace with your picture', params: { scale: 330, octaves: 3, evolution: 0, seed: 11 } },
+        { id: 'paint', type: 'gradient-map', label: 'Colors', params: { palette: [[0.1, 0.05, 0.32], [0.1, 0.5, 0.75], [0.3, 0.9, 0.75], [1, 0.82, 0.35], [1, 0.3, 0.5], [0.55, 0.1, 0.6]] } },
+        { id: 'round', type: 'shape-mask', label: 'Round shape', params: { shape: 'ellipse', size: [0.5, 0.89], feather: 40 } },
+        { id: 'orb', type: 'set-alpha', label: 'Make it round' },
+        { id: 'timing', type: 'keyframes', label: 'Gather and rest', params: { curve: { keys: [{ t: 0, v: 0.45, interp: 'smooth' }, { t: 0.2, v: 1, interp: 'linear' }, { t: 0.5, v: 1, interp: 'smooth' }, { t: 0.78, v: 0.12, interp: 'smooth' }, { t: 1, v: 0.45, interp: 'smooth' }] } } },
+        { id: 'reveal', type: 'particle-reveal', label: 'Particle Reveal' },
+        { id: 'bg', type: 'gradient', label: 'Dark sky', params: { kind: 'radial', scale: 1.3, colors: [[0.13, 0.11, 0.24], [0.025, 0.03, 0.07]] } },
+        { id: 'comp', type: 'merge', label: 'Over the sky' },
+        OUT,
+      ],
+      ['colors>paint', 'paint>orb', 'round.mask>orb.mask', 'orb>reveal', 'timing.value>reveal.amount', 'bg>comp.background', 'reveal>comp.foreground', 'comp>out'],
+    ),
+  }),
   make({
     id: 'pixel-reveal',
     title: 'Pixel Reveal',
@@ -2418,6 +2456,32 @@ export const TEMPLATES: Template[] = [
     graph: walkTerrainGraph(),
   },
   /* ------------------------------------------ Web pages ------------------------------------------ */
+  {
+    id: 'fall-through-pictures',
+    title: 'Fall through pictures',
+    group: 'Web pages',
+    description: 'Scroll down and fall through your pictures: cloud gathers, each turns sharp, and you fly through it into the next.',
+    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail'],
+    graph: fallThroughGraph(),
+  },
+  {
+    id: 'live-portfolio',
+    title: 'Live portfolio page',
+    group: 'Web pages',
+    description: 'A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page'],
+    graph: livePortfolioGraph(),
+  },
+  {
+    id: 'chrome-words-page',
+    title: 'Chrome words page',
+    group: 'Web pages',
+    description: 'A website where chrome balloon words melt into one another as you scroll. Type your words, then press Export website.',
+    view: 'page',
+    requires: ['page-input', 'curve-remap', 'math', 'chrome-text', 'page', 'image-out'],
+    graph: chromeWordsGraph(),
+  },
   {
     id: 'one-page-site',
     title: 'One-page site',

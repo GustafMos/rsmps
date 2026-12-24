@@ -130,6 +130,7 @@ export function MoreSheet() {
         <Row icon="plus" label="Import files…" hint="photos, video, sound, 3D" onClick={() => pickAndImportFiles(app)} />
         <Row icon="open" label={IMPORT_EDIT_LIST_LABEL} hint="EDL, XML, OTIO" onClick={() => pickEditList(app)} />
         <Row icon="save" label="Save…" onClick={() => ed.saveFile()} />
+        <Row icon="save" label="Save with media…" hint="one file for another computer" onClick={() => void ed.saveWithMedia()} />
       </Group>
       <Group title="Export">
         <Row icon="export" label="Export…" hint="formats and options" onClick={() => ed.openDialog('export')} />

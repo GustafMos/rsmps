@@ -1,7 +1,7 @@
 /** Pack a website's files into one .zip (like zipGame in ../web-game.ts): text is deflated, pictures and videos are stored. Pure. */
 import { zip as zipAsync, type AsyncZippable } from 'fflate';
 
-const TEXT = /\.(html|css)$/i;
+const TEXT = /\.(html|css|js|json)$/i;
 /** Relative, forward slashes only, no empty, `.` or `..` part: file names are generated, this is the last guard. */
 const SAFE_PATH = /^(?!.*(^|\/)\.\.?(\/|$))[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 

@@ -51,6 +51,6 @@ Makes bright areas glow by blurring them and adding the light back on top.
 
 These templates use it. Open one and press play.
 
+- **Chrome letters** (template): A word in liquid chrome balloons that sway and mirror colour panels, with a soft glow and film grain. Type your word and wire your own pictures into Reflections.
 - **Logo fall with Infinite Zoom** (template): A letter that keeps falling into its own hole. Type another letter, or put a logo with a hole in it in place of the text.
 - **Feedback tunnel** (template): A spinning star fed back into itself: a color-shifting tunnel with a glow.
-- **Kaleidoscope** (template): Six-fold mirror of a slowly turning color field. Loops exactly.

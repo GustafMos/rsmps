@@ -114,6 +114,8 @@ export const ROWS: Row[] = [
   { id: 'bands', note: 'new random stripes every 3 frames (a jump by design); frame N = frame 0', params: { count: 12, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
   { id: 'cells', note: 'new random blocks every 3 frames (a jump by design); frame N = frame 0', params: { block: 4, lit: 0.4, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
   { id: 'random-bursts', note: 'bursts hashed from seed + frame; one that starts near the end carries on into frame 0', params: { rate: 8, length: 3 }, input: 'none', port: 'value', exact: true, motion: 0.1, seam: 'skip' },
+  { id: 'chrome-text', note: 'motion 1.3', params: { motion: 1.3, text: 'OK' }, input: 'size', exact: true },
+  { id: 'chrome-text', note: 'melting, motion 3', params: { motion: 3, melt: 0.5, text: 'OK' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'noise', note: 'evolution 0.37', params: { evolution: 0.37, scale: 20 }, input: 'size', exact: true },
   { id: 'noise', note: 'evolution 1.3', params: { evolution: 1.3, scale: 20 }, input: 'size', exact: true },
   { id: 'texture-noise', note: 'evolution 3, cracks', params: { kind: 'cracks', evolution: 3, scale: 4, size: '512' }, input: 'none', exact: true },
@@ -154,6 +156,13 @@ export const ROWS: Row[] = [
   { id: 'subtitles', note: 'float motion at 0.37 Hz, speed 1.3', params: { preset: 'custom', motion: 'float', motionSpeed: 0.37, motionAmount: 0.4, speed: 1.3, animIn: 'none', animOut: 'none', fontSize: 14, stroke: 0 }, input: 'size', lengths: [24, 37], text: true },
   // ---- picture effects with their own motion -----------------------------------------------------------------------
   { id: 'displace', note: 'evolution 0.37', params: { amount: 6, scale: 16, evolution: 0.37 }, input: 'img', exact: true },
+  { id: 'particle-reveal', note: 'cloud, loose particles circle once', params: { amount: 0.4, size: 4, drift: 1 }, input: 'img', exact: true },
+  { id: 'depth-flight', note: 'camera sway, breathing and drifting cloud while forming', params: { progress: 0.2 }, input: 'img', exact: true },
+  { id: 'cloud-tunnel', note: 'cloud and smoke pass by, drift 2', params: { drift: 2 }, exact: true },
+  { id: 'light-shafts', note: 'shafts breathe 3 times', params: { shimmer: 3, amount: 1 }, input: 'img', exact: true },
+  { id: 'page-input', note: 'the preview pointer circles (Position wraps with the sections by design)', params: {}, port: 'pointerX', exact: true },
+  { id: 'pointer-trail', note: 'the made-up stroke', params: { size: 0.2 }, exact: true },
+  { id: 'particle-reveal', note: 'discs, drift 3', params: { amount: 0.4, look: 'discs', size: 4, drift: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave X 3 alone', params: { waveX: 5, waveXLength: 24, waveXCycles: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave Y -2 alone', params: { waveY: 4, waveYLength: 30, waveYCycles: -2 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'noise evolution 1.3 alone', params: { noiseAmount: 4, noiseScale: 20, noiseEvolution: 1.3 }, input: 'img', exact: true },
@@ -311,6 +320,7 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'media-pick': 'reads the clock only for a video file, which plays at its own length (like Media In); made-up and still pictures do not move: nodes/input/media-pick.test.ts',
   'snow-3d': 'flakes fall in open time, so the loop point shows a jump (a known limit); the same second gives the same picture: nodes/elements/snow-3d.test.ts',
   spirit: 'a one-off event that starts at Start and leaves: it does not repeat by itself; the same second gives the same picture: nodes/elements/spirit.test.ts',
   drips: 'drops and stains add up from Start on, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/drips.test.ts',

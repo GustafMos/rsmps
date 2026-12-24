@@ -242,7 +242,8 @@ export async function renderGraphBatch(opts: RenderOptions): Promise<RenderSumma
         const list = n.params[key];
         if (!Array.isArray(list)) continue;
         const accept = (p as { accept?: string }).accept;
-        const ids = accept === 'image-video' ? [list[item % Math.max(1, list.length)]] : list;
+        // (a list that is chosen from, not a batch, such as Media Switcher, is known as a whole)
+        const ids = accept === 'image-video' && (p as { batch?: boolean }).batch !== false ? [list[item % Math.max(1, list.length)]] : list;
         for (const id of ids) if (typeof id === 'string') itemAssets.add(id);
       }
     }

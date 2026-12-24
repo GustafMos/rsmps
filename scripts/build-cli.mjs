@@ -41,16 +41,16 @@ export function generate() {
   return files.length;
 }
 
-// src/io/templates.ts reads the preset JSON files with Vite's import.meta.glob, which esbuild does not know. For the bundle that one line
+// src/io/templates.ts (and projects.ts) read the preset JSON files with Vite's import.meta.glob, which esbuild does not know. For the bundle that one line
 // is swapped for static imports of the same files (the MCP server lists the ready-made looks). Vite and Vitest keep the glob.
 export const globPlugin = {
   name: 'preset-glob',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]io[\\/]templates\.ts$/ }, (args) => {
+    b.onLoad({ filter: /src[\\/]io[\\/](templates|projects)\.ts$/ }, (args) => {
       const files = readdirSync(join(root, 'src/io/presets')).filter((f) => f.endsWith('.json')).sort();
       const re = /const builtinModules = import\.meta\.glob\([^;]*;/;
       let text = readFileSync(args.path, 'utf8');
-      if (!re.test(text)) throw new Error('build-cli: templates.ts no longer has the import.meta.glob line this plugin replaces');
+      if (!re.test(text)) throw new Error('build-cli: templates.ts / projects.ts no longer has the import.meta.glob line this plugin replaces');
       const imports = files.map((f, i) => `import __preset${i} from './presets/${f}';`).join('\n');
       const map = `const builtinModules = { ${files.map((f, i) => `'./presets/${f}': __preset${i}`).join(', ')} } as unknown as Record<string, GraphDoc>;`;
       text = imports + '\n' + text.replace(re, map);

@@ -1367,7 +1367,7 @@ export interface PaletteParam extends ParamBase {
 export interface AssetsParam extends ParamBase {
   type: 'assets';
   default: string[];
-  accept: 'image-video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'any';
+  accept: 'image-video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'font' | 'any';
   /** false = the node uses the whole list as ONE set (Splat from Video's photos), so it does not make the project a batch of that many items. */
   batch?: boolean;
 }
@@ -1632,6 +1632,11 @@ export interface Host {
   /** Raw bytes of an asset (3D models and other files a node parses itself). Null when missing. */
   assetBytes?(assetId: string): Promise<ArrayBuffer | null>;
   /**
+   * How often the content behind an asset id changed while the graph stayed the same (a live page: a small picture replaced by the
+   * large one). Part of the cache key of the nodes that show it. Absent = never.
+   */
+  assetVersion?(assetId: string): number;
+  /**
    * The bytes of a file the app ships (a path under public/, such as `skies/venice_sunset_1k.hdr`). Only a host without a web server has this
    * (the headless renderer reads them from disk); without it the node fetches the file next to the page. Null when the file is not there.
    */
@@ -1831,7 +1836,7 @@ export type LiveSource =
 export interface AssetInfo {
   id: string;
   name: string;
-  kind: 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles';
+  kind: 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'font';
   width: number;
   height: number;
   duration: number;
@@ -2443,6 +2448,11 @@ export interface NodeDef<
    * Edits then keep the history, so whatever changes live smears (Feedback's Live trail). Absent: as `previousKey`.
    */
   previousLoose?: (params: Record<string, unknown>) => boolean;
+  /**
+   * Which of its listed assets the node shows with these settings (a list it picks from). Only these take `Host.assetVersion` into
+   * the cache key; without it every listed asset does.
+   */
+  shownAssets?: (params: Record<string, unknown>, wants: (output: string) => boolean) => string[];
   /**
    * What the result REALLY depends on, when that is less than the raw params: given the resolved params (wired values included), return
    * the values that go into the cache key instead of them. Score Text keys by the finished words, so a number that changes without

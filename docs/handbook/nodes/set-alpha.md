@@ -34,3 +34,9 @@ Use a mask as the image transparency: white keeps the image, black makes it see-
 - [Alpha to Mask](alpha-to-mask.md)
 - [Cutout](cutout.md)
 - [Image to Mask](image-to-mask.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Picture from cloud** (template): A colorful orb gathers out of soft cloud over a dark sky, rests, and drifts apart again. Put your picture in its place.
