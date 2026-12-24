@@ -383,8 +383,10 @@ export class Visitor {
       if ((tapped || p.far < 9) && p.link) return done(false);
       // a tap on a thing in the picture opens it, and does not move the page: however long, unless holding drives
       const still = p.far < 9 && (this.mode ? tapped : !this.holding(p));
-      const item = still ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
-      if (item >= 0 || tapped) this.tapItem = item;
+      const hit = still ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
+      if (hit >= 0 || tapped) this.tapItem = hit;
+      // a thing numbered past the sections (a letter, say) is nobody's page: never turned to or opened, and a tap there counts
+      const item = hit < this.opts.sections ? hit : -1;
       if (item >= 0 && this.onPick && this.elsewhere(item)) {
         done(true);
         this.jump(item);
@@ -1085,7 +1087,7 @@ export class Visitor {
 
   /** With visit: is this thing of a section the page is not on? */
   private elsewhere(item: number): boolean {
-    return !!(this.opts.visit || this.opts.tapFront) && !this.sitting && item !== wrap(this.sectionNow(), this.opts.sections);
+    return !!(this.opts.visit || this.opts.tapFront) && !this.sitting && item < this.opts.sections && item !== wrap(this.sectionNow(), this.opts.sections);
   }
 
   /** A mouse that has moved and then rests on a thing goes to it (once: the picture may move another under it). */

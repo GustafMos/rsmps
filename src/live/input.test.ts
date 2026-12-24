@@ -673,6 +673,16 @@ describe('shared by every way of moving', () => {
     expect((a.run(2).position + 4) % 4).toBeCloseTo(2.3, 2);
   });
 
+  it('a thing numbered past the sections is not turned to or opened, and the tap counts', () => {
+    const a = things({ tapFront: true, step: true }, 1000003);
+    tapAt(a, 500, 400);
+    a.fire('click');
+    expect(a.picked).toEqual([]);
+    const out = a.run(2);
+    expect(out.position % 1).toBeCloseTo(0.3, 2);
+    expect([Math.floor(out.position), out.taps, out.tapItem]).toEqual([0, 1, 1000003]);
+  });
+
   it('a resting finger hovers until it has moved', () => {
     const a = things();
     press(a, 500, 400, { pointerType: 'touch' });
