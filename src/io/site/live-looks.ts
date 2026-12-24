@@ -221,6 +221,7 @@ const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-
 /** Disc menus with a layout of their own for each project, a disc that spins before the menu pops in, and faint scan lines. */
 const M = '.pl.ui .pl-discwork';
 const MENUS = `${M} .pl-view:not(.pl-view-play)::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0000002e 2px 3px); }
+${M} h2 { overflow-wrap: normal; }
 .pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main > * { animation: pl-menuin 0.45s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
 .pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main::before { content: ''; position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(#000 0 12px, #ddd 13px 22px, #0000 23px), conic-gradient(#7df, #f7d, #fd7, #7fa, #7df); opacity: 0; animation: pl-discspin 0.62s linear; }
 @keyframes pl-discspin { 0%, 90% { opacity: 1; } to { opacity: 0; rotate: 720deg; } }
@@ -261,6 +262,13 @@ ${M}.pl-m-studio .pl-main-menu .pl-item { min-width: 0; justify-content: flex-st
 ${M}.pl-m-studio .pl-main-menu .pl-item::before { content: ''; position: absolute; left: 4px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff5; box-shadow: 0 0 0 2px #000; }
 ${M}.pl-m-studio .pl-main-menu .pl-item.on::before { background: currentColor; box-shadow: 0 0 0 2px #000, 0 0 10px currentColor; }
 ${M}.pl-m-studio .pl-main-menu .pl-item.on::after { display: none; }
+${M}.pl-m-studio .pl-main-menu li:first-child .pl-item { font-size: clamp(40px, 8cqh, 68px); min-height: max(60px, 11cqh); }
+${M} .pl-view-shot .pl-foot-menu { flex-wrap: nowrap; }
+${M} .pl-view-shot .pl-foot-menu .pl-item { padding: 2px 22px; }
+${M}.pl-m-studio h2 { color: var(--pl-bg, var(--pl-accent)); }
+${M}.pl-m-pop .pl-view-main { align-items: flex-start; text-align: left; }
+.pl.ui .pl-discwork.pl-m-pop .pl-by { margin-left: 0; }
+${M}.pl-m-pop .pl-main-menu { align-items: flex-start; }
 `;
 
 /** A very large name over the picture; page-ui.ts sizes and places it. */

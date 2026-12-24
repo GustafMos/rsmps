@@ -161,7 +161,7 @@ function cloudMasks(doc: Document): string[] {
 }
 
 /** After 20 s with a disc menu untouched a word bounces over it, another colour at each edge; any input wakes. Returns "stop". */
-function idleSaver(root: HTMLElement, word: string, menu: () => boolean): () => void {
+function idleSaver(root: HTMLElement, word: string, menu: () => boolean): { stop(): void; wake(): void } {
   const doc = root.ownerDocument;
   const view = doc.defaultView!;
   const ink = ['#ff3b3b', '#ffd21e', '#35e06a', '#2fd6ff', '#7d6bff', '#ff5fc4', '#ffffff'];
@@ -205,11 +205,14 @@ function idleSaver(root: HTMLElement, word: string, menu: () => boolean): () => 
   const kinds = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
   for (const k of kinds) view.addEventListener(k, wake, { capture: true, passive: true });
   wake();
-  return () => {
-    for (const k of kinds) view.removeEventListener(k, wake, { capture: true });
-    view.clearTimeout(timer);
-    view.cancelAnimationFrame(frame);
-    box?.remove();
+  return {
+    wake: () => wake(),
+    stop: () => {
+      for (const k of kinds) view.removeEventListener(k, wake, { capture: true });
+      view.clearTimeout(timer);
+      view.cancelAnimationFrame(frame);
+      box?.remove();
+    },
   };
 }
 
@@ -606,6 +609,12 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
   dress();
 
+  /* ---- a disc menu left alone for 20 s: a word bounces about ---- */
+  const saver = disc && cfg.saver ? idleSaver(root, cfg.saver, () => {
+    const work = shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
+    return !!work && work.dataset.view !== 'play' && work.dataset.view !== 'shot';
+  }) : null;
+
   /* ---- the disc menu ---- */
   const itemsOf = (work: HTMLElement): HTMLElement[] => [...work.querySelectorAll<HTMLElement>(`.pl-view-${work.dataset.view} .pl-item`)];
   function choose(work: HTMLElement, item: HTMLElement | undefined, focus = false): void {
@@ -622,6 +631,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
   function view_(work: HTMLElement, name: string, from?: string): void {
     work.dataset.view = name;
+    // (the 20 seconds count from here, not from the last thing done on the wall)
+    saver?.wake();
     o.view?.(Math.max(0, ['main', 'scenes', 'shot', 'credits', 'play'].indexOf(name)));
     const items = itemsOf(work);
     // going back, the line that led here is chosen again
@@ -679,12 +690,6 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         return showShot(work, shot + 1);
     }
   }
-  /* ---- a disc menu left alone for 20 s: a word bounces about ---- */
-  const saver = disc && cfg.saver ? idleSaver(root, cfg.saver, () => {
-    const work = shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
-    return !!work && work.dataset.view !== 'play' && work.dataset.view !== 'shot';
-  }) : null;
-
   /** Arrow keys move the little arrows, Escape goes back a view. True when the key was the menu's. */
   function discKey(e: KeyboardEvent): boolean {
     const work = disc && shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
@@ -1094,7 +1099,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       name?.removeEventListener('click', nameGo);
       name?.removeEventListener('keydown', nameKey);
       unflicker?.();
-      saver?.();
+      saver?.stop();
       unring?.();
       if (shownRoute) o.hold?.(false);
       if (flying) o.project?.(null);
