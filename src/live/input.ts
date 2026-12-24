@@ -207,7 +207,7 @@ export class Visitor {
     private opts: InputOptions,
     private view: Window = window,
   ) {
-    this.s = opts.still || opts.step || opts.snap ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
+    this.s = opts.still || opts.step || opts.snap ? opts.restAt : opts.autoFall > 0 && opts.moves !== 'drive' ? START_POSITION : 0;
     this.prevS = this.s;
     const make = opts.moves ? MODES[opts.moves] : undefined;
     if (make) this.mode = make(this.modeHost());

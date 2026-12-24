@@ -29,9 +29,9 @@ describe('the caption that names what is ahead', () => {
 });
 
 describe('the road sign, the way round and the mail', () => {
-  it('grows and fades over 7.6% of a section', () => {
-    expect(signAt(0)).toEqual({ scale: 1, opacity: 1, gone: false });
-    expect(signAt(0.038).scale).toBeCloseTo(2.1);
+  it('grows like a thing 7.6% of a section ahead, rises and is gone', () => {
+    expect(signAt(0)).toEqual({ scale: 1, up: 0, opacity: 1, gone: false });
+    expect(signAt(0.038)).toMatchObject({ scale: 2, up: 0.2, gone: false });
     expect(signAt(-0.2)).toMatchObject({ opacity: 0, gone: true });
   });
   it('goes the short way round to a section', () => {

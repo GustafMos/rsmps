@@ -37,10 +37,14 @@ export function nearest(count: number, box: (item: number) => Spot | null, win: 
   return held > 0 && area < held * 1.15 ? now : best;
 }
 
-/** How the sign looks when the picture has moved `travel` sections since it started to go: it grows and fades over 7.6%. */
-export function signAt(travel: number): { scale: number; opacity: number; gone: boolean } {
-  const p = Math.min(1, Math.max(0, Math.abs(travel) / 0.076));
-  return { scale: 1 + 2.2 * p, opacity: 1 - p * p, gone: p >= 1 };
+/**
+ * The sign that the picture passes under, `travel` sections after it started to go: it grows as something 7.6% of a section ahead
+ * would, rises `up` window heights and fades; gone when it is 2.4 times its size.
+ */
+export function signAt(travel: number): { scale: number; up: number; opacity: number; gone: boolean } {
+  const s = 1 / Math.max(0.001, 1 - Math.abs(travel) / 0.076);
+  const scale = Math.min(3.2, s);
+  return { scale, up: (scale - 1) * 0.2, opacity: Math.min(1, Math.max(0, 2.4 - scale)), gone: s > 2.4 };
 }
 
 /** Is section `item` more than one away from the one at `position`, going the short way round? */

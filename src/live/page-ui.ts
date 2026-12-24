@@ -309,7 +309,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (!post || post.hidden || !signGo) return;
     signFrom ??= position;
     const s = signAt(position - signFrom);
-    post.style.transform = `scale(${s.scale})`;
+    post.style.transform = `translateY(${Math.round(-s.up * root.clientHeight)}px) scale(${s.scale})`;
     post.style.opacity = String(s.opacity);
     if (s.gone) {
       post.hidden = true;
