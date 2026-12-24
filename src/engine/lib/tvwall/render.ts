@@ -280,8 +280,11 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   const n = Math.min(LIGHTS, sets.length);
   /** `rate` radians a second as an angle that comes round with the loop. */
   const wave = (rate: number) => s.phase * TAU * Math.max(1, Math.round((rate * s.loopSeconds) / TAU));
-  const count = (rate: number) => Math.floor(s.phase * Math.max(1, Math.round(rate * s.loopSeconds))) % 997;
-  const frameNo = Math.floor(s.phase * s.loopFrames + 1e-3) % 997;
+  const count = (rate: number) => {
+    const k = Math.max(1, Math.round(rate * s.loopSeconds));
+    return (Math.floor(s.phase * k) % k) % 997;
+  };
+  const frameNo = (Math.floor(s.phase * s.loopFrames + 1e-3) % Math.max(1, s.loopFrames)) % 997;
 
   // where every set stands this frame
   const place = (set: SetState, h: number) => {

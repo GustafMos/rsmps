@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { endlessRoomsGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { endlessRoomsGraph, tvWallGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2490,6 +2490,15 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'room-set', 'nested-rooms', 'page', 'image-out'],
     graph: endlessRoomsGraph(),
+  },
+  {
+    id: 'tv-wall',
+    title: 'TV wall',
+    group: 'Web pages',
+    description: 'A website as a pile of old televisions: point at one and it glows, click it and you fly into its picture. Add your pictures and press Export website.',
+    view: 'page',
+    requires: ['page-input', 'tv-wall', 'page', 'image-out'],
+    graph: tvWallGraph(),
   },
   {
     id: 'chrome-words-page',

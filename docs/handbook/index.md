@@ -34,7 +34,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Audio Output](nodes/audio-out.md): The speakers and the exported sound track. Everything wired here is mixed together.
 - [Output](nodes/image-out.md): Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture…
 
-## Generate (80)
+## Generate (81)
 
 - [3D Animal](nodes/animal-3d.md): Shows a 3D cat or dog that walks on the spot, or copies the moves of a real animal in a video, your camera or…
 - [3D Array](nodes/array-3d.md): Makes many copies of a 3D model (or of a flat picture) and places them in a grid, tunnel, ring or spiral.
@@ -112,6 +112,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Texture Weave](nodes/texture-weave.md): Seamless cloth: Plain, Twill (denim), Satin or Knit. Image is the height of the threads, Warp is white on the…
 - [Tracking Marker](nodes/marker.md): The black and white square that Marker Camera looks for.
 - [Transform 3D](nodes/transform-3d.md): Moves, turns, scales and spins a 3D shape as one piece.
+- [TV Wall](nodes/tv-wall.md): Builds a wall of old televisions that play your pictures.
 - [Twist 3D](nodes/twist-3d.md): Twists a 3D shape more and more along an axis.
 - [Voronoi](nodes/voronoi.md): Cellular texture: colored cells, crackle lines or a distance field. Cell centers can drift in a perfect loop.
 - [Wear Mask](nodes/wear-mask.md): Finds the worn, dirty or mossy places of a 3D model from its shape. The picture shows them in white.

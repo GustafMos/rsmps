@@ -70,7 +70,7 @@ export function plan(slots: readonly Slot[], p: Play) {
   const order = new Map(lettered.map(({ i }, k) => [i, k]));
   const rolls = Math.max(1, Math.round(p.loopSeconds * 0.23));
   const zapSlots = Math.max(1, Math.round(p.loopSeconds / 2.6));
-  const zapAt = Math.floor(p.phase * zapSlots);
+  const zapAt = Math.floor(p.phase * zapSlots) % zapSlots;
   const zapSet = zapAt > 0 && fract(p.phase * zapSlots) < 0.7 ? (zapAt * 13) % Math.max(1, slots.length) : -1;
 
   const of = (item: number, k: number) => {
@@ -80,16 +80,17 @@ export function plan(slots: readonly Slot[], p: Play) {
   const sets = slots.map((slot, i): Showing => {
     const { count } = picturesOf(slot.item, p);
     // a second set of the same project starts on another of its pictures
-    const base = primary.get(slot.item) === i ? 0 : (1 + i) % count;
+    const base = primary.get(slot.item) === i ? 0 : count > 1 ? 1 + (i % (count - 1)) : 0;
     let k = base + Math.floor(p.position);
     let tear = p.position > 0 && fract(p.position) < 0.04 ? 1 - fract(p.position) / 0.04 : 0;
     if (p.cut > 0 && count > 1) {
       const period = p.cut * (1 + ((i * 29) % 50) / 100);
       // a whole number of rounds through its pictures per loop
       const cuts = count * Math.max(1, Math.round(p.loopSeconds / (period * count)));
-      const at = p.phase * cuts + fract(i * 0.618);
+      // (never right at a cut as the loop starts)
+      const at = p.phase * cuts + 0.2 + 0.75 * fract(i * 0.618);
       k += Math.floor(at);
-      if (p.phase > 0 && Math.floor(at) > 0) tear = Math.max(tear, tearAfter((fract(at) * p.loopSeconds) / cuts));
+      tear = Math.max(tear, tearAfter((fract(at) * p.loopSeconds) / cuts));
     }
     const o = order.get(i);
     const on = o !== undefined && p.letters > 0 && t < switchAt(o);

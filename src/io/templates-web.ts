@@ -163,3 +163,26 @@ export function endlessRoomsGraph(): GraphDoc {
     frames: [{ id: 'steps', label: '1 Press play: you fly from room to room.  2 Pick another look or change a room.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
+
+const WALL_WORDS = ['Night shift', 'Low tide', 'Paper moon', 'Static', 'Glass city', 'Slow train', 'Orchard', 'Signal', 'Last reel'];
+
+/** "TV wall": a pile of old televisions as a website; point at one and it glows, click it and you fly into its picture. */
+export function tvWallGraph(): GraphDoc {
+  const items = WALL_WORDS.map((title) => ({ title, line: 'Made-up project', text: 'A few words about this one.', links: [], video: '', still: 0 }));
+  const g = build(
+    'TV wall',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: WALL_WORDS.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { names: WALL_WORDS.join('\n') } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.position>wall.position', 'page.pointerX>wall.pointerX', 'page.pointerY>wall.pointerY', 'page.hover>wall.hover', 'page.open>wall.open', 'page.openItem>wall.openItem', 'page.picture>wall.picture', 'wall>out', 'wall>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
+  };
+}
