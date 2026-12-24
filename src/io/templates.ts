@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { freeFallGraph, roadTripGraph, endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2508,6 +2508,24 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'tv-wall', 'page', 'image-out'],
     graph: tvWallGraph(),
+  },
+  {
+    id: 'road-trip',
+    title: 'Road trip',
+    group: 'Web pages',
+    description: 'A website that drives down an endless road past your pictures on billboards; scroll to drive, click one to pull over. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'endless-road', 'page', 'image-out'],
+    graph: roadTripGraph(),
+  },
+  {
+    id: 'free-fall',
+    title: 'Free fall',
+    group: 'Web pages',
+    description: 'A website where a figure falls through the sky past your pictures; scroll to fall, click one to face it. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'free-fall', 'page', 'image-out'],
+    graph: freeFallGraph(),
   },
   {
     id: 'chrome-words-page',
