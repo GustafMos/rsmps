@@ -122,6 +122,12 @@ export interface DiscSettings extends Placing {
   /** Turn of the cloud towards the pointer, -1..1. */
   lookX: number;
   lookY: number;
+  /** How fast the page is being thrown, 0..1: the discs stretch into flat streaks and stream past the sides. */
+  streak?: number;
+  /** 0 = shaded discs, 1 = plain flat ones. */
+  flat?: number;
+  /** 0..1: the whole cloud shrinks away. */
+  away?: number;
   phase: number;
   loopSeconds: number;
 }
@@ -136,6 +142,7 @@ struct U {
   opt: vec4f,   // disc size, drift cycles per loop, mirrored B, floor shadow
   sharp: vec4f, // sharp A, sharp B, side A, side B (pixels)
   bg: vec4f,    // premultiplied
+  fast: vec4f,  // streaking 0..1, flat discs, shrunk away, unused
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -242,14 +249,32 @@ fn face(q: f32, front: vec2i, side: vec2i) -> vec4f {
   o.col = clamp(mix(vec3f(dot(rgb, vec3f(0.3, 0.6, 0.1))), rgb, 1.0 + 0.55 * mess), vec3f(0.0), vec3f(1.0));
   let angle = r.y * 6.283 + sin(t + r.z * 6.283) * (r.z - 0.5) * 6.0 * mess;
   let squash = mix(1.0, 0.28 + 0.72 * abs(cos(t * (1.0 + floor(r.w * 2.0)) + r.x * 6.283)), min(mess, 1.0) * (1.0 - fly * 0.4)) * flip;
+  // thrown: the cloud spreads past the sides of the picture and every disc draws out into a flat streak
+  let fast = u.fast.x;
+  var at2 = s;
+  var stretch = 1.0;
+  if (fast > 0.0) {
+    at2 = u.view.zw + (s - u.view.zw) * (1.0 + fast * vec2f(0.8 + 1.8 * r.w * r.w, 0.12 * r.z));
+    size *= 1.0 + fast * 0.35;
+    stretch = 1.0 + fast * 5.0 * (0.35 + r.z);
+    if (r.w < fast * 0.45) { size = 0.0; }
+  }
+  size *= 1.0 - u.fast.z;
   let R = max(size * 0.5, 0.5);
   o.spin = vec4f(angle, squash, clamp(blur * 1.7, 0.0, 0.9), R);
   o.fade = vec2f(1.0 / (1.0 + blur * blur * 3.0), mess);
   // one triangle round the disc (circle of radius 1 inside it): three corners to work out, not four
   let corner = vec2f(select(0.0, select(1.7320508, -1.7320508, vi == 1u), vi > 0u), select(-2.0, 1.0, vi > 0u));
-  let half = R + 0.5;
+  var half = R + 0.5;
   o.p = corner * (1.0 + 0.5 / R);
-  let px = s + corner * half;
+  var px = at2 + corner * half;
+  if (stretch > 1.02) {
+    // a longer and a taller triangle, so the whole streak fits inside it
+    let big = corner * 1.8 * vec2f(stretch, 1.0);
+    o.p = big * (1.0 + 0.5 / R);
+    px = at2 + big * half;
+  }
+  o.fade.y = select(mess, -stretch, stretch > 1.02);
   o.pos = vec4f(px.x / u.view.x * 2.0 - 1.0, 1.0 - px.y / u.view.y * 2.0, clamp(0.5 - D * 0.45, 0.0, 1.0), 1.0);
   if (w < 0.12 || air || size <= 0.0) { o.pos = vec4f(9.0, 9.0, 0.5, 1.0); }
   return o;
@@ -259,6 +284,11 @@ fn face(q: f32, front: vec2i, side: vec2i) -> vec4f {
   let c = cos(v.spin.x); let s = sin(v.spin.x);
   let sq = v.spin.y; let soft = v.spin.z; let R = v.spin.w; let mess = v.fade.y;
   let p = v.p;
+  if (mess < 0.0) { // a streak: flat colour, round ends
+    let e = 1.0 - smoothstep(0.6, 1.1, length(vec2f(max(abs(p.x) + mess + 1.0, 0.0), p.y)));
+    if (e < 0.25) { discard; }
+    return vec4f(v.col * e * 0.92, e * 0.92);
+  }
   let q = vec2f(c * p.x + s * p.y, (c * p.y - s * p.x) / max(sq, 0.1));
   let d = length(q);
   let aa = min(0.65 / R + soft, 1.0);
@@ -270,7 +300,7 @@ fn face(q: f32, front: vec2i, side: vec2i) -> vec4f {
   let rim = 1.0 - smoothstep(0.5, 1.0, d) * (0.2 + 0.15 * mess) * big * (1.0 - soft);
   let h = p - vec2f(-0.33, -0.42);
   let spec = exp(-dot(h, h) * 11.0) * (0.1 + 0.16 * mess) * big * (1.0 - soft);
-  return vec4f((v.col * light * rim + spec) * al, al);
+  return vec4f((v.col * mix(light * rim, 1.0, u.fast.y) + spec * (1.0 - u.fast.y)) * al, al);
 }
 `;
 
@@ -321,7 +351,7 @@ fn sharp(tex: texture_2d<f32>, at: vec2f, side: f32, box: vec2f, mirrored: bool)
   let mess = u.cloud.w;
   let first = u.more.x < 0.5;
   let squeeze = max(select(u.turn.y, u.turn.x, first), 0.05);
-  let weight = (1.0 - smoothstep(0.02, 0.35, mess)) * (1.0 - smoothstep(0.0, 0.15, u.more.z)) * 0.9 * step(0.0005, 1.0 - select(u.sharp.y, u.sharp.x, first));
+  let weight = (1.0 - u.fast.z) * (1.0 - smoothstep(0.02, 0.35, mess)) * (1.0 - smoothstep(0.0, 0.15, u.more.z)) * 0.9 * step(0.0005, 1.0 - select(u.sharp.y, u.sharp.x, first));
   if (weight > 0.001) {
     let side = select(u.sharp.w, u.sharp.z, first);
     let box = select(u.box.zw, u.box.xy, first);
@@ -394,6 +424,16 @@ export function drawDiscs(
   const layout = layoutOf(W, H, a.width / a.height, picB.width / picB.height, s);
   const fly = clamp01(s.fly);
   const m = momentOf(s.progress, fly, s.mess);
+  const streak = clamp01(s.streak ?? 0);
+  if (streak > 0) {
+    m.mess = Math.max(m.mess, Math.min(1, streak * 3));
+    const still = 1 - Math.min(1, streak * 8);
+    m.sharpA *= still;
+    m.sharpB *= still;
+  }
+  const away = clamp01(s.away ?? 0);
+  m.sharpA *= 1 - away;
+  m.sharpB *= 1 - away;
   // discs finer than the screen can show cost and add nothing: a small picture takes fewer
   const cols = Math.max(8, Math.min(400, Math.round(s.discs), Math.ceil(Math.max(layout.sideA, layout.sideB) / 1.6)));
   const rows = Math.max(1, Math.ceil(cols * Math.max(layout.a[1], layout.b[1]) - 1e-6));
@@ -411,6 +451,7 @@ export function drawDiscs(
     s.discSize, Math.max(1, Math.round((0.45 * s.loopSeconds) / (Math.PI * 2))), mirrored ? 1 : 0, s.shadow,
     m.sharpA, m.sharpB, layout.sideA, layout.sideB,
     s.background[0] * bgA, s.background[1] * bgA, s.background[2] * bgA, bgA,
+    streak, clamp01(s.flat ?? 0), away, 0,
   ]);
   const ca = cells(gpu, keys.a, a, cols, rows, layout.a, false);
   const cb = cells(gpu, mirrored ? keys.a : keys.b, picB, cols, rows, layout.b, mirrored);
@@ -425,7 +466,7 @@ export function drawDiscs(
   const frame = new Frame(gpu);
   // at an end the real picture covers everything: no need to draw the discs
   const covered = m.sharpA >= 1 || m.sharpB >= 1;
-  const deep = m.mess >= 0.15 || fly >= 0.05;
+  const deep = (m.mess >= 0.15 || fly >= 0.05) && streak === 0;
   const disc = pipe(gpu, { key: deep ? 'discs deep' : 'discs flat', code: DISC, vs: 'vs', fs: 'fs', format: image.texture.format, textures: 4, blend: true, depth: deep ? { write: true } : null });
   const z = deep ? depthBuffer(gpu, W, H) : null;
   const discs = covered ? [] : [{ pipe: disc, uniforms, textures: [place, chance, ca, cb], verts: 3, instances: cols * rows }];

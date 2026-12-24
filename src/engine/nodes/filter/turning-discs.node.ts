@@ -47,6 +47,10 @@ export default defineNode({
     flyIn: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Fly in', hint: 'Flies into the cloud until the discs are huge and soft.' },
     tallSize: { advanced: true, type: 'number', default: 0.92, min: 0, max: 1.2, step: 0.01, label: 'Tall: size', hint: 'Picture size on a tall screen (a phone). 0 = as Picture size.' },
     tallCenter: { advanced: true, type: 'vec2', default: [0.5, 0.5], min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Tall: position' },
+    speed: { type: 'number', default: 0, min: -100, max: 100, step: 0.1, label: 'Scroll speed', hint: 'Wire Page Input Scroll speed: when the page is thrown fast, the discs stretch into flat streaks. 0 = still.' },
+    streaks: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Streaks', hint: 'How long the streaks get at speed.' },
+    fadeFast: { advanced: true, type: 'bool', default: false, label: 'Leave when fast', hint: 'The cloud shrinks away while the page is thrown: for small side pictures.' },
+    flat: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Flat discs', hint: '0 = shaded like beads, 1 = plain flat colour.' },
     tilt: { type: 'bool', default: false, label: 'Tilt', group: 'Pointer', hint: 'Shows Pointer X and Pointer Y, which turn the cloud a little.' },
   },
   summary: (p, wired) => (wired && !wired.has('image') ? 'Wire a picture into Picture A' : `progress ${Math.round(p.progress * 100)}%`),
@@ -57,6 +61,8 @@ export default defineNode({
     const lookX = Math.min(1, Math.max(-1, await pointer('pointerX')));
     const lookY = Math.min(1, Math.max(-1, await pointer('pointerY')));
     const [r, g, b, al] = p.background;
+    // sections per second: a step or a gentle scroll stays round, a throw streaks
+    const thrown = Math.min(1, Math.max(0, (Math.abs(num(p.speed, 0)) - 1.8) / 7));
     const out = drawDiscs(
       ctx.gpu,
       { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit },
@@ -78,6 +84,9 @@ export default defineNode({
         shadow: num(p.shadow, 0),
         lookX,
         lookY,
+        streak: p.fadeFast ? 0 : thrown * num(p.streaks, 1),
+        away: p.fadeFast ? Math.min(1, thrown * 2.5) : 0,
+        flat: num(p.flat, 0),
         phase: ctx.time.phase,
         loopSeconds: ctx.time.loopSeconds,
       },
