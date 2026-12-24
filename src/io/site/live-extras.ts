@@ -246,8 +246,9 @@ const INDEX_CSS: Record<string, string> = {
 .pl.pl-ix-rows a.pl-tile:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 5px; }
 .pl.pl-ix-rows .pl-cloud { flex: none; width: 104px; height: 66px; }
 .pl.ui.pl-keep.pl-ix-rows.pl-open-index .pl-sheet { background: linear-gradient(90deg, rgb(var(--pl-fog) / 0.93), rgb(var(--pl-fog) / 0.85) 45%, rgb(var(--pl-fog) / 0.1) 70%); }
+${PHONE} { .pl.ui.pl-keep.pl-ix-rows.pl-open-index .pl-sheet { background: rgb(var(--pl-fog) / 0.85); } }
 `,
-  pop: `${PLAIN_LIST}.pl.pl-ix-pop .pl-wall { grid-template-columns: repeat(auto-fill, minmax(min(46cqi, 210px), 1fr)); gap: 18px; }
+  pop: `${PLAIN_LIST}.pl.pl-ix-pop .pl-wall { grid-template-columns: repeat(auto-fill, minmax(min(40cqi, 210px), 1fr)); gap: 18px; }
 .pl.pl-ix-pop a.pl-tile { display: block; padding: 10px 10px 12px; border-radius: 22px; background: var(--pl-bg, #3a2a33); color: var(--pl-fg, #fff); animation: pl-popin 0.6s cubic-bezier(0.25, 1.3, 0.4, 1) backwards; transition: transform 0.4s cubic-bezier(0.3, 2, 0.4, 1); }
 .pl.pl-ix-pop li:nth-child(3n+2) a { animation-delay: 0.08s; }
 .pl.pl-ix-pop li:nth-child(3n) a { animation-delay: 0.16s; }
@@ -256,7 +257,7 @@ const INDEX_CSS: Record<string, string> = {
 .pl.pl-ix-pop .pl-name b { font-size: 14px; }
 @keyframes pl-popin { from { scale: 0.2; opacity: 0; } }
 `,
-  cards: `${PLAIN_LIST}.pl.pl-ix-cards .pl-wall { grid-template-columns: repeat(auto-fill, minmax(min(46cqi, 260px), 1fr)); gap: 16px; }
+  cards: `${PLAIN_LIST}.pl.pl-ix-cards .pl-wall { grid-template-columns: repeat(auto-fill, minmax(min(40cqi, 260px), 1fr)); gap: 16px; }
 .pl.pl-ix-cards a.pl-tile { display: block; height: 100%; padding: 8px 8px 12px; border-radius: 22px; background: #fff6ea; color: #241016; box-shadow: 0 10px 24px rgb(0 0 0 / 0.35); transition: transform 0.22s cubic-bezier(0.3, 2, 0.5, 1), background 0.15s; }
 .pl.pl-ix-cards a.pl-tile:is(:hover, :focus-visible) { transform: rotate(-1.5deg) scale(1.03); background: #d8301c; color: #fff; }
 .pl.pl-ix-cards .pl-cloud { aspect-ratio: 16 / 10; margin-bottom: 9px; border-radius: 16px; }
