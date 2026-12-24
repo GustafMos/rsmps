@@ -109,7 +109,7 @@ export async function buildLiveZip(
     host: async (ids) => {
       const entries: MediaEntry[] = ids.flatMap((id) => {
         const i = info(id);
-        if (!i || (i.kind !== 'image' && i.kind !== 'video' && i.kind !== 'model' && i.kind !== 'lut' && i.kind !== 'splat')) return [];
+        if (!i || (i.kind !== 'image' && i.kind !== 'video' && i.kind !== 'model' && i.kind !== 'lut' && i.kind !== 'splat' && i.kind !== 'font')) return [];
         return [{ id, name: i.name, kind: i.kind, width: i.width, height: i.height, large: url(id), duration: i.duration, fps: i.fps }];
       });
       return new LiveHost(new Gpu(device), entries);

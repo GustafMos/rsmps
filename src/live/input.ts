@@ -17,7 +17,15 @@ export interface InputOptions {
   loop: boolean;
   /** The visitor asked for less motion: no inertia, no fall. */
   still: boolean;
+  /** One section for each swipe, wheel notch, key or button; nothing moves by itself. */
+  step?: boolean;
 }
+
+/** Seconds a step takes to reach the next rest point. */
+export const STEP_SECONDS = 0.9;
+/** After a wheel step the wheel does nothing for this long, in milliseconds. */
+const WHEEL_LOCK = 700;
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** Where a falling page starts: a little inside the first section, where its picture is already gathering. */
 export const START_POSITION = 0.09;
@@ -34,6 +42,11 @@ interface Press {
   far: number;
   held: number;
   lastY: number;
+  /** Step by step: the position and the section when it went down, and which way the drag runs. */
+  from: number;
+  section: number;
+  axis?: 'x' | 'y';
+  lastX: number;
 }
 
 export class Visitor {
@@ -56,6 +69,12 @@ export class Visitor {
   private pointerSpeed = 0;
   private press = 0;
   private down: Press | null = null;
+  /** Step by step: the way being glided. */
+  private way: { from: number; to: number; t: number } | null = null;
+  private wheelSum = 0;
+  private wheelLast = 0;
+  private wheelSize = 0;
+  private wheelLock = 0;
   private frozen = false;
   private stopped = false;
   /** The visitor has done something that moves the page (scrolled, swiped, tapped, pressed a key). */
@@ -66,7 +85,7 @@ export class Visitor {
     private opts: InputOptions,
     private view: Window = window,
   ) {
-    this.s = opts.still ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
+    this.s = opts.still || opts.step ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
     const on = (type: string, fn: (e: any) => void, passive = true) => {
       view.addEventListener(type, fn as EventListener, { passive });
       this.off.push(() => view.removeEventListener(type, fn as EventListener));
@@ -77,6 +96,7 @@ export class Visitor {
         // paused: the wheel is left to whatever is on top
         if (this.stopped) return;
         e.preventDefault();
+        if (this.opts.step) return this.wheelStep(e);
         const d = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? view.innerHeight : 1), -240, 240);
         this.s = this.bound(this.s + d * 0.00025);
         this.push(d * 0.0022);
@@ -86,11 +106,18 @@ export class Visitor {
     on(
       'keydown',
       (e: KeyboardEvent) => {
-        if (this.stopped || CONTROLS(e.target)) return;
+        if (this.stopped) return;
+        // the arrow buttons of the page keep the arrow keys working after a click; step by step, links and buttons do too
+        const arrows = e.key.startsWith('Arrow');
+        const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step ? 'a, button' : '.pl-arrow');
+        if (CONTROLS(e.target) && !ours) return;
         const dir = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
-        if (e.key === 'Home') this.glide(this.opts.restAt);
-        else if (e.key === 'End') this.glide(this.opts.sections - 1 + this.opts.restAt);
-        else if (dir !== undefined) this.stepTo(dir);
+        if (e.key === 'Home') this.jump(0);
+        else if (e.key === 'End') this.jump(this.opts.sections - 1);
+        // a key held down does not pile up steps
+        else if (dir !== undefined) {
+          if (!(this.opts.step && e.repeat && this.way)) this.turn(dir);
+        }
         else return;
         e.preventDefault();
       },
@@ -102,7 +129,7 @@ export class Visitor {
       this.lastX = this.tx;
       this.lastY = this.ty;
       if (CONTROLS(e.target) || e.button > 0) return;
-      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY };
+      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow() };
     });
     on('pointermove', (e: PointerEvent) => {
       if (this.stopped) return;
@@ -110,6 +137,7 @@ export class Visitor {
       const p = this.down;
       if (!p) return;
       p.far = Math.max(p.far, Math.hypot(e.clientX - p.x, e.clientY - p.y));
+      if (this.opts.step) return this.drag(p, e.clientX, e.clientY);
       const dy = (p.lastY - e.clientY) / view.innerHeight;
       p.lastY = e.clientY;
       // a swipe up falls deeper; mostly upright strokes only
@@ -121,9 +149,15 @@ export class Visitor {
     on('pointerup', (e: PointerEvent) => {
       const p = this.down;
       this.down = null;
-      if (p && p.far < 9 && e.timeStamp - p.at < 450) this.tap();
+      if (!p) return;
+      if (this.opts.step) this.letGo(p, e.timeStamp);
+      else if (p.far < 9 && e.timeStamp - p.at < 450) this.tap();
     });
-    const drop = () => (this.down = null);
+    const drop = () => {
+      const p = this.down;
+      this.down = null;
+      if (p && this.opts.step) this.settle(this.sectionNow());
+    };
     on('pointercancel', drop);
     on('blur', drop);
     on('deviceorientation', (e: DeviceOrientationEvent) => {
@@ -151,6 +185,77 @@ export class Visitor {
     this.vel = 0;
     this.idleHold = 4;
     this.frozen = false;
+  }
+
+  private sectionNow(): number {
+    return Math.round(this.s - this.opts.restAt);
+  }
+
+  /** Step by step: glide to the rest point of a section. */
+  private settle(section: number): void {
+    const { restAt, sections, loop, still } = this.opts;
+    const to = (loop ? section : clamp(section, 0, sections - 1)) + restAt;
+    this.target = null;
+    this.vel = 0;
+    this.frozen = false;
+    if (still) {
+      this.s = to;
+      this.way = null;
+    } else this.way = Math.abs(to - this.s) < 1e-4 ? null : { from: this.s, to, t: 0 };
+  }
+
+  private jump(section: number): void {
+    if (!this.opts.step) return this.glide(section + this.opts.restAt);
+    this.acted = true;
+    // going round: the nearest pass of that section
+    const n = this.opts.sections;
+    const now = this.sectionNow();
+    this.settle(this.opts.loop ? now + wrap(section - now + n / 2, n) - Math.floor(n / 2) : section);
+  }
+
+  /** One section on (1) or back (-1): a key or one of the page's arrow buttons. */
+  turn(dir: number): void {
+    if (this.stopped) return;
+    if (!this.opts.step) return this.stepTo(dir);
+    this.acted = true;
+    this.settle((this.way ? Math.round(this.way.to - this.opts.restAt) : this.sectionNow()) + Math.sign(dir));
+  }
+
+  private wheelStep(e: WheelEvent): void {
+    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const d = raw * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? this.view.innerHeight : 1);
+    const gap = e.timeStamp - this.wheelLast;
+    // a touchpad keeps sending a fading tail after a flick: that is still the same flick
+    const tail = gap < 120 && Math.abs(d) < this.wheelSize;
+    this.wheelLast = e.timeStamp;
+    this.wheelSize = Math.abs(d);
+    if (e.timeStamp < this.wheelLock || (tail && this.wheelSum === 0)) return;
+    if (gap > 250) this.wheelSum = 0;
+    this.wheelSum += d;
+    if (Math.abs(this.wheelSum) < 30) return;
+    this.turn(this.wheelSum);
+    this.wheelSum = 0;
+    this.wheelLock = e.timeStamp + WHEEL_LOCK;
+  }
+
+  /** The picture follows the finger, sideways or up and down, by one section at most. */
+  private drag(p: Press, x: number, y: number): void {
+    if (p.far < 10) return;
+    p.axis ??= Math.abs(x - p.x) > Math.abs(y - p.y) ? 'x' : 'y';
+    const d = p.axis === 'x' ? (p.x - x) / this.view.innerWidth : (p.y - y) / this.view.innerHeight;
+    this.acted = true;
+    this.way = null;
+    this.frozen = false;
+    this.s = this.bound(p.from + clamp(d * 1.25, -1, 1));
+    p.lastX = x;
+    p.lastY = y;
+  }
+
+  /** A quick swipe goes one section on; a slow drag lets go to the nearest. A tap stays. */
+  private letGo(p: Press, at: number): void {
+    const moved = p.axis === 'x' ? p.x - p.lastX : p.axis === 'y' ? p.y - p.lastY : 0;
+    if (p.axis && at - p.at < 600 && Math.abs(moved) > 30) this.settle(p.section + Math.sign(moved));
+    else this.settle(this.sectionNow());
   }
 
   /** One key press: to the next or the previous rest point. */
@@ -181,6 +286,7 @@ export class Visitor {
   /** Jump to a position (tests, links within the page). */
   goTo(position: number): void {
     this.s = this.bound(position);
+    this.way = null;
     this.vel = 0;
     this.target = null;
     this.idleHold = 4;
@@ -204,6 +310,9 @@ export class Visitor {
     if (on === this.stopped) return;
     this.stopped = on;
     if (!on) return;
+    // a step under way is finished behind the open page: nothing is left standing between two sections
+    if (this.way) this.s = this.way.to;
+    this.way = null;
     this.tx = this.px;
     this.ty = this.py;
     this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.vel = 0;
@@ -219,7 +328,14 @@ export class Visitor {
     if (this.frozen) {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
     } else if (!this.stopped) {
-      if (this.target !== null) {
+      if (this.opts.step) {
+        const way = this.way;
+        if (way) {
+          way.t = Math.min(1, way.t + dt / STEP_SECONDS);
+          this.s = way.from + (way.to - way.from) * ease(way.t);
+          if (way.t >= 1) this.way = null;
+        }
+      } else if (this.target !== null) {
         this.s += (this.target - this.s) * (still ? 1 : 1 - Math.exp(-2.6 * dt));
         if (Math.abs(this.target - this.s) < 0.004) this.target = null;
       } else {

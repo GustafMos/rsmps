@@ -1710,6 +1710,8 @@ export interface Host {
    * rendering. A project that is merely opened has no pending press. Optional: exports, the command line and plain tests answer nothing (= no).
    */
   catchPending?(nodePath: string, tick: number): boolean;
+  /** Load font files (assets) and answer the family name to ask `rasterizeText` for; null when they cannot be loaded. */
+  fontFamily?(ids: readonly string[]): Promise<string | null>;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**
@@ -1853,6 +1855,8 @@ export interface TextSpec {
   align: 'left' | 'center' | 'right';
   lineHeight: number;
   maxWidthPx: number;
+  /** Extra space between letters in pixels, kept with the font's kerning (where the browser can). */
+  spacingPx?: number;
 }
 
 export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {

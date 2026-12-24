@@ -35,20 +35,22 @@ export function previewState(s: { preview: string; position: number; start: numb
   return { position, speed, pointerX: Math.sin(a * 2) * 0.35, pointerY: Math.cos(a) * 0.25, press: 0, rest: hanging };
 }
 
+const falls = (p: Record<string, unknown>): boolean => p.moves !== 'step';
+
 export default defineNode({
   id: 'page-input',
   title: 'Page Input',
   category: 'web',
   description:
     'What a visitor of your web page does, as numbers: how far they have scrolled, in sections, and where the pointer is. In the editor it plays a preview, so the whole picture moves before the page exists.',
-  keywords: ['auto scroll', 'endless', 'loop', 'scroll', 'website', 'page', 'visitor', 'mouse', 'pointer', 'touch', 'progress', 'section', 'interactive', 'parallax', 'web', 'input'],
+  keywords: ['auto scroll', 'endless', 'loop', 'step', 'swipe', 'slideshow', 'carousel', 'scroll', 'website', 'page', 'visitor', 'mouse', 'pointer', 'touch', 'progress', 'section', 'interactive', 'parallax', 'web', 'input'],
   guide: {
     does: 'Turns the scroll and pointer of a web page into numbers you can wire into anything.',
     steps: [
       'Add it. It plays a preview by itself: Position runs through the sections once per loop.',
       'Wire Progress into Depth Flight, and Section into Media Switcher Index.',
       'Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.',
-      'Auto fall, Rest at and Loop round set how the live page moves by itself.',
+      'Choose Moves: Fall drifts by itself, Step by step goes one section for each swipe, wheel notch or arrow.',
     ],
     seeAlso: ['media-pick', 'depth-flight', 'pointer-trail', 'page'],
   },
@@ -78,13 +80,23 @@ export default defineNode({
     },
     position: { type: 'number', default: 0.47, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Position', visibleIf: (p) => p.preview === 'hand' },
     start: { advanced: true, type: 'number', default: 0.1, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Preview start', visibleIf: (p) => p.preview !== 'hand' },
-    autoFall: { type: 'number', default: 0.1, min: 0, max: 1, softMax: 0.3, step: 0.005, label: 'Auto fall', hint: 'On the live page: sections per second while nobody touches it. 0 = it waits.' },
-    restAt: { type: 'number', default: 0.5, min: 0.1, max: 0.9, step: 0.01, label: 'Rest at', hint: 'Progress at which the fall hangs: where your picture is sharp.' },
-    rest: { type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
+    moves: {
+      type: 'enum',
+      default: 'fall',
+      label: 'Moves',
+      options: [
+        { value: 'fall', label: 'Fall' },
+        { value: 'step', label: 'Step by step' },
+      ],
+      optionHints: { fall: 'The live page drifts by itself and the visitor pushes it on.', step: 'The live page waits. One swipe, wheel notch, arrow key or button goes one section on.' },
+    },
+    autoFall: { visibleIf: falls, type: 'number', default: 0.1, min: 0, max: 1, softMax: 0.3, step: 0.005, label: 'Auto fall', hint: 'On the live page: sections per second while nobody touches it. 0 = it waits.' },
+    restAt: { type: 'number', default: 0.5, min: 0, max: 0.9, step: 0.01, label: 'Rest at', hint: 'Progress at which the fall hangs: where your picture is sharp.' },
+    rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press and Rest time.' },
   },
-  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, preview by time`),
+  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : 'preview by time'}`),
   render(ctx) {
     const p = ctx.params;
     const read = pageSignal(ctx.host, ctx.time.seconds);
@@ -95,7 +107,7 @@ export default defineNode({
       // wrapped here, so a page that has gone round many times hands on small exact numbers
       const position = p.loop ? wrap(at, n) : Math.min(n - 0.001, Math.max(0, at));
       s = { position, speed: read('speed'), pointerX: read('pointerX'), pointerY: read('pointerY'), press: read('press'), rest: read('rest') };
-    } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
+    } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
     return { section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
   },

@@ -19,6 +19,7 @@ import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
 import { traceShaders, type TraceProblem } from './trace';
+import { isItalic } from '../io/font-style';
 import type { ShaderBook } from './shader-book';
 import type { Translator } from './translate';
 
@@ -69,6 +70,8 @@ export interface ExportEnv {
   addAsset(name: string, baked: Baked): Promise<string>;
   /** The page's program for these node types (the app's prebuilt pieces, or one bundled file). */
   program(types: readonly string[]): Promise<ProgramFiles>;
+  /** For a host that cannot draw text at once: draw what was asked for and missed. True = draw the picture again. */
+  textPending?(): Promise<boolean>;
   signal?: AbortSignal;
   progress?(label: string, fraction: number): void;
 }
@@ -219,14 +222,20 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const { width, height } = graph.project;
   // where the live page starts (input.ts), so the still is its first frame
   const autoFall = opts.autoFall ?? Number(graph.nodes.find((n) => n.type === 'page-input')?.params.autoFall ?? registry.get('page-input')?.params.autoFall?.default ?? 0);
-  const start = autoFall > 0 ? START_POSITION : 0;
+  const moves = pageInput?.params.moves ?? 'fall';
+  const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
+  const start = moves === 'step' ? restAt : autoFall > 0 ? START_POSITION : 0;
   const first: Record<string, number> = { present: 1, aspect: width / height, position: start, scroll: start / sections };
   host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
   const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
-    const res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    for (let round = 0; round < 8 && (await env.textPending?.()); round++) {
+      engine.clear();
+      res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+    }
     await gpu.checkErrors();
     if (res.errors.size) throw new Error(`The picture does not render: ${[...res.errors.values()].join('; ')}`);
     const image = res.value as ImageValue;
@@ -266,7 +275,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     if (!info) throw new Error('A media file is missing. Add it to its node again.');
     const id = `m${i + 1}`;
     ids.set(asset, id);
-    const entry: MediaEntry = { id, name: `${id}.${extOf(info.name)}`, kind: info.kind, width: info.width, height: info.height, large: '' };
+    const entry: MediaEntry = { id, name: `${id}.${extOf(info.name) === 'bin' ? extOf(asset) : extOf(info.name)}`, kind: info.kind, width: info.width, height: info.height, large: '' };
     if (info.kind === 'image') {
       const pic = await env.picture(asset, LARGE_SIDE, 0.82);
       entry.width = pic.width;
@@ -357,7 +366,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   // the project's own font files
   const fonts: FontFile[] = [];
-  for (const id of page?.words.fontFiles ?? []) {
+  const wanted = [...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true }))];
+  for (const { id, body } of wanted) {
     const info = env.info(id);
     const ext = info ? (FONT_FORMAT[extOf(info.name)] ? extOf(info.name) : extOf(id)) : '';
     if (!info || !FONT_FORMAT[ext]) {
@@ -365,8 +375,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       continue;
     }
     const path = `fonts/f${fonts.length + 1}.${ext}`;
-    files[path] = await env.bytes(id);
-    fonts.push({ url: path, format: FONT_FORMAT[ext] });
+    const bytes = await env.bytes(id);
+    files[path] = bytes;
+    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}) });
   }
 
   say('Writing the page…', 0.85);
@@ -395,7 +406,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   const title = opts.title ?? page?.title ?? project.name ?? 'Live page';
   if (site && page) {
-    files['style.css'] = liveCss(page, fonts);
+    files['style.css'] = liveCss(page, fonts, site);
     files['index.html'] = liveDocument({
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
       words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },

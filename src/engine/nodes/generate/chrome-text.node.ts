@@ -11,6 +11,7 @@ import { lightDevice } from '../../lib/device-class';
 import { rasterPad } from '../../lib/letters';
 import { rateClock } from '../../lib/rate-clock';
 import { toHalf } from '../../lib/sky';
+import { wordAt } from '../../lib/word-at';
 import type { ColorValue, Host, ImageValue, NodeGpu } from '../../types';
 
 /**
@@ -196,13 +197,7 @@ export function swapCurve(f: number): { second: boolean; melt: number; gather: n
   };
 }
 
-/** The word number as whole word (wrapping) and the share of the way to the next. */
-export function wordAt(index: number, count: number): { word: number; next: number; f: number } {
-  const x = Number.isFinite(index) ? index : 0;
-  const whole = Math.floor(x + 1e-6);
-  const word = ((whole % count) + count) % count;
-  return { word, next: (word + 1) % count, f: Math.max(0, x - whole) };
-}
+export { wordAt };
 
 /** The radius of each of `count` drops so that all of them in one place make one ball of radius `ball`. */
 export function ballRadius(count: number, ball: number, k = 0.465): number {

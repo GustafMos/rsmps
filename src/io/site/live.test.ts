@@ -98,6 +98,56 @@ describe('the live page', () => {
     expect(wordsAt(-0.6, 3)).toMatchObject({ section: 2, intro: false, shown: true });
     expect(wordsAt(-2.95, 3)).toMatchObject({ section: 0, intro: false });
   });
+  it('adds the arrows, the button and the hint only when asked, with their words escaped', () => {
+    const plain = buildSite(template(), 'site')!.pages[0];
+    for (const s of ['pl-arrows', 'pl-go', 'pl-hint']) expect(doc(template()) + liveCss(plain, []), s).not.toContain(s);
+    const set = withBlocks(g.nodes.find((n) => n.id === 'site')!.params.blocks, { arrows: true, openText: nasty.slice(0, 24), hint: nasty, titleSize: 0.4, lineSize: 9 });
+    const two = { ...set, nodes: set.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks: [{ type: 'sections', items: [{ title: 'A' }, { title: 'B' }] }] } } : n)) };
+    const out = doc(two);
+    expect(out).not.toContain('<img src=x');
+    expect(out).toContain('class="pl-go" href="#index">&quot;&gt;&lt;img');
+    expect(out).toContain('class="pl-hint" hidden>&quot;&gt;&lt;img');
+    expect(out).toContain('aria-label="Next project"');
+    const css = liveCss(buildSite(two, 'site')!.pages[0], []);
+    expect(css).toContain('* 0.4)');
+    expect(css).toContain('* 1.6)');
+    expect(css).not.toContain('onerror');
+  });
+  it('leaves a sub page out of the menu but links it at the end of the index and of the other sub pages', () => {
+    let t = template();
+    const items = t.nodes.find((n) => n.id === 'site')!.params.blocks;
+    t = { ...t, nodes: [...t.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks: items } } : n)), { id: 'a', type: 'page', x: 0, y: 0, params: { title: 'About' } }, { id: 'i', type: 'page', x: 0, y: 0, params: { title: 'Imprint', menuLink: 'index' } }], edges: [...t.edges.filter((e) => !e.to.port.startsWith('pages')), { id: 'ea', from: { node: 'a', port: 'page' }, to: { node: 'site', port: 'pages1' } }, { id: 'ei', from: { node: 'i', port: 'page' }, to: { node: 'site', port: 'pages2' } }] };
+    const out = doc(t);
+    const nav = /<nav class="pl-nav"[^>]*>(.*?)<\/nav>/.exec(out)![1];
+    expect(nav).toContain('href="#about"');
+    expect(nav).not.toContain('href="#imprint"');
+    expect(out.split('href="#imprint"').length).toBe(3);
+    expect(out).toContain('id="imprint"');
+  });
+  it('sets a body font, a third caption line, small corner links, a low caption and side areas, only when asked', () => {
+    const plain = template();
+    const base = buildSite(plain, 'site')!;
+    for (const s of ['PageBody', 'pl-foot', 'pl-side', 'pl-at-low', 'pl-more']) expect(doc(plain) + liveCss(base.pages[0], [], base), s).not.toContain(s);
+    const items = [{ title: 'A', line: 'Band, 2026\nEditor' }, { title: 'B' }];
+    let g = withBlocks([{ type: 'sections', items }], { bodyFont: 'sans', arrows: true, arrowsAt: 'sides', wordsAt: 'low' });
+    g = { ...g, nodes: [...g.nodes, { id: 'i', type: 'page', x: 0, y: 0, params: { title: 'Imprint', menuLink: 'bottom' } }], edges: [...g.edges.filter((e) => !e.to.port.startsWith('pages')), { id: 'ei', from: { node: 'i', port: 'page' }, to: { node: 'site', port: 'pages1' } }] };
+    const site = buildSite(g, 'site')!;
+    const out = doc(g);
+    expect(out).toContain('<nav class="pl-foot" aria-label="More pages"><a href="#imprint">Imprint</a></nav>');
+    expect(/<nav class="pl-nav"[^>]*>(.*?)<\/nav>/.exec(out)![1]).not.toContain('#imprint');
+    expect(out).toContain('<p class="pl-by">Band, 2026</p><p class="pl-more">Editor</p>');
+    expect(out).toContain('pl-arrows pl-sides');
+    const css = liveCss(site.pages[0], [{ url: 'fonts/f1.woff2', format: 'woff2', italic: true }, { url: 'fonts/f2.woff2', format: 'woff2', body: true }], site);
+    expect(css).toContain('font-family: PageFont; font-style: italic; ');
+    expect(css).toContain('font-family: PageBody; src:');
+    for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
+  });
+  it('gives the words to the nearest rest point when it moves step by step', () => {
+    expect(wordsAt(0.32, 3, 0.32)).toEqual({ section: 0, intro: false, shown: true });
+    expect(wordsAt(0.8, 3, 0.32)).toMatchObject({ shown: false });
+    expect(wordsAt(1.2, 3, 0.32)).toMatchObject({ section: 1, shown: true });
+    expect(wordsAt(-0.68, 3, 0.32)).toMatchObject({ section: 2, shown: true });
+  });
   it('leaves column pages without any script', () => {
     const flat = buildSite(withBlocks(g.nodes.find((n) => n.id === 'site')!.params.blocks, { layout: 'column' }), 'site')!;
     const page = pageDocument(flat, 0, { media: () => null });

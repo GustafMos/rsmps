@@ -6,6 +6,7 @@
  * node results references it. Eviction only drops the library's reference, so a texture is recycled
  * only when nobody uses it any more (no destroy-while-cached bugs, no engine.clear() on eviction).
  */
+import { loadFontFamily } from './font-face';
 import {
   ALL_FORMATS,
   AudioBufferSink,
@@ -1456,6 +1457,13 @@ export class Library implements MediaLibrary {
    */
   private textMemo = new Map<string, { data: Uint8ClampedArray; width: number; height: number } | null>();
 
+  fontFamily(ids: readonly string[]): Promise<string | null> {
+    return loadFontFamily(ids, async (id) => {
+      const bytes = await this.assetBytes(id);
+      return bytes ? { name: this.assetInfo(id)?.name ?? '', bytes } : null;
+    });
+  }
+
   rasterizeText(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null {
     if (typeof OffscreenCanvas === 'undefined') return null;
     if (!/^(sans-serif|serif|monospace)$/.test(spec.font) || spec.text.length > 80) return this.rasterizeTextNow(spec);
@@ -1477,6 +1485,7 @@ export class Library implements MediaLibrary {
     const mctx = probe.getContext('2d', { willReadFrequently: true })!;
     const font = cssFont(spec);
     mctx.font = font;
+    mctx.letterSpacing = `${spec.spacingPx ?? 0}px`;
     const measure = (s: string) => mctx.measureText(s).width;
     const lines = wrapLines(spec.text, spec.maxWidthPx > 0 ? spec.maxWidthPx : 0, measure);
     const lineH = Math.max(1, spec.sizePx * (spec.lineHeight > 0 ? spec.lineHeight : 1.2));
@@ -1490,6 +1499,7 @@ export class Library implements MediaLibrary {
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.font = font;
+    if (spec.spacingPx) ctx.letterSpacing = `${spec.spacingPx}px`;
     ctx.fillStyle = '#ffffff';
     ctx.textBaseline = 'middle';
     ctx.textAlign = spec.align;

@@ -1,5 +1,6 @@
 /** Node side of scripts/live-export.mjs: files, codecs (sharp) and the bundled program for src/live/export-core.ts. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { build } from 'esbuild';
@@ -13,6 +14,7 @@ import { PAGE_TYPE } from '../../src/engine/lib/page-blocks';
 import type { GraphDoc, Host, ImageValue, TextSpec } from '../../src/engine/types';
 import { exportLive, type ExportEnv } from '../../src/live/export-core';
 import { loadTranslator } from '../../src/live/translate';
+import { familyName } from '../../src/io/font-face';
 
 export interface ExportJob {
   root: string;
@@ -60,12 +62,79 @@ const device = await createHeadlessDevice();
 const gpu = new Gpu(device);
 const nodeHost = new NodeHost(gpu, { sequenceFps: 30 });
 for (const f of graphFiles(graph.nodes, registry)) await nodeHost.register(f);
-/** The headless renderer draws no text; the trace only needs a picture of the right kind. */
-const stand = (spec: TextSpec) => {
+/**
+ * The headless renderer draws no text. The trace only needs a picture of the right kind; the first still wants the real words,
+ * which a headless Chromium (Playwright, where it is installed) draws with the raster of the live page itself.
+ */
+type Bitmap = { data: Uint8ClampedArray; width: number; height: number };
+const drawn = new Map<string, Bitmap>();
+const missing = new Map<string, TextSpec>();
+const families = new Map<string, readonly string[]>();
+const stand = (spec: TextSpec): Bitmap => {
+  const hit = drawn.get(JSON.stringify(spec));
+  if (hit) return hit;
+  missing.set(JSON.stringify(spec), spec);
   const width = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 0.6 * spec.text.length)));
   const height = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 1.2)));
   return { data: new Uint8ClampedArray(width * height * 4).fill(255), width, height };
 };
+let text: { page: any; close(): Promise<void> } | null | undefined;
+async function textPage() {
+  if (text !== undefined) return text;
+  text = null;
+  const spots = [join(job.root, 'package.json'), join(dirname(process.execPath), '../lib/node_modules/x.js')];
+  for (const spot of spots) {
+    try {
+      const { chromium } = createRequire(spot)('playwright');
+      const browser = await chromium.launch();
+      const page = await browser.newPage();
+      const code = await build({ bundle: true, write: false, format: 'iife', platform: 'browser', stdin: { contents: `export * from './src/io/text';`, resolveDir: job.root, loader: 'ts' }, globalName: 'words' });
+      // a secure page, so fonts and canvases behave as on a live one
+      await page.route('**/*', (r: any) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+      await page.goto('http://localhost/');
+      await page.addScriptTag({ content: code.outputFiles[0].text });
+      text = { page, close: () => browser.close() };
+      return text;
+    } catch {
+      // not installed here
+    }
+  }
+  console.log('Note: the first still has no words from Text nodes (Playwright is not installed).');
+  return text;
+}
+async function textPending(): Promise<boolean> {
+  if (!missing.size) return false;
+  const t = await textPage();
+  if (!t) return false;
+  const fonts = [...families].map(([family, ids]) => ({ family, files: ids.map((id) => ({ name: nodeHost.assetInfo(id)?.name ?? '', data: readFileSync(id).toString('base64') })) }));
+  const specs = [...missing.values()];
+  const made = (await t.page.evaluate(
+    async ({ fonts, specs }: { fonts: { family: string; files: { name: string; data: string }[] }[]; specs: TextSpec[] }) => {
+      const w = (globalThis as any).words;
+      for (const f of fonts) {
+        for (const file of f.files) {
+          const face = new FontFace(f.family, Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0)), { weight: '1 1000', ...(/italic|oblique/i.test(file.name) ? { style: 'italic' } : {}) });
+          await face.load();
+          (document.fonts as any).add(face);
+        }
+      }
+      return specs.map((s) => {
+        const b = w.rasterText(s);
+        if (!b) return null;
+        let bin = '';
+        for (let i = 0; i < b.data.length; i += 0x8000) bin += String.fromCharCode(...b.data.subarray(i, i + 0x8000));
+        return { width: b.width, height: b.height, data: btoa(bin) };
+      });
+    },
+    { fonts, specs },
+  )) as ({ width: number; height: number; data: string } | null)[];
+  specs.forEach((s, i) => {
+    const b = made[i];
+    if (b) drawn.set(JSON.stringify(s), { width: b.width, height: b.height, data: new Uint8ClampedArray(Buffer.from(b.data, 'base64')) });
+  });
+  missing.clear();
+  return true;
+}
 const appFiles = new Set<string>();
 const newHost = (): Host => {
   const host = Object.create(nodeHost) as Host;
@@ -74,6 +143,11 @@ const newHost = (): Host => {
     return nodeHost.appFile(path);
   };
   host.rasterizeText = stand;
+  host.fontFamily = async (ids) => {
+    const family = familyName(ids);
+    families.set(family, ids);
+    return family;
+  };
   return host;
 };
 
@@ -144,6 +218,7 @@ const env: ExportEnv = {
     return file;
   },
   program,
+  textPending,
 };
 
 const result = await exportLive(env, graph, { pageId: page?.id ?? null, output, sections: job.sections, autoFall: job.autoFall, words: job.words, title: job.title });
@@ -156,4 +231,5 @@ for (const [path, data] of Object.entries(result.files)) {
   writeFileSync(join(job.out, path), data);
 }
 writeFileSync(join(dirname(process.argv[2]), 'result.json'), JSON.stringify({ files: Object.keys(result.files), modules: result.modules, baked: result.baked, notes: result.notes }));
+await text?.close();
 process.exit(0);

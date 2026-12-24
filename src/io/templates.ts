@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { chromeWordsGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2472,6 +2472,15 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page'],
     graph: livePortfolioGraph(),
+  },
+  {
+    id: 'two-faces',
+    title: 'Two faces',
+    group: 'Web pages',
+    description: 'A website where a cloud of soft discs turns from one of your pictures into the next as you scroll. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'media-pick', 'curve-remap', 'turning-discs', 'page', 'image-out'],
+    graph: twoFacesGraph(),
   },
   {
     id: 'chrome-words-page',
