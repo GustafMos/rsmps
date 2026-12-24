@@ -36,6 +36,8 @@ export interface PageUi {
   live(info: LiveInfo): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
+  /** Open the project the caption names, when it shows. */
+  openNamed(): void;
   /** Open the project with this number (a thing in the picture was clicked). */
   pick(item: number): void;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
@@ -958,6 +960,18 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   };
   root.addEventListener('click', click);
   close.addEventListener('click', shut);
+  // Soft panel: a tap above (or beside) the words closes it, and words that have scrolled up pass under a veil
+  const soft = root.classList.contains('pl-soft');
+  const veil = () => root.classList.toggle('pl-scrolled', sheet.scrollTop > (root.clientWidth < root.clientHeight ? root.clientHeight * 0.34 : 24));
+  if (soft) {
+    sheet.addEventListener('click', (e) => {
+      if (shownRoute && !(e.target as Element).closest?.('.pl-page')) {
+        e.stopPropagation();
+        shut();
+      }
+    });
+    sheet.addEventListener('scroll', veil, { passive: true });
+  }
   // while a page is open the wheel, fingers and keys scroll that page, not the fall
   const keep = (e: Event) => {
     if (shownRoute) e.stopPropagation();
@@ -985,6 +999,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
 
   return {
+    openNamed: () => {
+      const link = root.querySelector('.pl-cap.on h2 a')?.getAttribute('href');
+      if (!shownRoute && link?.startsWith('#') && routes.has(link.slice(1))) go(link.slice(1));
+    },
     frame,
     live,
     open: go,
@@ -1034,7 +1052,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void };
+  visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -1089,6 +1107,7 @@ export function startPageUi(doc: Document = document): void {
       run?.pause(held);
       if (run?.visitor) {
         run.visitor.onPick = ui.pick;
+        run.visitor.onOpen = ui.openNamed;
         run.visitor.onClose = ui.close;
       }
       if (item !== null) run?.visitor?.project(item);

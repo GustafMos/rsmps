@@ -27,7 +27,7 @@ export function configHtml(w: WordStyle): string {
 }
 
 export const extraClasses = (w: WordStyle): string =>
-  `${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.facts ? ' pl-factual' : ''}`;
+  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.facts ? ' pl-factual' : ''}`;
 
 /** The plate on two posts that the picture passes under. */
 export const signHtml = (name: string, line: string): string => {
@@ -260,10 +260,12 @@ const MIST = `.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS} { position: relative; is
 .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(:hover, :focus-visible) { filter: none; letter-spacing: -0.005em; text-decoration: none; }
 .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(:hover, :focus-visible)::before { scale: 0.82 0.9; }
 .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:active { scale: 0.94; }
-.pl.pl-btn-mist.pl-btn-mist ${BIG} { font-size: calc(72px * var(--pl-size)); min-height: 88px; }
+.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}${BIG} { font-size: calc(72px * var(--pl-size)); min-height: 88px; }
 .pl.ui.pl-btn-mist .pl-nav { gap: 22px; }
+.pl.ui.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-btn-mist > .pl-close { position: absolute; }
 .pl.ui.pl-btn-mist .pl-nav::before { display: none; }
-@container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist :is(.pl-nav a, .pl-close) { font-size: 23px; } .pl.pl-btn-mist.pl-btn-mist ${BIG} { font-size: calc(54px * var(--pl-size)); } }
+.pl.pl-btn-mist.pl-btn-mist.pl-deep:not(.pl-open) .pl-nav a::before { opacity: 0.72; }
+@container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { font-size: 21px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}${BIG} { font-size: calc(54px * var(--pl-size)); } }
 `;
 
 const GREEN = `.pl.pl-btn-green.pl-btn-green ${KEY} { font: 400 34px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; color: #7dff9a; background: none; border: 0; text-decoration: none; letter-spacing: normal; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 10px #000, 0 0 7px rgb(43 255 106 / 0.47); }
@@ -350,6 +352,8 @@ ${PHONE} { .pl.ui.pl-keep.pl-ix-rows.pl-open-index .pl-sheet { background: rgb(v
 .pl.pl-ix-dream li:nth-child(2n) a { animation-delay: 0.3s; }
 .pl.pl-ix-dream li:nth-child(3n) a { animation-delay: 0.55s; }
 .pl.pl-ix-dream .pl-tile:hover .pl-cloud { scale: 1.3; }
+@container (min-width: 1000px) and (min-aspect-ratio: 5/4) { .pl.ui.pl-ix-dream .pl-index { padding: 0; } .pl.ui.pl-ix-dream .pl-wall { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(150px, 1fr); height: 100cqh; min-height: 600px; } .pl.ui.pl-ix-dream .pl-wall li { aspect-ratio: auto; } .pl.ui.pl-ix-dream .pl-name b { font-size: clamp(20px, 1.7cqi, 30px); } .pl.pl-ix-dream .pl-tile:not(:hover, :focus-visible) .pl-name span { opacity: 0; } }
+@media (hover: none) { .pl.pl-ix-dream .pl-wall:has(.pl-tile:hover) .pl-tile:not(:hover) { opacity: 1; } }
 .pl.pl-ix-dream .pl-index::before, .pl.pl-ix-dream .pl-index::after { content: ''; position: fixed; z-index: 4; inset: 0 auto 0 0; width: 200%; pointer-events: none; opacity: 0.55; background: radial-gradient(closest-side, rgb(var(--pl-fog) / 0.65), #0000) 0 20% / 25% 45% repeat-x, radial-gradient(closest-side, rgb(var(--pl-fog) / 0.55), #0000) 12% 80% / 25% 55% repeat-x; animation: pl-mist 90s linear infinite; }
 .pl.pl-ix-dream .pl-index::after { opacity: 0.4; animation-duration: 150s; animation-direction: reverse; }
 @keyframes pl-mist { to { transform: translateX(-50%); } }

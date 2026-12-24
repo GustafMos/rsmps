@@ -134,10 +134,23 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // beside the picture the panel has its own bar at the top: close, previous, next
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
   const next = (!beside || w.turnTitles) && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
-  const after = `${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${watchHtml(watched)}${links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}`;
+  let after = `${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${watchHtml(watched)}`;
+  const more = links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : '';
+  // (the soft panel puts the video right under what was done, before the longer words)
+  let said = w.panelSoft ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  if (w.panelSoft && after) {
+    const parts = said.split(/(?<=<\/p>)/);
+    const at = parts.findIndex((p, k) => k > 0 && !p.includes('pl-aside'));
+    if (at > 0) {
+      parts.splice(at + 1, 0, after);
+      said = parts.join('');
+      after = '';
+    }
+  }
+  after += more;
   // facts and grid: the first paragraph stands beside the rest
   const [lead, ...rest] = s.text.split(/\n\s*\n/).filter((x) => x.trim());
-  const words_ = w.facts ? `<div class="pl-cols"><div class="pl-lead">${rest.length ? paragraphs(lead) : ''}</div><div>${paragraphs(rest.length ? rest.join('\n\n') : (lead ?? ''))}${after}</div></div>` : paragraphs(s.text) + after;
+  const words_ = w.facts ? `<div class="pl-cols"><div class="pl-lead">${rest.length ? paragraphs(lead) : ''}</div><div>${paragraphs(rest.length ? rest.join('\n\n') : (lead ?? ''))}${after}</div></div>` : said + after;
   return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
@@ -393,7 +406,9 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 `;
   }
   if (w.body) {
-    const family = w.body.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${w.body.font === 'file' ? 'PageBody, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+    // (a file of one's own falls back to the system's plain letters, as running text on a web page does: many font files carry only some letters)
+    const sans = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    const family = w.body.font === 'serif' ? `'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif` : w.body.font === 'file' ? `PageBody, ${sans}` : sans;
     css += `.pl-me p, .pl-page p:not(.pl-by):not(.pl-links):not(.pl-video), .pl-cap p small { font-family: ${family}; }\n`;
     const small = [w.beside && '.pl-work .pl-by', w.wordsAt === 'front' && '.pl-station p', w.wall && '.pl-name span'].filter(Boolean);
     if (small.length) css += `${small.map((x) => `.pl ${x}`).join(', ')} { font-family: ${family}; }\n`;
@@ -415,7 +430,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body && !f.name && f.title === undefined) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
-  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
+  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.panelSoft && LIVE_LOOK_CSS.soft, w.hintTop && LIVE_LOOK_CSS.hintTop, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
   const more = w.liquid || w.lens || w.fly || w.trailer || w.boldName || w.less ? moreCss(w) : '';
   return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}${extraLookCss(w, !!site && site.pages.some((p) => p.about), !!site && sectionsOf(site).some((s) => (s.videos?.length ?? 0) > 1))}`;
 }

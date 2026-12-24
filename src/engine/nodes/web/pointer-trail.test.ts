@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { addNode, createGraph } from '../../graph';
 import { madeUpTrail, trailBytes } from '../../lib/fall/trail';
-import { restingInput } from '../../../live/host';
+import { restingInput, type PageInput } from '../../../live/host';
 import { Visitor } from '../../../live/input';
+
+const signalOf = (input: PageInput, name: string): number => (name.startsWith('mark:') ? (input.path[Number(name.slice(5))] ?? 0) : Number((input as unknown as Record<string, number>)[name] ?? 0));
 
 const o = { radius: 0.11, strength: 1, speed: 0.3, aspect: 1.6 };
 
@@ -29,7 +31,7 @@ describe('Pointer Trail', () => {
     const view = { innerWidth: 1000, innerHeight: 800, addEventListener: (t: string, f: (e: unknown) => void) => on.set(t, f), removeEventListener: () => undefined } as unknown as Window;
     const visitor = new Visitor({ sections: 4, autoFall: 0, restAt: 0.5, rest: 0.5, loop: true, still: false }, view);
     const input = restingInput();
-    const t = await harness([], { assetInfo: () => null, assetFrame: async () => null, signal: (_n: string, name: string) => (input as unknown as Record<string, number>)[name] ?? 0 });
+    const t = await harness([], { assetInfo: () => null, assetFrame: async () => null, signal: (_n: string, name: string) => signalOf(input, name) });
     const added = addNode(createGraph('trail'), t.registry, 'pointer-trail', { x: 0, y: 0 }, {});
     const graph = added.graph;
     const id = added.node.id;
@@ -58,5 +60,28 @@ describe('Pointer Trail', () => {
     expect(input.taps).toBe(2);
     const burst = await frame({ tap: input.taps, tapX: input.tapX, tapY: input.tapY });
     expect(burst.at(18, 54)[0]).toBeGreaterThan(200);
+  });
+
+  it('draws the whole way of a quick swipe whose events all fell between two pictures', async () => {
+    const on = new Map<string, (e: unknown) => void>();
+    const view = { innerWidth: 400, innerHeight: 800, addEventListener: (t: string, f: (e: unknown) => void) => on.set(t, f), removeEventListener: () => undefined } as unknown as Window;
+    const visitor = new Visitor({ sections: 4, autoFall: 0, restAt: 0.5, rest: 0.5, loop: true, still: false }, view);
+    const input = restingInput();
+    const t = await harness([], { assetInfo: () => null, assetFrame: async () => null, signal: (_n: string, name: string) => signalOf(input, name) });
+    const added = addNode(createGraph('trail'), t.registry, 'pointer-trail', { x: 0, y: 0 }, {});
+    let time = 0;
+    const frame = async () => {
+      visitor.step(0.1, input);
+      time += 0.1;
+      return t.pixels((await t.evalGraph(added.graph, added.node.id, { seconds: time, port: 'map' })) as never);
+    };
+    await frame();
+    const at = (y: number) => ({ clientX: 200, clientY: y, pointerType: 'touch', button: 0, target: null, pointerId: 1, timeStamp: 10 });
+    on.get('pointerdown')!(at(700));
+    for (const y of [550, 400, 250, 100]) on.get('pointermove')!(at(y));
+    on.get('pointerup')!(at(100));
+    const map = await frame();
+    // the middle of the way is marked, not only its two ends
+    for (const row of [14, 26, 36, 46, 58]) expect(map.at(36, row)[0], `row ${row}`).toBeGreaterThan(80);
   });
 });

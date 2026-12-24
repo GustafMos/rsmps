@@ -183,7 +183,10 @@ export async function traceShaders(req: TraceRequest): Promise<TraceResult> {
 
   const input = restingInput();
   const watched: Host = Object.create(host) as Host;
-  watched.signal = (node, name, seconds) => (node === 'page.input' ? (input[name as keyof PageInput] ?? 0) : (host.signal?.(node, name, seconds) ?? 0));
+  watched.signal = (node, name, seconds) => {
+    const own = node === 'page.input' ? input[name as keyof PageInput] : undefined;
+    return typeof own === 'number' ? own : node === 'page.input' ? 0 : (host.signal?.(node, name, seconds) ?? 0);
+  };
 
   const gpu = new Gpu(device);
   const engine = new Engine(gpu, registry, watched);

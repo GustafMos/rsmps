@@ -108,6 +108,10 @@ export interface WordStyle {
   panelHeight?: number;
   /** The panel ends with the titles of the previous and next project. */
   turnTitles?: boolean;
+  /** The panel beside the picture is a soft fade with a Close word, not a sheet with a bar. */
+  panelSoft?: boolean;
+  /** The hint stands at the top left, under the name. */
+  hintTop?: boolean;
   /** When the caption shows, how it arrives, and above which speed (sections a second) it hides. */
   captionWhen?: 'always' | 'ahead';
   captionMove?: 'slide' | 'fade';
@@ -231,6 +235,8 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(panelWidth !== null ? { panelWidth } : {}),
     ...(panelHeight !== null ? { panelHeight } : {}),
     ...(p.turnTitles === true ? { turnTitles: true } : {}),
+    ...(p.projects === 'beside' && p.panelLook === 'soft' ? { panelSoft: true } : {}),
+    ...(p.hintPlace === 'top' ? { hintTop: true } : {}),
     ...(p.captionWhen === 'always' || p.captionWhen === 'ahead' ? { captionWhen: p.captionWhen } : {}),
     ...(p.captionMove === 'slide' || p.captionMove === 'fade' ? { captionMove: p.captionMove } : {}),
     ...(captionHide !== null && captionHide > 0 ? { captionHide } : {}),

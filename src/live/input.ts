@@ -5,6 +5,7 @@
  */
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
+import { MARKS, MARK_DOWN, MARK_DRAG, MARK_HOVER } from '../engine/lib/fall/trail';
 import { driveMode } from './modes/drive';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
 
@@ -54,6 +55,8 @@ export interface InputOptions {
   /** Snap to section: window heights a finger drags for one section (0.28), and which strokes count. */
   dragSpan?: number;
   dragAxis?: 'both' | 'up' | 'locked';
+  /** A tap on the sharp picture opens its project; elsewhere it goes on to the next sharp one. */
+  tapOpens?: boolean;
   /** A tap on a thing of another section turns to it instead of opening it. */
   tapFront?: boolean;
   /** Two fingers (and Ctrl+wheel): move along (default), feed `zoom` (also + and -), or nothing. */
@@ -181,6 +184,9 @@ export class Visitor {
   hit?: (x: number, y: number) => number;
   /** A tap or click on such a thing. Set by the page's words layer. */
   onPick?: (item: number) => void;
+  /** Tap opens: the sharp picture was tapped; the page opens the project its caption names. */
+  onOpen?: () => void;
+  private opening = false;
   /** Where a mouse or pen hovers (a finger does not). */
   private over: { x: number; y: number; control: boolean } | null = null;
   private tapped: number | null = null;
@@ -303,6 +309,7 @@ export class Visitor {
       if (this.second === null && this.other(e) && this.single()) return;
       const touch = e.pointerType === 'touch';
       this.point(e.clientX, e.clientY, touch);
+      this.record(MARK_DOWN);
       this.lastX = this.tx;
       this.lastY = this.ty;
       const link = touch && LINKS(e.target);
@@ -331,6 +338,7 @@ export class Visitor {
       const p = this.down;
       if (this.second === null && this.other(e) && this.single()) return;
       this.point(e.clientX, e.clientY, e.pointerType === 'touch');
+      this.record(p ? MARK_DRAG : MARK_HOVER);
       if (!p) return;
       if (!p.touch && !this.other(e)) Object.assign(p, { cx: e.clientX, cy: e.clientY });
       if (p.touch && e.pointerId === p.id) {
@@ -507,6 +515,10 @@ export class Visitor {
   }
 
   private pick(): void {
+    if (this.opening) {
+      this.opening = false;
+      this.onOpen?.();
+    }
     const item = this.tapped;
     this.tapped = null;
     if (item !== null) this.onPick?.(item);
@@ -765,10 +777,14 @@ export class Visitor {
   /** A short tap: on to the sharp picture, or from its far side on to the next one. */
   private tap(): void {
     if (this.opts.momentum) return this.push(0.55);
-    const { restAt } = this.opts;
+    const { restAt, tapOpens } = this.opts;
     const base = Math.floor(this.s);
     const ph = this.s - base;
-    if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
+    if (tapOpens) {
+      // (on the click that follows the lift, as with a thing in the picture)
+      if (ph > 0.3 && ph < 0.76) this.opening = true;
+      else this.glide(base + (ph >= 0.76 ? 1 : 0) + restAt);
+    } else if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
     else if (ph < restAt - 0.2) this.glide(base + restAt);
   }
 
@@ -827,6 +843,8 @@ export class Visitor {
       const { section } = this.sitting;
       this.sitting = null;
       this.vel = this.idleHold = this.wait = 0;
+      // (a page that falls by itself goes on with a small push as the project is left)
+      if (this.opts.autoFall > 0 && !this.opts.step && !this.opts.momentum && !this.mode && !this.opts.still) this.vel = 0.16;
       this.down = null;
       this.mode?.closed?.();
       // step by step: left standing at the rest point of what was open (Park at can stand half way to the next one)
@@ -910,6 +928,16 @@ export class Visitor {
   /** Where the last mouse or finger was: what a trail follows (it stays when the finger lifts). */
   private markX = 0;
   private markY = 0;
+  /** Every place it was, so that a trail draws the whole way however few pictures were made meanwhile (lib/fall/trail.ts). */
+  private path: number[] = [];
+  private marks = 0;
+
+  private record(kind: number): void {
+    const at = (this.marks++ % MARKS) * 3;
+    this.path[at] = this.markX;
+    this.path[at + 1] = this.markY;
+    this.path[at + 2] = kind;
+  }
 
   /** `finger`: the picture is not turned to it here (step() does that for one that rests or strokes sideways). */
   private point(cx: number, cy: number, finger = false): void {
@@ -1089,6 +1117,8 @@ export class Visitor {
     }
     // (on its own: a clock alone is no reason to draw again with less motion)
     out.clock = this.time;
+    out.marks = this.marks;
+    out.path = this.path;
     out.present = 1;
     return changed;
   }

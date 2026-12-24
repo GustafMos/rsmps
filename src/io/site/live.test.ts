@@ -149,6 +149,16 @@ describe('the live page', () => {
     expect(css).toContain('font-family: PageBody; src:');
     for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
   });
+  it('writes the soft panel and the top hint only when asked, and sets a starred paragraph apart', () => {
+    const items = [{ title: 'A', text: 'Editor\n\n* A prize\n\nMore words' }];
+    const plain = withBlocks([{ type: 'sections', items }], { projects: 'beside', hint: 'Swipe' });
+    expect(doc(plain) + liveCss(buildSite(plain, 'site')!.pages[0], [], buildSite(plain, 'site')!)).not.toMatch(/pl-soft|pl-hint-top|pl-aside/);
+    const g = withBlocks([{ type: 'sections', items }], { projects: 'beside', hint: 'Swipe', panelLook: 'soft', hintPlace: 'top' });
+    const site = buildSite(g, 'site')!;
+    expect(doc(g)).toContain('<p class="pl-aside">A prize</p>');
+    expect(doc(g)).toContain('pl-soft pl-hint-top');
+    expect(liveCss(site.pages[0], [], site)).toContain('.pl.ui.pl-hint-top .pl-hint');
+  });
   it('writes the looks only when asked, with each project its own colours and nothing unescaped', () => {
     const nasty = '"><img src=x onerror=alert(1)>';
     const items = [{ title: 'A', color: '#f0a000' }, { title: nasty, color: 'red;} body{display:none', ink: 'url(x)' }, { title: 'C', color: '#07080f', ink: '#e9ecff' }];

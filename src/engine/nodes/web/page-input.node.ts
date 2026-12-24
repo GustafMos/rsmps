@@ -142,6 +142,7 @@ export default defineNode({
     parkAt: { advanced: true, type: 'number', default: -1, min: -1, max: 0.99, step: 0.01, label: 'Park at', visibleIf: drive, hint: 'Progress at which a project that opens is parked. -1 = at Rest at.' },
     tilt: { advanced: true, type: 'bool', default: true, label: 'Phone tilt', visibleIf: (p) => !drive(p), hint: 'Tilting the phone moves Pointer X and Y.' },
     lookSwipe: { advanced: true, type: 'bool', default: false, label: 'Finger looks round', hint: 'Pointer X and Y follow a finger also while it swipes, and stay where it lifted.' },
+    tapOpens: { advanced: true, type: 'bool', default: false, label: 'Tap opens', visibleIf: fall, hint: 'On the live page: a tap on the sharp picture opens its project. Before or after that moment it goes to the next sharp one.' },
     tapFront: { advanced: true, type: 'bool', default: false, label: 'Tap turns to it', hint: 'A tap on a thing that belongs to another section turns to it instead of opening it.' },
     pinch: {
       advanced: true,
