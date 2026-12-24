@@ -53,7 +53,12 @@ struct V { @builtin(position) pos: vec4f, @location(0) ndc: vec2f }
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
   return V(vec4f(p, 1.0, 1.0), p);
 }
-fn h11(p: f32) -> f32 { return fract(sin(p * 91.3) * 4375.5); }
+// (whole numbers: a phone's sine is too rough and drew the hills as stairs)
+fn h11(p: f32) -> f32 {
+  var h = bitcast<u32>(i32(p)) * 1597334673u;
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  return f32((h ^ (h >> 13u)) >> 8u) / 16777216.0;
+}
 fn n1(x: f32) -> f32 { let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i), h11(i + 1.0), f); }
 fn ridgeAt(az: f32, h: f32) -> f32 { return h * (0.35 + n1(az * 7.0) * 0.8 + n1(az * 23.0 + 4.0) * 0.28) * (0.45 + 0.55 * smoothstep(0.05, 0.5, abs(az))) - 0.03; }
 fn n2(p: vec2f) -> f32 {
@@ -91,10 +96,11 @@ fn n2(p: vec2f) -> f32 {
     c = mix(c, g.cloudC.rgb, clamp(m * g.hor.w, 0.0, 0.92));
   }
   let a2 = az + g.sunP.z;
+  let soft = max(0.002, fwidth(el));
   let far = ridgeAt(a2 + 3.0, g.ridgeC.w * 1.45) + 0.006;
-  c = mix(c, mix(g.ridgeC.rgb, g.hor.rgb, 0.55), smoothstep(far + 0.002, far - 0.002, el));
+  c = mix(c, mix(g.ridgeC.rgb, g.hor.rgb, 0.55), smoothstep(far + soft, far - soft, el));
   let near = ridgeAt(a2, g.ridgeC.w);
-  c = mix(c, mix(g.ridgeC.rgb, g.fog.rgb, smoothstep(near, -0.02, el)), smoothstep(near + 0.002, near - 0.002, el));
+  c = mix(c, mix(g.ridgeC.rgb, g.fog.rgb, smoothstep(near, -0.02, el)), smoothstep(near + soft, near - soft, el));
   c += (h21(v.pos.xy) - 0.5) / 160.0;
   return vec4f(c, 1.0);
 }
@@ -249,7 +255,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) d
 }
 `;
 
-/** Soft things laid over the rest: shadow (0), lamp beam (1), tail glow (2), exhaust puff (3), speed streak (4). */
+/** Soft things laid over the rest: shadow (0), lamp beam (1), tail glow (2), exhaust puff (3), speed streak (4), tyre mark (5). */
 export const SOFT = HEAD + /* wgsl */ `
 struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec4f, @location(2) kind: f32 }
 @vertex fn vs(@builtin(vertex_index) i: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) col: vec4f) -> V {
@@ -257,8 +263,10 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) c
   let c = corner[i % 6u];
   let q = c - 0.5;
   var w = a.xyz;
-  if (a.w < 2.5) {
-    w += vec3f(q.x * b.x, 0.0, -q.y * b.y);
+  if (a.w < 2.5 || a.w > 4.5) {
+    // flat on the road, turned by b.z
+    let f = vec2f(q.x * b.x, -q.y * b.y);
+    w += vec3f(f.x * cos(b.z) + f.y * sin(b.z), 0.0, f.y * cos(b.z) - f.x * sin(b.z));
   } else if (a.w < 3.5) {
     w += (g.camR.xyz * q.x + g.camU.xyz * q.y) * b.x;
   } else {
@@ -285,7 +293,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) c
   }
   let k = v.col.a * a;
   // lamps add light: no cover
-  let cover = select(k, 0.0, (v.kind > 0.5 && v.kind < 2.5) || v.kind > 3.5);
+  let cover = select(k, 0.0, (v.kind > 0.5 && v.kind < 2.5) || (v.kind > 3.5 && v.kind < 4.5));
   return vec4f(v.col.rgb * k, cover);
 }
 `;
