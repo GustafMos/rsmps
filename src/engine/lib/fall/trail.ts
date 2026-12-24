@@ -53,7 +53,8 @@ export function stroke(t: Trail, from: [number, number], to: [number, number], d
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
   const dist = Math.hypot(dx * o.aspect, dy);
-  if (dist <= 0.001 && o.press <= 0) return;
+  // a finger that stands still adds nothing
+  if (dist <= 0.001) return;
   const radius = o.radius * (1 + o.press * 0.3);
   stamp(t, to[0], to[1], clamp(dx, -0.1, 0.1), clamp(dy, -0.1, 0.1), radius, clamp(dist * (o.press > 0 ? 9 : 5), 0.04, 0.6) * o.strength, o.aspect);
 }

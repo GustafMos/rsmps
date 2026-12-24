@@ -1,11 +1,16 @@
 import { defineNode } from '../../define';
 import { pageSignal } from '../../lib/fall/page-signal';
-import { TRAIL_SIZE, copyTrail, emptyTrail, madeUpTrail, stroke, trailBytes, type Trail } from '../../lib/fall/trail';
+import { TRAIL_SIZE, copyTrail, emptyTrail, madeUpTrail, stamp, stroke, trailBytes, type Trail } from '../../lib/fall/trail';
+import { markWake } from '../../lib/fall/quiet';
 
 interface State {
   trail: Trail;
   at: [number, number];
   seconds: number;
+  press: number;
+  /** The press was still coming on: the same press is not stamped twice. */
+  rising: boolean;
+  taps: number;
 }
 
 export default defineNode({
@@ -32,6 +37,9 @@ export default defineNode({
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
     size: { type: 'number', default: 0.11, min: 0.03, max: 0.4, step: 0.005, label: 'Size', hint: 'Part of the picture height.' },
     strength: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Strength' },
+    tap: { advanced: true, type: 'number', default: 0, min: 0, max: 1000000, softMax: 10, step: 1, integer: true, label: 'Taps', hint: 'Wire Page Input Taps: each time it counts up, a burst goes out at Tap X and Tap Y.' },
+    tapX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap X', hint: 'Wire Page Input Tap X.' },
+    tapY: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap Y', hint: 'Wire Page Input Tap Y.' },
     fade: { type: 'number', default: 0.3, min: 0.05, max: 4, step: 0.05, label: 'Fade speed', hint: 'How fast the mark goes away.' },
   },
   summary: (p) => `size ${p.size}`,
@@ -47,10 +55,18 @@ export default defineNode({
       trail = last ? copyTrail(last.trail) : emptyTrail();
       // (a page's clock may wrap with the loop: then one frame's time passes)
       const dt = last ? (ctx.time.seconds > last.seconds ? Math.min(0.1, ctx.time.seconds - last.seconds) : 1 / 60) : 1 / 60;
-      stroke(trail, last?.at ?? at, at, dt, { ...o, press: read('press') });
-      state = { trail, at, seconds: ctx.time.seconds };
+      const press = read('press');
+      // a press that begins lays a mark where it lands, and draws no line from where the finger was before
+      const rising = !!last && press > last.press + 0.01;
+      const down = press > 0 && (!last || (rising && !last.rising));
+      stroke(trail, down ? at : (last?.at ?? at), at, dt, { ...o, press });
+      if (down) stamp(trail, at[0], at[1], 0, 0, p.size * (0.15 / 0.11), 0.7 * p.strength, o.aspect);
+      const taps = Number.isFinite(p.tap) ? p.tap : 0;
+      if (last && taps > last.taps) stamp(trail, p.tapX * 0.5 + 0.5, p.tapY * 0.5 + 0.5, 0, 0, p.size * (0.34 / 0.11), 1.1 * p.strength, o.aspect);
+      state = { trail, at, seconds: ctx.time.seconds, press, rising, taps };
     } else trail = madeUpTrail(ctx.time.phase, ctx.time.loopSeconds, o);
     const map = ctx.gpu.upload(trailBytes(trail), TRAIL_SIZE, TRAIL_SIZE, ctx.unitFor(TRAIL_SIZE, TRAIL_SIZE), false);
+    markWake(map, trail.wake.reduce((a, v) => Math.max(a, v), 0));
     return state ? { map, state } : { map };
   },
 });

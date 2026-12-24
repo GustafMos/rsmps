@@ -1755,6 +1755,11 @@ export interface Host {
    * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Camera Tracker node's process.
    */
   cameraTrack?: CameraTrackHost;
+  /**
+   * 1..0.3: how much of the finer extras a node should draw (particles and the like). A live web page lowers it on a machine that
+   * stays slow after the picture has already been made smaller. Absent or 1 = all of it. Nothing that changes what the picture says.
+   */
+  lightness?(): number;
 }
 
 /** Settings of one camera track (fixed choices only: nothing here reaches a command line as free text). */

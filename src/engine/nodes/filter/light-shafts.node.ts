@@ -51,6 +51,8 @@ export default defineNode({
       circ: [Math.cos(turn), Math.sin(turn)],
       seed: p.seed,
     };
+    // (a live page takes half as many steps toward the light: all soft, not seen)
+    const steps = livePage(ctx.gpu.device) ? 6 : 12;
     const shafts = /* wgsl */ `
 fn shafts(uv: vec2f) -> vec3f {
   let asp = vec2f(u.size.x / u.size.y, 1.0);
@@ -69,14 +71,14 @@ fn shafts(uv: vec2f) -> vec3f {
   // the way toward the light: bright sky lets it through, dark shapes break it
   var through = 0.0;
   var glow = vec3f(0.0);
-  for (var i = 0; i < 12; i++) {
-    let q = mix(uv, u.at, (f32(i) + 0.5) / 14.0);
+  for (var i = 0; i < ${steps}; i++) {
+    let q = mix(uv, u.at, (f32(i) + 0.5) / ${steps + steps / 6}.0);
     let c = textureSampleLevel(src, smp, q, 0.0).rgb;
     through += dot(c, vec3f(0.3, 0.6, 0.1));
     glow += c;
   }
-  through /= 12.0;
-  glow /= 12.0;
+  through /= ${steps}.0;
+  glow /= ${steps}.0;
   let tone = mix(u.color, min(glow + 0.35, vec3f(1.0)), u.fromPicture);
   let add = sh * u.amount * mix(0.45, 1.35, smoothstep(0.1, 0.8, through)) * tone;
   return add;

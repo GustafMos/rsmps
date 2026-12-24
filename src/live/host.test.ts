@@ -142,4 +142,22 @@ describe('pictures of nested rooms', () => {
     expect(plan.map((p) => p.id)).toEqual(['four-a', 'four-b', 'four-f', 'one-a', 'one-b', 'one-f']);
     expect(plan.map((p) => p.list.side)).toEqual([640, 640, 1024, 640, 640, 1024]);
   });
+
+  it('once the page moves never waits for a depth map, whatever its size of file', async () => {
+    const h = host([entry('m', true)]);
+    h.depthIds.add('m');
+    h.blocking = false;
+    hold = () => true;
+    let upgrades = 0;
+    h.onUpgrade = () => upgrades++;
+    const flat = await h.assetFrame('m', 0, 0);
+    await h.assetFrame('m', 0, 0);
+    expect(flat!.width).toBe(2);
+    await settle();
+    hold = null;
+    waiting.forEach((go) => go());
+    await settle();
+    expect(upgrades).toBe(1);
+    expect((await h.assetFrame('m', 0, 0))!.width).toBe(1000);
+  });
 });

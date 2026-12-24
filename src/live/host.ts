@@ -82,6 +82,10 @@ export class LiveHost implements Host {
   private flat: ImageValue | null = null;
   private tick = 0;
   private held = 0;
+  /** 1..0.3, set by the runtime from its pace (pace.ts): how much of the finer extras nodes should draw. */
+  quality = 1;
+  /** Depth maps on their way that a flat one stands in for. */
+  private awaited = new Set<string>();
   /** Counts pictures decoded and put on the graphics card. */
   arrivals = 0;
   /** Pictures a graph reads as depth maps: never shown from the tiny version. */
@@ -127,6 +131,10 @@ export class LiveHost implements Host {
   async assetBytes(id: string): Promise<ArrayBuffer | null> {
     const m = this.entries.get(id);
     return m ? this.fetchBlob(m.large).then((b) => b.arrayBuffer(), () => null) : null;
+  }
+
+  lightness(): number {
+    return this.quality;
   }
 
   signal(node: string, name: string): number {
@@ -305,13 +313,19 @@ export class LiveHost implements Host {
     let held = this.pictures.get(key) ?? this.tinted(m, w, h);
     if (!held) {
       const tier = this.firstTier(m, depth);
-      const wait = this.load(id, w, h, tier);
-      // a depth map is never drawn small: if only the full one will do and the page already moves, stay flat until it is here
-      if (depth && tier === LARGE && !this.blocking && !this.fetched.has(m.large)) {
-        void wait.then((got) => got && this.upgraded(id));
+      // the page already moves: a depth map is never waited for, the relief stays flat until it is here
+      if (depth && !this.blocking) {
+        const running = `${key}|${tier}`;
+        if (!this.failed.has(running) && !this.awaited.has(running)) {
+          this.awaited.add(running);
+          void this.load(id, w, h, tier).then((got) => {
+            this.awaited.delete(running);
+            if (got) this.upgraded(id);
+          });
+        }
         return this.flatImage();
       }
-      held = await wait;
+      held = await this.load(id, w, h, tier);
     }
     if (!held) return null;
     held.used = ++this.tick;

@@ -92,4 +92,11 @@ describe('Refresh', () => {
     for (let i = 0; i < 100; i++) slow.add(50);
     expect(slow.add(50)).toBeCloseTo(16.67, 1);
   });
+
+  it('draws fewer particles once a smaller size brings nothing, down to the least', () => {
+    const pace = run(new Pace(), { pixels: 1, cpu: 40 }, 60);
+    expect(pace.scale).toBe(1);
+    expect(pace.lightness).toBeCloseTo(0.3, 6);
+    expect(run(new Pace(), { pixels: 10 }, 30).lightness).toBe(1);
+  });
 });

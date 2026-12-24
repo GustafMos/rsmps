@@ -13,6 +13,9 @@ const HITCH_MS = 1500;
 const SLOW_MS = 22;
 /** One step down, and one back up. */
 export const STEP = 0.75;
+/** After the size steps a slow page draws fewer particles: this much of them per step, and never less than the least. */
+export const LIGHT_STEP = 0.65;
+export const LEAST_LIGHT = 0.3;
 /** A step must bring at least this much, or it was for nothing. */
 const GAIN = 0.9;
 /** Steps tried in a row before they are all undone. */
@@ -24,6 +27,8 @@ const UP_WAIT_MS = 4000;
 export class Pace {
   /** Part of the full size, along each side. */
   scale = 1;
+  /** 1..LEAST_LIGHT: how much of the finer extras to draw (Host.lightness). It does not come back by itself. */
+  lightness = 1;
   private samples: number[] = [];
   private sum = 0;
   /** A trial of stepping down: where it started. */
@@ -39,7 +44,8 @@ export class Pace {
   /**
    * One more picture came `ms` after the one before. `refresh` is the screen's own interval (measured), `steady` is false while
    * something passing is going on (compiling, uploading, just resized). `floor` is the smallest part that still looks good and
-   * `bottom` the smallest at all: the floor is left only when the picture is still slow there. True when the size changed.
+   * `bottom` the smallest at all: the floor is left only when the picture is still slow there. True when the size or the
+   * lightness changed.
    */
   sample(ms: number, refresh: number, steady: boolean, floor: number, bottom: number): boolean {
     this.time += Math.min(ms, 1000);
@@ -78,13 +84,14 @@ export class Pace {
     if (slow) {
       if (this.wentUp) this.upWait = Math.min(60000, this.upWait * 3);
       this.wentUp = false;
-      if (this.held && this.time < this.held.until && median < this.held.median * 1.3) return false;
+      // a smaller size did not help, or there is none left: it is not the pixels, so draw less
+      if (this.held && this.time < this.held.until && median < this.held.median * 1.3) return this.lighten();
       this.held = null;
       this.scale = this.down(floor, bottom);
       if (this.scale !== before) {
         this.trial = { scale: before, median, steps: 1 };
         this.upAt = this.time + this.upWait;
-      }
+      } else return this.lighten();
     } else {
       this.wentUp = false;
       if (this.scale < 1 && median <= Math.max(19, refresh * 1.2) && this.time >= this.upAt) {
@@ -96,6 +103,12 @@ export class Pace {
     return this.scale !== before;
   }
 
+  private lighten(): boolean {
+    const before = this.lightness;
+    this.lightness = Math.max(LEAST_LIGHT, before * LIGHT_STEP);
+    return this.lightness !== before;
+  }
+
   private down(floor: number, bottom: number): number {
     const low = this.scale <= floor + 1e-6 ? bottom : floor;
     return Math.max(Math.min(low, this.scale), this.scale * STEP);
@@ -103,6 +116,7 @@ export class Pace {
 
   reset(): void {
     this.scale = 1;
+    this.lightness = 1;
     this.samples = [];
     this.sum = 0;
     this.trial = this.held = null;
