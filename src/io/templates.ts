@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { endlessRoomsGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2481,6 +2481,15 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'media-pick', 'curve-remap', 'turning-discs', 'page', 'image-out'],
     graph: twoFacesGraph(),
+  },
+  {
+    id: 'endless-rooms',
+    title: 'Endless rooms',
+    group: 'Web pages',
+    description: 'A website where you scroll into the screen of one little room and arrive in the next, for ever. Three made-up rooms; press Export website.',
+    view: 'page',
+    requires: ['page-input', 'room-set', 'nested-rooms', 'page', 'image-out'],
+    graph: endlessRoomsGraph(),
   },
   {
     id: 'chrome-words-page',

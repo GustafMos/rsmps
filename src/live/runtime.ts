@@ -258,7 +258,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       for (const { id, list } of plan) {
         const info = host.assetInfo(id);
         if (!info) continue;
-        const side = mediaMaxSide(info, list.fullRes, 1, { width, height });
+        const side = list.side ?? mediaMaxSide(info, list.fullRes, 1, { width, height });
         if (host.ready(id, side)) continue;
         waiting = true;
         if (host.busyLoads < room) host.preload(id, side);

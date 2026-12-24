@@ -131,3 +131,15 @@ describe('pictures inside the page', () => {
     expect(blobOfDataUrl('media/a.webp')).toBeNull();
   });
 });
+
+describe('pictures of nested rooms', () => {
+  it('fetches the rooms near the visitor, at the sizes they are drawn', () => {
+    const room = (id: string) => ({ id, type: 'room-set', x: 0, y: 0, params: { pictures: [`${id}-a`, `${id}-b`, `${id}-c`], figures: [`${id}-f`] } });
+    const nodes = [room('one'), room('two'), room('three'), room('four'), { id: 'n', type: 'nested-rooms', x: 0, y: 0, params: {} }];
+    const edges = ['one', 'two', 'three', 'four'].map((from) => ({ id: from, from: { node: from, port: 'room' }, to: { node: 'n', port: 'rooms' } }));
+    const lists = mediaLists({ schema: 'rsmps/graph', version: 2, name: '', project: {} as never, nodes, edges });
+    const plan = preloadPlan(lists, 3, 0, () => 0, 1);
+    expect(plan.map((p) => p.id)).toEqual(['four-a', 'four-b', 'four-f', 'one-a', 'one-b', 'one-f']);
+    expect(plan.map((p) => p.list.side)).toEqual([640, 640, 1024, 640, 640, 1024]);
+  });
+});

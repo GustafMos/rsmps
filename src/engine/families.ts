@@ -58,7 +58,7 @@ export const FAMILY_OF: Record<SocketType, FamilyId> = {
 /** The plain name people see for a kind, and the mark drawn in its socket dot. */
 export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   image: { name: 'Picture', mark: 'dot' },
-  room: { name: 'Room', mark: 'target' },
+  room: { name: 'Room', mark: 'diamond' },
   mask: { name: 'Mask (one channel)', mark: 'ring' },
   surface: { name: 'Surface mask', mark: 'square' },
   number: { name: 'Number', mark: 'dot' },

@@ -4,9 +4,7 @@ import { mipped, paintedTexture, setOf, type Picture, type RoomPictures } from '
 import { titleBox, type Shape } from './sets';
 import { paintTitle } from './title';
 import { mod } from './camera';
-
-/** Longest side each kind of picture is asked at. A live page fetches ahead at exactly these. */
-export const SIDES = { wall: 640, figure: 1024, face: 1536, screen: 1280 };
+import { SIDES } from './sides';
 
 export interface LoadOptions {
   seconds: number;
