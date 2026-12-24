@@ -1,0 +1,17 @@
+{
+  "schema": "rsmps/graph",
+  "version": 2,
+  "name": "live-test-demo",
+  "project": { "width": 1280, "height": 720, "fps": 30, "duration": 10, "loop": true, "lengthMode": "relative", "referenceSide": 1080 },
+  "nodes": [
+    { "id": "n_noise", "type": "noise", "x": 0, "y": 0, "params": { "scale": 45, "octaves": 6, "evolution": 2, "seed": 3, "colorA": [0.02, 0.05, 0.25, 1], "colorB": [1, 0.75, 0.2, 1] } },
+    { "id": "n_zoom", "type": "infinite-zoom", "x": 320, "y": 0, "params": { "scale": 0.5, "speed": 4, "levels": 8, "dissolve": 0.25 } },
+    { "id": "n_out", "type": "image-out", "x": 640, "y": 0, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_1", "from": { "node": "n_noise", "port": "image" }, "to": { "node": "n_zoom", "port": "image" } },
+    { "id": "e_2", "from": { "node": "n_zoom", "port": "image" }, "to": { "node": "n_out", "port": "image" } }
+  ],
+  "frames": [],
+  "edition": 1
+}
