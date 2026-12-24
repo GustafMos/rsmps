@@ -10,7 +10,7 @@ import { LOOP_SEAM_OK, harness } from '../../testing';
 import type { Host, ImageValue } from '../../types';
 
 const project = { width: 192, height: 120 };
-const input = (more: Partial<FallInput> = {}): FallInput => ({ width: 1440, height: 900, count: 4, skies: SKIES, frames: () => 3, aspect: () => 1.6, things: [], thingsAt: () => [], placed: [], figureAspect: 1, position: 0, speed: 0, pointerX: 0, fall: false, open: 0, openItem: 0, openAt: [0.7, 0.5], openSize: [0.5, 0.64], clouds: 1, confetti: 1, phase: 0, loopSeconds: 8, ...more });
+const input = (more: Partial<FallInput> = {}): FallInput => ({ width: 1440, height: 900, count: 4, skies: SKIES, frames: () => 3, aspect: () => 1.6, things: [], thingsAt: () => [], placed: [], figureAspect: 1, position: 0, speed: 0, pointerX: 0, kick: 0, fall: false, open: 0, openItem: 0, openAt: [0.7, 0.5], openSize: [0.5, 0.64], clouds: 1, confetti: 1, phase: 0, loopSeconds: 8, ...more });
 
 it('reads skies by name and the lines of placed things', () => {
   expect(skyList('Space\nthermal, nothing').map((l) => l.id)).toEqual(['space', 'thermal']);
