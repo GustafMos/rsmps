@@ -66,7 +66,7 @@ for (const f of graphFiles(graph.nodes, registry)) await nodeHost.register(f);
  * The headless renderer draws no text. The trace only needs a picture of the right kind; the first still wants the real words,
  * which a headless Chromium (Playwright, where it is installed) draws with the raster of the live page itself.
  */
-type Bitmap = { data: Uint8ClampedArray; width: number; height: number };
+type Bitmap = { data: Uint8ClampedArray; width: number; height: number; pending?: boolean };
 const drawn = new Map<string, Bitmap>();
 const missing = new Map<string, TextSpec>();
 const families = new Map<string, readonly string[]>();
@@ -76,7 +76,7 @@ const stand = (spec: TextSpec): Bitmap => {
   missing.set(JSON.stringify(spec), spec);
   const width = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 0.6 * spec.text.length)));
   const height = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 1.2)));
-  return { data: new Uint8ClampedArray(width * height * 4).fill(255), width, height };
+  return { data: new Uint8ClampedArray(width * height * 4).fill(255), width, height, pending: true };
 };
 let text: { page: any; close(): Promise<void> } | null | undefined;
 async function textPage() {

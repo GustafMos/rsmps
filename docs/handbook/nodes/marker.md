@@ -30,7 +30,9 @@ The black and white square that Marker Camera looks for. Show it full screen on 
 
 ## Connect next
 
+- [Flower Net](flower-net.md)
 - [Nested Rooms](nested-rooms.md)
+- [TV Wall](tv-wall.md)
 
 ## See it working
 

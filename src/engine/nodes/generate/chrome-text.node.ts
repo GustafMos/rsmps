@@ -1,10 +1,12 @@
 import { defineNode } from '../../define';
 import { balloonGlyph } from '../../lib/balloon-font';
+import { axes, BalloonSim, unwound, type Home } from '../../lib/balloon-sim';
+import { once } from '../../lib/fall/gpu';
 import type { Gpu } from '../../gpu/gpu';
 import { balloonAdvance, arrange, arrangeWord, bitmapField, strokeField, MAX_LETTERS, TILE, TILE_RES, TILE_Y, type Field, type LetterSpec } from '../../lib/inflate';
 import {
   BLUR_WGSL, DATA_ROWS, DISTANCE_WGSL, FADE_WGSL, FLOOD_WGSL, INFLATE_WGSL, MAX_DENTS, MAX_DROPS, PYRAMID_W, PYRAMID_WGSL, ROW_DENTS, ROW_DROPS,
-  SEED_WGSL, SOFTEN_WGSL, STILLS, STILL_H, STILL_W, stillsWgsl,
+  SEED_WGSL, SOFTEN_WGSL, MAX_STILLS, STILL_H, STILL_W, stillCells, stillsWgsl,
 } from '../../lib/inflate-wgsl';
 import { symbolField, symbolName, SYMBOL_NAMES } from '../../lib/inflate-symbols';
 import { lightDevice } from '../../lib/device-class';
@@ -21,6 +23,15 @@ import type { ColorValue, Host, ImageValue, NodeGpu } from '../../types';
 
 /** Tile size of a wired picture used as the shape. */
 const SHAPE_RES = 512;
+/** What Springy letters remember from one picture to the next. */
+interface Hands {
+  sim: BalloonSim | null;
+  key: string;
+  at: number;
+  press: number;
+  down: boolean;
+}
+
 /** Seconds of the press history a dent is made from, and samples per second. */
 const DENT_SECONDS = 1.5;
 const DENT_RATE = 30;
@@ -303,10 +314,10 @@ export default defineNode({
   description: 'Soft balloon letters of liquid chrome that mirror a photo studio hung with your pictures. Melt them into drops, poke them with the pointer.',
   keywords: ['chrome', 'balloon', 'foil', '3d text', 'mirror', 'metal', 'liquid', 'bubble letters', 'inflate', 'title', 'melt', 'silver', 'headline'],
   guide: {
-    does: 'Blows words up into shiny chrome balloons. The colours you see are reflections: up to eight pictures hang around the letters like screens in a studio.',
+    does: 'Blows words up into shiny chrome balloons. The colours you see are reflections: up to sixteen pictures hang around the letters like screens in a studio.',
     steps: [
       'It works as added: type your word into Text. An empty Text shows nothing.',
-      'Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.',
+      'Wire pictures or videos into Reflections (up to 16). Without any, made-up colour panels are used.',
       'For several words or symbols, tick One word per line and wire a number into Word number.',
       'To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.',
     ],
@@ -320,6 +331,8 @@ export default defineNode({
     pointerX: { type: 'number', label: 'Pointer X', lazy: true, visibleIf: (p) => p.poke === true, hint: '-1 left to 1 right.' },
     pointerY: { type: 'number', label: 'Pointer Y', lazy: true, visibleIf: (p) => p.poke === true, hint: '-1 bottom to 1 top.' },
     press: { type: 'number', label: 'Press', lazy: true, visibleIf: (p) => p.poke === true, hint: 'Above 0 pushes a dent in at the pointer.' },
+    fingerX: { type: 'number', label: 'Finger X', lazy: true, visibleIf: (p) => p.poke === true && p.hands === true, hint: 'Where the finger really is, -1 to 1, such as Finger X of a Page Input. Unwired, Pointer X is used.' },
+    fingerY: { type: 'number', label: 'Finger Y', lazy: true, visibleIf: (p) => p.poke === true && p.hands === true, hint: 'Where the finger really is, -1 bottom to 1 top.' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -356,6 +369,7 @@ export default defineNode({
     panelB: { type: 'color', default: [0.114, 0.361, 1, 1], label: 'Panel color 2', group: 'Scene' },
     wash: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Color walls', group: 'Scene', hint: 'Paints the studio walls in the two panel colors, which tints the whole object.' },
     poke: { type: 'bool', default: false, label: 'Poke', group: 'Pointer', hint: 'Shows the Pointer X, Pointer Y and Press inputs.' },
+    hands: { type: 'bool', default: false, label: 'Springy letters', group: 'Pointer', visibleIf: (p) => p.poke === true, hint: 'Balloons on springs: poke, grab and pull them apart, throw off drops, and words change with a spin through one blob. Moves by itself while time runs.' },
     dent: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Dent depth', group: 'Pointer', visibleIf: (p) => p.poke === true },
     quality: {
       type: 'enum',
@@ -440,6 +454,7 @@ export default defineNode({
       return sceneOfLines(made, true);
     };
 
+    const hands = p.poke === true && p.hands === true && !ctx.in.shape;
     let scene: Scene | null = null;
     /** The sizes of the other end of a change of words. */
     let other: Scene | null = null;
@@ -448,19 +463,19 @@ export default defineNode({
         ctx.note('Type some text, or wire a Shape picture');
         return blank();
       }
-      if (perLine) {
+      if (perLine && !hands) {
         const here = sceneOfWord(words[at.word]);
         // the next word's fields are made ahead of time, so the change never waits for them
         const there = sceneOfWord(words[at.next]);
         scene = swap?.second ? there : here;
         other = swap ? (swap.second ? here : there) : null;
-      } else {
+      } else if (!hands) {
         const letters = lettersOf(p.text);
         if (letters.lines.some((l) => l.some(Boolean))) scene = sceneOfLines(letters, false);
         if (letters.cut) ctx.note(`Only the first ${MAX_LETTERS} letters are shown`);
         else if (letters.skipped.length) ctx.note(`No balloon shape for: ${[...new Set(letters.skipped)].join(' ')}`);
       }
-      if (!scene) {
+      if (!scene && !hands) {
         ctx.note('None of these characters can be inflated: try letters or numbers');
         return blank();
       }
@@ -484,7 +499,7 @@ export default defineNode({
       };
       px = await num('pointerX');
       py = await num('pointerY');
-      if (ctx.inputSignature('press')) {
+      if (!hands && ctx.inputSignature('press')) {
         const now = await num('press');
         const t = ctx.time;
         const samples: { press: number; x: number; y: number }[] = [];
@@ -509,6 +524,64 @@ export default defineNode({
     // words set one per line leave a little more room under them in an upright picture
     const ppu = (portrait ? Math.min(W / 2.75, (H * (perLine ? 0.71 : 0.8)) / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
     const cy = H * (portrait ? 0.46 : 0.47);
+
+    // ---- springy letters: the finger, the change of words and everything that swings, kept from picture to picture
+    let sim: BalloonSim | null = null;
+    if (hands) {
+      const list = perLine ? words : [String(p.text)];
+      const made = new Map<number, Scene | null>();
+      const sceneOf = (film: number): Scene | null => {
+        const k = ((film % list.length) + list.length) % list.length;
+        if (!made.has(k)) {
+          if (perLine) made.set(k, sceneOfWord(list[k]));
+          else {
+            const letters = lettersOf(list[k]);
+            made.set(k, letters.lines.some((l) => l.some(Boolean)) ? sceneOfLines(letters, false) : null);
+          }
+        }
+        return made.get(k)!;
+      };
+      const homesOf = (film: number): { homes: Home[]; floor: number } => {
+        const s = sceneOf(film);
+        const homes = (s?.letters ?? []).map((l): Home => {
+          const R = l.field.r * l.size * s!.chubby;
+          return { x: l.x, y: l.y, size: l.size, rz: l.rz, R, field: l.field, half: [l.field.box[0] * l.size + 0.05, l.field.box[1] * l.size + 0.05, R * 1.12 + (s!.symbol ? 0.46 : p.lettering === 'font' ? 0.3 : 0.08)] };
+        });
+        return { homes, floor: s?.floor ?? -1.2 };
+      };
+      const value = async (name: 'press' | 'pointerX' | 'pointerY' | 'fingerX' | 'fingerY', or = 0): Promise<number> => {
+        const v = ctx.inputSignature(name) ? await ctx.pull(name) : null;
+        return typeof v === 'number' && Number.isFinite(v) ? v : or;
+      };
+      const press = await value('press');
+      const fx = await value('fingerX', px), fy = await value('fingerY', py);
+      const state = once<Hands>(ctx.gpu, `balloon hands ${ctx.nodeId}`, () => ({ sim: null, key: '', at: 0, press: 0, down: false }));
+      const key = `${p.text}|${p.lettering}|${p.font}|${p.thickness}|${portrait}|${perLine}`;
+      const now = ctx.time.seconds;
+      const dt = now - state.at;
+      const index = perLine ? p.index : 0;
+      // time went back or jumped (a scrub, another picture on its own): everything stands at rest again
+      if (!state.sim || state.key !== key || dt < 0 || dt > 2 || (dt === 0 && state.sim.film !== Math.round(unwound(index, state.sim.film, list.length)))) {
+        const first = homesOf(Math.round(index));
+        state.sim = new BalloonSim(index, first.homes, first.floor);
+        Object.assign(state, { key, press: 0, down: false });
+      }
+      // the page's Press is eased: while it rises the finger is down, while it falls it has lifted
+      if (press > state.press + 1e-4) state.down = true;
+      else if (press < state.press - 1e-4 || press <= 0.05) state.down = false;
+      state.press = press;
+      state.at = now;
+      sim = state.sim;
+      if (dt > 0 && dt <= 2) {
+        const finger = { x: (fx * W) / 2 / ppu, y: (cy - ((1 - fy) / 2) * H) / ppu, down: state.down };
+        sim.step({ dt, index, count: list.length, finger, tiltX: px, tiltY: py, halfW: W / 2 / ppu, portrait, floor: sim.floor, greet: true }, homesOf);
+      }
+      scene = sceneOf(sim.shown);
+      if (!scene) {
+        ctx.note('None of these characters can be inflated: try letters or numbers');
+        return blank();
+      }
+    }
 
     interface Body { x: number; y: number; size: number; rz: number; tile: number; R: number; half: [number, number, number] }
     const bodies: Body[] = [];
@@ -551,6 +624,7 @@ export default defineNode({
       floorY = shown.floor;
       halfWidth = shown.halfWidth;
       unit = shown.unit;
+      if (sim) floorY = sim.floor;
       if (swap && other) {
         // floor, droplets and shadow glide from one word to the other
         const t = swap.second ? 1 - swap.mix : swap.mix;
@@ -561,21 +635,37 @@ export default defineNode({
     }
 
     // ---- melting: letters turn into drops, fall, and become a pool
-    const m = Math.min(1, Math.max(0, p.melt));
+    const m = sim ? 0 : Math.min(1, Math.max(0, p.melt));
     let morph = smoothstep(0, 0.75, m);
     const fall = smoothstep(0.2, 1, m);
     const pool = smoothstep(0.4, 1, m);
     let meltR = Math.min(0.62, Math.max(0.18, unit * 40)) * (1 - 0.4 * pool);
-    const change = swap && m === 0 ? swap : null;
+    const change = swap && m === 0 && !sim ? swap : null;
     if (change) {
       // all drops come together into one ball, the same size whatever the number of letters
       meltR = ballRadius(bodies.length, portrait ? 0.8 : 0.82);
       morph = change.melt;
     }
 
+    if (sim) {
+      morph = sim.melt;
+      meltR = portrait ? 0.62 : 0.6;
+    }
+
     const data = new Float32Array(5 * DATA_ROWS * 4);
     const put = (row: number, col: number, ...v: number[]) => data.set(v, (row * 5 + col) * 4);
+    const poses = sim?.poses();
     bodies.forEach((b, i) => {
+      const pose = poses?.[i];
+      if (pose) {
+        const [c0, c1, c2] = axes(pose.rx, pose.ry, pose.rz);
+        put(i, 0, pose.x, pose.y, pose.z, b.size);
+        put(i, 1, ...c0, b.tile);
+        put(i, 2, ...c1, b.R);
+        put(i, 3, ...c2, b.R * 1.12);
+        put(i, 4, ...b.half, Math.hypot(...b.half));
+        return;
+      }
       const bob = moving;
       let x = b.x * (1 + 0.04 * fall) + bob * Math.sin(turn + i * 1.9) * 0.025;
       let y = b.y + bob * Math.sin(turn * 2 + i * 2.3) * 0.045;
@@ -614,7 +704,9 @@ export default defineNode({
       if (drops < MAX_DROPS && r > 0.012) put(ROW_DROPS + drops++, 0, x, y, z, r);
     };
     const textHalf = Math.max(0.5, -floorY - 0.3);
-    if (p.droplets && pool < 0.05) {
+    if (sim) {
+      for (const d of sim.balls(portrait)) if (p.droplets) drop(d.x, d.y, d.z, d.r);
+    } else if (p.droplets && pool < 0.05) {
       // with words that change, the two droplets stay small: they are company, not letters
       const scale = Math.min(1.2, Math.max(0.5, unit / 0.0134)) * (perLine ? 0.7 : 1);
       for (const d of sideDroplets(turn, halfWidth, textHalf, W / 2 / ppu, scale)) {
@@ -646,26 +738,33 @@ export default defineNode({
       put(ROW_DENTS + i, 0, (sxp / ppu) * persp, (syp / ppu) * persp, z, d.depth);
       put(ROW_DENTS + i, 1, d.phase);
     });
+    const pushed = sim?.pushed() ?? [];
+    pushed.forEach((d, i) => {
+      put(ROW_DENTS + i, 0, d.x, d.y, d.z, d.depth);
+      put(ROW_DENTS + i, 1, sim!.time * 24);
+    });
 
     // ---- the stills around the studio
-    const wiredPictures = (list: unknown) => ((list ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, STILLS);
+    const wiredPictures = (list: unknown) => ((list ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, MAX_STILLS);
+    const pictures = wiredPictures(ctx.in.reflections);
+    const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
+    // one height for both ends of a change, so they can be faded into each other
+    const tall = STILL_H * stillCells(Math.max(pictures.length, coming.length));
     const stillsBase = (pictures: ImageValue[]) => {
       const sources: Record<string, ImageValue> = {};
       pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
-      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
+      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: tall, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
     };
-    const pictures = wiredPictures(ctx.in.reflections);
-    const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
     const fade = swap && coming.length ? swap.mix : 0;
     let base = stillsBase(fade >= 1 ? coming : pictures);
     if (fade > 0 && fade < 1) {
       const a = base;
       const b = stillsBase(coming);
-      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
+      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: tall, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
       gpu.recycle(a);
       gpu.recycle(b);
     }
-    const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: STILL_H * STILLS, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
+    const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
     gpu.recycle(base);
 
     // ---- the picture
@@ -694,7 +793,8 @@ export default defineNode({
       uniforms: {
         centre: [target.width / 2, cy * k],
         focal: ppu * 9 * k,
-        counts: [bodies.length, drops, dents.length],
+        counts: [bodies.length, drops, sim ? pushed.length : dents.length],
+        wob: sim ? [sim.wob, sim.time] : [0, 0],
         grid: [cols, 1],
         tileCentre,
         melt: morph,

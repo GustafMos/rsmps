@@ -2,12 +2,12 @@
 
 _Generate_
 
-Blows words up into shiny chrome balloons. The colours you see are reflections: up to eight pictures hang around the letters like screens in a studio.
+Blows words up into shiny chrome balloons. The colours you see are reflections: up to sixteen pictures hang around the letters like screens in a studio.
 
 ## How to use
 
 1. It works as added: type your word into Text. An empty Text shows nothing.
-2. Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.
+2. Wire pictures or videos into Reflections (up to 16). Without any, made-up colour panels are used.
 3. For several words or symbols, tick One word per line and wire a number into Word number.
 4. To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.
 
@@ -42,6 +42,7 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 - **Panel color 2**: A color, starting at #1d5cff.
 - **Color walls**: Paints the studio walls in the two panel colors, which tints the whole object. Starts at 0. Goes from 0 to 1.
 - **Poke**: Shows the Pointer X, Pointer Y and Press inputs. A switch, off to start with.
+- **Springy letters**: Balloons on springs: poke, grab and pull them apart, throw off drops, and words change with a spin through one blob. Moves by itself while time runs. A switch, off to start with.
 - **Dent depth**: Starts at 1. Goes from 0 to 2.
 - **Quality** _(advanced)_: Choices: Automatic; High; Medium; Low. Starts as Automatic.
 
@@ -54,6 +55,8 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 - [Pointer X](../wires/number.md) _(optional)_: A single number.
 - [Pointer Y](../wires/number.md) _(optional)_: A single number.
 - [Press](../wires/number.md) _(optional)_: A single number.
+- [Finger X](../wires/number.md) _(optional)_: A single number.
+- [Finger Y](../wires/number.md) _(optional)_: A single number.
 
 ## Wires out
 

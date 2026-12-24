@@ -3,6 +3,10 @@
  * `LiveRun` (pause, sections, state.position) and works on the HTML that io/site/live-page.ts wrote; the viewer's
  * preview runs the very same code over the same HTML.
  */
+import { openCinema, type Cinema } from './cinema';
+import { mountLens } from './lens';
+import { liquidTile } from './liquid';
+
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
   routing: boolean;
@@ -14,13 +18,21 @@ export interface PageUiOptions {
   project?(item: number | null): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
+  /** A project flies the picture first: a disc menu's words wait for `live` to say it has nearly arrived. */
+  flies?: boolean;
+  /** Seconds a project's picture shows before the next one (Infinity: it stays). */
+  every?(seconds: number): void;
 }
 
 export interface PageUi {
   /** Call when the fall position changed: which words show. `sections`: how many the fall goes round, when known. */
   frame(position: number, sections?: number, stepAt?: number): void;
+  /** What the running picture is doing: the big title, the name tag and a disc menu's words follow it. */
+  live(info: LiveInfo): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
+  /** Open the project with this number (a thing in the picture was clicked). */
+  pick(item: number): void;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
   destroy(): void;
@@ -42,6 +54,36 @@ export function wordsAt(position: number, sections = 0, stepAt?: number): { sect
   const intro = position >= 0 && position < 0.2;
   return { section, intro, shown: !intro && p > 0.1 && p < 0.76 };
 }
+
+export interface LiveInfo {
+  open: number;
+  speed: number;
+  hover: number;
+  /** Where the picture's item stands, in pixels of the page. */
+  box(item: number): { left: number; top: number; width: number; height: number; label?: string } | null;
+}
+
+/**
+ * Where the big title on a picture goes: its bottom edge sits on the top of the middle thing, about as wide as it (never narrower
+ * than two fifths of the window, or nearly all of a narrow one), inside the window and below the menu. Pure.
+ */
+export function titleBox(spot: { left: number; top: number; width: number } | null, win: { width: number; height: number }, navBottom: number): { left: number; bottom: number; width: number; maxSize: number; maxHeight: number } {
+  const phone = win.width <= 700;
+  const width = Math.round(Math.min(win.width * 0.94, Math.max(spot ? spot.width * 1.1 : 0, win.width * (phone ? 0.94 : 0.54))));
+  const centre = spot ? spot.left + spot.width / 2 : win.width / 2;
+  const left = Math.round(Math.min(win.width - width - win.width * 0.02, Math.max(win.width * 0.02, centre - width / 2)));
+  const bottom = Math.max(navBottom + 56, Math.min(win.height * 0.9, spot ? spot.top : win.height * 0.26));
+  return { left, bottom, width, maxSize: Math.round(win.width * (phone ? 0.2 : 0.11)), maxHeight: Math.max(48, Math.round(bottom - navBottom - 8)) };
+}
+
+/** How much of the big title is left while the picture moves fast. */
+export const titleFade = (speed: number): number => {
+  const t = Math.min(1, Math.max(0, (Math.abs(speed) - 2.5) / 5));
+  return 1 - t * t * (3 - 2 * t) * 0.8;
+};
+
+/** The arrow key's step through a list of `count` lines. Pure. */
+export const stepped = (at: number, key: string, count: number): number => (((at + (key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1)) % count) + count) % count;
 
 /** A repeatable 0..1 from a number: where each letter comes from. */
 const chance = (n: number): number => {
@@ -138,12 +180,33 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const me = $('.pl-me');
   const nav = $('.pl-nav');
   root.classList.add('ui');
+  if (root.classList.contains('pl-liquid')) {
+    const tile = liquidTile(doc);
+    if (tile) {
+      root.style.setProperty('--pl-chrome', `url(${tile})`);
+      root.classList.add('pl-chromed');
+    }
+  }
+  const lens = root.classList.contains('pl-lensed') ? mountLens(root) : null;
+  const goText = openLink?.textContent ?? '';
+  /** The last word from the picture: where its things stand. */
+  let seen: LiveInfo | null = null;
+  let cinema: Cinema | null = null;
   cap.hidden = false;
   if (arrows) arrows.hidden = false;
   if (hint) hint.hidden = false;
   /** Step by step: the page has left its start, so big opening words stay small. */
   let started = false;
   const beside = root.classList.contains('pl-beside');
+  const onPicture = root.classList.contains('pl-onpic');
+  const disc = root.classList.contains('pl-disc');
+  /** A project leaves the picture running and lets it fly there. */
+  const flying = beside || onPicture || disc;
+  const big = $('.pl-big');
+  const tag = $('.pl-tag');
+  const heading = big?.dataset.name ?? '';
+  let section = 0;
+  let fitted = '';
   const front = root.classList.contains('pl-at-front');
   const top = root.classList.contains('pl-top');
   const station = $('.pl-station');
@@ -154,12 +217,38 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   let lastFocus: Element | null = null;
   let masked = false;
 
+  /** A corner name never runs under the menu: it breaks into the room left of the buttons, smaller if one word needs it. */
+  function clear(): void {
+    if (!nav || !me) return;
+    const name = me.querySelector('h1');
+    me.style.maxWidth = '';
+    if (!name) return;
+    name.style.fontSize = name.style.lineHeight = '';
+    if (!root.classList.contains('pl-small')) return;
+    const at = me.getBoundingClientRect();
+    const links = [...nav.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width && r.bottom > at.top && r.top < at.bottom && r.right > at.left);
+    if (!links.length) return;
+    const space = Math.min(...links.map((r) => r.left)) - at.left - 10;
+    if (space <= 0 || at.width <= space) return;
+    me.style.maxWidth = `${space}px`;
+    const widest = Math.max(...[...name.children].map((c) => (c as HTMLElement).offsetWidth), 0);
+    const size = parseFloat(view.getComputedStyle(name).fontSize) || 17;
+    if (widest > space) name.style.fontSize = `${Math.floor((size * space * 10) / widest) / 10}px`;
+    name.style.lineHeight = '1.15';
+  }
+
   /** On a narrow window the menu stands beside the name when both fit on one line, else under it. */
   function fit(): void {
+    place();
+    clear();
+  }
+  function place(): void {
     if (!nav || !me) return;
     nav.style.cssText = '';
     const name = me.querySelector('h1');
     if (!name || root.clientWidth > 700 || shownRoute || !root.classList.contains('pl-small') || root.classList.contains('pl-at-low')) return;
+    // With no caption and a hint the menu stands at the bottom, placed by the stylesheet alone.
+    if (root.classList.contains('pl-at-none') && root.querySelector('.pl-hint')) return;
     const words = [...name.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (name.children.length - 1) * 5;
     const links = [...nav.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (nav.children.length - 1) * 14;
     if (16 + words + 20 + links + 14 > root.clientWidth) return;
@@ -205,6 +294,12 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       w.section = n > 0 ? ((at % n) + n) % n : Math.max(0, at);
       w.shown = true;
     }
+    // the big title names the one in the middle, half way changes it
+    const light = cap.dataset.light?.split(',').map(Number);
+    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) > light[0] && position - Math.floor(position) < light[1]);
+    const count = sections || works.length;
+    const middle = Math.round(position - (stepAt ?? 0.5));
+    section = count > 0 ? ((middle % count) + count) % count : 0;
     setSmall(top ? started : !w.intro || root.classList.contains('pl-corner'));
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
@@ -217,8 +312,13 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         void station?.offsetWidth;
         station?.classList.add('pl-pop');
       } else gather(link, title);
-      link.setAttribute('href', `#${current}`);
-      openLink?.setAttribute('href', `#${current}`);
+      // a section whose first link is a page of this site (#about) is a door to it: the button says and opens that
+      const door = work.querySelector<HTMLAnchorElement>('.pl-links a:first-child');
+      const inside = door?.getAttribute('href')?.startsWith('#') && routes.has(door.getAttribute('href')!.slice(1)) ? door : null;
+      const to = inside?.getAttribute('href') ?? `#${current}`;
+      link.setAttribute('href', to);
+      openLink?.setAttribute('href', to);
+      if (openLink) openLink.textContent = inside ? inside.textContent : goText;
       const [first, ...more] = (work.dataset.line ?? '').split('\n');
       line.textContent = first;
       // (the front panel's display holds one line)
@@ -229,7 +329,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       }
       // a quiet caption: the button only where there is something to watch or visit
       if (openLink && root.classList.contains('pl-at-low')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
-      if (root.classList.contains('pl-at-low')) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
+      if (openLink) cap.classList.toggle('pl-has-go', !openLink.hidden);
+      if (root.classList.contains('pl-at-low') && !big) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
       cap.classList.remove('on');
       void cap.offsetWidth;
       // a long word still fits the window
@@ -248,18 +349,14 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     shownRoute = name;
     const item = works.findIndex((p) => p.dataset.route === name);
     const work = item >= 0;
-    const side = beside && work;
+    const side = flying && work;
     // the panel keeps its words while it slides away
     if (beside && name) root.classList.toggle('pl-panel', work);
     const leaving = !name && root.classList.contains('pl-panel');
     // a playing video stops with its page
-    for (const p of root.querySelectorAll<HTMLElement>('.pl-video')) {
-      const a = p.dataset.link;
-      if (a !== undefined) {
-        p.replaceChildren(...(templates.get(p) ?? []));
-        delete p.dataset.link;
-      }
-    }
+    stopVideos();
+    cinema?.close(true);
+    cinema = null;
     for (const p of pages) {
       if (!leaving) p.classList.toggle('pl-on', p.dataset.route === name);
       if (name && p.dataset.route === name) fillPictures(p);
@@ -283,15 +380,301 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         o.hold?.(false);
         o.project?.(item);
         picture(0);
+        if (onPicture || disc) o.every?.(disc ? 6.5 : Infinity);
+        if (disc) {
+          if (o.flies) root.classList.remove('pl-arrived');
+          else root.classList.add('pl-arrived');
+          view_(works[item], 'main');
+        }
+        if (onPicture) tint(works[item]);
       } else {
-        if (beside) o.project?.(null);
+        if (flying) o.project?.(null);
         o.hold?.(true);
       }
     } else {
       o.hold?.(false);
-      if (beside) o.project?.(null);
+      if (flying) o.project?.(null);
       (lastFocus as HTMLElement | null)?.focus?.({ preventScroll: true });
     }
+  }
+
+  /** The colours of the open project, for the Close button and the menu that stand outside it. */
+  function tint(work: HTMLElement): void {
+    const fg = view.getComputedStyle(work).getPropertyValue('--pl-fg');
+    if (fg) root.style.setProperty('--pl-fg', fg);
+    else root.style.removeProperty('--pl-fg');
+  }
+
+  function stopVideos(): void {
+    for (const p of root.querySelectorAll<HTMLElement>('.pl-video')) {
+      if (p.dataset.link === undefined) continue;
+      p.replaceChildren(...(templates.get(p) ?? []));
+      delete p.dataset.link;
+    }
+  }
+
+  /* ---- the disc menu ---- */
+  const itemsOf = (work: HTMLElement): HTMLElement[] => [...work.querySelectorAll<HTMLElement>(`.pl-view-${work.dataset.view} .pl-item`)];
+  function choose(work: HTMLElement, item: HTMLElement | undefined, focus = false): void {
+    for (const b of itemsOf(work)) b.classList.toggle('on', b === item);
+    if (focus) item?.focus({ preventScroll: true });
+  }
+  /** A title that is too long for two lines gets smaller. */
+  function fitTitle(work: HTMLElement): void {
+    const h = work.querySelector<HTMLElement>('.pl-view-main h2');
+    if (!h) return;
+    h.style.fontSize = '';
+    let size = parseFloat(view.getComputedStyle(h).fontSize);
+    for (let i = 0; i < 24 && size > 24 && (h.scrollWidth > h.clientWidth + 1 || h.offsetHeight > size * 2.3); i++) h.style.fontSize = `${(size *= 0.93)}px`;
+  }
+  function view_(work: HTMLElement, name: string, from?: string): void {
+    work.dataset.view = name;
+    const items = itemsOf(work);
+    // going back, the line that led here is chosen again
+    choose(work, (from ? items.find((b) => b.dataset.go === from) : undefined) ?? items.find((b) => b.getAttribute('aria-pressed') === 'true') ?? items[0], true);
+    if (name === 'main') {
+      fitTitle(work);
+      void doc.fonts?.ready.then(() => fitTitle(work));
+    }
+  }
+  let shot = 0;
+  function showShot(work: HTMLElement, n: number): void {
+    const count = work.querySelectorAll('.pl-scene').length;
+    if (!count) return;
+    shot = ((n % count) + count) % count;
+    o.every?.(Infinity);
+    o.picture?.(shot);
+  }
+  function go_(work: HTMLElement, b: HTMLElement): void {
+    const at = work.dataset.view!;
+    switch (b.dataset.go) {
+      case 'close':
+        return shut();
+      case 'play': {
+        const a = work.querySelector<HTMLAnchorElement>('.pl-view-play .pl-play');
+        view_(work, 'play');
+        if (a && o.routing) play(a);
+        return;
+      }
+      case 'main':
+        stopVideos();
+        o.every?.(6.5);
+        return view_(work, 'main', at);
+      case 'scenes':
+        o.every?.(6.5);
+        return view_(work, 'scenes', at === 'main' ? undefined : 'shot');
+      case 'credits':
+        return view_(work, 'credits');
+      case 'shot':
+        showShot(work, Number(b.dataset.picture));
+        return view_(work, 'shot', 'scenes');
+      case 'prev':
+        return showShot(work, shot - 1);
+      case 'next':
+        return showShot(work, shot + 1);
+    }
+  }
+  /** Arrow keys move the little arrows, Escape goes back a view. True when the key was the menu's. */
+  function discKey(e: KeyboardEvent): boolean {
+    const work = disc && shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
+    if (!work || e.altKey || e.metaKey || e.ctrlKey) return false;
+    const at = work.dataset.view!;
+    if ((e.key === 'Escape' || e.key === 'Backspace') && at !== 'main') {
+      e.preventDefault();
+      const back = work.querySelector<HTMLElement>(`.pl-view-${at} [data-go="${at === 'shot' ? 'scenes' : 'main'}"]`);
+      if (back) go_(work, back);
+      return true;
+    }
+    if (!e.key.startsWith('Arrow') || (e.target as Element).closest?.('video')) return false;
+    e.preventDefault();
+    if (at === 'shot' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      showShot(work, shot + (e.key === 'ArrowRight' ? 1 : -1));
+      return true;
+    }
+    const items = itemsOf(work);
+    if (items.length) choose(work, items[stepped(items.findIndex((b) => b.classList.contains('on')), e.key, items.length)], true);
+    return true;
+  }
+  const hoverItem = (e: Event) => {
+    const b = (e.target as Element).closest?.<HTMLElement>('.pl-item');
+    const work = b?.closest<HTMLElement>('.pl-discwork');
+    if (b && work) choose(work, b);
+  };
+  if (disc) for (const type of ['pointerover', 'focusin']) root.addEventListener(type, hoverItem);
+
+  /** Words on a live picture: arrow keys choose among the pictures of the open project. */
+  function stillKey(e: KeyboardEvent): boolean {
+    if (!onPicture || !shownRoute || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey) return false;
+    if ((e.target as Element).closest?.('input, textarea, select, video')) return false;
+    const thumbs = [...root.querySelectorAll<HTMLElement>('.pl-page.pl-on .pl-thumb')];
+    if (!thumbs.length) return false;
+    e.preventDefault();
+    const at = thumbs.findIndex((t) => t.getAttribute('aria-pressed') === 'true');
+    const n = stepped(at, e.key, thumbs.length);
+    o.picture?.(n);
+    picture(n);
+    return true;
+  }
+
+  /* ---- the big title and the name tag ---- */
+  function setText(el: HTMLElement, text: string): void {
+    if (el.getAttribute('data-text') === text) return;
+    el.setAttribute('data-text', text);
+    const parts = text.split(/\s+/);
+    // the page's own name, when short, stands one word to a line
+    if (el.classList.contains('pl-big-name') && parts.length <= 3) {
+      el.replaceChildren(
+        ...parts.map((word) => {
+          const s = doc.createElement('span');
+          s.textContent = word;
+          return s;
+        }),
+      );
+    } else el.textContent = text;
+  }
+
+  function placeTitle(info: LiveInfo): void {
+    if (!big) return;
+    const named = big.classList.contains('pl-big-name');
+    const work = works.length ? works[section % works.length] : null;
+    const text = named ? heading : (work?.querySelector('h2')?.textContent ?? heading);
+    big.hidden = false;
+    setText(big, text);
+    root.classList.toggle('pl-same', text.trim() === heading.trim());
+    const win = { width: root.clientWidth, height: root.clientHeight };
+    if (!win.width) return;
+    let top: number;
+    let box: ReturnType<typeof titleBox>;
+    if (named) {
+      const phone = win.width <= 700;
+      box = { left: 0, bottom: 0, width: win.width, maxSize: Math.round(win.width * (phone ? 0.25 : 0.134)), maxHeight: win.height * 0.9 };
+    } else {
+      const navBottom = nav ? nav.offsetTop + nav.offsetHeight : 0;
+      box = titleBox(info.box(section), win, navBottom);
+    }
+    const key = `${text}|${box.width}|${box.maxSize}|${Math.round(box.maxHeight / 8)}`;
+    if (key !== fitted) {
+      fitted = key;
+      let lo = 20;
+      let hi = box.maxSize;
+      big.style.width = 'max-content';
+      // a word is never broken to make the letters larger (only one too long at the smallest size)
+      big.style.overflowWrap = 'normal';
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2;
+        big.style.fontSize = `${mid}px`;
+        big.style.maxWidth = `${box.width}px`;
+        // (a title on a picture takes two lines at most)
+        if (big.scrollWidth <= box.width + 1 && big.offsetHeight <= (named ? box.maxHeight : Math.min(box.maxHeight, mid * 2))) lo = mid;
+        else hi = mid;
+      }
+      if (lo === 20) big.style.overflowWrap = '';
+      big.style.fontSize = `${Math.floor(lo)}px`;
+      big.style.width = `${box.width}px`;
+    }
+    const size = parseFloat(big.style.fontSize) || 0;
+    top = named ? (win.height - big.offsetHeight) / 2 : box.bottom - big.offsetHeight + size * 0.1;
+    big.style.transform = `translate(${box.left}px, ${Math.round(Math.max(named ? 0 : (nav?.offsetHeight ?? 0) + 8, top))}px)`;
+    // (and it leaves while the picture flies into a project)
+    big.style.opacity = String((info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
+  }
+
+  function placeTag(info: LiveInfo): void {
+    if (!tag) return;
+    const box = info.hover >= 0 && !shownRoute ? info.box(info.hover) : null;
+    const work = works[info.hover];
+    tag.hidden = !box || (!box.label && !work);
+    if (tag.hidden || !box) return;
+    const title = box.label ?? work?.querySelector('h2')?.textContent ?? '';
+    const [b, small] = [...tag.children] as HTMLElement[];
+    if (b.textContent !== title) {
+      b.textContent = title;
+      small.textContent = (work?.dataset.line ?? '').split('\n')[0];
+    }
+    const x = Math.min(Math.max(0, box.left), Math.max(0, root.clientWidth - tag.offsetWidth));
+    const y = Math.min(Math.max(0, box.top + box.height - tag.offsetHeight), Math.max(0, root.clientHeight - tag.offsetHeight));
+    tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  /* ---- into the video ---- */
+  /** Fly into the video of this project. False when it has none to fly into. */
+  function fly(n: number): boolean {
+    const work = works[n];
+    const a = work?.querySelector<HTMLAnchorElement>('.pl-play');
+    if (!a || !o.routing || !root.classList.contains('pl-fly')) return false;
+    const picture = work.querySelector<HTMLImageElement>('.pl-stills img');
+    const spot = seen?.box(n);
+    const side = Math.min(root.clientWidth, root.clientHeight) * 0.6;
+    const box = spot ? { x: spot.left, y: spot.top, w: spot.width, h: spot.height } : { x: (root.clientWidth - side) / 2, y: (root.clientHeight - side) / 2, w: side, h: side };
+    const youtube = a.dataset.youtube;
+    cinema?.close(true);
+    cinema = openCinema(root, {
+      title: work.querySelector('h2')?.textContent ?? '',
+      still: picture?.getAttribute('data-src') ?? picture?.getAttribute('src') ?? '',
+      box,
+      ...(youtube !== undefined ? (/^[A-Za-z0-9_-]{11}$/.test(youtube) ? { youtube } : {}) : { file: a.dataset.video }),
+      stop: 'Stop',
+      onStop: () => {
+        cinema?.close();
+        cinema = null;
+      },
+    });
+    return true;
+  }
+  const escapeCinema = (e: KeyboardEvent) => {
+    if (!cinema || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    cinema.close();
+    cinema = null;
+  };
+  view.addEventListener('keydown', escapeCinema, true);
+
+  /* ---- stills under the mouse ---- */
+  let trail: HTMLImageElement | null = null;
+  let trailOn = -1;
+  let trailAt = 0;
+  function showTrail(info: LiveInfo): void {
+    if (!root.classList.contains('pl-trailing')) return;
+    const n = shownRoute || cinema || !works.length || info.hover < 0 ? -1 : info.hover % works.length;
+    const stills = n >= 0 && works[n].querySelector('.pl-video, .pl-links a[target]') ? [...works[n].querySelectorAll<HTMLImageElement>('.pl-stills img')] : [];
+    const box = stills.length > 1 ? info.box(info.hover) : null;
+    if (!box) {
+      trail?.remove();
+      trail = null;
+      trailOn = -1;
+      return;
+    }
+    const now = view.performance.now();
+    if (trailOn !== n) {
+      trailOn = n;
+      trailAt = now;
+      // fetched as the mouse arrives, so they are there when they are due
+      for (const img of stills.slice(0, 9)) if (img.dataset.src) new view.Image().src = img.dataset.src;
+    }
+    const t = (now - trailAt) / 1000 - 0.15;
+    if (t <= 0) return;
+    const at = stills[(1 + Math.floor(Math.min(t, 1.2) * 6)) % stills.length];
+    const src = at.getAttribute('data-src') ?? at.getAttribute('src') ?? '';
+    if (!trail) {
+      trail = doc.createElement('img');
+      trail.className = 'pl-trail';
+      trail.alt = '';
+      root.append(trail);
+    }
+    if (trail.getAttribute('src') !== src) trail.src = src;
+    // as wide as the picture and in the still's own shape, round the same middle
+    const height = at.naturalWidth ? (box.width * at.naturalHeight) / at.naturalWidth : trail.naturalWidth ? (box.width * trail.naturalHeight) / trail.naturalWidth : box.height;
+    const h = Math.min(box.height, height);
+    Object.assign(trail.style, { left: `${box.left}px`, top: `${box.top + (box.height - h) / 2}px`, width: `${box.width}px`, height: `${h}px` });
+  }
+
+  function live(info: LiveInfo): void {
+    seen = info;
+    showTrail(info);
+    if (disc && info.open > 0.85) root.classList.add('pl-arrived');
+    placeTitle(info);
+    placeTag(info);
   }
 
   function picture(n: number): void {
@@ -381,6 +764,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       return;
     }
     if ((e.target as Element).closest?.('.pl-shut')) return shut();
+    const choice = (e.target as Element).closest?.<HTMLElement>('.pl-discwork button.pl-item');
+    if (choice) return go_(choice.closest<HTMLElement>('.pl-discwork')!, choice);
     const thumb = (e.target as Element).closest?.('.pl-thumb');
     if (thumb) {
       const n = Number(thumb.getAttribute('data-picture'));
@@ -392,8 +777,19 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.classList.contains('pl-play')) {
       e.preventDefault();
-      if (o.routing) play(a as HTMLAnchorElement);
+      const n = works.findIndex((p) => p.contains(a));
+      if (o.routing && !fly(n)) play(a as HTMLAnchorElement);
       return;
+    }
+    // Watch: the project opens behind, and the flight goes into its video
+    if (a === openLink && root.classList.contains('pl-fly')) {
+      const n = works.findIndex((p) => `#${p.dataset.route}` === a.getAttribute('href'));
+      if (n >= 0 && works[n].querySelector('.pl-play')) {
+        e.preventDefault();
+        go(works[n].dataset.route!);
+        fly(n);
+        return;
+      }
     }
     const href = a.getAttribute('href') ?? '';
     if (href.startsWith('#')) {
@@ -410,12 +806,15 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   };
   for (const type of ['wheel', 'touchmove', 'keydown'] as const) root.addEventListener(type, keep);
   const key = (e: KeyboardEvent) => {
-    if (turnPanel(e)) return;
+    if (turnPanel(e) || discKey(e) || stillKey(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
-    else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) go(current);
+    else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) {
+      e.preventDefault(); // or the key would also press whatever the opening page focuses
+      go(current);
+    }
   };
   const escape = (e: KeyboardEvent) => {
-    if (turnPanel(e)) return;
+    if (turnPanel(e) || discKey(e) || stillKey(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
   };
   root.addEventListener('keydown', escape);
@@ -429,15 +828,24 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
 
   return {
     frame,
+    live,
     open: go,
+    pick(item) {
+      const work = works[item];
+      if (work) go(work.dataset.route!);
+    },
     picture,
     destroy() {
       if (shownRoute) o.hold?.(false);
-      if (beside) o.project?.(null);
+      if (flying) o.project?.(null);
       view.clearTimeout(later);
+      for (const type of ['pointerover', 'focusin']) root.removeEventListener(type, hoverItem);
       sized?.disconnect();
       for (const type of inputs) view.removeEventListener(type, used);
       view.removeEventListener('keydown', key);
+      view.removeEventListener('keydown', escapeCinema, true);
+      cinema?.close(true);
+      lens?.destroy();
       view.removeEventListener('popstate', sync);
       view.removeEventListener('hashchange', sync);
       root.removeEventListener('click', click);
@@ -453,7 +861,9 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number };
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void };
+  input?: { open: number; speed: number; hover: number };
+  box?: LiveInfo['box'];
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -470,8 +880,14 @@ export function startPageUi(doc: Document = document): void {
   let held = false;
   let item: number | null = null;
   let shownPicture = 0;
+  let every: number | undefined;
   const ui = mountPageUi(root, {
     routing: true,
+    flies: true,
+    every: (seconds) => {
+      every = seconds;
+      if (run?.visitor) run.visitor.every = seconds;
+    },
     turn: (dir) => run?.turn?.(dir),
     project: (i) => {
       item = i;
@@ -490,13 +906,16 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
+      if (run?.visitor) run.visitor.onPick = ui.pick;
       if (item !== null) run?.visitor?.project(item);
+      if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
     if (run && run.state.position !== last) {
       last = run.state.position;
       ui.frame(last, run.sections, run.stepAt);
     }
+    if (run?.input && run.box) ui.live({ ...run.input, box: run.box });
     // a picture that never starts must not hide the words: back to the plain page
     if (!run && view.performance.now() - started > 15000) {
       ui.destroy();

@@ -4,7 +4,8 @@
  * overlay. Pure. All user text is escaped, links were checked in model.ts and only a parsed video id ever reaches YouTube.
  */
 import { inkOn } from '../../engine/lib/page-blocks';
-import { LIVE_LOOK_CSS } from './live-looks';
+import { LIVE_LOOK_CSS, titleFontCss } from './live-looks';
+import { discHtml } from './live-disc';
 import { EMPTY_MEDIA_TEXT, escapeHtml, linkHtml, type PageMedia } from './html';
 import { routeSlug, type Site, type SiteBlock, type SitePage, type SiteSection, type SiteSource } from './model';
 
@@ -22,6 +23,10 @@ export interface FontFile {
   italic?: boolean;
   /** For running text, not the titles. */
   body?: boolean;
+  /** For the bold name in the corner. */
+  name?: boolean;
+  /** A project's own title font: its place among them. */
+  title?: number;
 }
 
 const lines = (s: string) => escapeHtml(s).replace(/\r?\n/g, '<br>');
@@ -52,9 +57,9 @@ export function subRoutes(site: Site): string[] {
  * A picture of a page that is not open yet: page-ui.ts gives it its address when the page opens, so none is fetched before (a
  * browser's own lazy loading fetches the first ones at once). Without script the plain copy shows.
  */
-const later = (cls: string, src: string, alt: string): string => {
+const later = (cls: string, src: string, alt: string, plain = true): string => {
   const rest = `${cls ? ` class="${cls}"` : ''} alt="${alt}"`;
-  return `<img data-src="${src}"${rest}><noscript><img src="${src}"${rest} loading="lazy"></noscript>`;
+  return `<img data-src="${src}"${rest}>${plain ? `<noscript><img src="${src}"${rest} loading="lazy"></noscript>` : ''}`;
 };
 
 function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: string): string {
@@ -84,22 +89,29 @@ function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: st
   }
 }
 
-function videoHtml(s: SiteSection): string {
+/** The title fonts, each file once: a project's `n` in the class pl-tn. */
+export const titleFontIds = (page: SitePage): string[] => [...new Set(page.words.titleFonts ?? [])];
+
+function videoHtml(s: SiteSection, label = 'Play'): string {
   if (!s.video) return '';
   const href = s.video.kind === 'youtube' ? `https://www.youtube.com/watch?v=${s.video.id}` : s.video.src;
   const data = s.video.kind === 'youtube' ? `data-youtube="${escapeHtml(s.video.id)}"` : `data-video="${escapeHtml(s.video.src)}"`;
   const out = /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
-  return `<p class="pl-video"><a class="pl-word pl-play" ${data} href="${escapeHtml(href)}"${out}>Play</a></p>`;
+  return `<p class="pl-video"><a class="pl-word pl-play" ${data} href="${escapeHtml(href)}"${out}>${escapeHtml(label)}</a></p>`;
 }
 
 /** The class that carries a project's own colours (the rules are in the stylesheet: the page allows no style attributes). */
 const colored = (s: SiteSection, i: number): string => (s.color || s.ink ? ` pl-c${i}` : '');
 
-function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, beside: boolean): string {
-  const stills = (words.stills.get(s.slug) ?? [])
+function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, beside: boolean, onPicture?: string): string {
+  const thumbs = beside || onPicture !== undefined;
+  // on the picture a single still is the picture itself
+  const shown = onPicture !== undefined && (words.stills.get(s.slug)?.length ?? 0) < 2 ? [] : (words.stills.get(s.slug) ?? []);
+  const stills = shown
     .map((src, n) => {
-      const picture = later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`));
-      return beside ? `<button type="button" class="pl-thumb" data-picture="${n}" aria-pressed="${n === 0}">${picture}</button>` : `<figure>${picture}</figure>`;
+      // without script one picture of a project is enough (every copy makes the page longer to load)
+      const picture = later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`), n === 0);
+      return thumbs ? `<button type="button" class="pl-thumb" data-picture="${n}" aria-pressed="${n === 0}">${picture}</button>` : `<figure>${picture}</figure>`;
     })
     .join('');
   const turn = (to: SiteSection, label: string) => `<a class="pl-turn" data-turn href="#${escapeHtml(to.slug)}"><small>${label}</small><span>${escapeHtml(to.title)}</span></a>`;
@@ -107,15 +119,15 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const step = (by: number, label: string, mark: string) => `<a class="pl-word pl-step" data-turn data-dir="${by}" href="#${escapeHtml(other(by).slug)}" aria-label="${label}: ${escapeHtml(other(by).title)}">${mark}</a>`;
   // beside the picture the panel has its own bar at the top: close, previous, next
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
-  const next = !beside && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${turn(other(-1), 'Back')}${turn(other(1), 'Next')}</nav>` : '';
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${beside ? ' pl-thumbs' : ''}"${beside ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
+  const next = !beside && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s, onPicture || undefined)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
 function indexHtml(all: SiteSection[], words: LiveWords, after: string): string {
   const tiles = all
     .map((s, i) => {
       const src = words.stills.get(s.slug)?.[0];
-      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '') : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
+      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '', false) : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
     })
     .join('');
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
@@ -150,7 +162,9 @@ export function liveBody(site: Site, words: LiveWords): string {
   const foot = site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
   // pages left out of the menu are linked at the end of the index and of the other sub pages (About)
   const quiet = site.pages.slice(1).flatMap((p, i) => (p.unlisted && !p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
-  const extra = quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : '';
+  // with less on phones the corner links are also at the end of the index and the other sub pages, for phones only
+  const moved = root.words.less ? site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('') : '';
+  const extra = `${quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : ''}${moved ? `<p class="pl-links pl-onlyphone">${moved}</p>` : ''}`;
   const listed = site.pages.slice(1).some((p) => !p.unlisted);
   const subs = site.pages
     .slice(1)
@@ -177,14 +191,66 @@ export function liveBody(site: Site, words: LiveWords): string {
   const hint = w.hint ? `<p class="pl-hint" hidden>${escapeHtml(w.hint)}</p>` : '';
   // without an index or a listed sub page the quiet links would be nowhere
   const tail = all.length ? rest + extra : listed ? rest : rest + extra;
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words, !!w.beside)).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
+  const heading = root.blocks.find((b) => b.type === 'heading');
+  const big = w.bigTitle ? `<div class="pl-big pl-big-${w.bigTitle}" data-name="${escapeHtml(heading?.type === 'heading' ? heading.text.trim() : root.title)}" aria-hidden="true" hidden></div>` : '';
+  const tag = w.tag ? '<div class="pl-tag" aria-hidden="true" hidden><b></b><small></small></div>' : '';
+  const fonts = titleFontIds(root);
+  const project = (s: SiteSection, i: number): string =>
+    w.openAs === 'disc'
+      ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}`)
+      : projectHtml(s, i, all, words, !!w.beside, w.openAs === 'picture' ? (w.open ?? '') : undefined).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
 export const liveClasses = (page: SitePage): string => {
   const w = page.words;
-  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}`;
+  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}${w.liquid ? ' pl-liquid' : ''}${w.lens ? ' pl-lensed' : ''}${w.fly ? ' pl-fly' : ''}${w.trailer ? ' pl-trailing' : ''}${w.boldName ? ' pl-boldname' : ''}${w.less ? ' pl-less' : ''}`;
 };
+
+/** Rules of the extras a page asks for. */
+function moreCss(w: SitePage['words']): string {
+  let css = '';
+  if (w.liquid) css += `.pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a:hover, .pl-nav a:focus-visible) { color: transparent; background: var(--pl-chrome) 0 0 / 150px 150px; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1.2px #000; text-shadow: none; text-decoration: none; letter-spacing: -0.035em; transform-origin: 20% 70%; animation: pl-flow 5s linear infinite; transition: transform 0.2s cubic-bezier(0.3, 2, 0.4, 1); }
+.pl.pl-chromed :is(.pl-go, .pl-play):hover { animation-duration: 1.1s; transform: skewX(-9deg) scale(1.07, 1.12); }
+.pl.pl-chromed :is(.pl-go, .pl-play):active { transform: skewX(6deg) scale(0.96, 0.86); }
+.pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut) { font-style: normal; font-weight: 700; }
+.pl.pl-chromed :is(.pl-close, .pl-shut) { font-size: clamp(40px, 4cqi, 48px); }
+.pl.ui.pl-chromed.pl-open .pl-nav { right: calc(max(14px, 1.6cqi) + 140px); max-width: calc(100% - 164px); }
+@keyframes pl-flow { to { background-position: 150px 150px; } }
+@media (prefers-reduced-motion: reduce) { .pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a) { animation: none; transition: none; } }
+`;
+  if (w.lens) css += `.pl-lens { position: absolute; inset: 0; z-index: 8; width: 100%; height: 100%; pointer-events: none; }
+@media (pointer: fine) { .pl-lensed .pl-page img, .pl-lensed .pl-tile { cursor: none; } }
+`;
+  if (w.fly) css += `.pl-cinema { position: absolute; inset: 0; z-index: 10; overflow: hidden; touch-action: none; color: #f4f2ed; }
+.pl-cinema > canvas { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pl-cinema.pl-clear > canvas { z-index: 1; }
+.pl-hall { position: absolute; inset: 0; opacity: 0; }
+.pl-screen { position: absolute; z-index: 2; opacity: 0; background: #0c0b0a; }
+.pl-screen > * { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; }
+.pl-under { position: absolute; z-index: 4; left: 0; right: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 0 30px; opacity: 0; pointer-events: none; transition: opacity 0.4s 0.3s; }
+.pl-under.on { opacity: 1; pointer-events: auto; }
+.pl-under .pl-word { text-shadow: 0 0 6px #0f0d0c, 0 0 12px #0f0d0c; }
+.pl-closing .pl-under { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+`;
+  if (w.trailer) css += `.pl-trail { position: absolute; z-index: 1; object-fit: cover; pointer-events: none; }
+`;
+  if (w.boldName) css += `.pl-boldname .pl-me h1 { font-weight: 800; font-style: normal; ${w.nameFont ? 'font-family: PageName, var(--pl-font); ' : ''}}
+.pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 21px; line-height: 1.12; }
+@container (max-width: 700px) { .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 18px; } .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me { max-width: 40cqi; } }
+`;
+  css += `.pl-onlyphone { display: none; }
+`;
+  if (w.less) css += `@container (max-width: 700px) { .pl.ui.pl-less .pl-cap.pl-has-go p small, .pl.ui.pl-less .pl-foot { display: none; } .pl-less .pl-onlyphone { display: flex; margin-top: 28px; } }
+`;
+  return css;
+}
+
+/** Words over a picture that is dark at the moment. */
+const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
+.pl > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { transition: color 0.8s; }
+`;
 
 /** The colours of the projects that have their own. */
 function colorCss(site: Site): string {
@@ -231,7 +297,7 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
   if (w.hint) {
     css += `.pl.ui .pl-hint { z-index: 2; margin: 0; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 7cqh + 12px); white-space: nowrap; font-size: 14px; opacity: 0.75; pointer-events: none; transition: opacity 0.4s; }
 .pl.ui .pl-hint.pl-gone, .pl.ui.pl-open .pl-hint { opacity: 0; }
-@container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } }
+@container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } .pl.ui.pl-at-bottom-left .pl-cap p { max-width: 60cqi; } }
 `;
   }
   if (w.wordsAt === 'low') {
@@ -249,10 +315,10 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 .pl.ui.pl-at-low .pl-hint.pl-gone, .pl.ui.pl-at-low.pl-open .pl-hint { opacity: 0; }
 @container (max-width: 700px) {
   .pl.ui.pl-at-low .pl-hint { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 21cqh); font-size: 19px; }
-  .pl.ui.pl-at-low .pl-cap { left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.hasFoot ? 38 : 16}px) !important; max-width: none; }
+  .pl.ui.pl-at-low .pl-cap { right: 16px; left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.hasFoot ? 38 : 16}px) !important; max-width: none; }
   .pl-at-low .pl-cap h2 { font-size: max(15px, calc(26px * var(--pl-size) * ${w.titleSize ?? 1} / 0.9)); }
   .pl-at-low .pl-go { position: absolute; right: 0; bottom: 0; }
-  .pl-at-low .pl-cap p { max-width: 62cqi; }
+  .pl-at-low .pl-cap p { max-width: min(62cqi, calc(100% - 132px)); }
   .pl.ui.pl-at-low.pl-small .pl-me { max-width: 32cqi; }
   .pl.ui.pl-at-low.pl-small .pl-me h1 { font-size: 13px; line-height: 1.15; }
   .pl.ui.pl-at-low.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 4px); left: auto; right: 14px; max-width: 62cqi; justify-content: flex-end; }
@@ -278,12 +344,13 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 /** The settings of this page as CSS variables, plus its own fonts. */
 export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site): string {
   const has = { hasMore: !!site && sectionsOf(site).some((s) => s.line.includes('\n')), hasFoot: !!site && site.pages.some((p) => p.foot) };
-  const own = fonts.map((f) => `@font-face { font-family: ${f.body ? 'PageBody' : 'PageFont'}; ${f.italic ? 'font-style: italic; ' : ''}src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
-  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+  const own = fonts.map((f) => `@font-face { font-family: ${f.title !== undefined ? `PageTitle${f.title}` : f.body ? 'PageBody' : f.name ? 'PageName' : 'PageFont'}; ${f.italic ? 'font-style: italic; ' : ''}src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
+  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body && !f.name && f.title === undefined) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
-  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster].filter(Boolean).join('');
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}`;
+  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
+  const more = w.liquid || w.lens || w.fly || w.trailer || w.boldName || w.less ? moreCss(w) : '';
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */
@@ -312,6 +379,13 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl:not(.ui) { background: rgb(var(--pl-fog) / 0.82); padding: 24px 20px 60px; }
 .pl:not(.ui) .pl-page { max-width: 720px; margin: 56px auto 0; }
 .pl:not(.ui) .pl-nav, .pl:not(.ui) .pl-me { max-width: 720px; margin: 0 auto; }
+/* while the program is on its way the first picture stays clear of the long text; if it never comes, the text does */
+@media (scripting: enabled) {
+  .pl:not(.ui) { background: none; animation: pl-fog 0s 12s forwards; }
+  .pl:not(.ui) .pl-sheet { visibility: hidden; animation: pl-late 0s 12s forwards; }
+}
+@keyframes pl-late { to { visibility: visible; } }
+@keyframes pl-fog { to { background: rgb(var(--pl-fog) / 0.82); } }
 
 .pl-me h1 { font-size: calc(clamp(30px, 8.4cqi, 132px) * var(--pl-size)); line-height: 1.02; }
 .pl-me h1 span { display: inline-block; }
@@ -439,11 +513,28 @@ export interface LiveDocument {
   words: LiveWords;
   /** The first picture, a data URL (shown until the live one runs, and when it cannot). */
   still: string;
+  /** The same picture drawn upright, shown instead on a tall window. */
+  tall?: string;
   /** The graph, media list and shader file name for src/live/main.ts. */
   data: unknown;
   /** Scripts: `module` for the app's chunks, `classic` for one bundled file. */
   script: { src: string; module: boolean };
   preload?: readonly string[];
+}
+
+const TALL = '(orientation: portrait)';
+
+/** The first picture, the upright one on a tall window. */
+export function stillHtml(still: string, tall?: string): string {
+  const img = `<img alt="" src="${escapeHtml(still)}">`;
+  return tall ? `<picture><source media="${TALL}" srcset="${escapeHtml(tall)}">${img}</picture>` : img;
+}
+
+/** Ask for the right one at once, ahead of the program. */
+export function stillPreload(still: string, tall?: string): string {
+  if (!tall || still.startsWith('data:')) return '';
+  const link = (href: string, media: string) => `<link rel="preload" as="image" href="${escapeHtml(href)}" media="${media}" fetchpriority="high">\n`;
+  return link(tall, TALL) + link(still, '(orientation: landscape)');
 }
 
 export function liveDocument(d: LiveDocument): string {
@@ -460,17 +551,17 @@ export function liveDocument(d: LiveDocument): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>${escapeHtml(page.title)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}<link rel="stylesheet" href="style.css">
-<link rel="preload" href="shaders.json" as="fetch" crossorigin>
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${stillPreload(d.still, d.tall)}<link rel="stylesheet" href="style.css">
+<link rel="preload" href="shaders.json" as="fetch" crossorigin fetchpriority="low">
 ${preload}
 </head>
 <body>
-<div id="live"><img alt="" src="${escapeHtml(d.still)}"><canvas aria-hidden="true"></canvas></div>
+<div id="live">${stillHtml(d.still, d.tall)}<canvas aria-hidden="true"></canvas></div>
 <div class="${liveClasses(page)}" id="page">
 ${liveBody(d.site, d.words)}
 </div>
 <script type="application/json" id="live-data">${json}</script>
-<script ${d.script.module ? 'type="module"' : 'defer'} src="${escapeHtml(d.script.src)}"></script>
+<script ${d.script.module ? 'type="module"' : 'defer'} fetchpriority="low" src="${escapeHtml(d.script.src)}"></script>
 </body>
 </html>
 `;

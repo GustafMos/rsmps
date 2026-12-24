@@ -220,7 +220,42 @@ describe('a project beside the picture', () => {
   });
 });
 
+describe('Tap goes there', () => {
+  it('a tap on another section goes there, a tap on the current one opens it', () => {
+    const a = make({ autoFall: 0, step: true, visit: true });
+    let picked = -1;
+    a.v.hit = () => 2;
+    a.v.onPick = (i) => (picked = i);
+    const tap = () => {
+      a.fire('pointerdown', { clientX: 500, clientY: 500 });
+      a.fire('pointerup', { clientX: 500, clientY: 500, timeStamp: 80 });
+      a.fire('click');
+    };
+    tap();
+    expect(picked).toBe(-1);
+    expect((a.run(2).position + 8) % 4).toBeCloseTo(2.5, 2);
+    tap();
+    expect(picked).toBe(2);
+  });
+});
+
 describe('falling with momentum', () => {
+  it('Hold to go on: a held hand drives, a stroke up or down does not, and it coasts on release', () => {
+    const a = make({ autoFall: 0, momentum: true, hold: 0.2 });
+    a.fire('pointerdown', { clientX: 500, clientY: 500 });
+    const held = a.run(2).position;
+    expect(held).toBeGreaterThan(0.2);
+    a.fire('pointerup', { clientX: 500, clientY: 500, timeStamp: 2000 });
+    expect(a.run(1).position).toBeGreaterThan(held);
+    const b = make({ autoFall: 0, momentum: true, hold: 0.2 });
+    b.fire('pointerdown', { clientX: 500, clientY: 500 });
+    b.fire('pointermove', { clientX: 500, clientY: 560 });
+    const at = b.out.position;
+    b.run(0.05);
+    expect(b.run(2).position).toBeCloseTo(b.out.position, 6);
+    expect(b.out.position).toBeLessThan(at + 0.01);
+  });
+
   it('creeps evenly with no rest', () => {
     const a = make({ autoFall: 0.036, rest: 0 });
     a.run(20);
@@ -256,5 +291,121 @@ describe('falling with momentum', () => {
     b.fire('pointerdown', { clientX: 500, clientY: 400, pointerId: 2 });
     b.fire('pointermove', { clientX: 600, clientY: 400, pointerId: 2 });
     expect(b.run(1 / 60).position).toBeGreaterThan(0.5);
+  });
+});
+
+describe('things in the picture', () => {
+  const things = () => {
+    const a = make({ autoFall: 0 });
+    const picked: number[] = [];
+    a.v.hit = (x) => (x < 500 ? 2 : -1);
+    a.v.onPick = (i) => picked.push(i);
+    return { ...a, picked };
+  };
+
+  it('a tap on one opens it and does not move the page', () => {
+    const a = things();
+    a.fire('pointerdown', { clientX: 100, clientY: 100 });
+    a.fire('pointerup', { clientX: 100, clientY: 100, timeStamp: 100 });
+    a.fire('click');
+    expect(a.picked).toEqual([2]);
+    expect(a.run(2).position).toBeCloseTo(0, 3);
+  });
+
+  it('a drag over one opens nothing', () => {
+    const a = things();
+    a.fire('pointerdown', { clientX: 100, clientY: 700 });
+    a.fire('pointermove', { clientX: 100, clientY: 300 });
+    a.fire('pointerup', { clientX: 100, clientY: 300, timeStamp: 100 });
+    a.fire('click');
+    expect(a.picked).toEqual([]);
+  });
+
+  it('a mouse hovers it, a finger does not', () => {
+    const a = things();
+    expect(a.run(0.1).hover).toBe(-1);
+    a.fire('pointermove', { clientX: 100, clientY: 100, pointerType: 'mouse' });
+    expect(a.run(0.1).hover).toBe(2);
+    a.fire('pointermove', { clientX: 900, clientY: 100, pointerType: 'mouse' });
+    expect(a.run(0.1).hover).toBe(-1);
+    a.fire('pointermove', { clientX: 100, clientY: 100, pointerType: 'touch' });
+    expect(a.run(0.1).hover).toBe(-1);
+  });
+});
+
+describe('snap to section', () => {
+  const snapping = () => make({ autoFall: 0, momentum: true, snap: true, restAt: 0 });
+
+  it('a few wheel notches carry over several sections and come to rest on a whole one', () => {
+    const a = snapping();
+    for (let i = 0; i < 6; i++) a.fire('wheel', { deltaY: 100 });
+    const end = a.run(4);
+    expect(end.position).toBeGreaterThanOrEqual(3);
+    expect(end.position).toBeCloseTo(Math.round(end.position), 6);
+    expect(end.speed).toBe(0);
+  });
+
+  it('a key goes one on, a small drag falls back', () => {
+    const a = snapping();
+    a.fire('keydown', { key: 'ArrowDown' });
+    expect(a.run(3).position).toBeCloseTo(1, 4);
+    a.fire('pointerdown', { clientX: 500, clientY: 400 });
+    a.fire('pointermove', { clientX: 500, clientY: 370 });
+    a.fire('pointerup', { clientX: 500, clientY: 370, timeStamp: 600 });
+    expect(a.run(3).position).toBeCloseTo(1, 4);
+  });
+});
+
+it('a page that stays put does not move when a project opens', () => {
+  const a = make({ autoFall: 0, stay: true });
+  a.v.project(2);
+  const out = a.run(2);
+  expect(out.position).toBeCloseTo(0, 3);
+  expect(out.open).toBeGreaterThan(0.9);
+  expect(out.openItem).toBe(2);
+});
+
+describe('a phone', () => {
+  const finger = (x: number, y: number) => ({ clientX: x, clientY: y, pointerType: 'touch', pointerId: 1 });
+
+  it('stays centred while a thumb scrolls at either edge, and after it lifts', () => {
+    for (const x of [900, 180]) {
+      const a = make({ autoFall: 0, momentum: true });
+      a.fire('pointerdown', finger(x, 600));
+      let tilt = 0;
+      for (let i = 1; i <= 8; i++) {
+        a.fire('pointermove', finger(x + i, 600 - i * 50));
+        tilt = Math.max(tilt, Math.abs(a.run(1 / 60).pointerX), Math.abs(a.out.pointerY));
+      }
+      a.fire('pointerup', { ...finger(x, 200), timeStamp: 150 });
+      expect(tilt).toBe(0);
+      a.run(3);
+      expect(a.out.position).toBeGreaterThan(0.3);
+      expect([a.out.pointerX, a.out.pointerY]).toEqual([0, 0]);
+      // the trail stays where the finger was
+      expect(a.out.fingerX).toBeCloseTo(((x + 8) / 1000) * 2 - 1, 1);
+    }
+  });
+
+  it('a finger that rests or strokes sideways points, and lets go back to the middle', () => {
+    const a = make({ autoFall: 0 });
+    a.fire('pointerdown', finger(900, 400));
+    expect(a.run(1).pointerX).toBeGreaterThan(0.5);
+    a.fire('pointerup', { ...finger(900, 400), timeStamp: 1000 });
+    expect(Math.abs(a.run(5).pointerX)).toBeLessThan(0.01);
+  });
+
+  it('tilting looks around, and however the phone is held it settles in the middle', () => {
+    const a = make({ autoFall: 0 });
+    const tilt = (gamma: number, beta: number, at: number) => a.fire('deviceorientation', { gamma, beta, timeStamp: at });
+    tilt(0, 80, 0);
+    expect(a.run(2).pointerY).toBe(0);
+    tilt(15, 80, 16);
+    expect(a.run(1).pointerX).toBeGreaterThan(0.3);
+    for (let t = 1; t < 600; t++) {
+      tilt(15, 80, 16 + t * 16);
+      a.run(1 / 60);
+    }
+    expect(Math.abs(a.out.pointerX)).toBeLessThan(0.02);
   });
 });

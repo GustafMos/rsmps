@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (347)
+## Nodes that make picture (353)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -134,11 +134,15 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Coating](../nodes/coating.md)
+- [Disc Gallery](../nodes/disc-gallery.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
+- [Endless Road](../nodes/endless-road.md)
 - [Flag](../nodes/flag.md)
+- [Flower Net](../nodes/flower-net.md)
 - [Footprints](../nodes/footprints.md)
 - [Fractal](../nodes/fractal.md)
+- [Free Fall](../nodes/free-fall.md)
 - [Gradient](../nodes/gradient.md)
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)
@@ -155,6 +159,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)
 - [Decal](../nodes/picture-on-surface.md)
+- [Pop-up Book](../nodes/popup-book.md)
 - [Projector Camera](../nodes/projector-camera.md)
 - [Race Track](../nodes/race-track.md)
 - [Ragdoll](../nodes/ragdoll.md)
@@ -177,6 +182,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Texture Wave](../nodes/texture-wave.md)
 - [Texture Weave](../nodes/texture-weave.md)
 - [Draw Track](../nodes/track-view.md)
+- [TV Wall](../nodes/tv-wall.md)
 - [Voronoi](../nodes/voronoi.md)
 - [Wear Mask](../nodes/wear-mask.md)
 - [Camera In](../nodes/camera-in.md)
@@ -364,7 +370,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (307)
+## Nodes that take picture (309)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -482,11 +488,13 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Inflated Text](../nodes/chrome-text.md)
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
+- [Disc Gallery](../nodes/disc-gallery.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)
 - [Footprints](../nodes/footprints.md)
 - [Fractal](../nodes/fractal.md)
+- [Free Fall](../nodes/free-fall.md)
 - [Gradient](../nodes/gradient.md)
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)

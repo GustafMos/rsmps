@@ -2,6 +2,8 @@
 import { build } from './templates-build';
 import { lookParams, LOOKS } from '../engine/lib/rooms/looks';
 import { REST_THEN_TURN } from '../engine/lib/turn-setup';
+import { DEMO_TEXT as SPREADS_TEXT, parseSpreads } from '../engine/lib/popup-book/spreads';
+import { DEMO_TEXT } from '../engine/lib/flower-net/graph';
 import type { GraphDoc } from '../engine/types';
 
 const smoothCurve = (keys: [number, number][]) => ({ keys: keys.map(([t, v]) => ({ t, v, interp: 'smooth' })) });
@@ -140,6 +142,29 @@ export function twoFacesGraph(): GraphDoc {
   };
 }
 
+const RIVER_PROJECTS = ['Paper Lanterns', 'Slow Tide', 'Night Market', 'Salt and Wire', 'The Long Stair', 'Quiet Engines', 'Amber Road', 'Glass Orchard', 'North Window'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 4)}`, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+
+/** "Picture river": many pictures flow past on a web page; a wheel or swipe throws them on, a click opens one. */
+export function pictureRiverGraph(): GraphDoc {
+  const count = RIVER_PROJECTS.length;
+  const g = build(
+    'Picture river',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, advOut: true } },
+      { id: 'river', type: 'disc-gallery', label: 'Your pictures', params: { openAt: [0.72, 0.5], openSize: [0.5, 0.76], tallAt: [0.5, 0.235], tallSize: [0.92, 0.4] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', projects: 'beside', opening: 'corner', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: RIVER_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.position>river.position', 'page.speed>river.speed', 'page.pointerX>river.pointerX', 'page.pointerY>river.pointerY', 'page.hover>river.hover', 'page.open>river.open', 'page.openItem>river.openItem', 'river>site.media1', 'river>out'],
+    { duration: 18, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the pictures flow past.  2 Add your own to Your pictures, set Sections on Scroll and pointer to how many, and write their names in the Page panel.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
 /** "Endless rooms": scroll a web page and fly from one made-up room into the screen of the next. */
 export function endlessRoomsGraph(): GraphDoc {
   const room = (id: string, at: [number, number], look: number) => ({ id, type: 'room-set', at, label: LOOKS[look].label, params: lookParams(LOOKS[look]) });
@@ -161,5 +186,120 @@ export function endlessRoomsGraph(): GraphDoc {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
     frames: [{ id: 'steps', label: '1 Press play: you fly from room to room.  2 Pick another look or change a room.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+const WALL_WORDS = ['Night shift', 'Low tide', 'Paper moon', 'Static', 'Glass city', 'Slow train', 'Orchard', 'Signal', 'Last reel'];
+
+/** "TV wall": a pile of old televisions as a website; point at one and it glows, click it and you fly into its picture. */
+export function tvWallGraph(): GraphDoc {
+  const items = WALL_WORDS.map((title) => ({ title, line: 'Made-up project', text: 'A few words about this one.', links: [], video: '', still: 0 }));
+  const g = build(
+    'TV wall',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: WALL_WORDS.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { names: WALL_WORDS.join('\n'), shade: 'all' } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', opening: 'none', wordsAt: 'none', hint: 'Pick a set', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.drag>wall.turn', 'page.position>wall.position', 'page.pointerX>wall.pointerX', 'page.pointerY>wall.pointerY', 'page.hover>wall.hover', 'page.open>wall.open', 'page.openItem>wall.openItem', 'page.picture>wall.picture', 'wall>out', 'wall>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
+  };
+}
+
+const ROAD_PROJECTS = ['Night ferry', 'Salt flats', 'Glass orchard', 'Low tide', 'Signal fire', 'Quiet engines'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 3)}`, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+
+/** "Road trip": a web page that drives past your pictures on billboards; scroll to drive, click one to pull over. */
+export function roadTripGraph(): GraphDoc {
+  const count = ROAD_PROJECTS.length;
+  const g = build(
+    'Road trip',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, hold: 0.12, advOut: true } },
+      { id: 'road', type: 'endless-road', label: 'Your pictures', params: { drive: false, names: ROAD_PROJECTS.map((p) => `${p.title}|${p.line}`).join('\n') } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: ROAD_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.position>road.position', 'page.speed>road.speed', 'page.pointerX>road.steer', 'page.hover>road.hover', 'page.open>road.open', 'page.openItem>road.openItem', 'page.picture>road.picture', 'road>site.media1', 'road>out'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the car drives past the billboards.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+const FALL_PROJECTS = ROAD_PROJECTS.map((p) => ({ ...p }));
+
+/** "Free fall": a web page where a figure falls past your pictures; scroll to fall, click one to face it. */
+export function freeFallGraph(): GraphDoc {
+  const count = FALL_PROJECTS.length;
+  const g = build(
+    'Free fall',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, advOut: true } },
+      { id: 'fall', type: 'free-fall', label: 'Your pictures', params: { drive: false, names: FALL_PROJECTS.map((p) => p.title).join('\n') } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: FALL_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.press>fall.kick', 'page.position>fall.position', 'page.speed>fall.speed', 'page.pointerX>fall.steer', 'page.hover>fall.hover', 'page.open>fall.open', 'page.openItem>fall.openItem', 'page.picture>fall.picture', 'fall>site.media1', 'fall>out'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the figure falls past the pictures.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+const BOOK_SPREADS = parseSpreads(SPREADS_TEXT);
+
+/** "Pop-up book": a real book on a table, one spread of standing paper for each project; scroll or swipe turns the page. */
+export function popupBookGraph(): GraphDoc {
+  const items = BOOK_SPREADS.map((s) => ({ title: s.title, line: s.by, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+  const g = build(
+    'Pop-up book',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'book', type: 'popup-book', at: [360, 0], label: 'Your projects', params: { spreads: SPREADS_TEXT, startPage: 1 } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', opening: 'corner', halo: 0, wordsAt: 'low', arrows: true, arrowsAt: 'sides', openText: 'Open', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.position>book.position', 'page.pointerX>book.pointerX', 'page.pointerY>book.pointerY', 'page.hover>book.hover', 'page.open>book.open', 'page.openItem>book.openItem', 'book>out', 'book>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the pages turn.  2 Write your own in Spreads on Your projects and add their pictures.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+const NET_PROJECTS = DEMO_TEXT.split('\n').map((l) => l.split('|').map((v) => v.trim()));
+
+/** "Flower net": projects as glass buds tied by cords, one open as a flower; scroll or swipe for the next. */
+export function flowerNetGraph(): GraphDoc {
+  const items = NET_PROJECTS.map(([title, tags]) => ({ title, line: tags, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+  const g = build(
+    'Flower net',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'net', type: 'flower-net', at: [360, 0], label: 'Your projects', params: { projects: DEMO_TEXT } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, hint: 'Tap a bud', openText: 'Open', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.position>net.position', 'page.pointerX>net.pointerX', 'page.pointerY>net.pointerY', 'page.hover>net.hover', 'page.open>net.open', 'page.openItem>net.openItem', 'net>out', 'net>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: one flower after another opens.  2 Write your own in Projects on Your projects and add their pictures.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }

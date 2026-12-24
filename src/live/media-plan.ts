@@ -15,6 +15,8 @@ export interface MediaList {
   rooms?: { id: string; side: number }[][];
   /** The longest side the node asks for, when it is not that of the picture. */
   side?: number;
+  /** Only the one asked for last is fetched in full (a TV Wall: small pictures on all sets, the large one of the set you open). */
+  openOnly?: boolean;
   /** 'section' = the number follows the page's section; a number = fixed; null = some other wire (take what was last asked). */
   index: 'section' | number | null;
 }
@@ -37,7 +39,23 @@ export function mediaLists(graph: GraphDoc): MediaList[] {
         index,
       };
     });
-  return [...picks, ...roomLists(graph)];
+  return [...picks, ...roomLists(graph), ...wallLists(graph), ...netLists(graph)];
+}
+
+/** The longest side a TV Wall asks of the set you open (TV_SIDES.large). */
+const WALL_SIDE = 1280;
+
+function wallLists(graph: GraphDoc): MediaList[] {
+  return graph.nodes
+    .filter((n) => n.type === 'tv-wall' && Array.isArray(n.params.pictures) && (n.params.pictures as string[]).length > 0)
+    .map((n) => ({ node: n.id, assets: n.params.pictures as string[], fullRes: false, depth: false, side: WALL_SIDE, openOnly: true, index: null }));
+}
+
+/** A Flower Net shows small pictures everywhere and only the open project's face in full. */
+function netLists(graph: GraphDoc): MediaList[] {
+  return graph.nodes
+    .filter((n) => n.type === 'flower-net' && Array.isArray(n.params.pictures) && (n.params.pictures as string[]).length > 0)
+    .map((n) => ({ node: n.id, assets: n.params.pictures as string[], fullRes: false, depth: false, side: 1600, openOnly: true, index: null }));
 }
 
 /** What each room wired into a Nested Rooms node shows, in wire order: wall pictures, figures and the face, with the sizes asked. Pure. */
@@ -80,8 +98,9 @@ export function preloadPlan(lists: MediaList[], section: number, speed: number, 
   const steps = speed < -0.05 ? [0, -1, 1, -2] : [0, 1, 2];
   for (const step of steps.filter((s) => Math.abs(s) <= reach)) {
     for (const list of lists) {
+      if (list.openOnly && step !== 0) continue;
       const n = list.rooms?.length ?? list.assets.length;
-      const at = list.index === 'section' ? section : (list.index ?? asked(list));
+      const at = list.openOnly ? asked(list) : list.index === 'section' ? section : (list.index ?? asked(list));
       const i = wrap(at + step, n);
       const items = list.rooms ? list.rooms[i].map((a) => ({ id: a.id, list: { ...list, side: a.side } })) : [{ id: list.assets[i], list }];
       for (const item of items) {

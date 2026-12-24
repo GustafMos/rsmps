@@ -21,6 +21,8 @@ export function shaderKey(
     k && Object.keys(k).length
       ? JSON.stringify(Object.keys(k).sort().map((n) => [n, k[n]]))
       : '';
-  const part = (s: { code: string; entry: string; constants?: Record<string, number> }) => `${hashText(s.code)}.${s.entry}${c(s.constants)}`;
+  // without comment lines, indentation and empty lines: the page's program carries its shader text packed (scripts/live-slim.mjs)
+  const bare = (code: string) => code.replace(/^[ \t]*\/\/.*$/gm, '').replace(/\n\s+/g, '\n');
+  const part = (s: { code: string; entry: string; constants?: Record<string, number> }) => `${hashText(bare(s.code))}.${s.entry}${c(s.constants)}`;
   return fragment ? `${part(vertex)}+${part(fragment)}` : part(vertex);
 }

@@ -5,8 +5,9 @@
  */
 import './gpu-constants';
 import { Registry } from '../engine/define';
+import { unpackMedia } from './media';
 import { startLive, type LiveData } from './runtime';
-import type { ShaderBook } from './shader-book';
+import { unpackBook, type PackedBook } from './shader-book';
 
 export async function boot(modules: Record<string, unknown>[]): Promise<void> {
   const root = document.getElementById('live');
@@ -15,11 +16,12 @@ export async function boot(modules: Record<string, unknown>[]): Promise<void> {
   if (!root || !canvas || !source) return;
   try {
     const data = JSON.parse(source.textContent!) as LiveData & { shaders: string };
+    data.media = data.media.map(unpackMedia);
     const registry = new Registry();
     for (const m of modules) registry.registerModule(m);
     const response = await fetch(data.shaders);
     if (!response.ok) throw new Error(`shaders: ${response.status}`);
-    const book = (await response.json()) as ShaderBook;
+    const book = unpackBook((await response.json()) as PackedBook);
     const run = await startLive(
       canvas,
       data,

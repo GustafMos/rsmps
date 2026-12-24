@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { endlessRoomsGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { freeFallGraph, roadTripGraph, flowerNetGraph, popupBookGraph, endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2483,6 +2483,33 @@ export const TEMPLATES: Template[] = [
     graph: twoFacesGraph(),
   },
   {
+    id: 'picture-river',
+    title: 'Picture river',
+    group: 'Web pages',
+    description: 'A website where all your pictures flow past like a river: fast, they melt into colour; a click opens one. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'disc-gallery', 'page', 'image-out'],
+    graph: pictureRiverGraph(),
+  },
+  {
+    id: 'flower-net',
+    title: 'Flower net',
+    group: 'Web pages',
+    description: 'A website where your projects are glass buds on striped cords and one opens as a flower of pictures. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'flower-net', 'page', 'image-out'],
+    graph: flowerNetGraph(),
+  },
+  {
+    id: 'popup-book',
+    title: 'Pop-up book',
+    group: 'Web pages',
+    description: 'A website where your projects stand up out of the pages of a real book, and a scroll turns the page. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'popup-book', 'page', 'image-out'],
+    graph: popupBookGraph(),
+  },
+  {
     id: 'endless-rooms',
     title: 'Endless rooms',
     group: 'Web pages',
@@ -2490,6 +2517,33 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'room-set', 'nested-rooms', 'page', 'image-out'],
     graph: endlessRoomsGraph(),
+  },
+  {
+    id: 'tv-wall',
+    title: 'TV wall',
+    group: 'Web pages',
+    description: 'A website as a pile of old televisions: point at one and it glows, click it and you fly into its picture. Add your pictures and press Export website.',
+    view: 'page',
+    requires: ['page-input', 'tv-wall', 'page', 'image-out'],
+    graph: tvWallGraph(),
+  },
+  {
+    id: 'road-trip',
+    title: 'Road trip',
+    group: 'Web pages',
+    description: 'A website that drives down an endless road past your pictures on billboards; scroll to drive, click one to pull over. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'endless-road', 'page', 'image-out'],
+    graph: roadTripGraph(),
+  },
+  {
+    id: 'free-fall',
+    title: 'Free fall',
+    group: 'Web pages',
+    description: 'A website where a figure falls through the sky past your pictures; scroll to fall, click one to face it. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'free-fall', 'page', 'image-out'],
+    graph: freeFallGraph(),
   },
   {
     id: 'chrome-words-page',

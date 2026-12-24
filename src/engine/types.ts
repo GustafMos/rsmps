@@ -17,6 +17,13 @@ import type { WaveParams } from './lib/water';
 
 export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room';
 
+/** A clickable thing in a picture: which item it is, and its corners (x,y four times, 0..1 of the picture, top left origin). */
+export interface Spot {
+  item: number;
+  label?: string;
+  quad: number[];
+}
+
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
  * `unit` = how many texels one "unit pixel" covers in this image; the kernel
@@ -39,6 +46,11 @@ export interface ImageValue {
    * (gpu.alloc / gpu.pass) and are kept alive with the picture. See src/engine/lib/layers.ts.
    */
   layers?: Partial<Record<LayerName, ImageLayer>>;
+  /**
+   * Things in the picture that can be clicked on a live page, later ones on top. Plain data; travels on like `layers` through
+   * nodes that keep the frame, and is dropped by nodes that move pixels.
+   */
+  spots?: Spot[];
   /** Only on the Projector Camera's hidden `picks` output: what a viewer overlay needs to draw and pick the model on the processor. */
   projector?: ProjectorPicks;
   /** Only on the Mesh Warp 3D's hidden `handles` output: what a viewer overlay needs to draw and drag the cage points. */

@@ -39,7 +39,23 @@ export interface WordStyle {
   /** Asset ids of the font files (only with font = 'file'). */
   fontFiles: string[];
   textSize: number;
-  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low' | 'front';
+  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low' | 'front' | 'none';
+  /** A project opens with its words on the live picture, or as a disc menu. */
+  openAs?: 'picture' | 'disc';
+  /** The disc menu's words: play, scenes, credits, next, close, back. */
+  menu?: string[];
+  /** Asset ids of the title fonts, one per project. */
+  titleFonts?: string[];
+  /** A very large name over the picture: the page's, or the one of the project in the middle. */
+  bigTitle?: 'name' | 'picture';
+  /** A name label on the thing under the mouse. */
+  tag?: boolean;
+  /** No opening words in the corner. */
+  noName?: boolean;
+  /** The low caption stands in the middle. */
+  middle?: boolean;
+  /** The halo is a tight shadow round the letters, not a cloud. */
+  tight?: boolean;
   /** A project opens as a panel beside the picture, which stays live. */
   beside?: boolean;
   /** Buttons look like the keys of an old set. */
@@ -62,6 +78,18 @@ export interface WordStyle {
   hint?: string;
   /** Previous and next are unseen areas at the left and right of the picture, not buttons in the corner. */
   sides?: boolean;
+  /** The part of every section (from, to) in which the words over the picture are light on dark. */
+  light?: [number, number];
+  /** Button words filled with moving chrome, a lens over pictures, a flight into videos, stills on hover. */
+  liquid?: boolean;
+  lens?: boolean;
+  fly?: boolean;
+  trailer?: boolean;
+  /** A large bold name in the corner; less on a phone. */
+  boldName?: boolean;
+  less?: boolean;
+  /** Asset ids of the bold name's own font. */
+  nameFont?: string[];
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
@@ -93,6 +121,8 @@ const MAX_PAGES = 40;
 const MAX_BUTTON = 24;
 const MAX_HINT = 80;
 
+export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back'];
+
 const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
 
 /** Settings of the live words that are only there when they differ from their default. */
@@ -103,15 +133,30 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   const lineSize = size(p.lineSize, 0.6, 1.6);
   const open = words(p.openText, MAX_BUTTON);
   const hint = words(p.hint, MAX_HINT);
+  const given = words(p.menuWords, 200).split(',').map((s) => s.trim().slice(0, MAX_BUTTON));
+  const titleFonts = Array.isArray(p.titleFonts) ? p.titleFonts.filter((x): x is string => typeof x === 'string').slice(0, 60) : [];
   return {
     ...(p.projects === 'beside' ? { beside: true } : {}),
+    ...(p.projects === 'on' ? { openAs: 'picture' as const } : {}),
+    ...(p.projects === 'disc' ? { openAs: 'disc' as const, menu: MENU_WORDS.map((w, i) => given[i] || w) } : {}),
+    ...(p.projects === 'disc' && titleFonts.length ? { titleFonts } : {}),
+    ...(p.bigTitle === 'name' || p.bigTitle === 'picture' ? { bigTitle: p.bigTitle } : {}),
+    ...(p.nameTag === true ? { tag: true } : {}),
+    ...(p.haloShape === 'letters' ? { tight: true } : {}),
     ...(p.buttons === 'keys' ? { keys: true } : {}),
     ...(p.indexLook === 'wall' ? { wall: true } : {}),
+    ...(Number(p.lightTo) > Number(p.lightFrom ?? 0) ? { light: [Number(p.lightFrom) || 0, Number(p.lightTo)] as [number, number] } : {}),
     ...(titleSize !== 1 ? { titleSize } : {}),
     ...(lineSize !== 1 ? { lineSize } : {}),
     ...(p.arrows === true ? { arrows: true } : {}),
     ...(p.arrows === true && p.arrowsAt === 'sides' ? { sides: true } : {}),
     ...(p.bodyFont === 'sans' || p.bodyFont === 'serif' || p.bodyFont === 'file' ? { body: { font: p.bodyFont, files: p.bodyFont === 'file' ? fontIds(p.bodyFile) : [] } } : {}),
+    ...(p.wordFill === 'liquid' ? { liquid: true } : {}),
+    ...(p.lens === true ? { lens: true } : {}),
+    ...(p.flyIn === true ? { fly: true } : {}),
+    ...(p.trailer === true ? { trailer: true } : {}),
+    ...(p.boldName === true ? { boldName: true, ...(fontIds(p.nameFont).length ? { nameFont: fontIds(p.nameFont) } : {}) } : {}),
+    ...(p.lessOnPhone === true ? { less: true } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
   };
@@ -191,9 +236,11 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       font: p.font === 'sans' || p.font === 'file' ? p.font : 'serif',
       fontFiles: p.font === 'file' ? fontIds(p.fontFile) : [],
       textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
-      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' ? p.wordsAt : 'bottom-left',
+      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' || p.wordsAt === 'none' ? p.wordsAt : p.wordsAt === 'low-centre' ? 'low' : 'bottom-left',
+      ...(p.wordsAt === 'low-centre' ? { middle: true } : {}),
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
-      ...(p.opening === 'corner' ? { corner: true } : {}),
+      ...(p.opening === 'corner' || p.opening === 'none' ? { corner: true } : {}),
+      ...(p.opening === 'none' ? { noName: true } : {}),
       ...(p.opening === 'top' ? { top: true } : {}),
       ...liveExtras(p),
     },

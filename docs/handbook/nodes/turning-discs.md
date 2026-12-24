@@ -33,6 +33,11 @@ Two pictures in one cloud of soft discs. Seen from the front it is the first pic
 - **Fly in** _(advanced)_: Flies into the cloud until the discs are huge and soft. Starts at 0. Goes from 0 to 1.
 - **Tall: size** _(advanced)_: Picture size on a tall screen (a phone). 0 = as Picture size. Starts at 0.92. Goes from 0 to 1.2.
 - **Tall: position** _(advanced)_: Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from 0 to 1.
+- **Scroll speed**: Wire Page Input Scroll speed: when the page is thrown fast, the discs stretch into flat streaks. 0 = still. Starts at 0. Goes from -100 to 100.
+- **Streaks** _(advanced)_: How long the streaks get at speed. Starts at 1. Goes from 0 to 2.
+- **Leave when fast** _(advanced)_: The cloud shrinks away while the page is thrown: for small side pictures. A switch, off to start with.
+- **Flat discs** _(advanced)_: 0 = shaded like beads, 1 = plain flat colour. Starts at 0. Goes from 0 to 1.
+- **Opens project** _(advanced)_: Makes the picture clickable on a live page: wire Page Input Section. -1 = not clickable. Starts at -1. Goes from -1 to 9999, whole numbers only.
 - **Tilt**: Shows Pointer X and Pointer Y, which turn the cloud a little. A switch, off to start with.
 
 ## Wires in

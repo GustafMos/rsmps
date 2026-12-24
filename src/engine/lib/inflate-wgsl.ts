@@ -3,10 +3,14 @@
  * mirrored in a made-up studio hung with rings of stills, colour panels, softboxes, a black horizon and black flags.
  */
 
-/** The stills: 8 cells of 16:9, one under the other, with smaller copies side by side (the reflection blur). */
+/** The stills: 8 cells of 16:9 (16 when more than 8 pictures are wired), one under the other, with smaller copies side by side. */
 export const STILL_W = 384;
 export const STILL_H = 216;
 export const STILLS = 8;
+export const MAX_STILLS = 16;
+
+/** Cells of the stills atlas for this many wired pictures: 8, or 16 when there are more. Pure. */
+export const stillCells = (count: number): number => (count > STILLS ? MAX_STILLS : STILLS);
 export const STILL_LEVELS = 6;
 export const PYRAMID_W = 756;
 
@@ -261,13 +265,14 @@ fn body(i: i32, p: vec3f) -> f32 {
       if (u.seam > 0.0) { shape = smin(shape, seam, 0.06); }
     }
   }
-  if (melt > 0.001) { shape = mix(shape, length(rel) - u.meltR, melt); }
+  // (a spring can overshoot a little below 0: the letters then stand out further than at rest)
+  if (abs(melt) > 0.001) { shape = mix(shape, length(rel) - u.meltR, melt); }
   return shape;
 }
 
 fn map(p: vec3f) -> f32 {
   var d = 9.0;
-  let k = 0.045 + u.melt * 0.42;
+  let k = 0.045 + max(u.melt, 0.0) * 0.42;
   for (var j = 0; j < nAct; j++) {
     let i = act[j];
     let far = length(p - B[i * 5].xyz) - (B[i * 5 + 4].w + u.melt * u.meltR + 0.06);
@@ -291,6 +296,8 @@ fn map(p: vec3f) -> f32 {
       let v = p - E[i].xyz; let r2 = dot(v, v);
       if (r2 < 0.5) { d += E[i].w * exp(-r2 * 22.0) + E[i].w * 0.22 * exp(-r2 * 9.0) * sin(sqrt(r2) * 30.0 - EP[i]); }
     }
+    // a shiver that runs over the whole foil
+    if (u.wob.x > 0.0005) { d += u.wob.x * sin(5.1 * p.x + u.wob.y * 11.0) * sin(4.7 * p.y - u.wob.y * 9.0) * sin(5.5 * p.z + u.wob.y * 7.0); }
   }
   return d;
 }
@@ -315,7 +322,7 @@ fn growSpan(s: vec2f, ro: vec3f, rd: vec3f, c: vec3f, r: f32) -> vec2f {
 fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
   var s = vec2f(1e3, -1e3);
   nAct = 0;
-  let pad = 0.09 + u.melt * 0.42;
+  let pad = 0.09 + max(u.melt, 0.0) * 0.42;
   let n = i32(u.counts.x);
   for (var i = 0; i < n; i++) {
     let t0 = B[i * 5]; let hb = B[i * 5 + 4];
@@ -368,7 +375,7 @@ fn stillAt(cell: i32, uv: vec2f, level: i32) -> vec3f {
   var x0 = 0; var lw = ${STILL_W};
   for (var i = 0; i < level; i++) { x0 += lw; lw /= 2; }
   let q = clamp(uv * vec2f(f32(w), f32(h)), vec2f(0.5), vec2f(f32(w) - 0.5, f32(h) - 0.5));
-  return textureSampleLevel(stills, smp, (vec2f(f32(x0), f32((cell % ${STILLS}) * ${STILL_H})) + q) / vec2f(textureDimensions(stills)), 0.0).rgb;
+  return textureSampleLevel(stills, smp, (vec2f(f32(x0), f32((cell % (i32(textureDimensions(stills).y) / ${STILL_H})) * ${STILL_H})) + q) / vec2f(textureDimensions(stills)), 0.0).rgb;
 }
 fn frameTex(cell: i32, uv: vec2f, lod: f32) -> vec3f {
   let l = clamp(lod, 0.0, ${STILL_LEVELS - 1}.0);

@@ -26,20 +26,34 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Body font** _(advanced)_: The font of running text: project pages, sub pages and the third line under a title. Choices: Same as title; System sans; System serif; Font file. Starts as Same as title.
 - **Body font files** _(advanced)_: Your own .woff2 or .ttf for running text, up to 4. Your own files: drop them on the node or choose them here.
 - **Text size**: Starts at 1. Goes from 0.6 to 1.6.
-- **Words position**: On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button. Choices: Bottom left; Bottom right; Top left; Low left, small; Front panel (A dark strip along the bottom with the title, its line and an Open button, like the front of an old set). Starts as Bottom left.
-- **Projects open**: Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it. Choices: Over the picture; Beside the picture. Starts as Over the picture.
+- **Words position**: On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button. Choices: Bottom left; Bottom right; Top left; Low left, small; Low centre, small; Front panel (A dark strip along the bottom with the title, its line and an Open button, like the front of an old set); No caption (No words under the picture: only the hint and the menu). Starts as Bottom left.
+- **Projects open**: Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it. On the picture: the words stand straight on the live picture. Disc menu: a big title and a list to choose from, like a film disc. Choices: Over the picture; Beside the picture; On the picture; Disc menu. Starts as Over the picture.
+- **Menu words** _(advanced)_: The words of the disc menu, with commas between: Play, Scenes, Credits, Next, Close, Back. Text.
+- **Title fonts** _(advanced)_: A font for the big title of each project, in the order of the projects. Missing ones use the text font. Your own files: drop them on the node or choose them here.
+- **Big title** _(advanced)_: A very large name over the picture. It fades while the picture moves fast. Choices: Off; Page name, centre; On middle picture (Names the project in the middle and sits on its top edge. Works with pictures that can be clicked, like Disc Gallery). Starts as Off.
+- **Name on hover** _(advanced)_: A small name label on the thing in the picture the mouse is over. A switch, off to start with.
 - **Buttons** _(advanced)_: Keys: ivory keys like on an old television. Choices: Plain; Keys. Starts as Plain.
 - **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens. Starts as Soft tiles.
-- **Opening words**: Big fills the start of the page and then shrinks into the corner. Big, at the top stands centred with a glow in the accent colour until the first move. In the corner leaves the picture free from the start. Choices: Big; Big, at the top; In the corner. Starts as Big.
+- **Opening words**: Big fills the start of the page and then shrinks into the corner. Big, at the top stands centred with a glow in the accent colour until the first move. In the corner leaves the picture free from the start. Choices: Big; Big, at the top; In the corner; Not shown. Starts as Big.
 - **Title size**: How large the words of the current project are. Starts at 1. Goes from 0.4 to 1.5.
 - **Line size** _(advanced)_: The small line under each title. Starts at 1. Goes from 0.6 to 1.6.
 - **Arrows**: Previous and next buttons at the bottom right. A switch, off to start with.
 - **Arrows place** _(advanced)_: Over the sides: no buttons to see, a click on the left or right of the picture goes back or on. Choices: Bottom right; Over the sides. Starts as Bottom right.
-- **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. Text.
+- **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. A project whose first link is a page of this site, like #about, shows that link instead. Text.
 - **Hint** _(advanced)_: A few words that go away after the first touch, like Swipe it. Empty = none. Text.
 - **Link shows in** _(advanced)_: For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages. Choices: Top menu; Bottom corner; Index only. Starts as Top menu.
 - **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster. Starts as Plain.
+- **Button words** _(advanced)_: Liquid chrome: the large Open, Play and Close words are filled with moving bands of colour. Choices: Plain; Liquid chrome. Starts as Plain.
+- **Lens on pictures** _(advanced)_: A drop of mercury follows the mouse or a finger over the small pictures and magnifies them. A switch, off to start with.
+- **Fly into video** _(advanced)_: The Open button of a project with a video flies into the picture: it breaks into discs that open like curtains on the film. A switch, off to start with.
+- **Hover plays stills** _(advanced)_: With the mouse resting on the clickable picture, the Stills of that project flick past. A switch, off to start with.
+- **Bold name** _(advanced)_: The small name in the corner is large and bold. A switch, off to start with.
+- **Name font** _(advanced)_: A font for the bold name in the corner, such as the upright one when the text font is italic. Your own files: drop them on the node or choose them here.
+- **Less on phones** _(advanced)_: On a phone the third caption line goes away where there is an Open button, and the corner links move to the end of the other pages. A switch, off to start with.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
+- **Halo shape** _(advanced)_: Soft glow: a cloud behind the words. Around letters: a tight shadow, for words on a busy picture. Choices: Soft glow; Around letters. Starts as Soft glow.
+- **Light words from** _(advanced)_: For a picture that turns dark in part of every section: the words over it are light from here (0 to 1 through the section) until Light words until. Equal = never. Starts at 0. Goes from 0 to 1.
+- **Light words until** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Accent color**: Set it in the panel and watch what changes.
 - **Media size** _(advanced)_: The longest side of the pictures and videos in the exported website. Choices: 720; 1280; 1920. Starts as 1280.
 
@@ -77,4 +91,4 @@ These templates use it. Open one and press play.
 
 - **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
 - **Two faces** (template): A website where a cloud of soft discs turns from one of your pictures into the next as you scroll. Press Export website.
-- **Endless rooms** (template): A website where you scroll into the screen of one little room and arrive in the next, for ever. Three made-up rooms; press Export website.
+- **Picture river** (template): A website where all your pictures flow past like a river: fast, they melt into colour; a click opens one. Press Export website.

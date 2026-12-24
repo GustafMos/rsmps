@@ -113,6 +113,13 @@ describe('the live page', () => {
     expect(css).toContain('* 1.6)');
     expect(css).not.toContain('onerror');
   });
+  it('marks the part of a section with light words only when asked', () => {
+    const plain = buildSite(template(), 'site')!.pages[0];
+    expect(doc(template()) + liveCss(plain, [])).not.toMatch(/data-light|pl-deep/);
+    const set = { ...template(), nodes: template().nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, lightFrom: 0.2, lightTo: 0.9 } } : n)) };
+    expect(doc(set)).toContain('data-light="0.2,0.9"');
+    expect(liveCss(buildSite(set, 'site')!.pages[0], [])).toContain('.pl.pl-deep');
+  });
   it('leaves a sub page out of the menu but links it at the end of the index and of the other sub pages', () => {
     let t = template();
     const items = t.nodes.find((n) => n.id === 'site')!.params.blocks;
@@ -204,6 +211,14 @@ describe('what goes into the export', () => {
     expect(swapped.nodes.find((n) => n.id === noise)).toMatchObject({ type: 'media-pick', params: { assets: ['asset-1'] } });
     expect(packedGraph(swapped, registry, new Map([['asset-1', 'm1']])).nodes.find((n) => n.id === noise)!.params.assets).toEqual(['m1']);
   });
+
+  it('writes numbers exactly: a stepped curve read on a step stays on that step', () => {
+    const t = 2 / 22;
+    const curve = { keys: [{ t: 0, v: 0, interp: 'hold' }, { t, v: 1, interp: 'hold' }] };
+    const graph = { schema: 'rsmps/graph', version: 2, name: 'x', project: {}, nodes: [{ id: 'c', type: 'curve-remap', x: 0, y: 0, params: { curve } }], edges: [], frames: [] } as unknown as GraphDoc;
+    const out = packedGraph(graph, registry, new Map()).nodes[0].params.curve as typeof curve;
+    expect(out.keys[1].t).toBe(t);
+  });
 });
 
 describe('the Page node in the editor', () => {
@@ -238,5 +253,49 @@ describe('a sub page as a poster', () => {
     expect(liveBody(site('plain'), { stills: new Map(), media: () => null })).not.toContain('pl-poster');
     const off = site('plain');
     expect(liveVars(off.pages[0], [], off)).not.toContain('poster');
+  });
+});
+
+describe('how a project opens', () => {
+  const items = [{ title: 'One <b>', line: 'By\nRoles', text: 'About it', video: 'https://youtu.be/abcdefghijk', links: [] }, { title: 'Two' }];
+  const g = (params: Record<string, unknown>) => withBlocks([{ type: 'heading', text: 'A Name' }, { type: 'media', slot: 1 }, { type: 'sections', items }], params);
+  const out = (params: Record<string, unknown>) => {
+    const site = buildSite(g(params), 'site')!;
+    return { html: doc(g(params)), css: liveCss(site.pages[0], [], site), page: site.pages[0] };
+  };
+  it('writes nothing new for a page that asks for none of it', () => {
+    const { html, css } = out({ projects: 'beside' });
+    for (const word of ['pl-disc', 'pl-onpic', 'pl-big', 'pl-tag', 'pl-noname', 'pl-tight', 'pl-mid']) expect(html + css, word).not.toContain(word);
+  });
+  it('builds a disc menu, with its own words, escaped and with no video before a click', () => {
+    const { html, css } = out({ projects: 'disc', menuWords: 'Go, Pics', titleFonts: ['a.woff2'] });
+    expect(html).toContain('pl-discwork');
+    expect(html).toContain('>Go</button>');
+    expect(html).toContain('>Close</button>');
+    expect(html).not.toContain('>Pics</button>'); // no stills, no Scenes
+    expect(html).toContain('One &lt;b&gt;');
+    expect(html).not.toContain('<iframe');
+    expect(html).toContain('pl-t0');
+    expect(css).toContain('PageTitle0');
+  });
+  it('puts the words on the picture, and the big title, tag and quiet start only when asked', () => {
+    const { html, page } = out({ projects: 'on', bigTitle: 'picture', nameTag: true, opening: 'none', wordsAt: 'none', haloShape: 'letters' });
+    for (const word of ['pl-onpic', 'pl-onwork', 'pl-big-picture', 'pl-tag', 'pl-noname', 'pl-at-none', 'pl-tight']) expect(html, word).toContain(word);
+    expect(page.words.corner).toBe(true);
+    expect(out({ wordsAt: 'low-centre' }).page.words).toMatchObject({ wordsAt: 'low', middle: true });
+  });
+  it('adds the chrome words, lens, flight, trailer, bold name and phone rules only when asked', () => {
+    const out = (params: Record<string, unknown>) => {
+      const blocks = JSON.stringify([{ id: 'h', type: 'heading', text: 'Name' }, { id: 'm', type: 'media', slot: 1 }]);
+      const site = buildSite(withBlocks(blocks, { layout: 'live', ...params }), 'site')!;
+      return { html: doc(withBlocks(blocks, { layout: 'live', ...params })), page: site.pages[0] };
+    };
+    const on = out({ wordFill: 'liquid', lens: true, flyIn: true, trailer: true, boldName: true, lessOnPhone: true });
+    const css = liveVars(on.page, []);
+    for (const word of ['pl-liquid', 'pl-lensed', 'pl-fly', 'pl-trailing', 'pl-boldname', 'pl-less']) expect(on.html, word).toContain(word);
+    for (const word of ['pl-chromed', 'pl-lens', 'pl-cinema', 'pl-trail', 'font-weight: 800', 'pl-has-go']) expect(css, word).toContain(word);
+    const off = out({});
+    expect(liveVars(off.page, [])).not.toMatch(/pl-chromed|pl-cinema|pl-lens|pl-onlyphone/);
+    expect(off.html).not.toMatch(/pl-liquid|pl-lensed|pl-fly/);
   });
 });

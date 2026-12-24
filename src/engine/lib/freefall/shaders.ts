@@ -1,0 +1,237 @@
+/**
+ * The Free Fall's shaders: sky, the small flying things, the hanging pictures (which break apart) and the flailing figure.
+ * Render pipelines only, no vertex buffers, one sampler per texture: a live web page runs them translated.
+ */
+
+const HEAD = /* wgsl */ `
+struct G { vp: mat4x4f, eye: vec4f, fog: vec4f, right: vec4f, up: vec4f }
+`;
+
+/** fog with distance, and the thermal camera for a hot sky */
+const FINISH = /* wgsl */ `
+fn finish(col: vec3f, world: vec3f) -> vec3f {
+  var c = col;
+  if (u.g.eye.w > 0.001) {
+    let l = clamp(dot(c, vec3f(0.35, 0.5, 0.15)) * 1.15, 0.0, 1.0);
+    var t = mix(vec3f(0.35, 0.0, 0.12), vec3f(0.85, 0.02, 0.02), smoothstep(0.0, 0.35, l));
+    t = mix(t, vec3f(1.0, 0.45, 0.0), smoothstep(0.35, 0.65, l));
+    t = mix(t, vec3f(1.0, 0.95, 0.1), smoothstep(0.65, 0.95, l));
+    c = mix(c, t, u.g.eye.w);
+  }
+  return mix(c, u.g.fog.rgb, smoothstep(17.0, 52.0, distance(world, u.g.eye.xyz)));
+}
+`;
+
+export const SKY = /* wgsl */ `
+struct U { res: vec4f, vp: vec4f, deep: vec4f, mid: vec4f, out_: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var rep: sampler;
+@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+fn hash(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let aspect = u.res.z;
+  let uv = vec2f(pos.x / u.res.x, 1.0 - pos.y / u.res.y);
+  let p = (uv - u.vp.xy) * vec2f(aspect, 1.0);
+  let r = length(p) / max(1.0, aspect * 0.85);
+  let a = atan2(p.y, p.x) / 6.2831853 + 0.5;
+  let D = u.vp.z;
+  let phase = u.vp.w;
+  var c = mix(u.deep.rgb, u.mid.rgb, smoothstep(0.0, 0.42, r));
+  c = mix(c, u.out_.rgb, smoothstep(0.34, 1.15, r));
+  // rays running out of the deep
+  let ray = hash(floor(a * 38.0));
+  let run = fract(r * 1.3 - D * u.res.w * (1.0 + floor(ray * 3.0)) + ray * 7.0);
+  c += step(0.86, ray) * smoothstep(0.0, 0.5, run) * smoothstep(1.0, 0.5, run) * smoothstep(0.12, 0.7, r) * 0.045;
+  if (u.deep.w > 0.001) { // stars
+    let q = p * 46.0;
+    let cell = floor(q);
+    let h = hash(dot(cell, vec2f(1.0, 57.0)));
+    let d = length(fract(q) - 0.5 - (vec2f(hash(h * 7.0), hash(h * 13.0)) - 0.5) * 0.6);
+    c += u.deep.w * step(0.9, h) * smoothstep(0.16, 0.0, d) * (0.5 + 0.5 * sin(phase * 6.2831853 * (1.0 + floor(h * 40.0 % 3.0)) + h * 30.0));
+  }
+  if (u.mid.w > 0.001) { // the spiral tunnel
+    let sp = sin((a - 0.5) * 6.2831853 * 5.0 + log(r + 0.02) * 11.0 - phase * 6.2831853 - D * u.out_.w);
+    let bow = 0.5 + 0.5 * cos(6.2831853 * (r * 1.6 + vec3f(0.0, 0.33, 0.67)) - phase * 6.2831853);
+    c = mix(c, bow, u.mid.w * smoothstep(0.1, 0.55, sp) * smoothstep(0.03, 0.4, r) * 0.8);
+  }
+  return vec4f(c, 1.0);
+}
+`;
+
+/** How many small things one draw holds. */
+export const BATCH = 128;
+
+export const SPRITES = /* wgsl */ `
+${HEAD}
+struct U { g: G, s: array<vec4f, ${BATCH * 3}> }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var rep: sampler;
+@group(0) @binding(3) var cloud: texture_2d<f32>;
+@group(0) @binding(4) var treeA: texture_2d<f32>;
+@group(0) @binding(5) var treeB: texture_2d<f32>;
+@group(0) @binding(6) var thing: texture_2d<f32>;
+${FINISH}
+struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f, @location(2) col: vec4f, @location(3) @interpolate(flat) kind: f32 }
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> V {
+  var corner = array<vec2f, 6>(vec2f(-0.5, -0.5), vec2f(0.5, -0.5), vec2f(-0.5, 0.5), vec2f(-0.5, 0.5), vec2f(0.5, -0.5), vec2f(0.5, 0.5));
+  let q = corner[vi];
+  let a = u.s[ii * 3u];
+  let b = u.s[ii * 3u + 1u];
+  let c = u.s[ii * 3u + 2u];
+  let kind = a.w;
+  let cs = cos(b.z);
+  let sn = sin(b.z);
+  var world = a.xyz;
+  var lit = 1.0;
+  if (kind == 4.0) { // a tumbling flake of foil
+    let k = c.w;
+    let x = q.x * b.x;
+    let y = q.y * b.y * cos(k);
+    let z = q.y * b.y * sin(k);
+    world += vec3f(x * cs - y * sn, x * sn + y * cs, z);
+    lit = 0.72 + 0.5 * abs(cos(k * 1.3 + b.z));
+  } else if (kind == 5.0) { // a streak along the fall
+    let side = normalize(cross(vec3f(0.0, 1.0, 0.0), a.xyz - u.g.eye.xyz));
+    world += side * q.x * b.x + vec3f(0.0, q.y * b.y, 0.0);
+  } else {
+    let x = q.x * b.x;
+    let y = q.y * b.y;
+    world += u.g.right.xyz * (x * cs - y * sn) + u.g.up.xyz * (x * sn + y * cs);
+  }
+  var o: V;
+  o.pos = u.g.vp * vec4f(world, 1.0);
+  o.uv = vec2f(q.x + 0.5, 0.5 - q.y);
+  o.world = world;
+  o.col = vec4f(c.rgb * lit, b.w);
+  o.kind = kind;
+  return o;
+}
+@fragment fn fs(i: V) -> @location(0) vec4f {
+  let t0 = textureSample(cloud, smp, i.uv);
+  let t1 = textureSample(treeA, smp, i.uv);
+  let t2 = textureSample(treeB, smp, i.uv);
+  let t3 = textureSample(thing, smp, i.uv);
+  var t = vec4f(1.0);
+  if (i.kind == 0.0) { t = t0; } else if (i.kind == 1.0) { t = t1; } else if (i.kind == 2.0) { t = t2; } else if (i.kind == 3.0) { t = t3; }
+  else if (i.kind == 5.0) { t = vec4f(sin(i.uv.x * 3.14159) * sin(i.uv.y * 3.14159)); }
+  let alpha = t.a * i.col.a;
+  if (alpha < 0.003) { discard; }
+  let c = finish(t.rgb / max(t.a, 0.001) * i.col.rgb, i.world);
+  return vec4f(c * alpha, alpha);
+}
+`;
+
+/** Cells of a picture that fly apart. */
+export const SHARDS = [8, 6] as const;
+
+export const SCREEN = /* wgsl */ `
+${HEAD}
+struct U { g: G, m0: vec4f, m1: vec4f, m2: vec4f, size: vec4f, hit: vec4f, crop: vec4f, more: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var rep: sampler;
+@group(0) @binding(3) var pic: texture_2d<f32>;
+${FINISH}
+fn hash2(p: vec2f) -> vec2f { return fract(sin(vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)))) * 43758.5453); }
+/* a corner of the net, pushed about inside the picture so the shards are not squares */
+fn corner(c: vec2f, n: vec2f) -> vec2f {
+  let inner = step(vec2f(0.5), c) * step(c, n - 0.5);
+  return (c + (hash2(c + u.more.y) - 0.5) * 0.7 * inner) / n;
+}
+struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f, @location(2) fade: f32 }
+@vertex fn vs(@builtin(vertex_index) vi: u32) -> V {
+  let n = vec2f(${SHARDS[0]}.0, ${SHARDS[1]}.0);
+  var at = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0));
+  let cell = vec2f(f32((vi / 6u) % ${SHARDS[0]}u), f32((vi / 6u) / ${SHARDS[0]}u));
+  let uv = corner(cell + at[vi % 6u], n);
+  var p = vec3f((uv.x - 0.5) * u.size.x, (uv.y - 0.5) * u.size.y, -u.size.z * (2.0 * uv.x - 1.0) * (2.0 * uv.x - 1.0));
+  var fade = u.more.x;
+  let t = u.size.w;
+  if (t > 0.0) {
+    let mid = (cell + 0.5) / n;
+    let c = vec3f((mid - 0.5) * u.size.xy, 0.0);
+    let h = hash2(cell + u.more.y + 17.0);
+    var away = c.xy - u.hit.xy;
+    let dist = length(away);
+    away /= max(dist, 0.001);
+    let power = (0.5 + h.x) * 5.0 / (1.0 + dist * 0.55);
+    let spin = t * (h.y - 0.5) * 9.0;
+    var q = p - c;
+    q = vec3f(q.x * cos(spin) - q.y * sin(spin), q.x * sin(spin) + q.y * cos(spin), q.z);
+    let tilt = t * (h.x - 0.5) * 8.0;
+    q = vec3f(q.x, q.y * cos(tilt), q.z + q.y * sin(tilt));
+    p = c + q + vec3f(away * power * t, (h.y * 3.0 + 1.0) * t * 1.4);
+    fade *= 1.0 - smoothstep(1.2, 2.1, t);
+  }
+  let world = vec3f(dot(u.m0, vec4f(p, 1.0)), dot(u.m1, vec4f(p, 1.0)), dot(u.m2, vec4f(p, 1.0)));
+  var o: V;
+  o.pos = u.g.vp * vec4f(world, 1.0);
+  o.uv = uv;
+  o.world = world;
+  o.fade = fade;
+  return o;
+}
+@fragment fn fs(i: V) -> @location(0) vec4f {
+  let st = vec2f(i.uv.x, 1.0 - i.uv.y);
+  let t = textureSample(pic, smp, u.crop.xy + st * u.crop.zw);
+  var c = t.rgb + vec3f(0.06, 0.05, 0.09) * (1.0 - t.a);
+  let e = min(min(i.uv.x, 1.0 - i.uv.x) * u.size.x, min(i.uv.y, 1.0 - i.uv.y) * u.size.y);
+  c = mix(vec3f(1.0, 0.97, 0.9), c, smoothstep(0.07, 0.085, e));
+  c *= 1.0 - abs(i.uv.x * 2.0 - 1.0) * 0.16 * min(u.size.z * 2.5, 1.0) + (i.uv.y - 0.5) * 0.1;
+  let g = fract((i.uv.x * 0.7 + i.uv.y * 0.35) * 0.55 - u.more.w);
+  c += smoothstep(0.06, 0.0, abs(g - 0.5)) * 0.09;
+  c = finish(c * u.hit.z, i.world);
+  return vec4f(c * i.fade, i.fade);
+}
+`;
+
+export const CUTOUT = /* wgsl */ `
+${HEAD}
+struct U { g: G, m0: vec4f, m1: vec4f, m2: vec4f, motion: vec4f, tint: vec4f, crop: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var rep: sampler;
+@group(0) @binding(3) var pic: texture_2d<f32>;
+${FINISH}
+struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f }
+/* motion: grid cells a side, flail, phase of the arms, alpha */
+@vertex fn vs(@builtin(vertex_index) vi: u32) -> V {
+  let n = u32(u.motion.x);
+  var at = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0));
+  let uv = (vec2f(f32((vi / 6u) % n), f32((vi / 6u) / n)) + at[vi % 6u]) / f32(n);
+  var p = vec3f(uv - 0.5, 0.0);
+  let flail = u.motion.y;
+  if (flail > 0.0) {
+    let t = u.motion.z;
+    let d = uv - vec2f(0.48, 0.54);
+    let w = smoothstep(0.08, 0.55, length(d));
+    let wob = sin(t + atan2(d.y, d.x) * 2.0 * 1.7) * w * flail;
+    p.z += sin(t * 1.0 + uv.x * 7.0 + uv.y * 5.0) * w * 0.09 * flail - d.x * d.x * 0.35;
+    p.x += -d.y * wob * 0.075 + sin(t * 3.0 + uv.y * 9.0) * w * 0.004 * flail;
+    p.y += d.x * wob * 0.075;
+  }
+  let world = vec3f(dot(u.m0, vec4f(p, 1.0)), dot(u.m1, vec4f(p, 1.0)), dot(u.m2, vec4f(p, 1.0)));
+  var o: V;
+  o.pos = u.g.vp * vec4f(world, 1.0);
+  o.uv = vec2f(uv.x, 1.0 - uv.y);
+  o.world = world;
+  return o;
+}
+@fragment fn fs(i: V) -> @location(0) vec4f {
+  let uv = u.crop.xy + i.uv * u.crop.zw;
+  let t = textureSample(pic, smp, uv);
+  let off = textureSample(pic, smp, uv - vec2f(0.006, 0.009)).a;
+  let alpha = t.a * u.motion.w;
+  if (alpha < 0.004) { discard; }
+  var c = t.rgb / max(t.a, 0.001) * 1.08;
+  c += vec3f(1.0, 0.93, 0.75) * clamp(t.a - off, 0.0, 1.0) * 0.75 * step(0.001, u.motion.y);
+  c = mix(c, u.tint.rgb, u.tint.a);
+  c = finish(c, i.world);
+  return vec4f(c * alpha, alpha);
+}
+`;

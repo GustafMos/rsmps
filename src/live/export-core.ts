@@ -8,20 +8,21 @@ import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
+import { stableStringify } from '../engine/lib/stable-json';
 import { upstream } from '../engine/graph';
 import { groupData, GROUP_TYPE } from '../engine/group';
 import type { AssetInfo, GraphDoc, Host, ImageValue, NodeInstance } from '../engine/types';
 import { assetIdsOf } from '../io/asset-ids';
 import { buildSite, type Site, type SiteSource } from '../io/site/model';
-import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, type FontFile } from '../io/site/live-page';
+import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, stillHtml, stillPreload, titleFontIds, type FontFile } from '../io/site/live-page';
 import { escapeHtml, type PageMedia } from '../io/site/html';
-import type { MediaEntry } from './media';
+import { packMedia, type MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
 import { roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
-import type { ShaderBook } from './shader-book';
+import { packBook } from './shader-book';
 import type { Translator } from './translate';
 
 /** Node types that read what the visitor does: what they feed cannot be baked. */
@@ -30,9 +31,13 @@ const SMALL_BUDGET = 60_000;
 const LARGE_SIDE = 2048;
 const MEDIUM_SIDE = 480;
 const STILL_SIDE = 1280;
-/** The first picture travels inside the page: this wide at most, and packed harder until it fits. */
-const FIRST_SIDE = 960;
-const FIRST_BUDGET = 40_000;
+/** The first picture, one wide and one upright: at most this long, and packed harder until it fits. */
+const FIRST_SIDE = 1280;
+const FIRST_BUDGET = 45_000;
+/** Upright, a phone's shape (390 x 844 points, one and a half texels each). */
+const TALL = { width: 586, height: 1266 };
+/** The longest side of a picture's colours that travel inside the page (a few hundred bytes). */
+const TINT_SIDE = 12;
 const MEDIA_PICKERS = new Set(['media-pick', 'media-in']);
 
 export interface Baked {
@@ -150,16 +155,17 @@ export function packedGraph(graph: GraphDoc, registry: Registry, ids: ReadonlyMa
   const rename = (n: NodeInstance): NodeInstance => {
     const params = { ...n.params };
     for (const [key, p] of Object.entries(registry.get(n.type)?.params ?? {})) {
-      if ((p as { type: string }).type === 'assets' && Array.isArray(params[key])) params[key] = (params[key] as string[]).map((f) => ids.get(f) ?? 'missing');
+      const def = p as { type: string; default?: unknown; absent?: unknown };
+      if (def.type === 'assets' && Array.isArray(params[key])) params[key] = (params[key] as string[]).map((f) => ids.get(f) ?? 'missing');
+      // What is set as it would be anyway is not written. Numbers stay exact: a curve with steps read right on a step must not
+      // slip to the one before. A setting whose absence means something else (`absent`) is always written.
+      if (n.type !== GROUP_TYPE && def.absent === undefined && key in params && stableStringify(params[key]) === stableStringify(def.default)) delete params[key];
     }
     if (n.type === GROUP_TYPE) params.group = { ...(params.group as object), nodes: groupData(n).nodes.map(rename) };
     return { id: n.id, type: n.type, x: 0, y: 0, params, ...(n.bypass ? { bypass: true } : {}), ...(n.label ? { label: n.label } : {}) };
   };
   return { schema: 'rsmps/graph', version: 2, name: graph.name, project: graph.project, nodes: graph.nodes.map(rename), edges: graph.edges, frames: [] } as GraphDoc;
 }
-
-const slim = (s: { glsl: string } | null) => s && { ...s, glsl: s.glsl.replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') };
-export const slimBook = (book: ShaderBook): unknown => Object.fromEntries(Object.entries(book).map(([k, p]) => [k, { vs: slim(p.vs), fs: slim(p.fs) }]));
 
 const dataUrl = (data: Uint8Array): string => {
   let s = '';
@@ -233,7 +239,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const files: Record<string, Uint8Array | string> = {};
   const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
     let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
-    for (let round = 0; round < 8 && (await env.textPending?.()); round++) {
+    for (let round = 0; round < 16 && (await env.textPending?.()); round++) {
       engine.clear();
       res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     }
@@ -246,7 +252,19 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     return data;
   };
   setLivePage(env.device, true); // drawn as the page will draw it
-  const still = dataUrl(await draw(graph, output.node, output.port, 0.72, { side: FIRST_SIDE, bytes: FIRST_BUDGET }).finally(() => setLivePage(env.device, false)));
+  const still = 'poster-desk.webp';
+  const tall = 'poster-phone.webp';
+  try {
+    const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
+    files[still] = await draw(graph, output.node, output.port, 0.72, fit);
+    first.aspect = TALL.width / TALL.height;
+    engine.clear();
+    files[tall] = await draw({ ...graph, project: { ...graph.project, ...TALL } }, output.node, output.port, 0.72, fit);
+    first.aspect = width / height;
+    engine.clear();
+  } finally {
+    setLivePage(env.device, false);
+  }
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
@@ -271,6 +289,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   // of the rooms, only the first one's pictures travel with the page
   for (const n of graph.nodes) {
     if (n.type !== 'nested-rooms') continue;
+    // a room's other pictures come when someone sits down: none of them belongs in the page
+    for (const e of graph.edges) if (e.to.node === n.id && e.to.port === 'rooms') for (const a of [graph.nodes.find((x) => x.id === e.from.node)?.params.pictures].flat()) if (typeof a === 'string') listed.add(a);
     roomAssets(graph, n.id).forEach((room, i) => {
       for (const a of room) {
         listed.add(a.id);
@@ -278,6 +298,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       }
     });
   }
+  // a TV Wall's pictures have no tiny version: its sets show the middle one, and only the open set the full file
+  const walls = new Set<string>();
+  for (const n of graph.nodes) if (n.type === 'tv-wall' && Array.isArray(n.params.pictures)) for (const a of n.params.pictures as string[]) if (!listed.has(a)) walls.add(a);
   let inlined = 0;
   const smalls: Record<string, string> = {};
   for (const [i, asset] of [...assetIdsOf(graph, registry)].entries()) {
@@ -296,11 +319,15 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       files[entry.large] = pic.data;
       const tiny = await env.picture(asset, 96, 0.55);
       const url = dataUrl(tiny.data);
-      if (atOnce.has(asset)) entry.small = url;
+      if (walls.has(asset)) {
+        // nothing: see above
+      } else if (atOnce.has(asset)) entry.small = url;
       else if (!listed.has(asset) && inlined + url.length < SMALL_BUDGET) {
         inlined += url.length;
         entry.small = url;
       } else smalls[id] = url.slice(url.indexOf(',') + 1);
+      // what has no tiny picture anywhere still gets its colours, so it is never a black hole (the others' arrive after the first picture)
+      if (!entry.small && !smalls[id]) entry.tint = dataUrl((await env.picture(asset, TINT_SIDE, 0.4)).data);
       // the middle one: what a page shows while the full file is on its way, and good enough for a depth map
       if (Math.max(entry.width, entry.height) > MEDIUM_SIDE) {
         entry.medium = `media/${id}-medium.webp`;
@@ -377,8 +404,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   // the project's own font files
   const fonts: FontFile[] = [];
-  const wanted = [...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true }))];
-  for (const { id, body } of wanted) {
+  const wanted: { id: string; body: boolean; name?: boolean; title?: number }[] = [...(page?.words.nameFont ?? []).map((id) => ({ id, body: false, name: true })), ...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true })), ...(page ? titleFontIds(page).map((id, title) => ({ id, body: false, title })) : [])];
+  for (const { id, body, name, title } of wanted) {
     const info = env.info(id);
     const ext = info ? (FONT_FORMAT[extOf(info.name)] ? extOf(info.name) : extOf(id)) : '';
     if (!info || !FONT_FORMAT[ext]) {
@@ -388,7 +415,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     const path = `fonts/f${fonts.length + 1}.${ext}`;
     const bytes = await env.bytes(id);
     files[path] = bytes;
-    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}) });
+    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}), ...(name ? { name: true } : {}), ...(title !== undefined ? { title } : {}) });
   }
 
   say('Writing the page…', 0.85);
@@ -403,13 +430,13 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const modules = [...types].sort();
   const program = await env.program(modules);
   Object.assign(files, program.files);
-  files['shaders.json'] = JSON.stringify(slimBook(traced.book));
+  files['shaders.json'] = JSON.stringify(packBook(traced.book));
   const data: LiveData & { shaders: string } = {
     graph: packedGraph(graph, registry, ids),
     output: output.node,
     ...(output.port ? { port: output.port } : {}),
     sections,
-    media,
+    media: media.map(packMedia) as MediaEntry[],
     ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
     shaders: 'shaders.json',
@@ -422,6 +449,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
       words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
       still,
+      tall,
       data,
       script: program,
       preload: program.preload,
@@ -434,10 +462,10 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escapeHtml(title)}</title>
-<link rel="stylesheet" href="style.css">
+${stillPreload(still, tall)}<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="live"><img alt="" src="${still}"><canvas aria-hidden="true"></canvas></div>
+<div id="live">${stillHtml(still, tall)}<canvas aria-hidden="true"></canvas></div>
 <main id="words">${opts.words ?? ''}</main>
 <script type="application/json" id="live-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 <script ${program.module ? 'type="module"' : 'defer'} src="${program.src}"></script>

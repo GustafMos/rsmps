@@ -27,6 +27,8 @@ Thin shafts of light falling from a sun or moon across the picture, gathered in 
 - **Picture color**: 0 = the set colour, 1 = the colour of the picture toward the light. Starts at 0. Goes from 0 to 1.
 - **Smoke**: How much drifting smoke breaks the shafts. 0 = clean beams. Starts at 0.7. Goes from 0 to 1.
 - **Shimmer**: How often the shafts breathe in one loop. 0 = still. Starts at 1 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
+- **Vignette** _(advanced)_: Darker corners, in the same pass as the light: cheaper than a second node on a web page. Starts at 0. Goes from 0 to 1.
+- **Grain** _(advanced)_: Fine film noise, in the same pass as the light. Starts at 0. Goes from 0 to 0.3.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 999, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

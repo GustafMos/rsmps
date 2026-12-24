@@ -14,7 +14,9 @@ import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
-import { Pace } from './pace';
+import { Pace, Refresh } from './pace';
+import { mountReport } from './report';
+import { coverPoint, hitSpot, itemBox, type ItemBox, type Spot } from './spots';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -28,7 +30,7 @@ export interface LiveData {
   media: MediaEntry[];
   /** One file with the tiny pictures that are not inside the page, by id; fetched after the first picture. */
   smalls?: string;
-  /** Longest side of the picture in texels, on a computer and on a phone. */
+  /** Longest side of the picture in texels, on a computer and on a phone (a phone is sized by its points first). */
   maxSide?: number;
   phoneSide?: number;
   /** Sections per second while nothing is touched. */
@@ -43,6 +45,10 @@ export interface LiveRun {
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
+  /** Where the picture's item stands in the window, for the words that ride on it. */
+  box(item: number): ItemBox | null;
+  /** What the picture is doing: how far a project is open, sections per second, and the thing under the mouse. */
+  input: { open: number; speed: number; hover: number };
   /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
   pause(on: boolean): void;
   /** Numbers for tests and for a look in the console. */
@@ -55,9 +61,13 @@ export interface LiveRun {
   stop(): void;
 }
 
-/** The least picture pixels per CSS pixel that still look good, on a phone and on a computer, and the least at all. */
-const GOOD_RATIO = { phone: 0.5, computer: 0.6 };
-const LEAST_RATIO = 0.3;
+/** A phone draws this many picture pixels per CSS pixel when it can. */
+const PHONE_RATIO = 1.75;
+/** The least picture pixels per CSS pixel that still look good, and the least at all (only while still slow at the first). */
+const GOOD_RATIO = { phone: 1, computer: 0.75 };
+const LEAST_RATIO = { phone: 0.8, computer: 0.5 };
+/** Pictures the graphics card may have on its hands: more only adds delay. */
+const QUEUED = 2;
 
 export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book: ShaderBook, registry: Registry, onShown: () => void, onLost: () => void): Promise<LiveRun | null> {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -70,10 +80,10 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   device.warm(Object.values(book));
   await device.compiled();
   const gpu = new Gpu(device);
-  gpu.limits.idleBytes = (phone ? 64 : 192) * 1024 * 1024;
-  gpu.limits.scratchBytes = (phone ? 48 : 128) * 1024 * 1024;
+  gpu.limits.idleBytes = (phone ? 96 : 192) * 1024 * 1024;
+  gpu.limits.scratchBytes = (phone ? 96 : 128) * 1024 * 1024;
   const host = new LiveHost(gpu, data.media);
-  host.budget = (phone ? 128 : 384) * 1024 * 1024;
+  host.budget = (phone ? 192 : 384) * 1024 * 1024;
   const lists = mediaLists(data.graph);
   // on a metered or slow line nothing beyond the next section is fetched
   const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
@@ -86,7 +96,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   host.mayUpgrade = (id) => reach >= 0 && (!inLists.has(id) || allowed.has(id));
   for (const list of lists) if (list.depth) for (const id of list.assets) host.depthIds.add(id);
   const engine = new Engine(gpu, registry, host);
-  engine.cacheBudget = (phone ? 96 : 256) * 1024 * 1024;
+  engine.cacheBudget = (phone ? 128 : 256) * 1024 * 1024;
   // how the page moves by itself is set on its Page Input node; the export may override the speed
   const def = registry.get('page-input');
   const own = data.graph.nodes.find((n) => n.type === 'page-input')?.params ?? {};
@@ -96,13 +106,28 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
     step: setting<string>('moves', 'fall') === 'step',
     momentum: setting<string>('feel', 'gentle') === 'momentum',
+    snap: setting('snap', false),
+    stay: setting('stay', false),
+    hold: setting('hold', 0),
+    visit: setting('visit', false),
+    // a wired Drag: a sideways stroke turns the picture instead of moving the page
+    turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
+    flick: setting('flick', false),
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
     still,
   });
+  // the clickable things of the last picture drawn; the pointer turns into a hand over one
+  let spots: Spot[] | undefined;
+  visitor.hit = (x, y) => {
+    if (!spots?.length) return -1;
+    const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
+    return hitSpot(spots, at.x, at.y);
+  };
+  let hand = false;
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -111,6 +136,12 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let busy = false;
   let shown = false;
   const pace = new Pace();
+  const refresh = new Refresh();
+  /** Animation frame the last picture was started on, and what had arrived by then. */
+  let startedAt = 0;
+  let arrived = 0;
+  /** Fences behind pictures the graphics card has not finished. */
+  const queued: WebGLSync[] = [];
   /** Picture pixels per CSS pixel at full size. */
   let fullRatio = 1;
   let tick = 0;
@@ -119,10 +150,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   /** Position and size are held for a test. */
   let pinned = false;
   let last = performance.now();
-  let drawnAt = 0;
   let graph = data.graph;
   host.onUpgrade = () => (upgraded = true);
-  const cap = phone ? (data.phoneSide ?? 1100) : (data.maxSide ?? 1600);
+  const cap = phone ? (data.phoneSide ?? 2200) : (data.maxSide ?? 1600);
 
   /**
    * The project takes the canvas's shape. Only noted here and applied at the start of the next picture: the engine must not be
@@ -131,7 +161,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   function resize(): void {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, phone ? PHONE_RATIO : 2);
     fullRatio = Math.min(1, cap / (Math.max(w, h) * dpr)) * dpr;
     const k = fullRatio * pace.scale;
     const width = Math.max(16, Math.round((w * k) / 2) * 2);
@@ -151,7 +181,6 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
 
   async function draw(): Promise<void> {
     busy = true;
-    const from = performance.now();
     const calm = pinned && host.idle && !upgraded && !resized;
     try {
       if (resized) {
@@ -182,6 +211,10 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         canvas.height = height;
       }
       device.present(v.texture);
+      const fence = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (fence) queued.push(fence);
+      gl!.flush();
+      spots = v.spots;
       run.state.settled = calm && host.idle && !upgraded ? run.state.settled + 1 : 0;
       run.state.frames++;
       run.state.draws = device.draws;
@@ -200,7 +233,6 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       console.warn(`Live picture: ${run.state.error}`);
     } finally {
       busy = false;
-      timed(performance.now() - from);
     }
   }
 
@@ -214,15 +246,25 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     dirty = true;
   }
 
-  /** Draw smaller when pictures come slowly, and larger again after a long good stretch (pace.ts). */
-  function timed(ms: number): void {
-    const now = performance.now();
-    const frame = drawnAt ? Math.min(1000, now - drawnAt) : ms;
-    drawnAt = now;
-    run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + frame * 0.1 : frame;
+  /** Draw smaller when pictures keep coming slowly, and larger again once there is room (pace.ts). */
+  function timed(now: number, resizing: boolean): void {
+    const ms = startedAt ? now - startedAt : 0;
+    startedAt = now;
+    if (!ms) return;
+    run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + Math.min(1000, ms) * 0.1 : ms;
+    // a picture arriving (decoded and uploaded) or a new size is passing work, not what this machine can do
+    const steady = !resizing && host.arrivals === arrived && now - shownAt > 800;
+    arrived = resizing ? -1 : host.arrivals;
     if (!shown || pinned) return;
     const floor = Math.min(1, (phone ? GOOD_RATIO.phone : GOOD_RATIO.computer) / fullRatio);
-    if (pace.sample(frame, floor, Math.min(floor, LEAST_RATIO / fullRatio))) resize();
+    const bottom = Math.min(floor, (phone ? LEAST_RATIO.phone : LEAST_RATIO.computer) / fullRatio);
+    if (pace.sample(ms, rate, steady, floor, bottom)) resize();
+  }
+
+  /** Has the graphics card room for another picture? Asked, never waited for. */
+  function room(): boolean {
+    while (queued.length && gl!.getSyncParameter(queued[0], gl!.SYNC_STATUS) === gl!.SIGNALED) gl!.deleteSync(queued.shift()!);
+    return queued.length < QUEUED;
   }
 
   /** The last item asked of each list whose number no plan can work out. */
@@ -270,22 +312,30 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   }
 
   let frame = 0;
+  let rate = 1000 / 60;
   function loop(now: number): void {
     if (stopped) return;
     frame = requestAnimationFrame(loop);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    rate = refresh.add(now - last);
     last = now;
-    if (document.hidden) return;
+    if (document.hidden) {
+      startedAt = 0;
+      return;
+    }
     if (held !== null) seconds = held;
     else if (!visitor.paused && (!still || pinned)) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
+    const over = host.input.hover >= 0;
+    if (over !== hand) document.documentElement.style.cursor = (hand = over) ? 'pointer' : '';
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
     const idle = shown && !dirty && !upgraded && (visitor.paused || (still && !pinned));
     // the wait is not a slow picture: the next one is timed on its own
-    if (idle && visitor.paused) drawnAt = 0;
-    if (busy || idle) return;
+    if (idle) startedAt = 0;
+    if (busy || idle || !room()) return;
+    timed(now, resized);
     dirty = false;
     void draw();
   }
@@ -297,12 +347,14 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   };
   canvas.addEventListener('webglcontextlost', lost);
   frame = requestAnimationFrame(loop);
+  const unreport = mountReport(canvas, gl, () => run.state);
 
   function stop(): void {
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
     visitor.dispose();
+    unreport();
     canvas.removeEventListener('webglcontextlost', lost);
   }
   return run;
