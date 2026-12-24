@@ -177,6 +177,12 @@ const dataUrl = (data: Uint8Array): string => {
 const extOf = (name: string): string => /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1].toLowerCase() ?? 'bin';
 const FONT_FORMAT: Record<string, FontFile['format']> = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' };
 
+/** One list of pictures cut into a part for each project: `counts[i]` of them for project i. */
+export function splitCounts<T>(all: readonly T[], counts: readonly number[], projects: number): T[][] {
+  let at = 0;
+  return Array.from({ length: projects }, (_, i) => all.slice(at, (at += counts[i] ?? 0)));
+}
+
 export async function exportLive(env: ExportEnv, project: GraphDoc, opts: ExportOptions): Promise<ExportedPage> {
   const { registry } = env;
   const check = () => {
@@ -351,7 +357,29 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   // the stills of each project's own page, from whatever is wired into Stills
   const stills = new Map<string, string[]>();
   const made = new Map<string, string>();
-  if (page && projects.length) {
+  // one long list, split by the counts: every project its own number of pictures
+  const counts = page?.words.stillCounts;
+  if (page && counts && projects.length) {
+    const all = page.stills.flatMap((source) => {
+      const node = project.nodes.find((n) => n.id === source.node);
+      return node && MEDIA_PICKERS.has(node.type) && Array.isArray(node.params.assets) ? (node.params.assets as string[]) : [];
+    });
+    for (const [i, list] of splitCounts(all, counts, projects.length).entries()) {
+      for (const asset of list) {
+        check();
+        if (env.info(asset)?.kind !== 'image') continue;
+        let path = made.get(asset) ?? large.get(asset);
+        if (!path) {
+          path = `media/s${made.size + 1}.webp`;
+          files[path] = (await env.picture(asset, STILL_SIDE, 0.8)).data;
+          made.set(asset, path);
+        }
+        const have = stills.get(projects[i].slug) ?? [];
+        stills.set(projects[i].slug, [...have, path]);
+      }
+    }
+  }
+  if (page && projects.length && !counts) {
     for (const source of page.stills) {
       const node = project.nodes.find((n) => n.id === source.node);
       if (!node) continue;

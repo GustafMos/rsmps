@@ -26,6 +26,8 @@ export interface SiteSection {
   /** Unsafe addresses are dropped here. */
   links: { label: string; href: string }[];
   video: Video | null;
+  /** All videos with their names, when the project has more than one or a name for it (`video` is the first). */
+  videos?: { name: string; video: Video }[];
   /** Which item of the Stills wires (0 = the first). */
   still: number;
   /** The project's own colour and the text on it. */
@@ -90,9 +92,49 @@ export interface WordStyle {
   less?: boolean;
   /** Asset ids of the bold name's own font. */
   nameFont?: string[];
+  /** Words of the button that plays a project's video (unset = Play). */
+  watch?: string;
+  /** Watch leaves the page for the video in a new tab. */
+  videoTab?: boolean;
+  /** How many of the wired Stills each project has, in order (unset: item n of every wire is project n's). */
+  stillCounts?: number[];
+  /** Seconds before a project's next picture (unset: it stays). */
+  nextPicture?: number;
+  /** The picture stays live behind an open project, the index and sub pages. */
+  keepLive?: boolean;
+  /** The panel beside the picture: at the right, its width (% of the window) and on a phone its height. */
+  panelRight?: boolean;
+  panelWidth?: number;
+  panelHeight?: number;
+  /** The panel ends with the titles of the previous and next project. */
+  turnTitles?: boolean;
+  /** When the caption shows, how it arrives, and above which speed (sections a second) it hides. */
+  captionWhen?: 'always' | 'ahead';
+  captionMove?: 'slide' | 'fade';
+  captionHide?: number;
+  /** A named look of the buttons. */
+  buttons?: ButtonLook;
+  /** The opening words stand on a sign on two posts that the picture passes under. */
+  signpost?: boolean;
+  /** A named look of the index. */
+  index?: IndexLook;
+  /** A click on the name in the corner. */
+  nameLink?: 'home' | 'about';
+  /** The hint of a touch screen, when it differs. */
+  touchHint?: string;
+  /** The hint bobs and leaves by itself. */
+  hintMoves?: boolean;
+  /** A ring where a tap landed. */
+  farFlash?: boolean;
+  tapRing?: boolean;
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
+
+export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
+export type ButtonLook = (typeof BUTTON_LOOKS)[number];
+export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream'] as const;
+export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {
   nodeId: string;
@@ -111,6 +153,10 @@ export interface SitePage {
   poster?: boolean;
   /** ... and linked small in the bottom corner instead. */
   foot?: boolean;
+  /** A sub page set out as a page about a person: portrait, chips, question, mail and social links. */
+  about?: boolean;
+  /** ... with a short form that writes a mail. */
+  mailForm?: boolean;
 }
 export interface Site {
   /** The root page first. */
@@ -134,6 +180,17 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   const open = words(p.openText, MAX_BUTTON);
   const hint = words(p.hint, MAX_HINT);
   const given = words(p.menuWords, 200).split(',').map((s) => s.trim().slice(0, MAX_BUTTON));
+  const number = (v: unknown, min: number, max: number, off: number): number | null => {
+    const n = Number(v ?? off);
+    return Number.isFinite(n) && n !== off ? Math.min(max, Math.max(min, n)) : null;
+  };
+  const watch = words(p.watchText, MAX_BUTTON);
+  const stillCounts = words(p.stillCounts, 1000).split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => Math.min(48, Math.max(0, Math.round(Number(x)) || 0)));
+  const nextPicture = number(p.nextPicture, 0.2, 60, 0);
+  const panelWidth = number(p.panelWidth, 20, 65, 41);
+  const panelHeight = number(p.panelHeight, 30, 80, 56);
+  const captionHide = number(p.captionHide, 0.05, 40, 0);
+  const touchHint = words(p.touchHint, MAX_HINT);
   const titleFonts = Array.isArray(p.titleFonts) ? p.titleFonts.filter((x): x is string => typeof x === 'string').slice(0, 60) : [];
   return {
     ...(p.projects === 'beside' ? { beside: true } : {}),
@@ -159,6 +216,26 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.lessOnPhone === true ? { less: true } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
+    ...(watch ? { watch } : {}),
+    ...(p.videoOpens === 'tab' ? { videoTab: true } : {}),
+    ...(stillCounts.length ? { stillCounts } : {}),
+    ...(nextPicture !== null && nextPicture > 0 ? { nextPicture } : {}),
+    ...(p.keepLive === true ? { keepLive: true } : {}),
+    ...(p.panelSide === 'right' ? { panelRight: true } : {}),
+    ...(panelWidth !== null ? { panelWidth } : {}),
+    ...(panelHeight !== null ? { panelHeight } : {}),
+    ...(p.turnTitles === true ? { turnTitles: true } : {}),
+    ...(p.captionWhen === 'always' || p.captionWhen === 'ahead' ? { captionWhen: p.captionWhen } : {}),
+    ...(p.captionMove === 'slide' || p.captionMove === 'fade' ? { captionMove: p.captionMove } : {}),
+    ...(captionHide !== null && captionHide > 0 ? { captionHide } : {}),
+    ...(BUTTON_LOOKS.includes(p.buttons as ButtonLook) ? { buttons: p.buttons as ButtonLook } : {}),
+    ...(p.opening === 'sign' ? { signpost: true } : {}),
+    ...(INDEX_LOOKS.includes(p.indexLook as IndexLook) ? { index: p.indexLook as IndexLook } : {}),
+    ...(p.nameLink === 'home' || p.nameLink === 'about' ? { nameLink: p.nameLink } : {}),
+    ...(touchHint ? { touchHint } : {}),
+    ...(p.hintMoves === true ? { hintMoves: true } : {}),
+    ...(p.tapRing === true ? { tapRing: true } : {}),
+    ...(p.farFlash === true ? { farFlash: true } : {}),
   };
 }
 
@@ -204,6 +281,15 @@ function uniqueSlugs(pages: SitePage[]): SitePage[] {
   return pages;
 }
 
+/** The videos of a project: the first one and up to three more; addresses that are no video are dropped. */
+function videosOf(s: SectionItem): Pick<SiteSection, 'video' | 'videos'> {
+  const all = [{ label: s.videoName ?? '', link: s.video }, ...(s.videos ?? [])].flatMap((v) => {
+    const video = videoOf(v.link);
+    return video ? [{ name: v.label.trim(), video }] : [];
+  });
+  return { video: all[0]?.video ?? null, ...(all.length > 1 || all[0]?.name ? { videos: all } : {}) };
+}
+
 const readSection = (s: SectionItem, i: number): SiteSection => ({
   slug: routeSlug(s.title),
   title: s.title.trim() || `Project ${i + 1}`,
@@ -213,7 +299,7 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
     const href = safeHref(l.link);
     return href ? [{ label: l.label.trim() || href, href }] : [];
   }),
-  video: videoOf(s.video),
+  ...videosOf(s),
   still: s.still > 0 ? s.still - 1 : i,
   ...(s.color ? { color: s.color } : {}),
   ...(s.ink ? { ink: s.ink } : {}),
@@ -239,7 +325,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' || p.wordsAt === 'none' ? p.wordsAt : p.wordsAt === 'low-centre' ? 'low' : 'bottom-left',
       ...(p.wordsAt === 'low-centre' ? { middle: true } : {}),
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
-      ...(p.opening === 'corner' || p.opening === 'none' ? { corner: true } : {}),
+      ...(p.opening === 'corner' || p.opening === 'none' || p.opening === 'sign' ? { corner: true } : {}),
       ...(p.opening === 'none' ? { noName: true } : {}),
       ...(p.opening === 'top' ? { top: true } : {}),
       ...liveExtras(p),
@@ -247,6 +333,8 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     ...(p.menuLink === 'bottom' || p.menuLink === 'index' ? { unlisted: true } : {}),
     ...(p.menuLink === 'bottom' ? { foot: true } : {}),
     ...(p.subLook === 'poster' ? { poster: true } : {}),
+    ...(p.subLook === 'about' ? { about: true } : {}),
+    ...(p.subLook === 'about' && p.mailForm === true ? { mailForm: true } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

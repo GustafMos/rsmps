@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ColorValue } from '../../engine/types';
-import { MAX_LABEL, MAX_LINK, MAX_SECTIONS, MAX_SECTION_LINKS, MAX_TEXT, MAX_TITLE, DEFAULT_ACCENT, newSection, safeHref, videoOf, type SectionItem, type SectionsBlock } from '../../engine/lib/page-blocks';
+import { MAX_LABEL, MAX_LINK, MAX_SECTIONS, MAX_SECTION_LINKS, MAX_MORE_VIDEOS, MAX_TEXT, MAX_TITLE, DEFAULT_ACCENT, newSection, safeHref, videoOf, type SectionItem, type SectionsBlock } from '../../engine/lib/page-blocks';
 import { ColorField, SelectField, TextField } from '../components/fields';
 import { hexOf, rgbOf } from '../lib/drag';
 import { Icon } from '../components/Icon';
@@ -54,6 +54,20 @@ export function SectionsEditor({ block, live, sources, stills, type, step, addSt
               <TextField large multiline value={s.text} placeholder="About this project" onChange={(v) => patch(i, { text: v.slice(0, MAX_TEXT) })} />
               <TextField large value={s.video} placeholder="Video: YouTube or a video file address" onChange={(v) => patch(i, { video: v.slice(0, MAX_LINK) })} />
               {!!s.video.trim() && !videoOf(s.video) && <p className="rs-page__warn" role="alert">This is not a YouTube video or a video file (.mp4, .webm), so no video is shown.</p>}
+              {!!s.video.trim() && (
+                <>
+                  <TextField large value={s.videoName ?? ''} placeholder="Video name, like Trailer" onChange={(v) => patch(i, { videoName: v.slice(0, MAX_LABEL) })} />
+                  {(s.videos ?? []).map((l, j) => (
+                    <div key={j} className="rs-page__link">
+                      <TextField large value={l.label} placeholder="Video name" onChange={(v) => patch(i, { videos: s.videos!.map((x, k) => (k === j ? { ...x, label: v.slice(0, MAX_LABEL) } : x)) })} />
+                      <TextField large value={l.link} placeholder="Video address" onChange={(v) => patch(i, { videos: s.videos!.map((x, k) => (k === j ? { ...x, link: v.slice(0, MAX_LINK) } : x)) })} />
+                      <button className="rs-btn rs-btn--icon rs-btn--ghost" aria-label="Remove video" title="Remove video" onClick={() => step(items.map((x, k) => (k === i ? { ...x, videos: x.videos!.filter((_, m) => m !== j) } : x)))}><Icon name="trash" size={14} /></button>
+                      {!!l.link.trim() && !videoOf(l.link) && <p className="rs-page__warn" role="alert">This is not a YouTube video or a video file.</p>}
+                    </div>
+                  ))}
+                  <button className="rs-btn" disabled={(s.videos?.length ?? 0) >= MAX_MORE_VIDEOS} onClick={() => step(items.map((x, k) => (k === i ? { ...x, videos: [...(x.videos ?? []), { label: '', link: '' }] } : x)))}><Icon name="plus" size={14} /> Video</button>
+                </>
+              )}
               {s.links.map((l, j) => (
                 <div key={j} className="rs-page__link">
                   <TextField large value={l.label} placeholder="Link text" onChange={(v) => patch(i, { links: s.links.map((x, k) => (k === j ? { ...x, label: v.slice(0, MAX_LABEL) } : x)) })} />
