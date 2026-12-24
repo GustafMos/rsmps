@@ -199,6 +199,7 @@ export default defineNode({
     nameLink: { advanced: true, type: 'enum', default: 'off', label: 'Name links to', hint: 'What a click on the name in the corner does.', visibleIf: live, options: [{ value: 'off', label: 'Nothing' }, { value: 'home', label: 'The start' }, { value: 'about', label: 'About page' }] },
     touchHint: { advanced: true, type: 'string', default: '', label: 'Hint on touch', hint: 'Other words for a touch screen, like Swipe to go on.', visibleIf: live },
     hintMoves: { advanced: true, type: 'bool', default: false, label: 'Hint bobs', hint: 'The hint bobs, and leaves by itself after 14 seconds.', visibleIf: live },
+    farFlash: { advanced: true, type: 'bool', default: false, label: 'Flash when far', hint: 'A flash of light when a project far from the one in sight opens.', visibleIf: live },
     tapRing: { advanced: true, type: 'bool', default: false, label: 'Tap ring', hint: 'A ring opens where a tap landed.', visibleIf: live },
     wordFill: { advanced: true, type: 'enum', default: 'plain', label: 'Button words', hint: 'Liquid chrome: the large Open, Play and Close words are filled with moving bands of colour.', visibleIf: live, options: [{ value: 'plain', label: 'Plain' }, { value: 'liquid', label: 'Liquid chrome' }] },
     lens: { advanced: true, type: 'bool', default: false, label: 'Lens on pictures', hint: 'A drop of mercury follows the mouse or a finger over the small pictures and magnifies them.', visibleIf: live },

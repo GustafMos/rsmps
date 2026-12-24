@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineStill, mailto, nearest, sectionPosition, signAt, swipeStep } from './page-extra';
+import { farFrom, lineStill, mailto, nearest, sectionPosition, signAt, swipeStep } from './page-extra';
 
 describe('reading line over the pictures', () => {
   it('names the picture the line stands on, none above the list', () => {
@@ -38,6 +38,11 @@ describe('the road sign, the way round and the mail', () => {
     expect(sectionPosition(0.5, 10, 0, 0.5)).toBe(0.5);
     expect(sectionPosition(0.5, 10, 9, 0.5)).toBe(-0.5);
     expect(sectionPosition(21.5, 10, 3, 0.5)).toBe(23.5);
+  });
+  it('calls only a jump of more than a section far', () => {
+    expect(farFrom(0.5, 10, 1)).toBe(false);
+    expect(farFrom(0.5, 10, 9)).toBe(false);
+    expect(farFrom(0.5, 10, 5)).toBe(true);
   });
   it('writes a mail address with its words encoded', () => {
     expect(mailto('a@b.c', 'Jo', 'Hi & bye')).toBe('mailto:a@b.c?subject=From%20Jo&body=Hi%20%26%20bye%0A%0AJo');

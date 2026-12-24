@@ -125,6 +125,7 @@ export interface WordStyle {
   /** The hint bobs and leaves by itself. */
   hintMoves?: boolean;
   /** A ring where a tap landed. */
+  farFlash?: boolean;
   tapRing?: boolean;
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
@@ -234,6 +235,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(touchHint ? { touchHint } : {}),
     ...(p.hintMoves === true ? { hintMoves: true } : {}),
     ...(p.tapRing === true ? { tapRing: true } : {}),
+    ...(p.farFlash === true ? { farFlash: true } : {}),
   };
 }
 

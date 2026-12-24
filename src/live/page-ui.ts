@@ -6,7 +6,7 @@
 import { openCinema, type Cinema } from './cinema';
 import { mountLens } from './lens';
 import { liquidTile } from './liquid';
-import { flicker, lineStill, mailto, nearest, sectionPosition, signAt, swipeStep, tapRings, twoFaces } from './page-extra';
+import { farFrom, flash, flicker, lineStill, mailto, nearest, sectionPosition, signAt, swipeStep, tapRings, twoFaces } from './page-extra';
 
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
@@ -429,6 +429,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       }
       sheet.focus({ preventScroll: true });
       if (side) {
+        if (cfg.flash !== undefined && farFrom(at[0], at[1] || works.length, item)) flash(root);
         o.hold?.(false);
         o.project?.(item);
         picture(0);

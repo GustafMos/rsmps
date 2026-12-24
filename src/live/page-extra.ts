@@ -43,6 +43,17 @@ export function signAt(travel: number): { scale: number; opacity: number; gone: 
   return { scale: 1 + 2.2 * p, opacity: 1 - p * p, gone: p >= 1 };
 }
 
+/** Is section `item` more than one away from the one at `position`, going the short way round? */
+export const farFrom = (position: number, sections: number, item: number): boolean => Math.abs(sectionPosition(position, sections, item, 0.5) - position) > 1.5;
+
+/** A burst of light over everything, gone by itself: for a jump to something far away. */
+export function flash(root: HTMLElement): void {
+  const el = root.ownerDocument.createElement('span');
+  el.className = 'pl-flash';
+  root.append(el);
+  root.ownerDocument.defaultView!.setTimeout(() => el.remove(), 750);
+}
+
 /** The position, the shortest way from `position`, at which section `item` is in the middle (at `rest` within it). */
 export function sectionPosition(position: number, sections: number, item: number, rest: number): number {
   if (sections < 1) return rest;

@@ -19,6 +19,7 @@ export function configHtml(w: WordStyle): string {
   if (w.nameLink) put('name', w.nameLink);
   if (w.hintMoves) put('bob');
   if (w.tapRing) put('ring');
+  if (w.farFlash) put('flash');
   return at.length ? `<div class="pl-cfg" hidden ${at.join(' ')}></div>` : '';
 }
 
@@ -319,6 +320,11 @@ const RING = `.pl-ring { position: absolute; z-index: 2; width: 56px; height: 56
 @keyframes pl-ring { from { scale: 0.35; opacity: 1; } to { scale: 1.3; opacity: 0; } }
 `;
 
+const FLASH = `.pl-flash { position: absolute; z-index: 3; inset: 0; pointer-events: none; background: radial-gradient(circle, #fff 0 8%, #fff0 70%), repeating-conic-gradient(#fff8 0 2deg, #fff0 4deg 11deg); animation: pl-flash 0.7s ease-out forwards; }
+@keyframes pl-flash { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 2.2; } }
+@media (prefers-reduced-motion: reduce) { .pl-flash { display: none; } }
+`;
+
 const NAME = `.pl.ui .pl-me h1.pl-namelink { pointer-events: auto; cursor: pointer; }
 `;
 
@@ -336,6 +342,7 @@ export function extraLookCss(w: SitePage['words'], about: boolean, several: bool
   if (w.signpost) css += SIGN;
   if (w.hintMoves) css += HINT;
   if (w.tapRing) css += RING;
+  if (w.farFlash) css += FLASH;
   if (w.nameLink) css += NAME;
   return css;
 }
