@@ -5,7 +5,7 @@ export default defineNode({
   title: 'Light Shafts',
   category: 'filter',
   description:
-    'Shafts of light falling from a sun or moon across the picture. They are broken up like light through cloud and pass more where the picture is bright towards the light.',
+    'Thin shafts of light falling from a sun or moon across the picture, gathered in a few places. Drifting smoke breaks them up and they pass more where the picture is bright towards the light.',
   keywords: ['god rays', 'rays', 'sun beams', 'moonlight', 'volumetric light', 'crepuscular', 'sunburst', 'glow', 'atmosphere'],
   guide: {
     does: 'Adds shafts of light from a chosen point across the picture.',
@@ -26,6 +26,7 @@ export default defineNode({
     length: { type: 'number', default: 1.7, min: 0.2, max: 3, step: 0.01, label: 'Length', hint: 'Part of the picture height.' },
     color: { type: 'color', default: [1, 0.95, 0.9, 1], label: 'Color' },
     fromPicture: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Picture color', hint: '0 = the set colour, 1 = the colour of the picture toward the light.' },
+    smoke: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Smoke', hint: 'How much drifting smoke breaks the shafts. 0 = clean beams.' },
     shimmer: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Shimmer', hint: 'How often the shafts breathe in one loop. 0 = still.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 999, step: 1, integer: true, label: 'Seed' },
   },
@@ -44,6 +45,7 @@ export default defineNode({
         len: p.length,
         color: [p.color[0], p.color[1], p.color[2]],
         fromPicture: p.fromPicture,
+        smoke: p.smoke,
         circ: [Math.cos(turn), Math.sin(turn)],
         seed: p.seed,
       },
@@ -55,11 +57,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let r = length(p);
   let dir = p / max(r, 0.0001);
   let s = vec2f(u.seed * 7.31, u.seed * 3.17);
-  // many thin shafts in a few broad bundles
-  let broad = vnoise3(vec3f(dir * 5.0 + s, u.circ.x * 0.35));
-  let thin = vnoise3(vec3f(dir * 26.0 + s.yx + 11.0, u.circ.y * 0.45)) * 0.7 + vnoise3(vec3f(dir * 61.0 + s + 23.0, u.circ.x * 0.6)) * 0.3;
-  var sh = broad * thin;
-  sh = smoothstep(0.24, 0.62, sh) * smoothstep(u.len, 0.1, r) * smoothstep(0.02, 0.2, r);
+  // thin beams, gathered in a few places around the light
+  let gather = smoothstep(0.42, 0.66, vnoise3(vec3f(dir * 2.3 + s, u.circ.x * 0.35)));
+  let thin = vnoise3(vec3f(dir * 17.0 + s.yx + 11.0, u.circ.y * 0.45)) * 0.62 + vnoise3(vec3f(dir * 43.0 + s + 23.0, u.circ.x * 0.6)) * 0.38;
+  var sh = smoothstep(0.5, 0.78, thin) * mix(0.12, 1.0, gather) * smoothstep(u.len, 0.1, r) * smoothstep(0.02, 0.2, r);
+  // smoke drifting through them: here a beam shows, there it is swallowed
+  let at = uv * asp * 3.6 + s + u.circ * 0.3;
+  let puffs = vnoise3(vec3f(at, 0.0)) * 0.65 + vnoise3(vec3f(at * 2.7 + 5.0, u.circ.y * 0.3)) * 0.35;
+  sh *= 1.0 - u.smoke * smoothstep(0.36, 0.66, puffs);
   // the way toward the light: bright sky lets it through, dark shapes break it
   var through = 0.0;
   var glow = vec3f(0.0);
