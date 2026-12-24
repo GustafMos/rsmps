@@ -149,7 +149,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (!nav || !me) return;
     nav.style.cssText = '';
     const name = me.querySelector('h1');
-    if (!name || root.clientWidth > 700 || shownRoute || !root.classList.contains('pl-small')) return;
+    if (!name || root.clientWidth > 700 || shownRoute || !root.classList.contains('pl-small') || root.classList.contains('pl-at-low')) return;
     const words = [...name.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (name.children.length - 1) * 5;
     const links = [...nav.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0) + (nav.children.length - 1) * 14;
     if (16 + words + 20 + links + 14 > root.clientWidth) return;
@@ -180,7 +180,16 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       gather(link, title);
       link.setAttribute('href', `#${current}`);
       openLink?.setAttribute('href', `#${current}`);
-      line.textContent = work.dataset.line ?? '';
+      const [first, ...more] = (work.dataset.line ?? '').split('\n');
+      line.textContent = first;
+      if (more.length) {
+        const small = doc.createElement('small');
+        small.textContent = more.join(' ').trim();
+        line.append(small);
+      }
+      // a quiet caption: the button only where there is something to watch or visit
+      if (openLink && root.classList.contains('pl-at-low')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
+      if (root.classList.contains('pl-at-low')) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
       cap.classList.remove('on');
       void cap.offsetWidth;
       // a long word still fits the window

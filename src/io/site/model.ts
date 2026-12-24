@@ -36,7 +36,7 @@ export interface WordStyle {
   /** Asset ids of the font files (only with font = 'file'). */
   fontFiles: string[];
   textSize: number;
-  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left';
+  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low';
   halo: number;
   /** The opening words stay small in the corner from the start. */
   corner?: boolean;
@@ -49,6 +49,10 @@ export interface WordStyle {
   open?: string;
   /** Words that go away after the first input. */
   hint?: string;
+  /** Previous and next are unseen areas at the left and right of the picture, not buttons in the corner. */
+  sides?: boolean;
+  /** The font of running text, when it is not the title font. */
+  body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
 
 export interface SitePage {
@@ -64,6 +68,8 @@ export interface SitePage {
   blocks: SiteBlock[];
   /** A sub page left out of the top menu. */
   unlisted?: boolean;
+  /** ... and linked small in the bottom corner instead. */
+  foot?: boolean;
 }
 export interface Site {
   /** The root page first. */
@@ -73,6 +79,8 @@ export interface Site {
 const MAX_PAGES = 40;
 const MAX_BUTTON = 24;
 const MAX_HINT = 80;
+
+const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
 
 /** Settings of the live words that are only there when they differ from their default. */
 function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
@@ -86,6 +94,8 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(titleSize !== 1 ? { titleSize } : {}),
     ...(lineSize !== 1 ? { lineSize } : {}),
     ...(p.arrows === true ? { arrows: true } : {}),
+    ...(p.arrows === true && p.arrowsAt === 'sides' ? { sides: true } : {}),
+    ...(p.bodyFont === 'sans' || p.bodyFont === 'serif' || p.bodyFont === 'file' ? { body: { font: p.bodyFont, files: p.bodyFont === 'file' ? fontIds(p.bodyFile) : [] } } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
   };
@@ -161,14 +171,15 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     layout: p.layout === 'cover' || p.layout === 'live' ? p.layout : 'column',
     words: {
       font: p.font === 'sans' || p.font === 'file' ? p.font : 'serif',
-      fontFiles: p.font === 'file' && Array.isArray(p.fontFile) ? p.fontFile.filter((x): x is string => typeof x === 'string').slice(0, 4) : [],
+      fontFiles: p.font === 'file' ? fontIds(p.fontFile) : [],
       textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
-      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' ? p.wordsAt : 'bottom-left',
+      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' ? p.wordsAt : 'bottom-left',
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
       ...(p.opening === 'corner' ? { corner: true } : {}),
       ...liveExtras(p),
     },
-    ...(p.inMenu === false ? { unlisted: true } : {}),
+    ...(p.menuLink === 'bottom' || p.menuLink === 'index' ? { unlisted: true } : {}),
+    ...(p.menuLink === 'bottom' ? { foot: true } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

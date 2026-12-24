@@ -19,6 +19,7 @@ import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
 import { traceShaders, type TraceProblem } from './trace';
+import { isItalic } from '../io/font-style';
 import type { ShaderBook } from './shader-book';
 import type { Translator } from './translate';
 
@@ -359,7 +360,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   // the project's own font files
   const fonts: FontFile[] = [];
-  for (const id of page?.words.fontFiles ?? []) {
+  const wanted = [...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true }))];
+  for (const { id, body } of wanted) {
     const info = env.info(id);
     const ext = info ? (FONT_FORMAT[extOf(info.name)] ? extOf(info.name) : extOf(id)) : '';
     if (!info || !FONT_FORMAT[ext]) {
@@ -367,8 +369,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       continue;
     }
     const path = `fonts/f${fonts.length + 1}.${ext}`;
-    files[path] = await env.bytes(id);
-    fonts.push({ url: path, format: FONT_FORMAT[ext] });
+    const bytes = await env.bytes(id);
+    files[path] = bytes;
+    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}) });
   }
 
   say('Writing the page…', 0.85);
@@ -397,7 +400,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   const title = opts.title ?? page?.title ?? project.name ?? 'Live page';
   if (site && page) {
-    files['style.css'] = liveCss(page, fonts);
+    files['style.css'] = liveCss(page, fonts, site);
     files['index.html'] = liveDocument({
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
       words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },

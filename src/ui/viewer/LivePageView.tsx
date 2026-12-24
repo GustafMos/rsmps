@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { LIVE_WORDS_CSS, liveBody, liveClasses, liveVars } from '../../io/site/live-page';
+import { isItalic } from '../../io/font-style';
 import { buildSite } from '../../io/site/model';
 import { mountPageUi } from '../../live/page-ui';
 import { previewState } from '../../engine/nodes/web/page-input.node';
@@ -46,17 +47,19 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
   const media = page?.blocks.find((b) => b.type === 'media');
   const source = media?.type === 'media' ? media.source : null;
   const html = site && page ? `<div class="${liveClasses(page)}">${liveBody(site, { stills: new Map(), media: () => null })}</div>` : '';
-  const vars = page ? liveVars(page, []) : '';
+  const vars = page ? liveVars(page, [], site) : '';
   const ui = useRef<ReturnType<typeof mountPageUi> | null>(null);
 
   // the project's own font files, under the name the stylesheet asks for
-  const fonts = page?.words.fontFiles.join('|') ?? '';
+  const fonts = [...(page?.words.fontFiles ?? []).map((id) => `PageFont ${id}`), ...(page?.words.body?.files ?? []).map((id) => `PageBody ${id}`)].join('|');
   useEffect(() => {
     const made: FontFace[] = [];
-    for (const id of fonts ? fonts.split('|') : []) {
+    for (const entry of fonts ? fonts.split('|') : []) {
+      const family = entry.slice(0, entry.indexOf(' '));
+      const id = entry.slice(entry.indexOf(' ') + 1);
       void io.library.assetBytes?.(id)?.then((bytes) => {
         if (!bytes) return;
-        const face = new FontFace('PageFont', bytes);
+        const face = new FontFace(family, bytes, isItalic(io.library.assetInfo(id)?.name ?? '', new Uint8Array(bytes)) ? { style: 'italic' } : {});
         void face.load().then(() => {
           document.fonts.add(face);
           made.push(face);

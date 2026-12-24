@@ -16,9 +16,19 @@ export interface LiveWords {
 export interface FontFile {
   url: string;
   format: 'woff2' | 'woff' | 'truetype' | 'opentype';
+  /** An italic file: said to the browser, which would else slant it a second time. */
+  italic?: boolean;
+  /** For running text, not the titles. */
+  body?: boolean;
 }
 
 const lines = (s: string) => escapeHtml(s).replace(/\r?\n/g, '<br>');
+/** The first line of a project's line, and what follows it (a third caption line, such as roles). */
+const splitLine = (s: string): [string, string] => {
+  const at = s.indexOf('\n');
+  return at < 0 ? [s, ''] : [s.slice(0, at).trim(), s.slice(at + 1).trim()];
+};
+
 const paragraphs = (s: string, cls = '') => s.split(/\n\s*\n/).filter((x) => x.trim()).map((x) => `<p${cls ? ` class="${cls}"` : ''}>${lines(x.trim())}</p>`).join('');
 
 /** Projects of the root page, in order. */
@@ -84,14 +94,14 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const stills = (words.stills.get(s.slug) ?? []).map((src, n) => `<figure>${later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`))}</figure>`).join('');
   const turn = (to: SiteSection, label: string) => `<a class="pl-turn" data-turn href="#${escapeHtml(to.slug)}"><small>${label}</small><span>${escapeHtml(to.title)}</span></a>`;
   const next = all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${turn(all[(i + all.length - 1) % all.length], 'Back')}${turn(all[(i + 1) % all.length], 'Next')}</nav>` : '';
-  return `<article class="pl-page pl-work" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}"><h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(s.line)}</p>` : ''}${paragraphs(s.text)}${videoHtml(s)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills">${stills}</div>` : ''}${next}</article>`;
+  return `<article class="pl-page pl-work" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}"><h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills">${stills}</div>` : ''}${next}</article>`;
 }
 
 function indexHtml(all: SiteSection[], words: LiveWords, after: string): string {
   const tiles = all
     .map((s) => {
       const src = words.stills.get(s.slug)?.[0];
-      return `<li><a class="pl-tile" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '') : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(s.line)}</span>` : ''}</span></a></li>`;
+      return `<li><a class="pl-tile" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '') : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
     })
     .join('');
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
@@ -122,8 +132,10 @@ export function liveBody(site: Site, words: LiveWords): string {
     ...(all.length ? ['<a href="#index">Index</a>'] : []),
     ...site.pages.slice(1).flatMap((p, i) => (p.unlisted ? [] : [`<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`])),
   ].join('');
+  // pages linked small in the bottom corner
+  const foot = site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
   // pages left out of the menu are linked at the end of the index and of the other sub pages (About)
-  const quiet = site.pages.slice(1).flatMap((p, i) => (p.unlisted ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
+  const quiet = site.pages.slice(1).flatMap((p, i) => (p.unlisted && !p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
   const extra = quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : '';
   const listed = site.pages.slice(1).some((p) => !p.unlisted);
   const subs = site.pages
@@ -132,11 +144,13 @@ export function liveBody(site: Site, words: LiveWords): string {
     .join('');
   const w = root.words;
   const go = w.open ? `<a class="pl-go" href="#index">${escapeHtml(w.open)}</a>` : '';
-  const arrows = w.arrows && all.length > 1 ? `<div class="pl-arrows" hidden>${arrow(-1, 'Previous project')}${arrow(1, 'Next project')}</div>` : '';
+  const sideButton = (dir: -1 | 1, label: string) => `<button type="button" class="pl-arrow pl-side" data-step="${dir}" aria-label="${label}"></button>`;
+  const one = w.sides ? sideButton : arrow;
+  const arrows = w.arrows && all.length > 1 ? `<div class="pl-arrows${w.sides ? ' pl-sides' : ''}" hidden>${one(-1, 'Previous project')}${one(1, 'Next project')}</div>` : '';
   const hint = w.hint ? `<p class="pl-hint" hidden>${escapeHtml(w.hint)}</p>` : '';
   // without an index or a listed sub page the quiet links would be nowhere
   const tail = all.length ? rest + extra : listed ? rest : rest + extra;
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden><h2><a href="#index"></a></h2><p></p>${go}</div>${arrows}${hint}<div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words)).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden><h2><a href="#index"></a></h2><p></p>${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map((s, i) => projectHtml(s, i, all, words)).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -145,13 +159,22 @@ export const liveClasses = (page: SitePage): string => `pl pl-${page.look} pl-at
 export const EMPTY_LIVE_TEXT = EMPTY_MEDIA_TEXT;
 
 /** Rules only for the settings a page uses, so pages without them are written as before. */
-function extraCss(w: SitePage['words']): string {
+function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): string {
+  const w = page.words;
   let css = '';
   const title = w.titleSize;
   if (title) css += `.pl-cap h2 { font-size: max(15px, calc(clamp(28px, 6.6cqi, 104px) * var(--pl-size) * ${title})); }\n@container (max-width: 700px) { .pl-cap h2 { font-size: max(15px, calc(clamp(28px, 14cqi, 76px) * var(--pl-size) * ${title})); } }\n`;
   if (w.lineSize) css += `.pl-cap p { font-size: max(12px, calc(18px * var(--pl-size) * ${w.lineSize})); }\n`;
   if (w.open) css += `.pl-go { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: 4px; font-weight: 700; font-size: max(20px, calc(52px * var(--pl-size))); line-height: 1.1; text-decoration: none; pointer-events: auto; }\n.pl-go:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }\n.pl:not(.ui) .pl-go, .pl-cap:not(.on) .pl-go { visibility: hidden; pointer-events: none; }\n`;
-  if (w.arrows) {
+  if (w.arrows && w.sides) {
+    css += `.pl.ui .pl-sides { z-index: 1; inset: 0; pointer-events: none; }
+.pl-side { position: absolute; top: 28cqh; height: 44cqh; width: 24cqi; padding: 0; background: none; border: 0; cursor: pointer; pointer-events: auto; }
+.pl-side[data-step="-1"] { left: 0; }
+.pl-side[data-step="1"] { right: 0; }
+.pl.ui.pl-open .pl-sides { visibility: hidden; }
+@container (max-width: 700px) { .pl-side { top: 70cqh; height: 14cqh; width: 32cqi; } }
+`;
+  } else if (w.arrows) {
     css += `.pl.ui .pl-arrows { display: flex; gap: 8px; z-index: 2; right: max(8px, 2cqi); bottom: calc(env(safe-area-inset-bottom) + 7cqh); }
 .pl-arrow { display: grid; place-items: center; width: 64px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
 .pl-arrow:hover svg { transform: scale(1.15); }
@@ -166,14 +189,44 @@ function extraCss(w: SitePage['words']): string {
 @container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } }
 `;
   }
+  if (w.wordsAt === 'low') {
+    // a quiet caption low in the corner, a large Open button, and the small name at the top that steps aside when the caption says it
+    css += `.pl.ui.pl-at-low .pl-cap { left: 2.5cqi; bottom: 4cqh; max-width: 30cqi; }
+.pl-at-low .pl-cap h2 { font-size: max(15px, calc(clamp(26px, 2.3cqi, 36px) * var(--pl-size) * ${w.titleSize ?? 1})); }
+.pl-at-low .pl-cap p { font-size: max(12px, calc(15px * var(--pl-size) * ${w.lineSize ?? 1})); margin-top: 2px; }
+.pl-at-low .pl-go { display: flex; width: fit-content; font: italic 400 calc(44px * var(--pl-size))/1.1 var(--pl-font); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
+.pl.ui.pl-at-low.pl-same .pl-me { visibility: hidden; }
+@container (max-width: 700px) {
+  .pl.ui.pl-at-low .pl-cap { left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.words.hint ? 30 : 16}px) !important; }
+  .pl-at-low .pl-cap h2 { font-size: max(15px, calc(26px * var(--pl-size) * ${w.titleSize ?? 1} / 0.9)); }
+  .pl-at-low .pl-go { position: absolute; right: 0; bottom: 0; }
+  .pl-at-low .pl-cap p { max-width: 62cqi; }
+  .pl.ui.pl-at-low.pl-small .pl-me { max-width: 40cqi; }
+  .pl.ui.pl-at-low.pl-small .pl-me h1 { font-size: 13px; line-height: 1.15; }
+  .pl.ui.pl-at-low.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 4px); left: auto; right: 14px; max-width: 62cqi; justify-content: flex-end; }
+}
+`;
+  }
+  if (w.body) {
+    const family = w.body.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${w.body.font === 'file' ? 'PageBody, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+    css += `.pl-me p, .pl-page p:not(.pl-by):not(.pl-links):not(.pl-video), .pl-cap p small { font-family: ${family}; }\n`;
+  }
+  if (page.hasMore) css += `.pl-cap p small { display: block; font-size: 0.82em; font-style: normal; }\n`;
+  if (page.hasFoot) css += `.pl-foot { display: flex; gap: 0 16px; justify-content: flex-end; }
+.pl-foot a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; justify-content: center; font: italic 400 15px/1.2 var(--pl-font); text-underline-offset: 4px; text-shadow: 0 0 6px rgb(var(--pl-halo)); }
+.pl.ui .pl-foot { z-index: 2; right: max(14px, 1.6cqi); bottom: env(safe-area-inset-bottom); }
+.pl.ui.pl-open .pl-foot { display: none; }
+@container (max-width: 700px) { .pl.ui .pl-foot { right: 10px; gap: 0 4px; } .pl.ui .pl-foot a { min-height: 34px; font-size: 13px; } }
+`;
   return css;
 }
 
 /** The settings of this page as CSS variables, plus its own fonts. */
-export function liveVars(page: SitePage, fonts: readonly FontFile[]): string {
-  const own = fonts.map((f) => `@font-face { font-family: PageFont; src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
-  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.length ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss(page.words)}`;
+export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site): string {
+  const has = { hasMore: !!site && sectionsOf(site).some((s) => s.line.includes('\n')), hasFoot: !!site && site.pages.some((p) => p.foot) };
+  const own = fonts.map((f) => `@font-face { font-family: ${f.body ? 'PageBody' : 'PageFont'}; ${f.italic ? 'font-style: italic; ' : ''}src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
+  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */
@@ -316,7 +369,7 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 @media (prefers-reduced-motion: reduce) { .pl *, .pl *::before { animation: none !important; transition-duration: 0.01s !important; transition-delay: 0s !important; } }
 `;
 
-export const liveCss = (page: SitePage, fonts: readonly FontFile[]): string => LIVE_FRAME_CSS + LIVE_WORDS_CSS + liveVars(page, fonts);
+export const liveCss = (page: SitePage, fonts: readonly FontFile[], site?: Site): string => LIVE_FRAME_CSS + LIVE_WORDS_CSS + liveVars(page, fonts, site);
 
 /**
  * Only our own files run; nothing outside is contacted until the visitor asks: YouTube only as a frame made after a click, a video

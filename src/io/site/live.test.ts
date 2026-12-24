@@ -116,7 +116,7 @@ describe('the live page', () => {
   it('leaves a sub page out of the menu but links it at the end of the index and of the other sub pages', () => {
     let t = template();
     const items = t.nodes.find((n) => n.id === 'site')!.params.blocks;
-    t = { ...t, nodes: [...t.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks: items } } : n)), { id: 'a', type: 'page', x: 0, y: 0, params: { title: 'About' } }, { id: 'i', type: 'page', x: 0, y: 0, params: { title: 'Imprint', inMenu: false } }], edges: [...t.edges.filter((e) => !e.to.port.startsWith('pages')), { id: 'ea', from: { node: 'a', port: 'page' }, to: { node: 'site', port: 'pages1' } }, { id: 'ei', from: { node: 'i', port: 'page' }, to: { node: 'site', port: 'pages2' } }] };
+    t = { ...t, nodes: [...t.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks: items } } : n)), { id: 'a', type: 'page', x: 0, y: 0, params: { title: 'About' } }, { id: 'i', type: 'page', x: 0, y: 0, params: { title: 'Imprint', menuLink: 'index' } }], edges: [...t.edges.filter((e) => !e.to.port.startsWith('pages')), { id: 'ea', from: { node: 'a', port: 'page' }, to: { node: 'site', port: 'pages1' } }, { id: 'ei', from: { node: 'i', port: 'page' }, to: { node: 'site', port: 'pages2' } }] };
     const out = doc(t);
     const nav = /<nav class="pl-nav"[^>]*>(.*?)<\/nav>/.exec(out)![1];
     expect(nav).toContain('href="#about"');
