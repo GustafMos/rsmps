@@ -25,6 +25,8 @@ export interface LiveData {
   port?: string;
   sections: number;
   media: MediaEntry[];
+  /** One file with the tiny pictures that are not inside the page, by id; fetched after the first picture. */
+  smalls?: string;
   /** Longest side of the picture in texels, on a computer and on a phone. */
   maxSide?: number;
   phoneSide?: number;
@@ -65,6 +67,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const host = new LiveHost(gpu, data.media);
   host.budget = (phone ? 128 : 384) * 1024 * 1024;
   const lists = mediaLists(data.graph);
+  // on a metered or slow line nothing beyond the next section is fetched
+  const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const farthest = line?.saveData || /(^|-)(2g|3g)$/.test(line?.effectiveType ?? '') ? 1 : 2;
+  /** How many sections ahead may be fetched: nothing before the first picture, then more as the visitor stays and moves. */
+  let reach = -1;
+  /** Pictures whose full file may be fetched now, and all pictures that lists hand out. */
+  let allowed = new Set<string>();
+  const inLists = new Set(lists.flatMap((l) => l.assets));
+  host.mayUpgrade = (id) => reach >= 0 && (!inLists.has(id) || allowed.has(id));
   for (const list of lists) if (list.depth) for (const id of list.assets) host.depthIds.add(id);
   const engine = new Engine(gpu, registry, host);
   engine.cacheBudget = (phone ? 96 : 256) * 1024 * 1024;
@@ -166,7 +177,11 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       if (!shown) {
         shown = true;
         run.state.firstFrameMs = performance.now();
+        shownAt = performance.now();
+        firstSection = ((Math.floor(host.input.position) % data.sections) + data.sections) % data.sections;
+        reach = 0;
         host.blocking = false;
+        if (data.smalls) void host.loadSmalls(data.smalls);
         onShown();
       }
     } catch (e) {
@@ -219,13 +234,36 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     return best;
   }
 
-  /** The current and the next two items of every list, a few at a time, at the size their node will ask for. */
+  let shownAt = 0;
+  let firstSection = 0;
+
+  /**
+   * The pictures of this section first, then (once the page has stood for a second, or the visitor moves) the next one, then
+   * (once the visitor moves on) the one after: a later picture is never asked for while an earlier one is on its way.
+   */
   function fetchAhead(): void {
+    if (!shown) return;
     const { width, height } = run.state;
-    for (const { id, list } of preloadPlan(lists, Math.floor(host.input.position % data.sections + data.sections) % data.sections, host.input.speed, lastAsked)) {
-      if (host.busyLoads >= (phone ? 2 : 4)) return;
-      const info = host.assetInfo(id);
-      if (info) host.preload(id, mediaMaxSide(info, list.fullRes, 1, { width, height }));
+    const section = ((Math.floor(host.input.position) % data.sections) + data.sections) % data.sections;
+    const moved = visitor.acted;
+    const on = moved || section !== firstSection;
+    reach = Math.max(reach, Math.min(farthest, on ? 2 : moved || performance.now() - shownAt > 1000 ? 1 : 0));
+    const room = phone ? 2 : 4;
+    for (let step = 0; step <= reach; step++) {
+      const plan = preloadPlan(lists, section, host.input.speed, lastAsked, step);
+      if (step === 0) allowed = new Set();
+      for (const { id } of plan) allowed.add(id);
+      let waiting = false;
+      for (const { id, list } of plan) {
+        const info = host.assetInfo(id);
+        if (!info) continue;
+        const side = mediaMaxSide(info, list.fullRes, 1, { width, height });
+        if (host.ready(id, side)) continue;
+        waiting = true;
+        if (host.busyLoads < room) host.preload(id, side);
+      }
+      if (step === 0) host.upgradeDrawn(inLists);
+      if (waiting) return;
     }
   }
 

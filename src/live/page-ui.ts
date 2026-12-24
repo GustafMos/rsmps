@@ -98,6 +98,15 @@ function cloudMasks(doc: Document): string[] {
   });
 }
 
+/** Give the pictures under `scope` their address (io/site/live-page.ts keeps it aside until the page is looked at). */
+function fillPictures(scope: Element): void {
+  for (const img of scope.querySelectorAll<HTMLImageElement>('img[data-src]')) {
+    img.loading = 'lazy';
+    img.src = img.dataset.src!;
+    img.removeAttribute('data-src');
+  }
+}
+
 export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const doc = root.ownerDocument;
   const view = doc.defaultView!;
@@ -153,7 +162,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         delete p.dataset.link;
       }
     }
-    for (const p of pages) p.classList.toggle('pl-on', p.dataset.route === name);
+    for (const p of pages) {
+      p.classList.toggle('pl-on', p.dataset.route === name);
+      if (name && p.dataset.route === name) fillPictures(p);
+    }
     const work = works.some((p) => p.dataset.route === name);
     root.classList.toggle('pl-open', !!name);
     root.classList.toggle('pl-open-work', work);
@@ -290,7 +302,7 @@ export function startPageUi(doc: Document = document): void {
   const view = doc.defaultView!;
   const canvas = doc.querySelector('canvas');
   const supported = !!doc.createElement('canvas').getContext('webgl2');
-  if (!supported || !canvas) return;
+  if (!supported || !canvas) return fillPictures(root);
   let run: Run | undefined;
   let last: number | undefined;
   /** A page can be open before the picture runs (a link straight to a project). */
@@ -316,6 +328,7 @@ export function startPageUi(doc: Document = document): void {
     // a picture that never starts must not hide the words: back to the plain page
     if (!run && view.performance.now() - started > 15000) {
       ui.destroy();
+      fillPictures(root);
       root.classList.remove('ui', 'pl-open', 'pl-open-work');
       return;
     }

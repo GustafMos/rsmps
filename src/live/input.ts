@@ -58,6 +58,8 @@ export class Visitor {
   private down: Press | null = null;
   private frozen = false;
   private stopped = false;
+  /** The visitor has done something that moves the page (scrolled, swiped, tapped, pressed a key). */
+  acted = false;
   private off: (() => void)[] = [];
 
   constructor(
@@ -136,6 +138,7 @@ export class Visitor {
   }
 
   private push(v: number): void {
+    this.acted = true;
     this.vel = clamp(this.vel + v, -1.6, 1.6);
     this.target = null;
     this.idleHold = v < 0 ? 3 : 0;
@@ -143,6 +146,7 @@ export class Visitor {
   }
 
   private glide(to: number): void {
+    this.acted = true;
     this.target = this.bound(to);
     this.vel = 0;
     this.idleHold = 4;

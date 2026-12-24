@@ -38,6 +38,7 @@ const viteOnly: Plugin = {
 export async function buildLiveRuntime(root: string, outDir: string): Promise<LiveManifest> {
   const { build } = await import('esbuild');
   const { globPlugin } = (await import(pathToFileURL(join(root, 'scripts/build-cli.mjs')).href)) as { globPlugin: Plugin };
+  const { liveSlim } = (await import(pathToFileURL(join(root, 'scripts/live-slim.mjs')).href)) as { liveSlim: Plugin };
   const nodes = walk(join(root, 'src/engine/nodes'));
   const work = mkdtempSync(join(tmpdir(), 'live-runtime-'));
   try {
@@ -63,7 +64,7 @@ export async function buildLiveRuntime(root: string, outDir: string): Promise<Li
       legalComments: 'none',
       logLevel: 'error',
       metafile: true,
-      plugins: [globPlugin, viteOnly],
+      plugins: [liveSlim, globPlugin, viteOnly],
       outdir: outDir,
       outbase: join(root, 'src'),
       entryNames: 'n/[name]-[hash]',
