@@ -279,7 +279,8 @@ const MIST = `.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS} { position: relative; is
 @container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { font-size: 21px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}${BIG} { font-size: calc(54px * var(--pl-size)); } }
 `;
 
-const GREEN = `.pl.pl-btn-green.pl-btn-green ${KEY} { font: 400 34px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; color: #7dff9a; background: none; border: 0; text-decoration: none; letter-spacing: normal; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 10px #000, 0 0 7px rgb(43 255 106 / 0.47); }
+const GREEN = `.pl.ui.pl-btn-green .pl-hint { font: 400 24px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; }
+.pl.pl-btn-green.pl-btn-green ${KEY} { font: 400 34px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; color: #7dff9a; background: none; border: 0; text-decoration: none; letter-spacing: normal; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 10px #000, 0 0 7px rgb(43 255 106 / 0.47); }
 .pl.pl-btn-green.pl-btn-green ${KEY}::before { content: ''; width: 16px; height: 20px; margin-right: 9px; flex: none; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); visibility: hidden; }
 .pl.pl-btn-green.pl-btn-green ${KEY}:is(:hover, :focus-visible) { color: #eafff0; text-decoration: none; }
 .pl.pl-btn-green.pl-btn-green ${KEY}:is(:hover, :focus-visible)::before { visibility: visible; animation: pl-blink 1s steps(1) infinite; }

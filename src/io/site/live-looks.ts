@@ -77,7 +77,8 @@ const SOFT = `.pl.ui.pl-beside.pl-soft.pl-panel .pl-sheet { inset: 0; width: aut
 `;
 
 /** The hint at the top left, under the name once that is there. */
-const HINT_TOP = `.pl.ui.pl-hint-top .pl-hint { left: max(16px, 2cqi); right: auto; bottom: auto; top: calc(env(safe-area-inset-top) + 18px); transform: none; font-size: 18px; opacity: 1; animation: none; }
+const HINT_TOP = `.pl.ui.pl-hint-top .pl-hint { left: max(16px, 2cqi); right: auto; bottom: auto; top: calc(env(safe-area-inset-top) + 18px); transform: none; font: italic 400 18px/1.3 var(--pl-font); opacity: 1; animation: none; }
+@container (max-width: 700px) { .pl.ui.pl-hint-top .pl-hint { font-size: 16px; } }
 .pl.ui.pl-hint-top.pl-small .pl-hint { top: calc(env(safe-area-inset-top) + 62px); }
 .pl.ui.pl-hint-top .pl-hint.pl-gone, .pl.ui.pl-hint-top.pl-open .pl-hint { opacity: 0; }
 `;
