@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, flowerNetGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { endlessRoomsGraph, tvWallGraph, pictureRiverGraph, chromeWordsGraph, flowerNetGraph, popupBookGraph, twoFacesGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2499,6 +2499,15 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'flower-net', 'page', 'image-out'],
     graph: flowerNetGraph(),
+  },
+  {
+    id: 'popup-book',
+    title: 'Pop-up book',
+    group: 'Web pages',
+    description: 'A website where your projects stand up out of the pages of a real book, and a scroll turns the page. Press Export website.',
+    view: 'page',
+    requires: ['page-input', 'popup-book', 'page', 'image-out'],
+    graph: popupBookGraph(),
   },
   {
     id: 'endless-rooms',

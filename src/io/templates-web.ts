@@ -1,5 +1,6 @@
 /** "Fall through pictures": a web page you fall through, with made-up pictures, built only from nodes. */
 import { build } from './templates-build';
+import { DEMO_TEXT as SPREADS_TEXT, parseSpreads } from '../engine/lib/popup-book/spreads';
 import { DEMO_TEXT } from '../engine/lib/flower-net/graph';
 import { lookParams, LOOKS } from '../engine/lib/rooms/looks';
 import { REST_THEN_TURN } from '../engine/lib/turn-setup';
@@ -208,6 +209,29 @@ export function tvWallGraph(): GraphDoc {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
     frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
+  };
+}
+
+const BOOK_SPREADS = parseSpreads(SPREADS_TEXT);
+
+/** "Pop-up book": a real book on a table, one spread of standing paper for each project; scroll or swipe turns the page. */
+export function popupBookGraph(): GraphDoc {
+  const items = BOOK_SPREADS.map((s) => ({ title: s.title, line: s.by, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+  const g = build(
+    'Pop-up book',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'book', type: 'popup-book', at: [360, 0], label: 'Your projects', params: { spreads: SPREADS_TEXT, startPage: 1 } },
+      { id: 'out', type: 'image-out', at: [720, 0] },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', opening: 'corner', halo: 0, wordsAt: 'low', arrows: true, arrowsAt: 'sides', openText: 'Open', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+    ],
+    ['page.position>book.position', 'page.pointerX>book.pointerX', 'page.pointerY>book.pointerY', 'page.hover>book.hover', 'page.open>book.open', 'page.openItem>book.openItem', 'book>out', 'book>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the pages turn.  2 Write your own in Spreads on Your projects and add their pictures.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
 
