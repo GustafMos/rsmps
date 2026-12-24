@@ -121,6 +121,8 @@ export class Visitor {
   private lastY = 0;
   private moved = 0;
   private pointerSpeed = 0;
+  /** The press began on words, not on the picture. */
+  private onWords = false;
   private press = 0;
   private down: Press | null = null;
   /** The sideways turn and its speed. */
@@ -225,6 +227,7 @@ export class Visitor {
         this.down.far = 99;
         return;
       }
+      this.onWords = !!(e.target as Element | null)?.closest?.('p, h1, h2, h3, li, a, button');
       this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, link, cx: e.clientX, cy: e.clientY, age: 0 };
       if (this.opts.momentum && !this.opts.step && !this.sitting) {
         this.vel = 0;
@@ -232,6 +235,10 @@ export class Visitor {
         this.goal = this.s;
       }
     });
+    // a drag that starts on the picture must not mark the words it passes; one that starts on words still can
+    on('selectstart', (e: Event) => {
+      if (this.down && !this.sitting && !this.onWords) e.preventDefault();
+    }, false);
     on('pointermove', (e: PointerEvent) => {
       this.rested = 0;
       this.pointed = e.pointerType !== 'touch';
