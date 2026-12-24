@@ -3,7 +3,11 @@ import { demoPic, loadPic } from '../../lib/gallery/pictures';
 import type { Pic } from '../../lib/gallery/draw';
 import { drawRoad, signTexture, type Screen, type Word } from '../../lib/road/draw';
 import { lookList, ROAD_LOOKS } from '../../lib/road/looks';
+import { parseEvents } from '../../lib/road/events';
+import { dressRoad, step, type RoadsideState } from '../../lib/road/roadside';
+import { demoCut, roadsidePass, type Cut, type Shape } from '../../lib/road/roadside-draw';
 import { mod, roadScene, roadSpots, type Board } from '../../lib/road/scene';
+import { pageSignal } from '../../lib/fall/page-signal';
 import { colorOf } from '../../lib/rooms/looks';
 import { painted } from '../../lib/tvwall/render';
 
@@ -39,6 +43,8 @@ export default defineNode({
     seeAlso: ['page-input', 'page', 'disc-gallery', 'tv-wall'],
   },
   inputs: {},
+  keepsState: true,
+  keepsStateAcrossLoop: true,
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['pictures', 'position', 'open'],
   params: {
@@ -54,6 +60,14 @@ export default defineNode({
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open pulls over at, 0 = the first.' },
     picture: { type: 'number', default: 0, min: 0, max: 100000, softMax: 8, step: 1, integer: true, label: 'Open picture', hint: 'Which picture of the open project is on its billboard.' },
     looks: { type: 'string', multiline: true, default: '', label: 'Looks', hint: `Landscape of each project, one name per line, taken in turn. Empty = all. ${ROAD_LOOKS.map((l) => l.name).join(', ')}.` },
+    figures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Cut-outs', hint: 'Transparent pictures for Events, numbered from 1.' },
+    events: {
+      type: 'string',
+      multiline: true,
+      default: '',
+      label: 'Events',
+      hint: 'One line per project, commas between: tunnel rings 1, tunnel rainbow, sky 2 spin (badge, float, sit), train, plane 3, fall 4, figures 5 6.',
+    },
     car: { type: 'bool', default: true, label: 'Car' },
     paint: { type: 'color', default: colorOf('#e51f18'), label: 'Car colour', visibleIf: (p) => p.car !== false },
     plate: { type: 'string', default: 'GO', label: 'Number plate', visibleIf: (p) => p.car !== false },
@@ -118,6 +132,18 @@ export default defineNode({
       loopSeconds,
     });
 
+    /* the big events: tunnels, sky pictures, train, plane, faller and cut-outs */
+    const events = parseEvents(String(p.events), n);
+    const side = dressRoad(road, events, { count: n, drive: p.drive, position: clamp(p.position, -1e5, 1e5, 0), phase, loopSeconds });
+    const read = pageSignal(ctx.host, seconds);
+    let remembered: RoadsideState | null = null;
+    if (read('present') > 0.5 && events.some((list) => list.some((e) => e.word === 'figures' || e.word === 'fall'))) {
+      const last = ctx.lastState<{ roadside?: RoadsideState }>()?.state?.roadside ?? null;
+      const dt = last && seconds > last.seconds ? Math.min(0.1, seconds - last.seconds) : 1 / 60;
+      const went = last ? mod(road.s - last.s + road.length / 2, road.length) - road.length / 2 : 0;
+      remembered = step(last, road.car.x, road.s, went / dt, dt, { figures: side.figures, length: road.length, fall: !!side.fall, narrow: tall, seconds });
+    }
+
     const openItem = mod(Math.round(clamp(p.openItem, 0, 1000, 0)), n);
     const hover = Math.round(clamp(p.hover, -1, 1000, -1));
     const at = () => seconds;
@@ -145,6 +171,28 @@ export default defineNode({
       const a = await picture(b.item, k, large);
       const next = wipe > 0 ? await picture(b.item, k + 1, large) : a;
       screens.push(a ? { a, b: next ?? a, wipe: next ? wipe : 0, bright: b.item === hover && b.hero && open < 0.5 ? 1.14 : 1 } : null);
+    }
+
+    const cutOuts = (p.figures as string[]).filter(Boolean);
+    const cuts = new Map<string, Cut | null>();
+    const wanted: [number, Shape, boolean][] = [
+      ...side.figures.map((f): [number, Shape, boolean] => [f.n, 'figure', false]),
+      ...(remembered?.flyers ?? []).map((f): [number, Shape, boolean] => [f.n, 'figure', false]),
+      ...side.tunnels.filter((t) => t.face >= 0).map((t): [number, Shape, boolean] => [t.face, 'face', true]),
+    ];
+    if (side.sky) wanted.push([side.sky.n, side.sky.kind === 'badge' || side.sky.kind === 'spin' ? 'badge' : 'figure', true]);
+    if (side.plane) wanted.push([side.plane.n, 'plane', true]);
+    if (side.fall) wanted.push([side.fall.n, 'figure', false]);
+    for (const [k, shape, large] of wanted) {
+      const key = `${k} ${shape}`;
+      if (!cuts.has(key)) cuts.set(key, k >= 0 && k < cutOuts.length ? await loadPic(ctx.gpu, ctx.host, cutOuts[k], large, at) : demoCut(ctx.gpu, shape, k));
+    }
+    const windows: Cut[] = [];
+    if (side.train) {
+      for (let k = 0; k < Math.min(7, assets.length ? frames(side.train.item) : 7); k++) {
+        const shown = await picture(side.train.item, k, false);
+        if (shown) windows.push(shown);
+      }
     }
 
     /* words painted by the host (a browser); a run without one has blank signs */
@@ -175,6 +223,7 @@ export default defineNode({
       road,
       screens,
       signs,
+      roadside: events.some((list) => list.length) ? roadsidePass(ctx.gpu, { scene: side, road, state: remembered, cut: (k, shape) => cuts.get(`${k} ${shape}`) ?? null, windows, phase, loopSeconds }) : undefined,
       plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
       car: p.car,
       paint,
@@ -183,6 +232,6 @@ export default defineNode({
       loopSeconds,
     });
     if (open < 0.5) image.spots = roadSpots(road, (i) => signWords(lines[mod(i, lines.length || 1)] ?? '').title || `Item ${i + 1}`);
-    return { image };
+    return remembered ? { image, state: { roadside: remembered } } : { image };
   },
 });

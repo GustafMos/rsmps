@@ -4,7 +4,7 @@
  */
 export const GLOBAL_FLOATS = 16 + 4 * 24;
 
-const HEAD = /* wgsl */ `
+export const HEAD = /* wgsl */ `
 struct G {
   vp: mat4x4f,
   eye: vec4f,     // w: the loop as an angle

@@ -3,6 +3,7 @@ import type { ImageValue, NodeGpu } from '../../types';
 import { Frame, buildMips, keptTexture, mipCount, once, pipe, type Tex } from '../fall/gpu';
 import { keep } from '../tvwall/render';
 import { carBody, carWheel, propMeshes, rgb, STRIDE } from './geo';
+import type { RoadsidePass } from './roadside-draw';
 import { placeY, type Road, type Board, type V3 } from './scene';
 import { GLOBAL_FLOATS, GROUND, PAINT, PICTURE, SIGN, SKY, SOFT, SOLID } from './shaders';
 
@@ -158,6 +159,8 @@ export interface Look3d {
   /** The sign texture of each of road.signs. */
   signs: (Tex | null)[];
   plate: Tex | null;
+  /** The big events, drawn with the rest (roadside-draw.ts). */
+  roadside?: RoadsidePass;
   car: boolean;
   paint: string;
   steer: number;
@@ -297,6 +300,8 @@ export function drawRoad(gpu: NodeGpu, o: Look3d): ImageValue {
   rp.setBindGroup(0, plain);
   rp.setPipeline(P.pipes.sky);
   rp.draw(3);
+  o.roadside?.(rp, 'sky', G, buffer);
+  rp.setBindGroup(0, plain);
   rp.setPipeline(P.pipes.ground);
   rp.setVertexBuffer(0, M.ground.vertices);
   rp.setIndexBuffer(M.ground.index, 'uint32');
@@ -326,6 +331,8 @@ export function drawRoad(gpu: NodeGpu, o: Look3d): ImageValue {
     const tex = o.signs[i];
     if (tex) picture(panel({ x: 0, y: 7.9 - 1.97, d: s.d, rot: 0, w: 14, h: 3.94 }), { tex, aspect: 14 / 3.94 }, { tex, aspect: 14 / 3.94 }, 14 / 3.94, 0, true, true, 1);
   });
+
+  o.roadside?.(rp, 'world', G, buffer);
 
   if (o.car) {
     const c = road.car;
