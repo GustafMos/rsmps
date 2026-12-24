@@ -221,6 +221,22 @@ describe('a project beside the picture', () => {
 });
 
 describe('falling with momentum', () => {
+  it('Hold to go on: a held hand drives, a stroke up or down does not, and it coasts on release', () => {
+    const a = make({ autoFall: 0, momentum: true, hold: 0.2 });
+    a.fire('pointerdown', { clientX: 500, clientY: 500 });
+    const held = a.run(2).position;
+    expect(held).toBeGreaterThan(0.2);
+    a.fire('pointerup', { clientX: 500, clientY: 500, timeStamp: 2000 });
+    expect(a.run(1).position).toBeGreaterThan(held);
+    const b = make({ autoFall: 0, momentum: true, hold: 0.2 });
+    b.fire('pointerdown', { clientX: 500, clientY: 500 });
+    b.fire('pointermove', { clientX: 500, clientY: 560 });
+    const at = b.out.position;
+    b.run(0.05);
+    expect(b.run(2).position).toBeCloseTo(b.out.position, 6);
+    expect(b.out.position).toBeLessThan(at + 0.01);
+  });
+
   it('creeps evenly with no rest', () => {
     const a = make({ autoFall: 0.036, rest: 0 });
     a.run(20);

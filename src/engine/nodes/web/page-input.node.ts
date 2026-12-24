@@ -110,6 +110,7 @@ export default defineNode({
       optionHints: { gentle: 'Short pushes; keys and taps glide to the next rest point.', momentum: 'Swipes, the wheel, keys and taps throw you on, two fingers pinch, and it coasts back to the creep.' },
     },
     snap: { visibleIf: (p) => falls(p) && p.feel === 'momentum', type: 'bool', default: false, label: 'Snap to section', hint: 'A wheel or swipe carries over several sections and comes to rest on the nearest one.' },
+    hold: { visibleIf: (p) => falls(p) && p.feel === 'momentum', type: 'number', default: 0, min: 0, max: 1, softMax: 0.3, step: 0.005, label: 'Hold to go on', hint: 'On the live page: sections per second while a finger or the mouse button is held still. 0 = holding only stops the page.' },
     restAt: { type: 'number', default: 0.5, min: 0, max: 0.9, step: 0.01, label: 'Rest at', hint: 'Progress at which the fall hangs: where your picture is sharp.' },
     rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     stay: { advanced: true, type: 'bool', default: false, label: 'Open: stay put', hint: 'A project opening beside the picture leaves the page where it is, instead of going to its section.' },

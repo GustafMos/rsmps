@@ -28,6 +28,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Auto fall**: On the live page: sections per second while nobody touches it. 0 = it waits. Starts at 0.1. Goes from 0 to 1.
 - **Feel**: How the live page answers the hand. Choices: Gentle (Short pushes; keys and taps glide to the next rest point); Momentum (Swipes, the wheel, keys and taps throw you on, two fingers pinch, and it coasts back to the creep). Starts as Gentle.
 - **Snap to section**: A wheel or swipe carries over several sections and comes to rest on the nearest one. A switch, off to start with.
+- **Hold to go on**: On the live page: sections per second while a finger or the mouse button is held still. 0 = holding only stops the page. Starts at 0. Goes from 0 to 1.
 - **Rest at**: Progress at which the fall hangs: where your picture is sharp. Starts at 0.5. Goes from 0 to 0.9.
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.
 - **Open: stay put** _(advanced)_: A project opening beside the picture leaves the page where it is, instead of going to its section. A switch, off to start with.

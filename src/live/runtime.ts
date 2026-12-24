@@ -108,6 +108,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     momentum: setting<string>('feel', 'gentle') === 'momentum',
     snap: setting('snap', false),
     stay: setting('stay', false),
+    hold: setting('hold', 0),
     // a wired Drag: a sideways stroke turns the picture instead of moving the page
     turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
     flick: setting('flick', false),

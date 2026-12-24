@@ -26,6 +26,8 @@ export interface InputOptions {
   snap?: boolean;
   /** A project that opens beside the picture does not move the page to its section. */
   stay?: boolean;
+  /** Momentum: a finger or button held down (not scrolling) goes on by this many sections per second. */
+  hold?: number;
   /** A sideways stroke turns the picture (Drag) and does not move the page. */
   turns?: boolean;
   /** Step by step: only a quick sideways swipe (or wheel, key, button) steps; a finger on the picture does not move the page. */
@@ -293,6 +295,7 @@ export class Visitor {
         }
       } else if (this.opts.step) this.letGo(p, e.timeStamp);
       else if (this.opts.momentum && this.opts.snap) this.throwTo(!tapped && e.timeStamp - p.moved < 90 ? p.v : 0);
+      else if (this.holding(p) > 0) this.vel = this.holding(p);
       else if (tapped) this.tap();
       else if (this.opts.momentum && e.timeStamp - p.moved < 90) this.vel = clamp(p.v, -2.6, 2.6);
     });
@@ -524,6 +527,11 @@ export class Visitor {
     this.glide(dir > 0 ? base + 1 + restAt : (from - base > restAt + 0.07 ? base : base - 1) + restAt);
   }
 
+  /** Sections per second a held hand gives: it picks up over half a second. */
+  private holding(p: Press): number {
+    return (this.opts.hold ?? 0) * clamp((p.held - 0.15) / 0.5, 0, 1);
+  }
+
   /** A short tap: on to the sharp picture, or from its far side on to the next one. */
   private tap(): void {
     if (this.opts.momentum) return this.push(0.55);
@@ -735,6 +743,12 @@ export class Visitor {
         if (still || this.idleHold > 0 || (this.down && this.down.far >= 9)) idle = 0;
         // momentum: a finger on the picture holds it
         if (this.opts.momentum && this.down) idle = 0;
+        // (with Hold to go on, a resting or steering hand drives on; a stroke up or down does not)
+        if (this.opts.momentum && this.opts.hold && !still && this.down && !this.down.link && Math.abs(this.down.lastY - this.down.y) < 24) {
+          this.down.held += dt;
+          idle = this.holding(this.down);
+          if (idle > 0) this.acted = true;
+        }
         // holding still pulls you under
         if (!this.opts.momentum && this.down && this.down.far < 9) {
           this.down.held += dt;
