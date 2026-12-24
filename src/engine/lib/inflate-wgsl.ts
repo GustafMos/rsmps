@@ -261,13 +261,14 @@ fn body(i: i32, p: vec3f) -> f32 {
       if (u.seam > 0.0) { shape = smin(shape, seam, 0.06); }
     }
   }
-  if (melt > 0.001) { shape = mix(shape, length(rel) - u.meltR, melt); }
+  // (a spring can overshoot a little below 0: the letters then stand out further than at rest)
+  if (abs(melt) > 0.001) { shape = mix(shape, length(rel) - u.meltR, melt); }
   return shape;
 }
 
 fn map(p: vec3f) -> f32 {
   var d = 9.0;
-  let k = 0.045 + u.melt * 0.42;
+  let k = 0.045 + max(u.melt, 0.0) * 0.42;
   for (var j = 0; j < nAct; j++) {
     let i = act[j];
     let far = length(p - B[i * 5].xyz) - (B[i * 5 + 4].w + u.melt * u.meltR + 0.06);
@@ -291,6 +292,8 @@ fn map(p: vec3f) -> f32 {
       let v = p - E[i].xyz; let r2 = dot(v, v);
       if (r2 < 0.5) { d += E[i].w * exp(-r2 * 22.0) + E[i].w * 0.22 * exp(-r2 * 9.0) * sin(sqrt(r2) * 30.0 - EP[i]); }
     }
+    // a shiver that runs over the whole foil
+    if (u.wob.x > 0.0005) { d += u.wob.x * sin(5.1 * p.x + u.wob.y * 11.0) * sin(4.7 * p.y - u.wob.y * 9.0) * sin(5.5 * p.z + u.wob.y * 7.0); }
   }
   return d;
 }
@@ -315,7 +318,7 @@ fn growSpan(s: vec2f, ro: vec3f, rd: vec3f, c: vec3f, r: f32) -> vec2f {
 fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
   var s = vec2f(1e3, -1e3);
   nAct = 0;
-  let pad = 0.09 + u.melt * 0.42;
+  let pad = 0.09 + max(u.melt, 0.0) * 0.42;
   let n = i32(u.counts.x);
   for (var i = 0; i < n; i++) {
     let t0 = B[i * 5]; let hb = B[i * 5 + 4];
