@@ -243,7 +243,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const media: MediaEntry[] = [];
   const ids = new Map<string, string>();
   const large = new Map<string, string>();
-  // of every Media Switcher list only the first two; pictures in no list go inline while there is room
+  // of every Media Switcher list only the first; pictures in no list go inline while there is room
   const listed = new Set<string>();
   const atOnce = new Set<string>();
   const lists = (nodes: GraphDoc['nodes']) => {
@@ -252,7 +252,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       else if (n.type === 'media-pick' && Array.isArray(n.params.assets)) {
         (n.params.assets as string[]).forEach((a, i) => {
           listed.add(a);
-          if (i < 2) atOnce.add(a);
+          if (i < 1) atOnce.add(a);
         });
       }
     }

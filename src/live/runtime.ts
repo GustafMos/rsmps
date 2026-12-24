@@ -14,6 +14,7 @@ import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
+import { Pace } from './pace';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -50,7 +51,9 @@ export interface LiveRun {
   stop(): void;
 }
 
-const SCALES = [1, 0.8, 0.64, 0.5, 0.4];
+/** The least picture pixels per CSS pixel that still look good, on a phone and on a computer, and the least at all. */
+const GOOD_RATIO = { phone: 0.5, computer: 0.6 };
+const LEAST_RATIO = 0.3;
 
 export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book: ShaderBook, registry: Registry, onShown: () => void, onLost: () => void): Promise<LiveRun | null> {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -101,9 +104,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let resized = false;
   let busy = false;
   let shown = false;
-  let step = 0;
-  let slow = 0;
-  let fast = 0;
+  const pace = new Pace();
+  /** Picture pixels per CSS pixel at full size. */
+  let fullRatio = 1;
   let tick = 0;
   let seconds = 0;
   let held: number | null = null;
@@ -123,14 +126,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const k = Math.min(1, cap / (Math.max(w, h) * dpr)) * dpr * SCALES[step];
+    fullRatio = Math.min(1, cap / (Math.max(w, h) * dpr)) * dpr;
+    const k = fullRatio * pace.scale;
     const width = Math.max(16, Math.round((w * k) / 2) * 2);
     const height = Math.max(16, Math.round((h * k) / 2) * 2);
     host.input.aspect = width / height;
     if (width === run.state.width && height === run.state.height) return;
     run.state.width = width;
     run.state.height = height;
-    run.state.scale = SCALES[step];
+    run.state.scale = pace.scale;
     resized = true;
     dirty = true;
   }
@@ -190,7 +194,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       console.warn(`Live picture: ${run.state.error}`);
     } finally {
       busy = false;
-      pace(performance.now() - from);
+      timed(performance.now() - from);
     }
   }
 
@@ -199,29 +203,20 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     pinned = true;
     visitor.hold(position);
     run.state.settled = 0;
-    step = 0;
+    pace.reset();
     resize();
     dirty = true;
   }
 
-  /** Step the size down when pictures come slowly, and up again after a long good stretch. */
-  function pace(ms: number): void {
+  /** Draw smaller when pictures come slowly, and larger again after a long good stretch (pace.ts). */
+  function timed(ms: number): void {
     const now = performance.now();
-    const frame = drawnAt ? Math.min(500, now - drawnAt) : ms;
+    const frame = drawnAt ? Math.min(1000, now - drawnAt) : ms;
     drawnAt = now;
     run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + frame * 0.1 : frame;
-    if (run.state.frames < 5 || pinned) return;
-    slow = run.state.frameMs > 42 ? slow + 1 : 0;
-    fast = run.state.frameMs < 19 ? fast + 1 : 0;
-    if (slow > 20 && step < SCALES.length - 1) {
-      step++;
-      slow = 0;
-      resize();
-    } else if (fast > 300 && step > 0) {
-      step--;
-      fast = 0;
-      resize();
-    }
+    if (!shown || pinned) return;
+    const floor = Math.min(1, (phone ? GOOD_RATIO.phone : GOOD_RATIO.computer) / fullRatio);
+    if (pace.sample(frame, floor, Math.min(floor, LEAST_RATIO / fullRatio))) resize();
   }
 
   /** The last item asked of each list whose number no plan can work out. */
