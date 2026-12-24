@@ -8,7 +8,7 @@ import { escapeHtml } from './html';
 import type { SitePage, WordStyle } from './model';
 
 /** What src/live/page-ui.ts needs to know, as data attributes of one hidden element. Empty = nothing to say. */
-export function configHtml(w: WordStyle): string {
+export function configHtml(w: WordStyle, places?: { wide: string; tall: string }): string {
   const at: string[] = [];
   const put = (name: string, value?: string | number) => at.push(value === undefined ? `data-${name}` : `data-${name}="${escapeHtml(String(value))}"`);
   if (w.nextPicture) put('next', w.nextPicture);
@@ -26,11 +26,15 @@ export function configHtml(w: WordStyle): string {
   if (w.farFlash) put('flash');
   if ((w.paper || w.buttons === 'faces') && w.keepLive) put('cover');
   if (w.videoOnPicture) put('oncard');
+  if (w.captionPlace && places) {
+    put('places', places.wide);
+    put('tall', places.tall);
+  }
   return at.length ? `<div class="pl-cfg" hidden ${at.join(' ')}></div>` : '';
 }
 
 export const extraClasses = (w: WordStyle): string =>
-  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.facts ? ' pl-factual' : ''}`;
+  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.facts ? ' pl-factual' : ''}${w.mistWords ? ' pl-words-mist' : ''}${w.captionPlace ? ' pl-placed' : ''}`;
 
 /** The plate on two posts that the picture passes under. */
 export const signHtml = (name: string, line: string): string => {
@@ -427,7 +431,12 @@ const MIST = `.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS} { position: relative; is
 .pl.ui.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-btn-mist > .pl-close { position: absolute; }
 .pl.ui.pl-btn-mist .pl-nav::before { display: none; }
 .pl.pl-btn-mist.pl-btn-mist.pl-deep:not(.pl-open) .pl-nav a::before { opacity: 0.72; }
-@container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { font-size: 21px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}${BIG} { font-size: calc(54px * var(--pl-size)); } }
+.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { justify-content: center; min-width: 56px; padding: 0 6px; }
+.pl.pl-btn-mist.pl-btn-mist:not(.pl-open) .pl-nav a { color: color-mix(in srgb, var(--pl-ink) 86%, rgb(var(--pl-halo))); }
+.pl.pl-btn-mist.pl-btn-mist:not(.pl-open) .pl-nav a:is(:hover, :focus-visible) { color: var(--pl-ink); }
+.pl.ui.pl-btn-mist.pl-btn-mist.pl-btn-mist .pl-nav, .pl.ui.pl-btn-mist.pl-btn-mist.pl-soft.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 10px); right: max(12px, 1.4cqi); left: auto; }
+.pl.ui.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-open:not(.pl-open-work) .pl-nav { z-index: 7; left: auto; right: calc(max(16px, 1.6cqi) + 114px); }
+@container (max-width: 700px) { .pl.ui.pl-btn-mist.pl-btn-mist .pl-nav { gap: 8px; } .pl.ui.pl-btn-mist.pl-btn-mist.pl-btn-mist.pl-open:not(.pl-open-work) .pl-nav { right: calc(max(16px, 1.6cqi) + 86px); } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { font-size: 23px; min-width: 48px; padding: 0 3px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}${BIG} { font-size: calc(54px * var(--pl-size)); } }
 `;
 
 const GREEN = `.pl.ui.pl-btn-green .pl-hint { font: 400 24px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; }
@@ -656,6 +665,54 @@ const SAVER = `.pl-saver { position: absolute; inset: 0; z-index: 12; overflow: 
 .pl-saver b { position: absolute; left: 0; top: 0; font: 700 clamp(56px, 13cqi, 150px)/0.9 var(--pl-font); white-space: nowrap; }
 `;
 
+/** Words that stand where the picture has most room (the place is in data-pos, set by page-ui.ts). */
+const PLACED = `.pl.ui.pl-placed .pl-cap[data-pos=bl] { left: 4cqi !important; right: auto !important; top: auto !important; bottom: 6cqh !important; text-align: left !important; }
+.pl.ui.pl-placed .pl-cap[data-pos=br] { left: auto !important; right: 4cqi !important; top: auto !important; bottom: 6cqh !important; text-align: right !important; }
+.pl.ui.pl-placed .pl-cap[data-pos=tl] { left: 4cqi !important; right: auto !important; top: 15cqh !important; bottom: auto !important; text-align: left !important; }
+.pl.ui.pl-placed .pl-cap[data-pos=b] { left: 16px !important; right: 16px !important; top: auto !important; bottom: calc(env(safe-area-inset-bottom) + 34px) !important; max-width: none; text-align: left !important; }
+.pl.ui.pl-placed .pl-cap[data-pos=t] { left: 16px !important; right: 16px !important; top: calc(env(safe-area-inset-top) + 106px) !important; bottom: auto !important; max-width: none; text-align: left !important; }
+`;
+
+/** Words style "Gathering mist": large titles that gather out of fog, a small second line, a quiet drifting hint. */
+function mistWords(w: SitePage['words']): string {
+  const sans = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const body = w.body?.font === 'serif' ? 'var(--pl-font)' : w.body?.font === 'file' ? `PageBody, ${sans}` : sans;
+  const title = `var(--pl-size) * ${w.titleSize ?? 1}`;
+  const on = '.pl.ui.pl-words-mist.pl-words-mist';
+  return `${on}:not(.pl-small) .pl-me { left: max(16px, 4cqi); bottom: calc(env(safe-area-inset-bottom) + 4cqh); }
+${on}:not(.pl-small) .pl-me h1 { font-size: calc(clamp(56px, min(8.4cqi, 15.5cqh), 136px) * var(--pl-size)); line-height: 1.02; letter-spacing: -0.01em; }
+${on}:not(.pl-small) .pl-me p { font: 400 calc(15px * var(--pl-size)) / 1.45 ${body}; max-width: 34em; margin-top: 14px; }
+${on} .pl-me h1 span { animation-name: pl-condense; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1.12); }
+${on}.pl-small .pl-me h1 span { animation: none; }
+@keyframes pl-condense { from { filter: blur(3px); opacity: 0.82; transform: translateY(10px) scale(1.03); } }
+${on} :is(.pl-me, .pl-cap)::before { inset: -34% -18%; background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.82) 30%, rgb(var(--pl-halo) / 0.6) 58%, rgb(var(--pl-halo) / 0)); }
+${on}.pl-small .pl-me::before { inset: -20% -22%; }
+${on}.pl-small .pl-me h1 { display: flex; flex-wrap: wrap; align-content: center; column-gap: 0.25em; min-height: 44px; font-size: calc(22px * var(--pl-size)); line-height: 1.15; letter-spacing: 0; }
+${on} .pl-cap { max-width: min(46cqi, 720px); }
+${on} .pl-cap h2 { font-size: calc(clamp(52px, 6.6cqi, 108px) * ${title}); line-height: 1.3; overflow-wrap: normal; text-wrap: balance; }
+${on} .pl-cap.pl-long h2 { font-size: calc(clamp(44px, 5.2cqi, 82px) * ${title}); }
+${on} .pl-cap h2 a { padding: 2px 0; }
+${on} .pl-cap p { font: 500 calc(16px * var(--pl-size) * ${w.lineSize ?? 1}) / 1.4 ${body}; margin-top: 10px; max-width: none; }
+.pl.pl-words-mist .pl-cap .pl-ch { filter: blur(18px); transform: translate(var(--x, 0px), calc(var(--y, 0px) - 30px)) scale(1.5); }
+.pl.pl-words-mist .pl-cap.on .pl-ch { filter: blur(0); transform: none; transition-timing-function: ease, ease, cubic-bezier(0.2, 0.9, 0.2, 1.18); }
+${on} .pl-hint { isolation: isolate; font: italic 400 18px/1.3 var(--pl-font); text-shadow: none; transition: opacity 0.6s, filter 0.6s; animation: pl-drift 4s ease-in-out infinite; }
+${on} .pl-hint::before { content: ''; position: absolute; inset: -34% -18%; z-index: -1; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.82) 30%, rgb(var(--pl-halo) / 0.6) 58%, rgb(var(--pl-halo) / 0)); }
+${on} .pl-hint.pl-gone { filter: blur(8px); }
+@keyframes pl-drift { 50% { translate: 0 6px; } }
+@container (max-width: 700px) {
+  ${on}:not(.pl-small) .pl-me { left: 16px; right: 16px; }
+  ${on}:not(.pl-small) .pl-me h1 { font-size: calc(clamp(54px, 17.5cqi, 84px) * var(--pl-size)); }
+  ${on}:not(.pl-small) .pl-me h1.pl-stack span + span { padding-left: 0.2em; }
+  ${on}:not(.pl-small) .pl-me h1.pl-stack span + span + span { padding-left: 0.4em; }
+  ${on}:not(.pl-small) .pl-me p { max-width: 20em; }
+  ${on}.pl-small .pl-me h1 { font-size: calc(17px * var(--pl-size)); }
+  ${on} .pl-cap { max-width: none; }
+  ${on} .pl-cap h2 { font-size: calc(clamp(52px, 17cqi, 78px) * ${title}); }
+  ${on} .pl-cap.pl-long h2 { font-size: calc(clamp(40px, 11.4cqi, 54px) * ${title}); }
+}
+`;
+}
+
 /** The rules for the settings `page` uses. `about`: some sub page is laid out as one; `several`: some project has more videos. */
 export function extraLookCss(w: SitePage['words'], about: boolean, several: boolean): string {
   let css = '';
@@ -676,6 +733,8 @@ export function extraLookCss(w: SitePage['words'], about: boolean, several: bool
   if (w.boldWords) css += BOLD_WORDS;
   if (w.paper) css += PAPER_PAGES;
   if (w.facts) css += FACTS;
+  if (w.captionPlace) css += PLACED;
+  if (w.mistWords) css += mistWords(w);
   if (w.videoOnPicture) css += CARD_PLAYER_CSS;
   return css;
 }

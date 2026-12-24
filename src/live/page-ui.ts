@@ -127,7 +127,11 @@ function gather(a: HTMLElement, title: string): void {
       const s = a.ownerDocument.createElement('span');
       s.className = 'pl-ch';
       s.textContent = ch;
-      s.style.transitionDelay = `${Math.round(i * 45 + chance(i + title.length) * 260)}ms`;
+      const k = chance(i + title.length);
+      s.style.transitionDelay = `${Math.round(i * 45 + k * 260)}ms`;
+      // (where a letter gathers from, for the looks that use it)
+      s.style.setProperty('--x', `${Math.round((((k * 7) % 1) - 0.5) * 46)}px`);
+      s.style.setProperty('--y', `${Math.round((k - 0.5) * 70)}px`);
       box.append(s);
       i++;
     }
@@ -328,10 +332,20 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     name.style.lineHeight = '1.15';
   }
 
+  /** The caption's place on the picture of the section it names (worked out at export). */
+  let placed = -1;
+  function stand(): void {
+    if (cfg.places === undefined || placed < 0) return;
+    const tall = root.clientWidth < root.clientHeight * 0.85;
+    const at = (tall ? cfg.tall : cfg.places)?.[placed] ?? '';
+    cap.dataset.pos = tall ? (at === 't' ? 't' : 'b') : at === 'r' ? 'br' : at === 't' ? 'tl' : 'bl';
+  }
+
   /** On a narrow window the menu stands beside the name when both fit on one line, else under it. */
   function fit(): void {
     place();
     clear();
+    stand();
   }
   function place(): void {
     if (!nav || !me) return;
@@ -426,6 +440,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (w.shown && work && current !== work.dataset.route) {
       current = work.dataset.route!;
       const title = work.querySelector('h2')!.textContent ?? '';
+      placed = w.section;
+      stand();
+      cap.classList.toggle('pl-long', title.length > 13);
       // on the front panel the display pops; elsewhere the letters gather
       if (front || cfg.move === 'fade') {
         link.textContent = title;
@@ -510,6 +527,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     fit();
     if (name) {
       started = true;
+      hint?.classList.add('pl-gone');
       if (top) setSmall(true);
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
