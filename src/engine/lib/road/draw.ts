@@ -160,6 +160,7 @@ export interface Look3d {
   plate: Tex | null;
   car: boolean;
   paint: string;
+  steer: number;
   phase: number;
   loopSeconds: number;
 }
@@ -235,6 +236,15 @@ function softThings(o: Look3d): number[] {
   if (o.car) {
     const x = r.car.x;
     add([x, 0.02, 0], 0, 3, 5.2, [0, 0, 0.03, 0.7]);
+    // tyre marks behind the back wheels on a hard swerve or at speed, curling back the way the car came
+    const skid = Math.max(Math.min(1, Math.max(0, (Math.abs(o.steer) - 0.3) / 0.35)), Math.min(1, r.fast * 2.5)) * (1 - r.park);
+    if (skid > 0.02) {
+      for (let i = 0; i < 16; i++) {
+        const back = 1.6 + i * 0.75;
+        const bendBack = o.steer * 0.035 * (back - 1.6) ** 2;
+        for (const wheel of [-0.72, 0.72]) add([x + wheel - bendBack, 0.03, back], 0, 0.5, 2.2, [0.01, 0, 0.03, 0.55 * skid * (1 - i / 16)]);
+      }
+    }
     if (night > 0.01) add([x, 0.04, -12.8], 1, 9, 22, [1, 0.93, 0.7, 0.5 * night]);
     add([x, 0.05, 2.8], 2, 3.4, 3, [1, 0.08, 0.04, 0.2 * night + 0.6 * r.car.brake]);
     const puffs = Math.max(1, Math.round(loopSeconds / 0.55));

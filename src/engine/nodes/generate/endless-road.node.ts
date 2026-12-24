@@ -178,6 +178,7 @@ export default defineNode({
       plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
       car: p.car,
       paint,
+      steer: clamp(p.steer, -1, 1, 0),
       phase,
       loopSeconds,
     });
