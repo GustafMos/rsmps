@@ -267,7 +267,7 @@ const PAPER = `.pl.pl-btn-paper.pl-btn-paper :is(.pl-nav a, .pl-go, .pl-play, .p
 .pl.pl.pl-btn-paper.pl-btn-paper.pl-btn-paper .pl-nav a { background-color: #ffd92e; color: #1a1550; min-height: 0; }
 .pl.pl.pl-btn-paper.pl-btn-paper.pl-btn-paper .pl-nav a:nth-of-type(even) { background-color: #ff8fc0; }
 .pl.ui.pl-btn-paper .pl-me h1 { display: inline-block; padding: 10px 20px 9px; margin: 0; background: #fff6e3; color: #1a1550; font: 400 21px/1.12 var(--pl-font); text-shadow: none; rotate: -1.6deg; clip-path: polygon(0 9%, 7% 2%, 31% 6%, 52% 0, 78% 5%, 100% 1%, 98% 38%, 100% 66%, 97% 100%, 72% 94%, 47% 99%, 22% 93%, 2% 98%, 3% 62%); }
-@container (max-width: 599px) { .pl.ui.pl-btn-paper .pl-me h1 { font-size: 17px; width: max-content; max-width: 11.5em; padding: 9px 13px; } }
+@container (max-width: 599px) { .pl.ui.pl-btn-paper .pl-me h1 { font-size: 17px; width: max-content; max-width: 9.6em; padding: 9px 11px; } }
 .pl.ui.pl-btn-paper.pl-shut-book > :is(.pl-me, .pl-arrows, .pl-hint) { visibility: hidden; }
 /* the caption: a strip of the project's own colour between two dog-eared corners, Open a tongue pulled out of it */
 .pl.ui.pl-btn-paper.pl-btn-paper.pl-btn-paper .pl-cap { left: 50% !important; right: auto !important; top: auto !important; transform: translateX(-50%); width: min(430px, calc(100cqi - 16px - 2 * 66px)); max-width: none; min-height: 66px; bottom: max(14px, env(safe-area-inset-bottom)) !important; margin: 0; text-align: left !important; display: flex; flex-direction: column; justify-content: center; }
@@ -288,14 +288,33 @@ const PAPER = `.pl.pl-btn-paper.pl-btn-paper :is(.pl-nav a, .pl-go, .pl-play, .p
 .pl.ui.pl-btn-paper .pl-hint.pl-gone, .pl.ui.pl-btn-paper.pl-open .pl-hint { opacity: 0; }
 @keyframes pl-sway { 0%, 100% { translate: calc(-50% - 7px) 0; } 50% { translate: calc(-50% + 7px) 0; } }
 .pl.ui.pl-btn-paper .pl-hint { transform: none; translate: -50% 0; }
+.pl.ui.pl-btn-paper .pl-hint { bottom: calc(env(safe-area-inset-bottom) + 90px); left: calc(50% - 110px); }
+@container (min-aspect-ratio: 9/10) {
+  .pl.ui.pl-btn-paper.pl-keep.pl-open .pl-sheet:has(.pl-sub.pl-on), .pl.ui.pl-btn-paper.pl-keep.pl-open-index .pl-sheet { background: none; }
+  .pl.ui.pl-btn-paper.pl-keep .pl-sheet .pl-sub.pl-on { --pl-ink: #1a1550; color: #1a1550; box-sizing: border-box; width: min(540px, 44cqi); max-width: none; margin: 116px 18px 0 auto; padding: 22px 26px 60px; background: #fff6e3; border: 10px solid #fffaf0; border-bottom: 0; border-radius: 16px 16px 0 0; min-height: calc(100cqh - 116px); }
+  .pl.ui.pl-btn-paper.pl-keep .pl-sheet .pl-sub.pl-on :is(h2, p, li) { color: #1a1550; text-shadow: none; }
+  .pl.ui.pl-btn-paper.pl-ix-list.pl-ix-list .pl-sheet .pl-index { margin: 116px 18px 0 auto; width: min(540px, 44cqi); }
+  .pl.ui.pl-btn-paper.pl-ix-list .pl-index .pl-name b { font-size: 20px; }
+}
+.pl.ui.pl-btn-paper.pl-open .pl-close { top: 100px; right: 14px; }
+.pl.ui.pl-btn-paper.pl-open .pl-nav { right: 14px; max-width: none; }
+.pl.ui.pl-btn-paper.pl-keep.pl-open .pl-sheet:has(.pl-sub.pl-on) { background: none; }
+@container (max-aspect-ratio: 9/10) {
+  .pl.ui.pl-btn-paper.pl-btn-paper.pl-keep .pl-sheet .pl-sub.pl-on { --pl-ink: #1a1550; color: #1a1550; box-sizing: border-box; margin: 36cqh 8px 0; padding: 22px 18px 60px; background: #fff6e3; border: 10px solid #fffaf0; border-bottom: 0; border-radius: 16px 16px 0 0; min-height: 64cqh; }
+  .pl.ui.pl-btn-paper.pl-keep .pl-sheet .pl-sub.pl-on :is(h2, p, li) { color: #1a1550; text-shadow: none; }
+  .pl.ui.pl-btn-paper.pl-open .pl-close { top: calc(36cqh - 20px); }
+  .pl.ui.pl-btn-paper.pl-open-index .pl-close { top: 100px; }
+}
+@container (max-width: 700px) { .pl.ui.pl-btn-paper.pl-btn-paper .pl-hint { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 144px); } }
 .pl.ui.pl-btn-paper.pl-btn-paper .pl-oncard .pl-under > * { min-width: 112px; min-height: 52px; display: flex; align-items: center; justify-content: center; padding: 6px 22px 8px; border: 0; background: #fff6e3; color: #1a1550; font: 400 26px/1 var(--pl-font); text-decoration: none; text-shadow: none; cursor: pointer; clip-path: polygon(0 9%, 7% 2%, 31% 6%, 52% 0, 78% 5%, 100% 1%, 98% 38%, 100% 66%, 97% 100%, 72% 94%, 47% 99%, 22% 93%, 2% 98%, 3% 62%); }
-@container (max-width: 700px) { .pl.ui.pl-btn-paper .pl-hint { bottom: calc(env(safe-area-inset-bottom) + 144px); } }
+.pl.ui.pl-btn-paper .pl-about h2 { font-size: 34px; }
 .pl.ui.pl-btn-paper .pl-about .pl-pic img { display: block; width: 58%; max-width: 260px; height: auto; margin: 0 auto; }
 .pl.ui.pl-btn-paper.pl-ix-list .pl-sheet .pl-index { --pl-ink: #1a1550; color: #1a1550; background: #fff6e3; border-radius: 16px 16px 0 0; border: 10px solid #fffaf0; border-bottom: 0; margin: 116px auto 0; width: min(540px, calc(100% - 16px)); box-sizing: border-box; padding: 18px 16px 40px; min-height: calc(100cqh - 116px); }
 .pl.ui.pl-btn-paper.pl-ix-list .pl-index .pl-unseen { position: static; width: auto; height: auto; clip: auto; clip-path: none; font: 400 36px/1.1 var(--pl-font); margin: 0 0 10px; text-shadow: none; }
 .pl.ui.pl-btn-paper.pl-ix-list .pl-index .pl-tile { background: #fff; border-left: 12px solid var(--pl-bg, #ffd92e); color: #1a1550; text-shadow: none; box-shadow: 0 3px 8px rgb(8 4 50 / 0.18); margin-bottom: 8px; }
 .pl.ui.pl-btn-paper.pl-ix-list .pl-index :is(.pl-name, .pl-name *) { color: #1a1550; text-shadow: none; }
-@container (max-width: 700px) { .pl.pl-btn-paper.pl-btn-paper .pl-nav a { min-width: 72px; font-size: 21px; height: calc(78px + env(safe-area-inset-top)); padding-bottom: 26px; } .pl.pl-btn-paper.pl-btn-paper .pl-nav a:nth-of-type(even) { height: calc(94px + env(safe-area-inset-top)); } }
+@container (max-width: 700px) { .pl.ui.pl-btn-paper .pl-nav { gap: 8px; right: 10px; } .pl.pl.pl.pl-btn-paper.pl-btn-paper.pl-btn-paper .pl-nav a { min-width: 66px; padding-left: 8px; padding-right: 8px; } }
+@container (max-width: 700px) { .pl.pl-btn-paper.pl-btn-paper .pl-nav a { min-width: 66px; font-size: 21px; height: calc(78px + env(safe-area-inset-top)); padding-bottom: 26px; } .pl.pl-btn-paper.pl-btn-paper .pl-nav a:nth-of-type(even) { height: calc(94px + env(safe-area-inset-top)); } }
 `;
 
 const MIST_WORDS = ':is(.pl-nav a, .pl-go, .pl-play, .pl-close, .pl-shut, .pl-page .pl-links .pl-word, .pl-sub .pl-word)';

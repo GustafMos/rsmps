@@ -366,7 +366,7 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
       b.cover.pics.slice(0, 2).forEach((pic, j) => {
         const wide = j ? 0.39 * CW : 0.3 * CW;
         const x0 = (j ? 0.5 : 0.1) * CW;
-        const long = Math.min(1.35, wide / pic.aspect);
+        const long = Math.min(1.12, wide / pic.aspect);
         const at2 = (x: number, z: number): V3 => at(x, 0.0185 + j * 0.0005, z);
         const art = artOf(gpu, { kind: 'card', shape: 'picture', picture: 1, mask: 'rect', colors: [], n: {}, back: '' }, pic.aspect, 512, pic);
         sheets.push(plain({ ...quad(at2(x0, 1.34 - long), at2(x0 + long * pic.aspect, 1.34 - long), at2(x0, 1.34), at2(x0 + long * pic.aspect, 1.34)), art, casts: false }));
@@ -582,7 +582,7 @@ function board_(gpu: NodeGpu, key: string, colors: [string, string, string], gro
     const none = [0, 0, 0, 0];
     const fit = ([w, r]: [Words | null, number[]]) => {
       if (!w) return none;
-      const k = Math.min(1.6, r[2] / w.w, r[3] / w.h);
+      const k = Math.min(1.25, r[2] / w.w, r[3] / w.h);
       return [r[0] + (r[2] - w.w * k) / 2, r[1] + (r[3] - w.h * k) / 2, w.w * k, w.h * k];
     };
     // (the page shader prints its first word in ink and its second in the label colour)
@@ -596,5 +596,5 @@ function board_(gpu: NodeGpu, key: string, colors: [string, string, string], gro
   });
 }
 const size = (w: Words | null) => (w ? `${w.w}x${w.h}` : '');
-const coverOf = (gpu: NodeGpu, c: BookInput['cover']): Tex => board_(gpu, `book cover ${c.colors.join(' ')} ${size(c.title)} ${size(c.line)}`, c.colors, 7, [c.title, [70, 70, PAGE_W - 140, 400]], [c.line, [90, 490, PAGE_W - 180, 130]]);
+const coverOf = (gpu: NodeGpu, c: BookInput['cover']): Tex => board_(gpu, `book cover ${c.colors.join(' ')} ${size(c.title)} ${size(c.line)}`, c.colors, 7, [c.title, [70, 60, PAGE_W - 140, 400]], [c.line, [90, 478, PAGE_W - 180, 92]]);
 const backOf = (gpu: NodeGpu, colors: [string, string, string], words: Words): Tex => board_(gpu, `book back ${colors.join(' ')} ${size(words)}`, colors, 0, [null, []], [words, [60, 340, PAGE_W - 120, 280]]);
