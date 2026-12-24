@@ -476,6 +476,8 @@ export interface FlightSettings {
   dust: number;
   softEdge: number;
   focus: number;
+  /** How far the second picture has melted in; null = by Progress. */
+  melt?: number | null;
   times: FlightTimes;
   /** Loop phase 0..1 and the loop length in seconds. */
   phase: number;
@@ -527,7 +529,8 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const light = s.light || W * H < 500_000;
   const share = mix(0.55, 1, smooth(-0.3, 0, p));
   const scale = H / 900;
-  const second = input.second && s.progress > 0.49 ? input.second : null;
+  const melt = s.melt ?? m.melt;
+  const second = input.second && melt > 0 ? input.second : null;
   const pic = input.first.color;
   const lodOffset = Math.max(0, Math.log2(pic.width / 1024));
 
@@ -554,7 +557,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
       lx, ly, fu, m.cut,
       TANH * A, TANH, W, H,
       m.form, m.colorR, m.tear, o.alpha ?? m.alpha,
-      m.real, second ? m.melt : 0, m.still, input.aspect,
+      m.real, second ? melt : 0, m.still, input.aspect,
       phase, breaths, s.softEdge, o.back ?? 0,
       o.px ?? 0, o.count ?? 0, s.cloud, s.dust,
       s.point[0], s.point[1], s.relief, input.push ? 1 : 0,

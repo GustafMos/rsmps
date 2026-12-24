@@ -59,7 +59,18 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   for (const list of lists) if (list.depth) for (const id of list.assets) host.depthIds.add(id);
   const engine = new Engine(gpu, registry, host);
   engine.cacheBudget = (phone ? 96 : 256) * 1024 * 1024;
-  const visitor = new Visitor({ sections: Math.max(1, data.sections), autoFall: data.autoFall ?? 0.05, still });
+  // how the page moves by itself is set on its Page Input node; the export may override the speed
+  const def = registry.get('page-input');
+  const own = data.graph.nodes.find((n) => n.type === 'page-input')?.params ?? {};
+  const setting = <T,>(name: string, fallback: T) => (own[name] ?? def?.params[name]?.default ?? fallback) as T;
+  const visitor = new Visitor({
+    sections: Math.max(1, data.sections),
+    autoFall: data.autoFall ?? setting('autoFall', 0.05),
+    restAt: setting('restAt', 0.5),
+    rest: setting('rest', 0),
+    loop: setting('loop', false),
+    still,
+  });
   const live = liveNodeIds(data.graph, registry);
   const run: LiveRun = { visitor, state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, error: null }, stop };
 
@@ -187,7 +198,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   /** The current and the next two items of every list, a few at a time, at the size their node will ask for. */
   function fetchAhead(): void {
     const { width, height } = run.state;
-    for (const { id, list } of preloadPlan(lists, Math.floor(host.input.position), host.input.speed, lastAsked)) {
+    for (const { id, list } of preloadPlan(lists, Math.floor(host.input.position % data.sections + data.sections) % data.sections, host.input.speed, lastAsked)) {
       if (host.busyLoads >= (phone ? 2 : 4)) return;
       const info = host.assetInfo(id);
       if (info) host.preload(id, mediaMaxSide(info, list.fullRes, 1, { width, height }));

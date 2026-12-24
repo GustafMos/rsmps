@@ -51,6 +51,18 @@ export default defineNode({
     forms: { advanced: true, type: 'number', default: 0.08, min: -0.2, max: 0.3, step: 0.01, label: 'Formed at' },
     sharp: { advanced: true, type: 'number', default: 0.27, min: 0.1, max: 0.45, step: 0.01, label: 'Sharp at' },
     leaves: { advanced: true, type: 'number', default: 0.77, min: 0.55, max: 0.8, step: 0.01, label: 'Leaves at' },
+    secondBy: {
+      advanced: true,
+      type: 'enum',
+      default: 'progress',
+      label: 'Second comes',
+      options: [
+        { value: 'progress', label: 'With Progress' },
+        { value: 'mix', label: 'By Second mix' },
+      ],
+      optionHints: { progress: 'Melts in just after the sharp moment.', mix: 'Melts in as far as Second mix says, for example after a long rest.' },
+    },
+    secondMix: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Second mix', hint: 'How much of the second picture has melted in.', visibleIf: (p) => p.secondBy === 'mix' },
     focus: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Tall screen focus', hint: 'On a tall screen: which column of a wide picture stays in view.' },
   },
   summary: (p) => `progress ${Math.round(p.progress * 100)}%`,
@@ -64,7 +76,9 @@ export default defineNode({
     const two = ctx.in.second ?? null;
     // a second picture of another shape would be stretched: it is left out
     const fits = two && Math.abs(two.width / two.height - picture.width / picture.height) < 0.2;
-    const second = fits && p.progress > 0.4 ? made(two, ctx.in.secondDepth ?? null, key('second'), key('secondDepth')) : null;
+    const mixed = p.secondBy === 'mix' ? clamp01(Number.isFinite(p.secondMix) ? p.secondMix : 0) : null;
+    const due = mixed === null ? p.progress > 0.4 : mixed > 0;
+    const second = fits && due ? made(two, ctx.in.secondDepth ?? null, key('second'), key('secondDepth')) : null;
     const num = (v: number, d: number) => (Number.isFinite(v) ? v : d);
     const sway = num(p.sway, 1);
     const size = { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit };
@@ -82,6 +96,7 @@ export default defineNode({
         dust: p.dust,
         softEdge: p.softEdge,
         focus: p.focus,
+        melt: mixed,
         times: { forms: p.forms, sharp: p.sharp, leaves: p.leaves },
         phase: ctx.time.phase,
         loopSeconds: ctx.time.loopSeconds,
