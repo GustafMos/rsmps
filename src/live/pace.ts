@@ -1,66 +1,133 @@
 /**
- * How large a live page draws, from how long its pictures take. A slow machine is brought to a smooth picture within a couple of
- * seconds with one big step worked out from the measured time (cost goes with the area), not many small ones. Pure.
+ * How large a live page draws, from how often its pictures arrive. Sharpness is kept: a hitch (a shader compiling, a picture
+ * uploading, a tab that was busy) changes nothing, only a picture rate that is slow for a second and a half of steady drawing
+ * does, and then in small steps. A step that brings nothing back is undone (the time is not spent on pixels). Pure.
  */
 
-/** Longer than this between pictures is not smooth. */
-const SLOW_MS = 42;
-/** What a step down aims for. */
-const AIM_MS = 33;
-/** Faster than this for long enough: there is room to draw larger again. */
-const FAST_MS = 19;
-/** A decision needs this much time or this many pictures. */
-const WINDOW_MS = 600;
-const WINDOW_N = 12;
-/** Good windows in a row before growing. */
-const FAST_WINDOWS = 25;
+/** A decision needs this much steady time and at least this many pictures. */
+const WINDOW_MS = 1500;
+const WINDOW_N = 8;
+/** Longer than this between two pictures is not drawing at all (a tab put away): left out. Shorter hitches the median ignores. */
+const HITCH_MS = 1500;
+/** Slower than this (and than the screen's own rhythm allows) is not smooth: 45 pictures per second. */
+const SLOW_MS = 22;
+/** One step down, and one back up. */
+export const STEP = 0.75;
+/** A step must bring at least this much, or it was for nothing. */
+const GAIN = 0.9;
+/** Steps tried in a row before they are all undone. */
+const TRIES = 2;
+/** After undone steps, or a step up that did not hold, wait this long before trying again. */
+const WAIT_MS = 20000;
+const UP_WAIT_MS = 4000;
 
 export class Pace {
   /** Part of the full size, along each side. */
   scale = 1;
   private samples: number[] = [];
   private sum = 0;
-  private fast = 0;
-  /** The first pictures (shaders, pictures arriving) and the one after each change say nothing. */
-  private skip = 2;
+  /** A trial of stepping down: where it started. */
+  private trial: { scale: number; median: number; steps: number } | null = null;
+  /** No stepping down until the picture rate gets clearly worse than this, or the wait is over. */
+  private held: { median: number; until: number } | null = null;
+  private time = 0;
+  private upAt = 0;
+  private upWait = UP_WAIT_MS;
+  private wait = WAIT_MS;
+  private wentUp = false;
 
   /**
-   * One more picture took `ms`. `floor` is the smallest part that still looks good, `bottom` the smallest at all: the floor is
-   * left only when the picture is still slow there. Returns true when the size changed.
+   * One more picture came `ms` after the one before. `refresh` is the screen's own interval (measured), `steady` is false while
+   * something passing is going on (compiling, uploading, just resized). `floor` is the smallest part that still looks good and
+   * `bottom` the smallest at all: the floor is left only when the picture is still slow there. True when the size changed.
    */
-  sample(ms: number, floor: number, bottom: number): boolean {
-    if (this.skip > 0) {
-      this.skip--;
-      return false;
-    }
+  sample(ms: number, refresh: number, steady: boolean, floor: number, bottom: number): boolean {
+    this.time += Math.min(ms, 1000);
+    if (!steady || ms > HITCH_MS) return false;
     this.samples.push(ms);
     this.sum += ms;
-    const n = this.samples.length;
-    if (n < WINDOW_N && !(n >= 2 && this.sum >= WINDOW_MS)) return false;
-    const typical = [...this.samples].sort((a, b) => a - b)[n >> 1];
+    if (this.samples.length < WINDOW_N || this.sum < WINDOW_MS) return false;
+    const median = [...this.samples].sort((a, b) => a - b)[this.samples.length >> 1];
     this.samples = [];
     this.sum = 0;
-    let next = this.scale;
-    if (typical > SLOW_MS) {
-      this.fast = 0;
-      const low = this.scale <= floor + 1e-6 ? bottom : floor;
-      next = Math.max(Math.min(low, this.scale), this.scale * Math.min(0.85, Math.sqrt(AIM_MS / typical)));
-    } else if (typical < FAST_MS && this.scale < 1) {
-      if (++this.fast >= FAST_WINDOWS) {
-        this.fast = 0;
-        next = Math.min(1, this.scale * 1.2);
+    return this.decide(median, refresh, floor, bottom);
+  }
+
+  private decide(median: number, refresh: number, floor: number, bottom: number): boolean {
+    const slow = median > Math.max(SLOW_MS, refresh * 1.4);
+    const before = this.scale;
+    const trial = this.trial;
+    if (trial) {
+      if (median < trial.median * GAIN) {
+        // it helped: what is still slow starts a new trial from here
+        this.trial = null;
+        this.wait = WAIT_MS;
+      } else if (trial.steps < TRIES && this.scale > bottom + 1e-6) {
+        trial.steps++;
+        this.scale = this.down(floor, bottom);
+        return this.scale !== before;
+      } else {
+        // no gain: the time is not spent on pixels
+        this.trial = null;
+        this.held = { median: trial.median, until: this.time + this.wait };
+        this.wait *= 2;
+        this.scale = trial.scale;
+        return this.scale !== before;
       }
-    } else this.fast = 0;
-    if (next === this.scale) return false;
-    this.scale = next;
-    this.skip = 1;
-    return true;
+    }
+    if (slow) {
+      if (this.wentUp) this.upWait = Math.min(60000, this.upWait * 3);
+      this.wentUp = false;
+      if (this.held && this.time < this.held.until && median < this.held.median * 1.3) return false;
+      this.held = null;
+      this.scale = this.down(floor, bottom);
+      if (this.scale !== before) {
+        this.trial = { scale: before, median, steps: 1 };
+        this.upAt = this.time + this.upWait;
+      }
+    } else {
+      this.wentUp = false;
+      if (this.scale < 1 && median <= Math.max(19, refresh * 1.2) && this.time >= this.upAt) {
+        this.scale = Math.min(1, this.scale / STEP);
+        this.wentUp = true;
+        this.upAt = this.time + 1500;
+      }
+    }
+    return this.scale !== before;
+  }
+
+  private down(floor: number, bottom: number): number {
+    const low = this.scale <= floor + 1e-6 ? bottom : floor;
+    return Math.max(Math.min(low, this.scale), this.scale * STEP);
   }
 
   reset(): void {
     this.scale = 1;
     this.samples = [];
     this.sum = 0;
-    this.fast = 0;
+    this.trial = this.held = null;
+    this.upWait = UP_WAIT_MS;
+    this.wait = WAIT_MS;
+    this.upAt = 0;
+    this.wentUp = false;
+  }
+}
+
+/** The screen's own frame interval from the recent animation frame intervals: the quick ones tell, whatever the page costs. */
+export class Refresh {
+  private recent: number[] = [];
+  private value = 1000 / 60;
+  private count = 0;
+
+  add(ms: number): number {
+    if (ms < 3 || ms > 100) return this.value;
+    this.recent.push(ms);
+    if (this.recent.length > 120) this.recent.shift();
+    if (++this.count % 20 === 0) {
+      const sorted = [...this.recent].sort((a, b) => a - b);
+      // never taken for slower than 60: a page that is slow from the start must not pass for a slow screen
+      this.value = Math.min(1000 / 60, sorted[sorted.length >> 3]);
+    }
+    return this.value;
   }
 }

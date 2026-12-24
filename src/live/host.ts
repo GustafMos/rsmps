@@ -78,6 +78,8 @@ export class LiveHost implements Host {
   private flat: ImageValue | null = null;
   private tick = 0;
   private held = 0;
+  /** Counts pictures decoded and put on the graphics card. */
+  arrivals = 0;
   /** Pictures a graph reads as depth maps: never shown from the tiny version. */
   readonly depthIds = new Set<string>();
   /** The last picture asked for, per id, counting up (for plans that cannot know a list's number). */
@@ -197,6 +199,7 @@ export class LiveHost implements Host {
             this.gpu.release(image.texture);
             return old;
           }
+          this.arrivals++;
           const bytes = w * h * 4;
           const held: Held = { image, id, tier, bytes, used: ++this.tick, seen: false };
           this.pictures.set(key, held);
