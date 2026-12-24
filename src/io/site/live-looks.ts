@@ -30,6 +30,39 @@ const BESIDE = `.pl:not(.ui) .pl-bar { display: none; }
 }
 `;
 
+/** The panel beside the picture as a soft fade: on a tall window the words rise from under the picture, on a wide one they stand in a mist at the side. */
+const SOFT = `.pl.ui.pl-beside.pl-soft.pl-panel .pl-sheet { inset: 0; width: auto; max-width: none; height: auto; border-radius: 0; box-shadow: none; transform: none !important; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transition: opacity 0.45s, visibility 0s 0.45s; }
+.pl.ui.pl-beside.pl-soft.pl-panel.pl-open .pl-sheet { opacity: 1; transition: opacity 0.7s; }
+.pl.ui.pl-beside.pl-soft .pl-bar { display: none; }
+.pl.ui.pl-beside.pl-soft.pl-panel .pl-close:not([hidden]) { display: inline-flex !important; z-index: 7; }
+.pl.ui.pl-beside.pl-soft .pl-page.pl-work h2 { font-size: calc(clamp(46px, 6cqi, 84px) * var(--pl-size)); line-height: 1.28; hyphens: manual; }
+.pl.ui.pl-beside.pl-soft .pl-work p { margin-top: 12px; }
+.pl.ui.pl-beside.pl-soft .pl-work .pl-by { font-style: italic; font-weight: 400; font-size: calc(21px * var(--pl-size)); margin-top: 8px; }
+.pl.ui.pl-beside.pl-soft .pl-work .pl-by + p { font-weight: 700; font-size: calc(15px * var(--pl-size)); }
+.pl.ui.pl-beside.pl-soft .pl-work p.pl-aside { margin-top: 14px; padding: 10px 0; border-block: 1px solid rgb(27 21 38 / 0.27); color: var(--pl-accent); font-family: var(--pl-font); font-size: calc(20px * var(--pl-size)); line-height: 1.4; }
+.pl.ui.pl-beside.pl-soft .pl-work .pl-video { margin-top: 26px; }
+.pl.ui.pl-beside.pl-soft .pl-work .pl-thumbs { grid-template-columns: 1fr; gap: 18px; margin-top: 34px; }
+.pl.ui.pl-beside.pl-soft .pl-thumb { aspect-ratio: auto; border: 0; border-radius: 18px; }
+.pl.ui.pl-beside.pl-soft .pl-thumb img { height: auto; }
+.pl.ui.pl-soft .pl-thumb[aria-pressed="true"] { outline: none; }
+.pl.ui.pl-soft.pl-open::after { content: ''; position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 76px); pointer-events: none; background: linear-gradient(rgb(var(--pl-fog)) 62%, rgb(var(--pl-fog) / 0)); opacity: 0; transition: opacity 0.35s; }
+.pl.ui.pl-soft.pl-open.pl-scrolled::after { opacity: 1; }
+@container (max-aspect-ratio: 9/10) {
+  .pl.ui.pl-beside.pl-soft .pl-page.pl-work { margin-top: 38cqh; min-height: 62cqh; padding: 66px 16px 60px; background: linear-gradient(rgb(var(--pl-fog) / 0), rgb(var(--pl-fog) / 0.95) 56px, rgb(var(--pl-fog)) 100px); }
+}
+@container (min-aspect-ratio: 9/10) {
+  .pl.ui.pl-beside.pl-soft.pl-panel .pl-sheet { inset: 0 0 0 auto; width: min(54cqi, 860px); background: linear-gradient(90deg, rgb(var(--pl-fog) / 0), rgb(var(--pl-fog) / 0.6) 80px, rgb(var(--pl-fog) / 0.93) 130px, rgb(var(--pl-fog)) 180px); }
+  .pl.ui.pl-beside.pl-soft .pl-page.pl-work { padding: 100px 5cqi 80px calc(96px + 5cqi); background: none; }
+  .pl.ui.pl-soft.pl-open::after { left: auto; width: calc(min(54cqi, 860px) - 160px); }
+}
+`;
+
+/** The hint at the top left, under the name once that is there. */
+const HINT_TOP = `.pl.ui.pl-hint-top .pl-hint { left: max(16px, 2cqi); right: auto; bottom: auto; top: calc(env(safe-area-inset-top) + 18px); transform: none; font-size: 18px; opacity: 1; animation-duration: 4s; }
+.pl.ui.pl-hint-top.pl-small .pl-hint { top: calc(env(safe-area-inset-top) + 62px); }
+.pl.ui.pl-hint-top .pl-hint.pl-gone, .pl.ui.pl-hint-top.pl-open .pl-hint { opacity: 0; }
+`;
+
 /** A dark strip along the bottom, like the front of an old set: a station display and one key. */
 const FRONT = `.pl.ui.pl-at-front .pl-cap { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; max-width: none; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); text-align: left !important; text-shadow: none; color: #ffcf7a; pointer-events: auto;
   background: repeating-linear-gradient(90deg, #ffffff0d 0 1px, #0000 1px 3px, #0003 3px 4px, #0000 4px 7px), linear-gradient(#4a4140, #2a2322 30%, #171212); border-top: 3px solid #b9ad9c; box-shadow: 0 -10px 30px #0006; }
@@ -266,4 +299,4 @@ const TIGHT = `.pl.ui.pl-tight .pl-me::before, .pl.ui.pl-tight .pl-cap::before, 
 /** The title fonts: `.pl-tn` on a project's article. */
 export const titleFontCss = (count: number): string => Array.from({ length: count }, (_, n) => `.pl .pl-t${n} :is(h2, h3) { font-family: PageTitle${n}, var(--pl-font); }\n`).join('');
 
-export const LIVE_LOOK_CSS = { beside: BESIDE, front: FRONT, screens: SCREENS, top: TOP, keys: KEYS, poster: POSTER, onPicture: ON_PICTURE, disc: DISC, big: BIG, tag: TAG, noCaption: NO_CAPTION, noName: NO_NAME, middle: MIDDLE, tight: TIGHT } as const;
+export const LIVE_LOOK_CSS = { beside: BESIDE, soft: SOFT, hintTop: HINT_TOP, front: FRONT, screens: SCREENS, top: TOP, keys: KEYS, poster: POSTER, onPicture: ON_PICTURE, disc: DISC, big: BIG, tag: TAG, noCaption: NO_CAPTION, noName: NO_NAME, middle: MIDDLE, tight: TIGHT } as const;

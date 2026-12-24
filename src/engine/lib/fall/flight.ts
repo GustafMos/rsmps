@@ -686,7 +686,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
       lx, ly, fu, cut,
       TANH * A, TANH, W, H,
       open > 0.5 ? 1 : m.form * (s.gathered ?? 1), mix(m.colorR, 4, open), m.tear * (1 - open), o.alpha ?? mix(m.alpha, 1, open),
-      real, second ? melt : 0, m.still, input.aspect,
+      real, second ? melt : 0, resting, input.aspect,
       phase, breaths, s.softEdge, o.back ?? 0,
       o.px ?? 0, o.count ?? 0, s.cloud, s.dust,
       s.point[0], s.point[1], s.relief, pushed ? 1 : 0,

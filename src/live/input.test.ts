@@ -54,6 +54,26 @@ describe('the live visitor', () => {
     expect(a.run(4).position).toBeCloseTo(0.5, 1);
   });
 
+  it('Tap opens: a tap on the sharp picture opens it on the click, elsewhere it goes on to the next sharp one', () => {
+    const a = make({ autoFall: 0, tapOpens: true });
+    let opened = 0;
+    a.v.onOpen = () => opened++;
+    const tap = () => {
+      a.fire('pointerdown', { clientX: 500, clientY: 400, pointerId: 1, pointerType: 'touch' });
+      a.fire('pointerup', { clientX: 500, clientY: 400, pointerId: 1, pointerType: 'touch', timeStamp: 80 });
+    };
+    a.v.goTo(1.6);
+    tap();
+    expect(opened).toBe(0);
+    a.fire('click');
+    expect(opened).toBe(1);
+    a.v.goTo(1.85);
+    tap();
+    a.fire('click');
+    expect(opened).toBe(1);
+    expect(a.run(4).position).toBeCloseTo(2.5, 1);
+  });
+
   it('a swipe up falls deeper, a tap goes to the sharp picture, holding pulls under', () => {
     const a = make({ autoFall: 0 });
     a.fire('pointerdown', { clientX: 500, clientY: 700 });

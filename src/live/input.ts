@@ -55,6 +55,8 @@ export interface InputOptions {
   /** Snap to section: window heights a finger drags for one section (0.28), and which strokes count. */
   dragSpan?: number;
   dragAxis?: 'both' | 'up' | 'locked';
+  /** A tap on the sharp picture opens its project; elsewhere it goes on to the next sharp one. */
+  tapOpens?: boolean;
   /** A tap on a thing of another section turns to it instead of opening it. */
   tapFront?: boolean;
   /** Two fingers (and Ctrl+wheel): move along (default), feed `zoom` (also + and -), or nothing. */
@@ -181,6 +183,9 @@ export class Visitor {
   hit?: (x: number, y: number) => number;
   /** A tap or click on such a thing. Set by the page's words layer. */
   onPick?: (item: number) => void;
+  /** Tap opens: the sharp picture was tapped; the page opens the project its caption names. */
+  onOpen?: () => void;
+  private opening = false;
   /** Where a mouse or pen hovers (a finger does not). */
   private over: { x: number; y: number; control: boolean } | null = null;
   private tapped: number | null = null;
@@ -507,6 +512,10 @@ export class Visitor {
   }
 
   private pick(): void {
+    if (this.opening) {
+      this.opening = false;
+      this.onOpen?.();
+    }
     const item = this.tapped;
     this.tapped = null;
     if (item !== null) this.onPick?.(item);
@@ -764,10 +773,14 @@ export class Visitor {
   /** A short tap: on to the sharp picture, or from its far side on to the next one. */
   private tap(): void {
     if (this.opts.momentum) return this.push(0.55);
-    const { restAt } = this.opts;
+    const { restAt, tapOpens } = this.opts;
     const base = Math.floor(this.s);
     const ph = this.s - base;
-    if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
+    if (tapOpens) {
+      // (on the click that follows the lift, as with a thing in the picture)
+      if (ph > 0.3 && ph < 0.76) this.opening = true;
+      else this.glide(base + (ph >= 0.76 ? 1 : 0) + restAt);
+    } else if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
     else if (ph < restAt - 0.2) this.glide(base + restAt);
   }
 

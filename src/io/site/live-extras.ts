@@ -24,7 +24,7 @@ export function configHtml(w: WordStyle): string {
 }
 
 export const extraClasses = (w: WordStyle): string =>
-  `${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}`;
+  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}`;
 
 /** The plate on two posts that the picture passes under. */
 export const signHtml = (name: string, line: string): string =>
@@ -203,7 +203,8 @@ const MIST = `.pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS} { position: relative; is
 .pl.pl-btn-mist.pl-btn-mist ${BIG} { font-size: calc(72px * var(--pl-size)); min-height: 88px; }
 .pl.ui.pl-btn-mist .pl-nav { gap: 22px; }
 .pl.ui.pl-btn-mist .pl-nav::before { display: none; }
-@container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist :is(.pl-nav a, .pl-close) { font-size: 23px; } .pl.pl-btn-mist.pl-btn-mist ${BIG} { font-size: calc(54px * var(--pl-size)); } }
+.pl.pl-btn-mist.pl-btn-mist.pl-deep:not(.pl-open) .pl-nav a::before { opacity: 0.72; }
+@container (max-width: 700px) { .pl.ui.pl-btn-mist .pl-nav { gap: 8px; } .pl.pl-btn-mist.pl-btn-mist ${MIST_WORDS}:is(.pl-nav a, .pl-close) { font-size: 23px; } .pl.pl-btn-mist.pl-btn-mist ${BIG} { font-size: calc(54px * var(--pl-size)); } }
 `;
 
 const GREEN = `.pl.pl-btn-green.pl-btn-green ${KEY} { font: 400 34px/1 PageBody, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; color: #7dff9a; background: none; border: 0; text-decoration: none; letter-spacing: normal; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 10px #000, 0 0 7px rgb(43 255 106 / 0.47); }
