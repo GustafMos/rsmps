@@ -4,6 +4,7 @@ import { arrange, strokeField } from '../../lib/inflate';
 import { defineNode } from '../../define';
 import { goldenHost } from '../../../golden/golden-lib';
 import { LOOP_SEAM_OK, harness, type Harness } from '../../testing';
+import { sideDroplets } from './chrome-text.node';
 
 /** A finger that is down for the first half second of the project. */
 const tapper = defineNode({
@@ -162,5 +163,26 @@ describe('inflated text', () => {
     const r = await t.loopCheck('chrome-text', { motion: 1.3, text: 'OK' }, {}, { frames: 16, size: { width: 96, height: 64 } });
     expect(r.motion).toBeGreaterThan(0);
     expect(r.seam).toBeLessThanOrEqual(LOOP_SEAM_OK);
+  });
+});
+
+describe('inflated text: droplets', () => {
+  it('stay beside the word all round the loop, so none reads as an accent or a dot', () => {
+    const texts = ['DREAM', 'I', 'OK', 'HAPPY\nNEW YEAR'];
+    for (const text of texts) {
+      const lines = text.split('\n').map((l) => Array.from(l, (ch) => (ch === ' ' ? null : { adv: 100, field: strokeField(ch, 1)!, id: ch, tall: false })));
+      const { halfWidth, floor } = arrange(lines, false);
+      const textHalf = Math.max(0.5, -floor - 0.3);
+      // a 16:9 picture around the default landscape framing
+      const frameHalf = Math.max(3.15, halfWidth + 0.57);
+      for (let step = 0; step < 64; step++) {
+        for (const d of sideDroplets((step / 64) * Math.PI * 2, halfWidth, textHalf, frameHalf, 1)) {
+          expect(d.r).toBeGreaterThan(0.012);
+          expect(Math.abs(d.x) - d.r, `${text} ${step}`).toBeGreaterThan(halfWidth);
+          expect(Math.abs(d.x) + d.r).toBeLessThanOrEqual(frameHalf);
+          expect(Math.abs(d.y)).toBeLessThan(textHalf);
+        }
+      }
+    }
   });
 });
