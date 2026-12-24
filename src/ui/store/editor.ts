@@ -18,6 +18,7 @@ import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { relightThis } from '../../engine/lib/relight-setup';
+import { formFromParticles } from '../../engine/lib/particle-reveal-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
@@ -2632,6 +2633,29 @@ export class Editor {
     this.select([r.smokeId]);
     this.setViewed(this.fullId(r.smokeId));
     return r.smokeId;
+  }
+
+  /**
+   * "Form from particles": Particle Reveal after the picture and Keyframes into its Amount, ONE undo step. Shows the Particle Reveal.
+   * Returns its id (null on an error, which is a toast).
+   */
+  formFromParticles(picId: string): string | null {
+    let out: { revealId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = formFromParticles(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { revealId: string } | null;
+    if (!r) return null;
+    this.select([r.revealId]);
+    this.setViewed(this.fullId(r.revealId));
+    return r.revealId;
   }
 
   /**

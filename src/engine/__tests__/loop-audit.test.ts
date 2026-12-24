@@ -154,6 +154,8 @@ export const ROWS: Row[] = [
   { id: 'subtitles', note: 'float motion at 0.37 Hz, speed 1.3', params: { preset: 'custom', motion: 'float', motionSpeed: 0.37, motionAmount: 0.4, speed: 1.3, animIn: 'none', animOut: 'none', fontSize: 14, stroke: 0 }, input: 'size', lengths: [24, 37], text: true },
   // ---- picture effects with their own motion -----------------------------------------------------------------------
   { id: 'displace', note: 'evolution 0.37', params: { amount: 6, scale: 16, evolution: 0.37 }, input: 'img', exact: true },
+  { id: 'particle-reveal', note: 'cloud, loose particles circle once', params: { amount: 0.4, size: 4, drift: 1 }, input: 'img', exact: true },
+  { id: 'particle-reveal', note: 'discs, drift 3', params: { amount: 0.4, look: 'discs', size: 4, drift: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave X 3 alone', params: { waveX: 5, waveXLength: 24, waveXCycles: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave Y -2 alone', params: { waveY: 4, waveYLength: 30, waveYCycles: -2 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'noise evolution 1.3 alone', params: { noiseAmount: 4, noiseScale: 20, noiseEvolution: 1.3 }, input: 'img', exact: true },

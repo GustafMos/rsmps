@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (337)
+## Nodes that make picture (338)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -103,6 +103,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Liquid Warp](../nodes/liquid-warp.md)
 - [Normal Map](../nodes/normal-map.md)
 - [PAL Decode](../nodes/pal-decode.md)
+- [Particle Reveal](../nodes/particle-reveal.md)
 - [Pixel Reveal](../nodes/pixel-reveal.md)
 - [Pixel Sort](../nodes/pixel-sort.md)
 - [RGB Delay](../nodes/rgb-delay.md)
@@ -354,7 +355,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (301)
+## Nodes that take picture (302)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -445,6 +446,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Liquid Warp](../nodes/liquid-warp.md)
 - [Normal Map](../nodes/normal-map.md)
 - [PAL Decode](../nodes/pal-decode.md)
+- [Particle Reveal](../nodes/particle-reveal.md)
 - [Pixel Reveal](../nodes/pixel-reveal.md)
 - [Pixel Sort](../nodes/pixel-sort.md)
 - [RGB Delay](../nodes/rgb-delay.md)
