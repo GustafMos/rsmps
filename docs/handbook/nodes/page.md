@@ -26,8 +26,11 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Body font** _(advanced)_: The font of running text: project pages, sub pages and the third line under a title. Choices: Same as title; System sans; System serif; Font file. Starts as Same as title.
 - **Body font files** _(advanced)_: Your own .woff2 or .ttf for running text, up to 4. Your own files: drop them on the node or choose them here.
 - **Text size**: Starts at 1. Goes from 0.6 to 1.6.
-- **Words position**: On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button. Choices: Bottom left; Bottom right; Top left; Low left, small. Starts as Bottom left.
-- **Opening words**: Big fills the start of the page and then shrinks into the corner. In the corner leaves the picture free from the start. Choices: Big; In the corner. Starts as Big.
+- **Words position**: On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button. Choices: Bottom left; Bottom right; Top left; Low left, small; Front panel (A dark strip along the bottom with the title, its line and an Open button, like the front of an old set). Starts as Bottom left.
+- **Projects open**: Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it. Choices: Over the picture; Beside the picture. Starts as Over the picture.
+- **Buttons** _(advanced)_: Keys: ivory keys like on an old television. Choices: Plain; Keys. Starts as Plain.
+- **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens. Starts as Soft tiles.
+- **Opening words**: Big fills the start of the page and then shrinks into the corner. Big, at the top stands centred with a glow in the accent colour until the first move. In the corner leaves the picture free from the start. Choices: Big; Big, at the top; In the corner. Starts as Big.
 - **Title size**: How large the words of the current project are. Starts at 1. Goes from 0.4 to 1.5.
 - **Line size** _(advanced)_: The small line under each title. Starts at 1. Goes from 0.6 to 1.6.
 - **Arrows**: Previous and next buttons at the bottom right. A switch, off to start with.

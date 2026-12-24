@@ -50,7 +50,7 @@ export default defineNode({
       'Add it. It plays a preview by itself: Position runs through the sections once per loop.',
       'Wire Progress into Depth Flight, and Section into Media Switcher Index.',
       'Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.',
-      'Choose Moves: Fall drifts by itself, Step by step goes one section for each swipe, wheel notch or arrow.',
+      'Choose Moves: Fall or Step by step. With Projects open Beside on the Page, Advanced outputs has Open to wire.',
     ],
     seeAlso: ['media-pick', 'depth-flight', 'pointer-trail', 'page'],
   },
@@ -64,6 +64,9 @@ export default defineNode({
     pointerY: { type: 'number', label: 'Pointer Y', hint: 'Bottom is -1, top is 1.', visibleIf: advOut },
     press: { type: 'number', label: 'Press', hint: '1 while the visitor holds the pointer down.', visibleIf: advOut },
     restTime: { type: 'number', label: 'Rest time', hint: 'Seconds the page has been hanging at the rest point.', visibleIf: advOut },
+    open: { type: 'number', label: 'Open', hint: '0 to 1 while a project is open beside the picture.', visibleIf: advOut },
+    openItem: { type: 'number', label: 'Open project', hint: 'Which project is open: 0, 1, 2.', visibleIf: advOut },
+    picture: { type: 'number', label: 'Picture number', hint: 'Counts up while a project is open; a click on a small picture sets it.', visibleIf: advOut },
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
@@ -79,6 +82,8 @@ export default defineNode({
       optionHints: { time: 'Runs through all sections once per loop.', hand: 'Holds the Position you set.' },
     },
     position: { type: 'number', default: 0.47, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Position', visibleIf: (p) => p.preview === 'hand' },
+    open: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: 'By hand: how far a project is open beside the picture.', visibleIf: (p) => p.preview === 'hand' },
+    picture: { advanced: true, type: 'number', default: 0, min: 0, max: 1000, softMax: 12, step: 1, integer: true, label: 'Picture', hint: 'By hand: which picture of the open project shows.', visibleIf: (p) => p.preview === 'hand' },
     start: { advanced: true, type: 'number', default: 0.1, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Preview start', visibleIf: (p) => p.preview !== 'hand' },
     moves: {
       type: 'enum',
@@ -91,24 +96,36 @@ export default defineNode({
       optionHints: { fall: 'The live page drifts by itself and the visitor pushes it on.', step: 'The live page waits. One swipe, wheel notch, arrow key or button goes one section on.' },
     },
     autoFall: { visibleIf: falls, type: 'number', default: 0.1, min: 0, max: 1, softMax: 0.3, step: 0.005, label: 'Auto fall', hint: 'On the live page: sections per second while nobody touches it. 0 = it waits.' },
+    feel: {
+      visibleIf: falls,
+      type: 'enum',
+      default: 'gentle',
+      label: 'Feel',
+      hint: 'How the live page answers the hand.',
+      options: [{ value: 'gentle', label: 'Gentle' }, { value: 'momentum', label: 'Momentum' }],
+      optionHints: { gentle: 'Short pushes; keys and taps glide to the next rest point.', momentum: 'Swipes, the wheel, keys and taps throw you on, two fingers pinch, and it coasts back to the creep.' },
+    },
     restAt: { type: 'number', default: 0.5, min: 0, max: 0.9, step: 0.01, label: 'Rest at', hint: 'Progress at which the fall hangs: where your picture is sharp.' },
     rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press and Rest time.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project and Picture number.' },
   },
   summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : 'preview by time'}`),
   render(ctx) {
     const p = ctx.params;
     const read = pageSignal(ctx.host, ctx.time.seconds);
     let s: PageState;
+    let side: { open: number; openItem: number; picture: number } | undefined;
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
       // wrapped here, so a page that has gone round many times hands on small exact numbers
       const position = p.loop ? wrap(at, n) : Math.min(n - 0.001, Math.max(0, at));
       s = { position, speed: read('speed'), pointerX: read('pointerX'), pointerY: read('pointerY'), press: read('press'), rest: read('rest') };
+      side = { open: read('open'), openItem: read('openItem'), picture: read('picture') };
     } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
-    return { section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
+    side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
+    return { ...side, section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
   },
 });

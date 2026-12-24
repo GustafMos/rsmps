@@ -142,6 +142,30 @@ describe('the live page', () => {
     expect(css).toContain('font-family: PageBody; src:');
     for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
   });
+  it('writes the looks only when asked, with each project its own colours and nothing unescaped', () => {
+    const nasty = '"><img src=x onerror=alert(1)>';
+    const items = [{ title: 'A', color: '#f0a000' }, { title: nasty, color: 'red;} body{display:none', ink: 'url(x)' }, { title: 'C', color: '#07080f', ink: '#e9ecff' }];
+    const plain = withBlocks([{ type: 'media', slot: 1 }, { type: 'sections', items }]);
+    const base = buildSite(plain, 'site')!;
+    for (const s of ['pl-beside', 'pl-bar', 'pl-station', 'pl-screens', 'pl-keys', 'pl-top', 'pl-thumb']) expect(doc(plain), s).not.toContain(s);
+    expect(sectionsOf(base).map((s) => [s.color, s.ink])).toEqual([['#f0a000', undefined], [undefined, undefined], ['#07080f', '#e9ecff']]);
+    const g = withBlocks([{ type: 'media', slot: 1 }, { type: 'sections', items }], { projects: 'beside', buttons: 'keys', wordsAt: 'front', indexLook: 'wall', opening: 'top' });
+    const site = buildSite(g, 'site')!;
+    const words = { stills: new Map([['a', ['media/s1.webp', 'media/s2.webp']]]), media: () => null };
+    const html = liveDocument({ site, words, still: 'x', data: {}, script: { src: 'js/start.js', module: true } });
+    expect(html).toContain('class="pl pl-dark pl-at-front pl-beside pl-keys pl-screens pl-top"');
+    expect(html).toContain('<button type="button" class="pl-word pl-shut">Close</button>');
+    expect(html).toContain('<button type="button" class="pl-thumb" data-picture="1" aria-pressed="false">');
+    expect(html).toContain('<a class="pl-go" href="#index">Open</a>');
+    expect(html).not.toContain('<img src=x');
+    expect(html).not.toContain('style="');
+    expect(html).toContain('style-src');
+    const css = liveCss(site.pages[0], [], site);
+    expect(css).toContain('.pl .pl-c0 { --pl-bg: #f0a000; --pl-fg: #140c10; }');
+    expect(css).toContain('.pl .pl-c2 { --pl-bg: #07080f; --pl-fg: #e9ecff; }');
+    expect(css).not.toContain('pl-c1');
+    expect(css).not.toContain('url(x)');
+  });
   it('gives the words to the nearest rest point when it moves step by step', () => {
     expect(wordsAt(0.32, 3, 0.32)).toEqual({ section: 0, intro: false, shown: true });
     expect(wordsAt(0.8, 3, 0.32)).toMatchObject({ shown: false });

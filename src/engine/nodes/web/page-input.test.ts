@@ -52,4 +52,14 @@ describe('Page Input', () => {
     const ends = await t.run('page-input', { sections: 3, loop: false });
     expect(ends.section).toBe(2);
   });
+
+  it('hands on an open project, and plays it by hand in the editor', async () => {
+    const live = await (await harness([], hostWith({ present: 1, position: 2.3, open: 0.8, openItem: 2, picture: 5 }))).run('page-input', { sections: 8 });
+    expect([live.open, live.openItem, live.picture]).toEqual([0.8, 2, 5]);
+    const t = await harness();
+    const hand = await t.run('page-input', { preview: 'hand', position: 1.42, open: 0.5, picture: 3 });
+    expect([hand.open, hand.openItem, hand.picture]).toEqual([0.5, 1, 3]);
+    const auto = await t.run('page-input', { open: 0.5, picture: 3 });
+    expect([auto.open, auto.picture]).toEqual([0, 0]);
+  });
 });
