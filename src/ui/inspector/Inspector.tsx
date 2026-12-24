@@ -879,7 +879,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <PaletteEditor value={value as number[][]} onChange={(v, map) => (p.stopSockets ? ed.setStopList(node.id, keyName, v, map) : set(v))} stops={stopInfo} onStudio={() => { ed.studioTarget = { nodeId: node.id, key: keyName }; ed.openDialog('palette'); }} />;
         break;
       case 'assets':
-        control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;
+        control = <AssetsEditor value={value as string[]} accept={p.accept} batch={p.batch !== false} onChange={set} />;
         break;
       case 'curve':
         control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} axis={p.axis} onChange={set} />;

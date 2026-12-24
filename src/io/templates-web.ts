@@ -134,7 +134,7 @@ export function livePortfolioGraph(): GraphDoc {
     name: 'Live portfolio page',
     nodes: [...g.nodes, ...added.map((n) => ({ ...n, frame: 'steps' }))],
     edges: [...g.edges.filter((e) => !moved.has(`${e.from.node}>${e.to.node}`)), ...edges],
-    frames: [{ id: 'steps', label: '1 Add your pictures to Your pictures and their depth maps, in the same order, to Your depth maps. No depth maps: delete those two wires.  2 Look at Tap the subject and tap each picture.  3 Change the words on the Page and the About page, set Sections to your number of projects, then press Export website.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Add pictures and depth maps.  2 Tap each subject.  3 Write the words, set Sections.  4 Export website.', color: '#8ab4ff' }],
   };
 }
 
