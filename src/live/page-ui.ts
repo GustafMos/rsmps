@@ -3,6 +3,10 @@
  * `LiveRun` (pause, sections, state.position) and works on the HTML that io/site/live-page.ts wrote; the viewer's
  * preview runs the very same code over the same HTML.
  */
+import { openCinema, type Cinema } from './cinema';
+import { mountLens } from './lens';
+import { liquidTile } from './liquid';
+
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
   routing: boolean;
@@ -176,6 +180,18 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   const me = $('.pl-me');
   const nav = $('.pl-nav');
   root.classList.add('ui');
+  if (root.classList.contains('pl-liquid')) {
+    const tile = liquidTile(doc);
+    if (tile) {
+      root.style.setProperty('--pl-chrome', `url(${tile})`);
+      root.classList.add('pl-chromed');
+    }
+  }
+  const lens = root.classList.contains('pl-lensed') ? mountLens(root) : null;
+  const goText = openLink?.textContent ?? '';
+  /** The last word from the picture: where its things stand. */
+  let seen: LiveInfo | null = null;
+  let cinema: Cinema | null = null;
   cap.hidden = false;
   if (arrows) arrows.hidden = false;
   if (hint) hint.hidden = false;
@@ -272,8 +288,13 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         void station?.offsetWidth;
         station?.classList.add('pl-pop');
       } else gather(link, title);
-      link.setAttribute('href', `#${current}`);
-      openLink?.setAttribute('href', `#${current}`);
+      // a section whose first link is a page of this site (#about) is a door to it: the button says and opens that
+      const door = work.querySelector<HTMLAnchorElement>('.pl-links a:first-child');
+      const inside = door?.getAttribute('href')?.startsWith('#') && routes.has(door.getAttribute('href')!.slice(1)) ? door : null;
+      const to = inside?.getAttribute('href') ?? `#${current}`;
+      link.setAttribute('href', to);
+      openLink?.setAttribute('href', to);
+      if (openLink) openLink.textContent = inside ? inside.textContent : goText;
       const [first, ...more] = (work.dataset.line ?? '').split('\n');
       line.textContent = first;
       // (the front panel's display holds one line)
@@ -284,6 +305,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       }
       // a quiet caption: the button only where there is something to watch or visit
       if (openLink && root.classList.contains('pl-at-low')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
+      if (openLink) cap.classList.toggle('pl-has-go', !openLink.hidden);
       if (root.classList.contains('pl-at-low') && !big) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
       cap.classList.remove('on');
       void cap.offsetWidth;
@@ -309,6 +331,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const leaving = !name && root.classList.contains('pl-panel');
     // a playing video stops with its page
     stopVideos();
+    cinema?.close(true);
+    cinema = null;
     for (const p of pages) {
       if (!leaving) p.classList.toggle('pl-on', p.dataset.route === name);
       if (name && p.dataset.route === name) fillPictures(p);
@@ -545,7 +569,79 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 
+  /* ---- into the video ---- */
+  /** Fly into the video of this project. False when it has none to fly into. */
+  function fly(n: number): boolean {
+    const work = works[n];
+    const a = work?.querySelector<HTMLAnchorElement>('.pl-play');
+    if (!a || !o.routing || !root.classList.contains('pl-fly')) return false;
+    const picture = work.querySelector<HTMLImageElement>('.pl-stills img');
+    const spot = seen?.box(n);
+    const side = Math.min(root.clientWidth, root.clientHeight) * 0.6;
+    const box = spot ? { x: spot.left, y: spot.top, w: spot.width, h: spot.height } : { x: (root.clientWidth - side) / 2, y: (root.clientHeight - side) / 2, w: side, h: side };
+    const youtube = a.dataset.youtube;
+    cinema?.close(true);
+    cinema = openCinema(root, {
+      title: work.querySelector('h2')?.textContent ?? '',
+      still: picture?.getAttribute('data-src') ?? picture?.getAttribute('src') ?? '',
+      box,
+      ...(youtube !== undefined ? (/^[A-Za-z0-9_-]{11}$/.test(youtube) ? { youtube } : {}) : { file: a.dataset.video }),
+      stop: 'Stop',
+      onStop: () => {
+        cinema?.close();
+        cinema = null;
+      },
+    });
+    return true;
+  }
+  const escapeCinema = (e: KeyboardEvent) => {
+    if (!cinema || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    cinema.close();
+    cinema = null;
+  };
+  view.addEventListener('keydown', escapeCinema, true);
+
+  /* ---- stills under the mouse ---- */
+  let trail: HTMLImageElement | null = null;
+  let trailOn = -1;
+  let trailAt = 0;
+  function showTrail(info: LiveInfo): void {
+    if (!root.classList.contains('pl-trailing')) return;
+    const n = shownRoute || cinema || !works.length || info.hover < 0 ? -1 : info.hover % works.length;
+    const stills = n >= 0 && works[n].querySelector('.pl-video, .pl-links a[target]') ? [...works[n].querySelectorAll<HTMLImageElement>('.pl-stills img')] : [];
+    const box = stills.length > 1 ? info.box(info.hover) : null;
+    if (!box) {
+      trail?.remove();
+      trail = null;
+      trailOn = -1;
+      return;
+    }
+    const now = view.performance.now();
+    if (trailOn !== n) {
+      trailOn = n;
+      trailAt = now;
+      // fetched as the mouse arrives, so they are there when they are due
+      for (const img of stills.slice(0, 9)) if (img.dataset.src) new view.Image().src = img.dataset.src;
+    }
+    const t = (now - trailAt) / 1000 - 0.15;
+    if (t <= 0) return;
+    const at = stills[(1 + Math.floor(Math.min(t, 1.2) * 6)) % stills.length];
+    const src = at.getAttribute('data-src') ?? at.getAttribute('src') ?? '';
+    if (!trail) {
+      trail = doc.createElement('img');
+      trail.className = 'pl-trail';
+      trail.alt = '';
+      root.append(trail);
+    }
+    if (trail.getAttribute('src') !== src) trail.src = src;
+    Object.assign(trail.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  }
+
   function live(info: LiveInfo): void {
+    seen = info;
+    showTrail(info);
     if (disc && info.open > 0.85) root.classList.add('pl-arrived');
     placeTitle(info);
     placeTag(info);
@@ -651,8 +747,19 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.classList.contains('pl-play')) {
       e.preventDefault();
-      if (o.routing) play(a as HTMLAnchorElement);
+      const n = works.findIndex((p) => p.contains(a));
+      if (o.routing && !fly(n)) play(a as HTMLAnchorElement);
       return;
+    }
+    // Watch: the project opens behind, and the flight goes into its video
+    if (a === openLink && root.classList.contains('pl-fly')) {
+      const n = works.findIndex((p) => `#${p.dataset.route}` === a.getAttribute('href'));
+      if (n >= 0 && works[n].querySelector('.pl-play')) {
+        e.preventDefault();
+        go(works[n].dataset.route!);
+        fly(n);
+        return;
+      }
     }
     const href = a.getAttribute('href') ?? '';
     if (href.startsWith('#')) {
@@ -706,6 +813,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       sized?.disconnect();
       for (const type of inputs) view.removeEventListener(type, used);
       view.removeEventListener('keydown', key);
+      view.removeEventListener('keydown', escapeCinema, true);
+      cinema?.close(true);
+      lens?.destroy();
       view.removeEventListener('popstate', sync);
       view.removeEventListener('hashchange', sync);
       root.removeEventListener('click', click);
