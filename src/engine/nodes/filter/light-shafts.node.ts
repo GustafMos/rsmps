@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { livePage } from '../../lib/device-class';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 export default defineNode({
@@ -36,23 +37,18 @@ export default defineNode({
     const p = ctx.params;
     if (p.amount <= 0) return { image: ctx.in.image };
     const turn = p.shimmer > 0 ? rateTurns(rateClock(ctx.time, p, 'shimmer')) * Math.PI * 2 : 0;
-    const image = ctx.gpu.pass({
-      label: 'light-shafts',
-      size: ctx.in.image,
-      textures: { src: ctx.in.image },
-      uniforms: {
-        at: p.at,
-        amount: p.amount,
-        len: p.length,
-        color: [p.color[0], p.color[1], p.color[2]],
-        fromPicture: p.fromPicture,
-        smoke: p.smoke,
-        circ: [Math.cos(turn), Math.sin(turn)],
-        seed: p.seed,
-      },
-      wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let base = textureSampleLevel(src, smp, uv, 0.0);
+    const uniforms = {
+      at: p.at,
+      amount: p.amount,
+      len: p.length,
+      color: [p.color[0], p.color[1], p.color[2]],
+      fromPicture: p.fromPicture,
+      smoke: p.smoke,
+      circ: [Math.cos(turn), Math.sin(turn)],
+      seed: p.seed,
+    };
+    const shafts = /* wgsl */ `
+fn shafts(uv: vec2f) -> vec3f {
   let asp = vec2f(u.size.x / u.size.y, 1.0);
   let p = (uv - u.at) * asp;
   let r = length(p);
@@ -78,10 +74,30 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   through /= 12.0;
   glow /= 12.0;
   let tone = mix(u.color, min(glow + 0.35, vec3f(1.0)), u.fromPicture);
-  let add = sh * u.amount * mix(0.45, 1.35, smoothstep(0.1, 0.8, through)) * tone * max(vec3f(0.0), vec3f(1.0) - base.rgb);
+  let add = sh * u.amount * mix(0.45, 1.35, smoothstep(0.1, 0.8, through)) * tone;
+  return add;
+}`;
+    /** The light laid over the picture: it fills what is not yet white. */
+    const lay = (add: string) => /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let base = textureSampleLevel(src, smp, uv, 0.0);
+  let add = ${add} * max(vec3f(0.0), vec3f(1.0) - base.rgb);
   return vec4f(base.rgb + add * base.a, base.a);
-}`,
-    });
+}`;
+    let image;
+    if (!livePage(ctx.gpu.device)) image = ctx.gpu.pass({ label: 'light-shafts', size: ctx.in.image, textures: { src: ctx.in.image }, uniforms, wgsl: shafts + lay('shafts(uv)') });
+    else {
+      // a live page works the beams (all soft) out at half size
+      const low = ctx.gpu.pass({
+        label: 'light-shafts-low',
+        size: { width: Math.max(1, ctx.in.image.width >> 1), height: Math.max(1, ctx.in.image.height >> 1), unit: ctx.in.image.unit / 2 },
+        textures: { src: ctx.in.image },
+        uniforms,
+        wgsl: shafts + `
+fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(shafts(uv), 1.0); }`,
+      });
+      image = ctx.gpu.pass({ label: 'light-shafts-lay', size: ctx.in.image, textures: { src: ctx.in.image, low }, wgsl: lay('textureSampleLevel(low, smp, uv, 0.0).rgb') });
+    }
     return { image };
   },
 });

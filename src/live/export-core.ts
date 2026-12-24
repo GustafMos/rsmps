@@ -4,6 +4,7 @@
  * writes the HTML, CSS and shaders. What differs between the two (files, codecs, the program files) comes in as `ExportEnv`.
  */
 import './gpu-constants';
+import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
@@ -234,7 +235,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     for (let q = quality - 0.12; fit && data.length > fit.bytes && q > 0.2; q -= 0.12) data = await env.encode(rgba, image.width, image.height, q, fit.side);
     return data;
   };
-  const still = dataUrl(await draw(graph, output.node, output.port, 0.72, { side: FIRST_SIDE, bytes: FIRST_BUDGET }));
+  setLivePage(env.device, true); // drawn as the page will draw it
+  const still = dataUrl(await draw(graph, output.node, output.port, 0.72, { side: FIRST_SIDE, bytes: FIRST_BUDGET }).finally(() => setLivePage(env.device, false)));
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);

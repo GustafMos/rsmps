@@ -7,7 +7,7 @@ import './gpu-constants';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
-import { setLightDevice } from '../engine/lib/device-class';
+import { setLightDevice, setLivePage } from '../engine/lib/device-class';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
@@ -59,6 +59,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
   setLightDevice(phone);
   const device = createLiveDevice(gl, { program: (key) => book[key] });
+  setLivePage(device, true);
   device.warm(Object.values(book));
   await device.compiled();
   const gpu = new Gpu(device);
