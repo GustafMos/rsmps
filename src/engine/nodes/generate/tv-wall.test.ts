@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { mediaLists, preloadPlan } from '../../../live/media-plan';
 import { loadTranslator } from '../../../live/translate';
 import { traceShaders } from '../../../live/trace';
 import { createHeadlessDevice } from '../../gpu/gpu';
 import { addNode, createGraph } from '../../graph';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import type { Host, ImageValue } from '../../types';
+import { TV_SIDES } from './tv-wall.node';
 
 const project = { width: 192, height: 120 };
 
@@ -51,3 +53,9 @@ it('runs on a live page: render pipelines only, no storage and no readback', asy
   // cabinet, glass, sign, floor, wall, dust, neon, mirror mips, light, light map, bloom, last pass, tube
   expect(Object.keys(traced.book).length).toBeGreaterThanOrEqual(13);
 }, 90000);
+
+it('a page fetches in full only the picture asked for last: the open set', () => {
+  const graph = { ...createGraph(), nodes: [{ id: 'w', type: 'tv-wall', x: 0, y: 0, params: { pictures: ['a', 'b', 'c'] } }] };
+  const lists = mediaLists(graph);
+  expect(preloadPlan(lists, 0, 0, () => 2).map((p) => [p.id, p.list.side])).toEqual([['c', TV_SIDES.large]]);
+});
