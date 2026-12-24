@@ -43,7 +43,7 @@ export default defineNode({
     let state: State | null = null;
     if (read('present') > 0.5) {
       const last = ctx.lastState<State>()?.state ?? null;
-      const at: [number, number] = [read('markX') * 0.5 + 0.5, read('markY') * 0.5 + 0.5];
+      const at: [number, number] = [read('fingerX') * 0.5 + 0.5, read('fingerY') * 0.5 + 0.5];
       trail = last ? copyTrail(last.trail) : emptyTrail();
       // (a page's clock may wrap with the loop: then one frame's time passes)
       const dt = last ? (ctx.time.seconds > last.seconds ? Math.min(0.1, ctx.time.seconds - last.seconds) : 1 / 60) : 1 / 60;
