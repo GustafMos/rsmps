@@ -128,6 +128,10 @@ RSMPS writes these files with its own code, written from the public specificatio
 - **Grayscale 16**, **1-bit Ink** — original palettes generated for this project.
 - Palette file formats: GIMP `.gpl`, JASC-PAL, Paint.NET / Lospec `.hex` / `.txt`, and JSON. Format documentation is available on Lospec and in the GIMP/Paint.NET documentation.
 
+## Live web pages
+
+- [naga](https://github.com/gfx-rs/wgpu), the shader translator of the wgpu project (MIT OR Apache-2.0): turns the app's WGSL shaders into GLSL ES 3.00 while a live page is exported (`rust/shaders`).
+
 ## UI & tooling
 
 - **Adobe Color** — inspiration for the colour wheel, harmony rules and contrast panel. RSMPS is not affiliated with Adobe.

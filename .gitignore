@@ -37,3 +37,4 @@ dist-crowd/
 desktop/native/camera/out/
 desktop/native/camera/work/
 rust/core/target
+rust/shaders/target
