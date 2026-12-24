@@ -151,7 +151,7 @@ ${BOARD}.pl-sub { inset-inline: max(20px, calc(50% - 312px)); }
 .pl.ui.pl-btn-signs .pl-index > h2.pl-unseen { ${HEAD} }
 .pl.ui.pl-btn-signs .pl-sub.pl-on[data-title]::before { content: attr(data-title); ${HEAD} }
 .pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-close { top: calc(env(safe-area-inset-top) + 35px); right: calc(max(20px, 50% - 312px) + 19px); }
-.pl.ui.pl-btn-signs.pl-btn-signs.pl-open-index .pl-close { right: calc(max(20px, 50% - 472px) + 19px); }
+.pl.ui.pl-btn-signs.pl-btn-signs.pl-open:has(.pl-index.pl-on) .pl-close { right: calc(max(20px, 50% - 472px) + 19px); }
 .pl.pl-btn-signs.pl-ix-exits .pl-wall li { filter: drop-shadow(2px 0 0 #fff); }
 .pl.ui.pl-btn-signs .pl-about .pl-both { display: block; }
 .pl.ui.pl-btn-signs .pl-about .pl-pic { float: right; width: 40%; max-width: none; margin: -6px -6px 8px 10px; }
