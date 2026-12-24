@@ -60,6 +60,8 @@ export interface InputOptions {
   /** Snap to section: window heights a finger drags for one section (0.28), and which strokes count. */
   dragSpan?: number;
   dragAxis?: 'both' | 'up' | 'locked';
+  /** Snap to section: `dragSpan` counts window heights, or window widths (never more than 1120 px of width). */
+  dragBy?: 'height' | 'width';
   /** A tap on the sharp picture opens its project; elsewhere it goes on to the next sharp one. */
   tapOpens?: boolean;
   /** A tap on a thing of another section turns to it instead of opening it. */
@@ -76,6 +78,9 @@ export interface InputOptions {
   tour?: number[];
   tourEvery?: number;
 }
+
+/** Drag by width: a wider window counts as this wide, so a stroke stays within reach of a hand. */
+const WIDE = 1120;
 
 const MODES: Record<string, ModeMaker> = { leaf: leafMode, drive: driveMode, look: lookMode, steer: steerMode, roam: roamMode };
 
@@ -204,6 +209,8 @@ export class Visitor {
   onPick?: (item: number) => void;
   /** Tap opens: the sharp picture was tapped; the page opens the project its caption names. */
   onOpen?: () => void;
+  /** A tap on the picture of the project that is already open. True: it was taken (its video plays). */
+  onPlay?: (item: number) => boolean;
   private opening = false;
   /** Where a mouse or pen hovers (a finger does not). */
   private over: { x: number; y: number; control: boolean } | null = null;
@@ -484,6 +491,7 @@ export class Visitor {
         return;
       }
       if (this.sitting) {
+        if (tapped && hit >= 0 && item === this.item && this.onPlay?.(item)) return done(false);
         if (this.mode?.closes && p.far > 40) return this.close();
         // a tap on the picture shows the next one
         if (tapped) {
@@ -581,7 +589,6 @@ export class Visitor {
       select: (item) => {
         self.picked = item;
       },
-      hit: (x, y) => self.hit?.(x, y) ?? -1,
       open: (item) => {
         if (!self.onPick || self.sitting) return false;
         self.onPick(item);
@@ -926,7 +933,8 @@ export class Visitor {
     const up = p.lastY - y;
     const side = p.lastX - x;
     const span = this.opts.dragSpan || 0.28;
-    const ds = this.opts.snap ? (axis === 'up' ? up : axis === 'locked' ? (p.axis === 'x' ? side : up) : up + side) / (this.view.innerHeight * span) : up / (this.view.innerHeight * 0.62);
+    const unit = this.opts.dragBy === 'width' ? Math.min(this.view.innerWidth, WIDE) : this.view.innerHeight;
+    const ds = this.opts.snap ? (axis === 'up' ? up : axis === 'locked' ? (p.axis === 'x' ? side : up) : up + side) / (unit * span) : up / (this.view.innerHeight * 0.62);
     p.lastY = y;
     p.lastX = x;
     this.s = this.bound(this.s + ds);
@@ -1004,8 +1012,9 @@ export class Visitor {
   }
 
   /** A page that is no project lies over the picture and the picture is told: Open goes to 1, nothing moves to it. */
-  cover(on: boolean): void {
+  cover(on: boolean, item?: number): void {
     this.covered = on;
+    if (on && item !== undefined) [this.item, this.count] = [item, 0];
   }
 
   /** Show this picture of the open project and keep it a while (a click on a small picture). */

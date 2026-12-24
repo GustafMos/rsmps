@@ -127,6 +127,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     wheelPush: setting('wheelPush', 0.034),
     dragSpan: setting('dragSpan', 0.28),
     dragAxis: setting<'both' | 'up' | 'locked'>('dragAxis', 'both'),
+    dragBy: setting<'height' | 'width'>('dragBy', 'height'),
     tapFront: setting('tapFront', false),
     tapOpens: setting('tapOpens', false),
     pinch: setting<'move' | 'zoom' | 'off'>('pinch', 'move'),

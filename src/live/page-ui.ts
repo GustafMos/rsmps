@@ -20,9 +20,10 @@ export interface PageUiOptions {
   /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
   project?(item: number | null): void;
   /** A page that is no project opens over the live picture (or leaves): the picture hears Open all the same. */
+  /** `item`: the thing of the picture that stands for that page (a page about a person: the first one). */
+  cover?(on: boolean, item?: number): void;
   /** Watch a project's video where the picture shows it (null stops). */
   watch?(item: number | null): void;
-  cover?(on: boolean): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
   /** The view a disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing. */
@@ -48,6 +49,8 @@ export interface PageUi {
   openNamed(): void;
   /** Open the project with this number (a thing in the picture was clicked). */
   pick(item: number): void;
+  /** The open project's picture was tapped: fly into its video. False when the page has no such flight. */
+  play(item: number): boolean;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
   /** Close an open project (a drag or wheel on the picture that closes it). */
@@ -410,7 +413,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     }
     // the big title names the one in the middle, half way changes it
     const light = cap.dataset.light?.split(',').map(Number);
-    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) > light[0] && position - Math.floor(position) < light[1]);
+    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) >= light[0] && position - Math.floor(position) < light[1]);
     const count = sections || works.length;
     const middle = Math.round(position - (stepAt ?? 0.5));
     section = count > 0 ? ((middle % count) + count) % count : 0;
@@ -479,7 +482,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (name === shownRoute) return;
     const was = shownRoute;
     shownRoute = name;
-    if (cfg.cover !== undefined) o.cover?.(!!name && !works.some((p) => p.dataset.route === name));
+    if (cfg.cover !== undefined) {
+      const sub = pages.find((p) => p.dataset.route === name && !p.classList.contains('pl-work'));
+      o.cover?.(!!sub, sub?.classList.contains('pl-about') ? 0 : undefined);
+    }
     const item = works.findIndex((p) => p.dataset.route === name);
     const work = item >= 0;
     const side = flying && work;
@@ -568,6 +574,11 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (n >= 0 && n !== shownThumb) pickThumb(n);
   };
   sheet.addEventListener('scroll', reading, { passive: true });
+  // the film page of the two-faces look: the wheel reads on wherever the mouse stands, over the picture too
+  const readOn = (e: WheelEvent) => {
+    if (!e.ctrlKey && root.classList.contains('pl-open-work') && !sheet.contains(e.target as Node)) sheet.scrollTop += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+  };
+  if (faces) root.addEventListener('wheel', readOn, { passive: true });
   let swipe: { x: number; y: number } | null = null;
   const swipeFrom = (e: PointerEvent) => {
     swipe = shownRoute && !disc && !(e.target as Element).closest?.('.pl-page, a, button') ? { x: e.clientX, y: e.clientY } : null;
@@ -817,7 +828,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     top = named ? (win.height - big.offsetHeight) / 2 : box.bottom - big.offsetHeight + size * 0.1;
     big.style.transform = `translate(${box.left}px, ${Math.round(Math.max(named ? 0 : (nav?.offsetHeight ?? 0) + 8, top))}px)`;
     // (and it leaves while the picture flies into a project)
-    big.style.opacity = String((info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
+    // (the name on the two-faces wall stands through the flight, as a sign does)
+    big.style.opacity = String((faces && named ? 1 : info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
   }
 
   function placeTag(info: LiveInfo): void {
@@ -850,25 +862,30 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const box = spot ? { x: spot.left, y: spot.top, w: spot.width, h: spot.height } : { x: (root.clientWidth - side) / 2, y: (root.clientHeight - side) / 2, w: side, h: side };
     const youtube = a.dataset.youtube;
     cinema?.close(true);
+    // Back closes the film alone, not the page under it
+    if (o.routing && !view.history.state?.rsmpsFilm) view.history.pushState({ rsmpsFilm: true }, '');
     cinema = openCinema(root, {
       title: work.querySelector('h2')?.textContent ?? '',
       still: picture?.getAttribute('data-src') ?? picture?.getAttribute('src') ?? '',
       box,
       ...(youtube !== undefined ? (/^[A-Za-z0-9_-]{11}$/.test(youtube) ? { youtube } : {}) : { file: a.dataset.video }),
       stop: 'Stop',
-      onStop: () => {
-        cinema?.close();
-        cinema = null;
-      },
+      onStop: () => stopFilm(),
     });
     return true;
+  }
+  /** Leave the film: its step of history goes with it. */
+  function stopFilm(): void {
+    if (!cinema) return;
+    cinema.close();
+    cinema = null;
+    if (o.routing && view.history.state?.rsmpsFilm) view.history.back();
   }
   const escapeCinema = (e: KeyboardEvent) => {
     if (!cinema || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    cinema.close();
-    cinema = null;
+    stopFilm();
   };
   view.addEventListener('keydown', escapeCinema, true);
 
@@ -1141,7 +1158,13 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (e.key === 'Escape' && shownRoute) shut();
   };
   root.addEventListener('keydown', escape);
-  const sync = () => show(hashRoute());
+  const sync = () => {
+    if (cinema && !view.history.state?.rsmpsFilm) {
+      cinema.close();
+      cinema = null;
+    }
+    show(hashRoute());
+  };
   if (o.routing) {
     view.addEventListener('keydown', key);
     view.addEventListener('popstate', sync);
@@ -1167,6 +1190,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (work) go(door && routes.has(door) ? door : work.dataset.route!);
     },
     picture,
+    play(item) {
+      const work = works[item];
+      return !!work && work.dataset.route === shownRoute && !cinema && fly(item);
+    },
     close() {
       if (works.some((p) => p.dataset.route === shownRoute)) shut();
     },
@@ -1176,6 +1203,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       view.removeEventListener('pointerdown', swipeFrom);
       view.removeEventListener('pointerup', swipeTo);
       sheet.removeEventListener('scroll', reading);
+      root.removeEventListener('wheel', readOn);
       root.removeEventListener('pointerover', rowOver);
       root.removeEventListener('submit', send);
       name?.removeEventListener('click', nameGo);
@@ -1212,7 +1240,7 @@ interface Run {
   turn?(dir: number): void;
   stepAt?: number;
   free?: boolean;
-  visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
+  visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean, item?: number): void; onPlay?: (item: number) => boolean; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
   quad?: LiveInfo['quad'];
@@ -1232,6 +1260,7 @@ export function startPageUi(doc: Document = document): void {
   let held = false;
   let item: number | null = null;
   let covered = false;
+  let stands: number | undefined;
   let shownPicture = 0;
   let every: number | undefined;
   const ui = mountPageUi(root, {
@@ -1252,9 +1281,10 @@ export function startPageUi(doc: Document = document): void {
     },
     picture: (n) => run?.visitor?.picture(n),
     watch: (i) => run?.visitor?.watch?.(i),
-    cover: (on) => {
+    cover: (on, i) => {
       covered = on;
-      run?.visitor?.cover?.(on);
+      stands = i;
+      run?.visitor?.cover?.(on, i);
     },
     view: (n) => {
       if (run?.visitor) run.visitor.menuView = n;
@@ -1275,9 +1305,10 @@ export function startPageUi(doc: Document = document): void {
         run.visitor.onWatch = (item) => ui.watch(item);
         run.visitor.onOpen = ui.openNamed;
         run.visitor.onClose = ui.close;
+        run.visitor.onPlay = ui.play;
       }
       if (item !== null) run?.visitor?.project(item);
-      if (covered) run?.visitor?.cover?.(true);
+      if (covered) run?.visitor?.cover?.(true, stands);
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));

@@ -154,7 +154,7 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
-function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false): string {
+function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list): string {
   /** The line under a title; in a list the year stands on its own at the right. */
   const said = (s: SiteSection): string => {
     const first = s.line ? splitLine(s.line)[0] : '';
@@ -164,7 +164,7 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: b
   const tiles = all
     .map((s, i) => {
       // (a list is of the works: a section that only leads to a page of this site is left out; the numbers stay)
-      if (list && s.links[0]?.href.startsWith('#')) return '';
+      if (worksOnly && s.links[0]?.href.startsWith('#')) return '';
       // (a numbered list leaves out the sections that only lead to a page)
       if (numbered && doorOf(s)) return '';
       const src = words.stills.get(s.slug)?.[0];
@@ -281,7 +281,7 @@ export function liveBody(site: Site, words: LiveWords): string {
     w.openAs === 'disc'
       ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}${w.menuLooks ? ` pl-m-${w.menuLooks[i % w.menuLooks.length]}` : ''}`)
       : projectHtml(s, i, all, words, w).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w)}`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext', w.index === 'list' || (w.index === 'rows' && w.buttons === 'faces')) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w)}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -330,7 +330,7 @@ function moreCss(w: SitePage['words']): string {
 }
 
 /** Words over a picture that is dark at the moment. */
-const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
+const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot, .pl-big) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
 .pl > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { transition: color 0.8s; }
 `;
 

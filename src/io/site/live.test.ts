@@ -277,6 +277,15 @@ describe('how a project opens', () => {
     const { html, css } = out({ projects: 'beside' });
     for (const word of ['pl-disc', 'pl-onpic', 'pl-big', 'pl-tag', 'pl-noname', 'pl-tight', 'pl-mid']) expect(html + css, word).not.toContain(word);
   });
+  it('leaves a section that only leads to a page out of the two-faces index rows', () => {
+    const listed = (params: Record<string, unknown>) => {
+      const own = [{ title: 'Me', links: [{ label: 'About', link: '#about' }] }, { title: 'Work' }];
+      const html = doc(withBlocks([{ type: 'sections', items: own }], { layout: 'live', ...params }));
+      return html.slice(html.indexOf('pl-index'), html.indexOf('</main>'));
+    };
+    expect(listed({ indexLook: 'rows', buttons: 'faces' })).not.toContain('>Me<');
+    expect(listed({ indexLook: 'rows' })).toContain('Me');
+  });
   it('builds a disc menu, with its own words, escaped and with no video before a click', () => {
     const { html, css } = out({ projects: 'disc', menuWords: 'Go, Pics', titleFonts: ['a.woff2'] });
     expect(html).toContain('pl-discwork');
