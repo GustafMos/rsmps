@@ -693,6 +693,7 @@ export const ACCEPT_WORDS: Record<AssetsParam['accept'], string> = {
   lut: 'a color lookup (LUT) file',
   splat: 'a 3D splat file',
   subtitles: 'a subtitles file',
+  font: 'font files',
   any: 'a file',
 };
 

@@ -2,25 +2,27 @@ import { nodeDisplayName, libraryAssetName } from '../lib/nodeTitle';
 import { defOf } from '../../engine/group';
 import { setParam } from '../../engine/graph';
 import {
-  MAX_BLOCKS, MAX_LABEL, MAX_LINK, MAX_TEXT, MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, freshBlockId, mediaPort, nextMediaSlot, parseBlocks, safeColor, safeHref, subPagePort,
-  type BlockType, type ButtonBlock, type PageBlock,
+  MAX_BLOCKS, MAX_LABEL, MAX_LINK, MAX_TEXT, MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, STILLS_PORT, SUBPAGE_SLOTS, freshBlockId, mediaPort, newSection, nextMediaSlot, parseBlocks, safeColor, safeHref, subPagePort,
+  type BlockType, type ButtonBlock, type PageBlock, type SectionsBlock,
 } from '../../engine/lib/page-blocks';
 import type { ColorValue, NodeInstance } from '../../engine/types';
 import { ColorField, SelectField, TextField } from '../components/fields';
 import { Icon } from '../components/Icon';
+import { SectionsEditor } from './SectionsEditor';
 import { hexOf, rgbOf } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { useIsPhone } from '../viewer/toolDock';
 import { openPageSheet } from './pageSheet';
 import './page-panel.css';
 
-const KIND_NAME: Record<BlockType, string> = { heading: 'Heading', text: 'Text', media: 'Picture or video', button: 'Button', music: 'Music player' };
+const KIND_NAME: Record<BlockType, string> = { heading: 'Heading', text: 'Text', media: 'Picture or video', button: 'Button', music: 'Music player', sections: 'Sections' };
 const ADD: { type: BlockType; label: string }[] = [
   { type: 'heading', label: 'Heading' },
   { type: 'text', label: 'Text' },
   { type: 'media', label: 'Picture' },
   { type: 'button', label: 'Button' },
   { type: 'music', label: 'Music' },
+  { type: 'sections', label: 'Sections' },
 ];
 
 /** The Page section of the inspector. On a phone it is one button that opens the full-screen editor. */
@@ -56,6 +58,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
   const node = level.nodes.find((n) => n.id === nodeId);
   if (!node || node.type !== PAGE_TYPE) return null;
   const blocks = parseBlocks(node.params.blocks);
+  const layout = node.params.layout === 'cover' || node.params.layout === 'live' ? node.params.layout : 'column';
   const wires = new Map(level.edges.filter((e) => e.to.node === nodeId).map((e) => [e.to.port, e]));
   const wiredSlots = new Set([...wires.keys()].flatMap((p) => (/^media\d$/.test(p) ? [Number(p.slice(5))] : [])));
   const title = (n: NodeInstance) => nodeDisplayName(n, defOf(io.registry, n), libraryAssetName(io.library));
@@ -75,6 +78,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
       const slot = nextMediaSlot(blocks, wiredSlots);
       if (slot !== null) step([...blocks, { id, type: kind, slot }]);
     } else if (kind === 'music') step([...blocks, { id, type: kind }]);
+    else if (kind === 'sections') step([...blocks, { id, type: kind, items: [newSection(1)] }]);
     else if (kind === 'button') step([...blocks, { id, type: kind, label: 'Visit', link: '' }]);
     else step([...blocks, { id, type: kind, text: kind === 'text' ? 'New text' : '' }]);
   };
@@ -122,6 +126,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
   };
 
   const accent = rgbOf(safeColor(node.params.accent))!;
+  const stillWires = level.edges.filter((e) => e.to.node === nodeId && e.to.port === STILLS_PORT);
   return (
     <div className="rs-page" data-page-editor>
       {settings && (
@@ -131,7 +136,15 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
           <span className="rs-page__kind">Look</span>
           <SelectField large label="Look" value={node.params.look === 'light' ? 'light' : 'dark'} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} onChange={(v) => ed.setParam(nodeId, 'look', v)} />
           <span className="rs-page__kind">Layout</span>
-          <SelectField large label="Layout" value={node.params.layout === 'cover' ? 'cover' : 'column'} options={[{ value: 'column', label: 'Column' }, { value: 'cover', label: 'Cover' }]} onChange={(v) => ed.setParam(nodeId, 'layout', v)} />
+          <SelectField large label="Layout" value={layout} options={[{ value: 'column', label: 'Column' }, { value: 'cover', label: 'Cover' }, { value: 'live', label: 'Live, full screen' }]} onChange={(v) => ed.setParam(nodeId, 'layout', v)} />
+          {layout === 'live' && (
+            <>
+              <span className="rs-page__kind">Words</span>
+              <SelectField large label="Text font" value={String(node.params.font ?? 'serif')} options={[{ value: 'serif', label: 'System serif' }, { value: 'sans', label: 'System sans' }, { value: 'file', label: 'Font file (add it on a computer)' }]} onChange={(v) => ed.setParam(nodeId, 'font', v)} />
+              <SelectField large label="Text size" value={String(node.params.textSize ?? 1)} options={[{ value: '0.8', label: 'Small' }, { value: '1', label: 'Medium' }, { value: '1.25', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'textSize', Number(v))} />
+              <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />
+            </>
+          )}
         </div>
       )}
       <ColorField large label="Accent" value={[...accent, 1] as ColorValue} onChange={(c) => ed.setParam(nodeId, 'accent', hexOf(c))} />
@@ -164,6 +177,18 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
                 </>
               );
             })()}
+            {b.type === 'sections' && (
+              <SectionsEditor
+                block={b as SectionsBlock}
+                live={layout === 'live'}
+                sources={sources}
+                stills={stillWires.map((w) => ({ id: w.id, label: sources.find((s) => s.value === `${w.from.node}|${w.from.port}`)?.label ?? 'Wired' }))}
+                type={(items) => type(blocks.map((x) => (x.id === b.id ? { ...b, items } : x)))}
+                step={(items) => step(blocks.map((x) => (x.id === b.id ? { ...b, items } : x)))}
+                addStills={(v) => { const [from, out] = v.split('|'); ed.connect({ node: from, port: out }, { node: nodeId, port: STILLS_PORT }); }}
+                removeStills={(id) => ed.disconnect(id)}
+              />
+            )}
             {b.type === 'button' && (
               <>
                 <TextField large value={b.label} placeholder="Button text" onChange={(v) => patch(b.id, { label: v.slice(0, MAX_LABEL) })} />
@@ -175,7 +200,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
       })}
       <div className="rs-page__add" role="group" aria-label="Add a block">
         {ADD.map((a) => (
-          <button key={a.type} className="rs-btn" disabled={blocks.length >= MAX_BLOCKS || (a.type === 'media' && nextMediaSlot(blocks) === null) || (a.type === 'music' && blocks.some((b) => b.type === 'music'))} onClick={() => add(a.type)}>
+          <button key={a.type} className="rs-btn" disabled={blocks.length >= MAX_BLOCKS || (a.type === 'media' && nextMediaSlot(blocks) === null) || ((a.type === 'music' || a.type === 'sections') && blocks.some((b) => b.type === a.type))} onClick={() => add(a.type)}>
             <Icon name="plus" size={14} /> {a.label}
           </button>
         ))}

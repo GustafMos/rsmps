@@ -4,7 +4,7 @@
  */
 import type { GraphDoc } from '../types';
 
-export type BlockType = 'heading' | 'text' | 'media' | 'button' | 'music';
+export type BlockType = 'heading' | 'text' | 'media' | 'button' | 'music' | 'sections';
 export interface HeadingBlock { id: string; type: 'heading'; text: string }
 export interface TextBlock { id: string; type: 'text'; text: string }
 /** Shows what is wired into `media<slot>` of the Page node. */
@@ -13,7 +13,12 @@ export interface MediaBlock { id: string; type: 'media'; slot: number }
 export interface ButtonBlock { id: string; type: 'button'; label: string; link: string }
 /** A player for what is wired into `music`. One per page. */
 export interface MusicBlock { id: string; type: 'music' }
-export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock;
+export interface SectionLink { label: string; link: string }
+/** One project of a Sections block. `video` is a YouTube or video file address; `still` is which item of the Stills wires (1 = the first, 0 = the same number as the project). */
+export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number }
+/** A list of projects, one per part of a live page. One per page. */
+export interface SectionsBlock { id: string; type: 'sections'; items: SectionItem[] }
+export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock | SectionsBlock;
 
 export const PAGE_TYPE = 'page';
 export const MUSIC_PORT = 'music';
@@ -23,6 +28,11 @@ export const MAX_BLOCKS = 60;
 export const MAX_TEXT = 4000;
 export const MAX_LABEL = 80;
 export const MAX_LINK = 2048;
+export const MAX_SECTIONS = 100;
+export const MAX_SECTION_LINKS = 6;
+export const MAX_TITLE = 120;
+export const STILLS_PORT = 'stills';
+export const FONT_EXT = ['woff2', 'woff', 'ttf', 'otf'];
 export const DEFAULT_ACCENT = '#4c8dff';
 export const PAGE_LINK_PREFIX = 'page:';
 
@@ -54,11 +64,54 @@ export function parseBlocks(raw: unknown): PageBlock[] {
       block = { id, type: 'media', slot };
     } else if (b.type === 'button') block = { id, type: 'button', label: str(b.label, MAX_LABEL), link: str(b.link, MAX_LINK) };
     else if (b.type === 'music' && !out.some((x) => x.type === 'music')) block = { id, type: 'music' };
+    else if (b.type === 'sections' && !out.some((x) => x.type === 'sections')) block = { id, type: 'sections', items: parseSections(b.items) };
     else continue;
     ids.add(id);
     out.push(block);
   }
   return out;
+}
+
+export function parseSections(raw: unknown): SectionItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SectionItem[] = [];
+  for (const r of raw.slice(0, MAX_SECTIONS * 2)) {
+    if (out.length >= MAX_SECTIONS) break;
+    if (!r || typeof r !== 'object') continue;
+    const s = r as Record<string, unknown>;
+    const links = (Array.isArray(s.links) ? s.links.slice(0, MAX_SECTION_LINKS) : []).flatMap((l): SectionLink[] =>
+      l && typeof l === 'object' ? [{ label: str((l as Record<string, unknown>).label, MAX_LABEL), link: str((l as Record<string, unknown>).link, MAX_LINK) }] : [],
+    );
+    const still = Math.round(Number(s.still));
+    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0 });
+  }
+  return out;
+}
+
+export const newSection = (n: number): SectionItem => ({ title: `Project ${n}`, line: '', text: '', links: [], video: '', still: 0 });
+
+export type Video = { kind: 'youtube'; id: string } | { kind: 'file'; src: string };
+
+/** What a video address is: a YouTube video (only its parsed id is ever used) or a video file. Anything else: null. */
+export function videoOf(raw: unknown): Video | null {
+  const href = safeHref(raw);
+  if (!href) return null;
+  let url: URL;
+  try {
+    url = new URL(href, 'http://relative.invalid/');
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  let id: string | null = null;
+  if (host === 'youtu.be') id = url.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const m = /^\/(?:embed|shorts|live|v)\/([^/]+)/.exec(url.pathname);
+    id = url.pathname === '/watch' ? url.searchParams.get('v') : (m?.[1] ?? null);
+    if (!id) return null;
+  }
+  if (id !== null) return /^[A-Za-z0-9_-]{11}$/.test(id) ? { kind: 'youtube', id } : null;
+  return /\.(mp4|webm|ogv|m4v)$/i.test(url.pathname) && !/^mailto:/i.test(href) ? { kind: 'file', src: href } : null;
 }
 
 export function freshBlockId(used: ReadonlySet<string> | readonly { id: string }[]): string {

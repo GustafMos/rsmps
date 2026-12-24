@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { DEFAULT_ACCENT, DEFAULT_BLOCKS, MEDIA_SLOTS, MUSIC_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, subPagePort } from '../../lib/page-blocks';
+import { DEFAULT_ACCENT, DEFAULT_BLOCKS, FONT_EXT, MEDIA_SLOTS, MUSIC_PORT, STILLS_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, subPagePort } from '../../lib/page-blocks';
 import type { InputDef, SocketType } from '../../types';
 
 const wiredOf = (p: Record<string, unknown>): string[] => (Array.isArray(p.__wired) ? (p.__wired as string[]) : []);
@@ -29,24 +29,36 @@ const music: InputDef = {
   visibleIf: (p) => !!p.__advanced || wiredOf(p).includes(`in:${MUSIC_PORT}`) || parseBlocks(p.blocks).some((b) => b.type === 'music'),
 };
 
+/** Pictures shown on a project's own page: item n of each Media Switcher wired here belongs to project n. */
+const stills: InputDef = {
+  type: 'image',
+  label: 'Stills',
+  multi: true,
+  lazy: true,
+  visibleIf: (p) => p.layout === 'live' || wiredOf(p).includes(`in:${STILLS_PORT}`) || parseBlocks(p.blocks).some((b) => b.type === 'sections'),
+};
+
+const live = (p: Record<string, unknown>): boolean => p.layout === 'live';
+
 export default defineNode({
   id: 'page',
   title: 'Page',
   category: 'web',
   description: 'A web page made from your project: a heading, text, your moving pictures and buttons, stacked from top to bottom. The viewer shows the page as it will look.',
-  keywords: ['website', 'web page', 'webpage', 'html', 'site', 'landing page', 'portfolio', 'album page', 'music player'],
+  keywords: ['website', 'web page', 'webpage', 'html', 'site', 'landing page', 'portfolio', 'album page', 'music player', 'live website', 'scroll', 'interactive', 'projects', 'full screen'],
   guide: {
     does: 'Builds a web page out of your pictures and words. The viewer shows it as you edit.',
     steps: [
       'Wire a picture or video into Media 1.',
       'Change the heading and text in the Page panel. On a phone, tap Edit page.',
       'Add more blocks there: text, a picture, a button with a link, or Music and wire a sound into it.',
-      'Press Export website to get a .zip you can unzip and put online.',
+      'Press Export website to get a .zip you can unzip and put online. For a moving page choose Layout Live, full screen.',
     ],
   },
   inputs: {
     ...(Object.fromEntries(Array.from({ length: MEDIA_SLOTS }, (_, i) => [mediaPort(i + 1), media(i + 1)])) as Record<string, InputDef>),
     [MUSIC_PORT]: music,
+    [STILLS_PORT]: stills,
     ...(Object.fromEntries(Array.from({ length: SUBPAGE_SLOTS }, (_, i) => [subPagePort(i + 1), sub(i + 1)])) as Record<string, InputDef>),
   },
   outputs: { page: { type: 'page', label: 'Page' } },
@@ -58,9 +70,27 @@ export default defineNode({
       type: 'enum',
       default: 'column',
       label: 'Layout',
-      hint: 'Column keeps everything in a narrow middle column. Cover shows the first picture edge to edge at the top.',
-      options: [{ value: 'column', label: 'Column' }, { value: 'cover', label: 'Cover' }],
+      hint: 'Column keeps everything in a narrow middle column. Cover shows the first picture edge to edge at the top. Live draws the first picture live behind the words and reacts to the visitor.',
+      options: [{ value: 'column', label: 'Column' }, { value: 'cover', label: 'Cover' }, { value: 'live', label: 'Live, full screen' }],
     },
+    font: {
+      type: 'enum',
+      default: 'serif',
+      label: 'Text font',
+      visibleIf: live,
+      options: [{ value: 'serif', label: 'System serif' }, { value: 'sans', label: 'System sans' }, { value: 'file', label: 'Font file' }],
+    },
+    fontFile: { type: 'assets', default: [] as string[], accept: 'font', label: 'Font files', hint: 'Your own .woff2 or .ttf, up to 4 (for example one for other alphabets).', visibleIf: (p) => live(p) && p.font === 'file', batch: false },
+    textSize: { type: 'number', default: 1, min: 0.6, max: 1.6, step: 0.05, label: 'Text size', visibleIf: live },
+    wordsAt: {
+      type: 'enum',
+      default: 'bottom-left',
+      label: 'Words position',
+      hint: 'On a phone the words are always at the bottom.',
+      visibleIf: live,
+      options: [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }],
+    },
+    halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {
       advanced: true,
@@ -77,6 +107,7 @@ export default defineNode({
     const count = `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`;
     if (!wired) return count;
     const missing = slots.find((s) => !wired.has(mediaPort(s)));
+    if (p.layout === 'live' && !slots.length) return 'Add a Picture block for the live picture';
     if (missing) return `Wire a picture into Media ${missing}`;
     const sound = blocks.some((b) => b.type === 'music');
     if (sound && !wired.has(MUSIC_PORT)) return 'Wire a sound into Music';

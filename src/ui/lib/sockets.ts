@@ -48,7 +48,8 @@ export function isSourceFor(def: AnyNodeDef, kind: AssetKind): string | null {
       (p.accept === 'model' && kind === 'model') ||
       (p.accept === 'lut' && kind === 'lut') ||
       (p.accept === 'splat' && kind === 'splat') ||
-      (p.accept === 'subtitles' && kind === 'subtitles');
+      (p.accept === 'subtitles' && kind === 'subtitles') ||
+      (p.accept === 'font' && kind === 'font');
     if (ok) return key;
   }
   return null;
