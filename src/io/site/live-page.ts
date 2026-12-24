@@ -23,6 +23,8 @@ export interface FontFile {
   italic?: boolean;
   /** For running text, not the titles. */
   body?: boolean;
+  /** For the bold name in the corner. */
+  name?: boolean;
   /** A project's own title font: its place among them. */
   title?: number;
 }
@@ -211,6 +213,8 @@ function moreCss(w: SitePage['words']): string {
   if (w.liquid) css += `.pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a:hover, .pl-nav a:focus-visible) { color: transparent; background: var(--pl-chrome) 0 0 / 150px 150px; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1.2px #000; text-shadow: none; text-decoration: none; letter-spacing: -0.035em; transform-origin: 20% 70%; animation: pl-flow 5s linear infinite; transition: transform 0.2s cubic-bezier(0.3, 2, 0.4, 1); }
 .pl.pl-chromed :is(.pl-go, .pl-play):hover { animation-duration: 1.1s; transform: skewX(-9deg) scale(1.07, 1.12); }
 .pl.pl-chromed :is(.pl-go, .pl-play):active { transform: skewX(6deg) scale(0.96, 0.86); }
+.pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut) { font-style: normal; font-weight: 700; }
+.pl.pl-chromed :is(.pl-close, .pl-shut) { font-size: clamp(40px, 4cqi, 48px); }
 @keyframes pl-flow { to { background-position: 150px 150px; } }
 @media (prefers-reduced-motion: reduce) { .pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a) { animation: none; transition: none; } }
 `;
@@ -230,7 +234,7 @@ function moreCss(w: SitePage['words']): string {
 `;
   if (w.trailer) css += `.pl-trail { position: absolute; z-index: 1; object-fit: cover; pointer-events: none; }
 `;
-  if (w.boldName) css += `.pl-boldname .pl-me h1 { font-weight: 800; }
+  if (w.boldName) css += `.pl-boldname .pl-me h1 { font-weight: 800; font-style: normal; ${w.nameFont ? 'font-family: PageName, var(--pl-font); ' : ''}}
 .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 21px; line-height: 1.12; }
 @container (max-width: 700px) { .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 18px; } .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me { max-width: 40cqi; } }
 `;
@@ -291,7 +295,7 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
   if (w.hint) {
     css += `.pl.ui .pl-hint { z-index: 2; margin: 0; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 7cqh + 12px); white-space: nowrap; font-size: 14px; opacity: 0.75; pointer-events: none; transition: opacity 0.4s; }
 .pl.ui .pl-hint.pl-gone, .pl.ui.pl-open .pl-hint { opacity: 0; }
-@container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } }
+@container (max-width: 700px) { .pl.ui .pl-hint { left: auto; right: 16px; transform: none; bottom: calc(env(safe-area-inset-bottom) + ${w.arrows ? 74 : 8}px); } .pl.ui.pl-at-bottom-left .pl-cap p { max-width: 60cqi; } }
 `;
   }
   if (w.wordsAt === 'low') {
@@ -338,8 +342,8 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 /** The settings of this page as CSS variables, plus its own fonts. */
 export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site): string {
   const has = { hasMore: !!site && sectionsOf(site).some((s) => s.line.includes('\n')), hasFoot: !!site && site.pages.some((p) => p.foot) };
-  const own = fonts.map((f) => `@font-face { font-family: ${f.title !== undefined ? `PageTitle${f.title}` : f.body ? 'PageBody' : 'PageFont'}; ${f.italic ? 'font-style: italic; ' : ''}src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
-  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body && f.title === undefined) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+  const own = fonts.map((f) => `@font-face { font-family: ${f.title !== undefined ? `PageTitle${f.title}` : f.body ? 'PageBody' : f.name ? 'PageName' : 'PageFont'}; ${f.italic ? 'font-style: italic; ' : ''}src: url("${f.url}") format("${f.format}"); font-display: swap; }\n`).join('');
+  const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body && !f.name && f.title === undefined) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
   const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');

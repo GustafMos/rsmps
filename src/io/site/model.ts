@@ -88,6 +88,8 @@ export interface WordStyle {
   /** A large bold name in the corner; less on a phone. */
   boldName?: boolean;
   less?: boolean;
+  /** Asset ids of the bold name's own font. */
+  nameFont?: string[];
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
@@ -153,7 +155,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.lens === true ? { lens: true } : {}),
     ...(p.flyIn === true ? { fly: true } : {}),
     ...(p.trailer === true ? { trailer: true } : {}),
-    ...(p.boldName === true ? { boldName: true } : {}),
+    ...(p.boldName === true ? { boldName: true, ...(fontIds(p.nameFont).length ? { nameFont: fontIds(p.nameFont) } : {}) } : {}),
     ...(p.lessOnPhone === true ? { less: true } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
