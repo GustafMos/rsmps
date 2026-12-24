@@ -280,7 +280,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   }
   // a TV Wall's pictures have no tiny version: its sets show the middle one, and only the open set the full file
   const walls = new Set<string>();
-  for (const n of graph.nodes) if ((n.type === 'tv-wall' || n.type === 'flower-net') && Array.isArray(n.params.pictures)) for (const a of n.params.pictures as string[]) if (!listed.has(a)) walls.add(a);
+  for (const n of graph.nodes) if (n.type === 'tv-wall' && Array.isArray(n.params.pictures)) for (const a of n.params.pictures as string[]) if (!listed.has(a)) walls.add(a);
   let inlined = 0;
   const smalls: Record<string, string> = {};
   for (const [i, asset] of [...assetIdsOf(graph, registry)].entries()) {

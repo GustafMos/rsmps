@@ -127,7 +127,8 @@ export default defineNode({
       for (let j = 0; j < count && list.length < MAX_CELLS; j++) {
         const id = ids.length ? ids[(starts[i] + j) % ids.length] : null;
         const pic = id ? await small(id) : null;
-        got += pic ? '1' : '0';
+        // the size is part of it: a tiny picture that arrives first is drawn again when the good one is there
+        got += pic ? `${pic.tex.width}.` : '0.';
         mine.push(list.length);
         list.push({ tex: pic?.tex ?? null, aspect: pic?.aspect ?? 1.6, tint: colors[i], seed: i * 5 + j * 2.3 });
       }
@@ -139,7 +140,7 @@ export default defineNode({
       cells.push(mine);
     }
     const assetKey = ids.map((id) => `${id}.${ctx.host.assetVersion?.(id) ?? 0}`).join(',');
-    const sheet = sheetOf(ctx.gpu, `${assetKey}|${got}|${colors.join(',')}|${cells.map((c) => c.length).join('')}`, list);
+    const sheet = sheetOf(ctx.gpu, ctx.nodeId, `${assetKey}|${got}|${colors.join(',')}|${cells.map((c) => c.length).join('')}`, list);
     const faceId = (i: number) => (ids.length && counts[i] > 0 ? ids[starts[i] % ids.length] : null);
     const aspects = projects.map((_, i) => {
       const info = faceId(i) ? ctx.host.assetInfo(faceId(i)!) : null;

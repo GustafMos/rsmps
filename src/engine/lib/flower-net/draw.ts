@@ -31,20 +31,23 @@ function cellDraw(gpu: NodeGpu, rect: number[], c: CellPic, want: number): Draw 
   return { pipe: cell, uniforms: new Float32Array([...rect, crop[0], crop[1], 0, 0, ...c.tint, c.tex ? -1 : c.seed]), textures: [c.tex ?? blank], verts: 4 };
 }
 
-/** All pictures on one sheet, made again only when `key` changes. */
-export function sheetOf(gpu: NodeGpu, key: string, cells: readonly CellPic[]): { tex: Tex; rows: number } {
+/** All pictures on one sheet (one per node), made again only when `key` changes. */
+export function sheetOf(gpu: NodeGpu, owner: string, key: string, cells: readonly CellPic[]): { tex: Tex; rows: number } {
   const rows = Math.max(1, Math.ceil(cells.length / COLS));
-  const full = `net sheet ${key}`;
-  const tex = have(gpu, full) ?? keep(gpu, full, () => {
+  const held = once(gpu, `net sheet ${owner}`, () => ({ key: '', tex: null as Tex | null }));
+  if (held.key !== key || !held.tex) {
+    // thrown away here, before this picture uses it
+    if (held.tex) gpu.destroyTexture(held.tex);
     const t = keptTexture(gpu, COLS * CELL_W, rows * CELL_H, 'rgba8unorm', Math.min(4, mipCount(COLS * CELL_W, rows * CELL_H)));
     const frame = new Frame(gpu);
     frame.pass({ texture: t, view: t.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, cells.map((c, i) => cellDraw(gpu, [(i % COLS) / COLS, Math.floor(i / COLS) / rows, 1 / COLS, 1 / rows], c, CELL_W / CELL_H)));
     frame.submit();
     buildMips(gpu, frame, t);
     frame.submit();
-    return t;
-  });
-  return { tex: tex as Tex, rows };
+    held.key = key;
+    held.tex = t;
+  }
+  return { tex: held.tex, rows };
 }
 
 /** A made-up view at a size fit for the large framed picture. */
