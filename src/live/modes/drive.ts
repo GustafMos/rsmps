@@ -6,12 +6,15 @@
  * Gas goes to `hold` sections per second (0 = 54 metres a second). With `lengths` a longer section takes longer.
  */
 import { wrap } from '../../engine/lib/fall/pace';
+import { LANE_HALF, LANE_HOME, LANE_REACH } from '../../engine/lib/road/drive';
 import type { Mode, ModeHost, ModePress } from './mode';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** The lane is -1..1 for this many metres either side. */
-const LANES = 11;
+const LANES = LANE_REACH;
+/** The lane never goes past an edge of the road: it drifts home from where the car is, not from somewhere beyond. */
+const inLane = (v: number) => clamp(v, (-LANE_HALF - LANE_HOME) / LANES, (LANE_HALF - LANE_HOME) / LANES);
 /** A press longer than this is gas. */
 const GAS_AFTER = 0.12;
 
@@ -62,7 +65,7 @@ export function driveMode(host: ModeHost): Mode {
         if (Math.abs(to - host.position) < 0.004) to = null;
       } else host.position += (v * dt) / length();
       const key = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
-      if (key) lane = clamp(lane + (key * dt * 11) / LANES, -1, 1);
+      if (key) lane = inLane(lane + (key * dt * 11) / LANES);
       else if (!p) lane -= lane * toward(0.35, dt);
     },
     down() {
@@ -70,7 +73,7 @@ export function driveMode(host: ModeHost): Mode {
       base = lane;
     },
     move(p: ModePress) {
-      lane = clamp(base + (((p.cx - p.x) / Math.min(view.innerWidth, 900)) * 24) / LANES, -1, 1);
+      lane = inLane(base + (((p.cx - p.x) / Math.min(view.innerWidth, 900)) * 24) / LANES);
       if (p.far > 14) driven();
     },
     up(_p, tap) {
@@ -80,7 +83,7 @@ export function driveMode(host: ModeHost): Mode {
     },
     wheel(dx, dy) {
       boost = clamp(boost + Math.abs(dy) / 500, 0, 1.3);
-      lane = clamp(lane + dx / 60 / LANES, -1, 1);
+      lane = inLane(lane + dx / 60 / LANES);
       driven();
     },
     key(key, down) {

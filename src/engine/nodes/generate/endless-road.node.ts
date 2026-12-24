@@ -236,15 +236,21 @@ export default defineNode({
       const raster = ctx.host.rasterizeText?.bind(ctx.host);
       if (!raster || !text) return null;
       let size = { width: 1, height: 1 };
-      const tex = painted(ctx.gpu, `road word ${text}|${family}|${sizePx}|${weight}`, () => raster({ text, font: family, sizePx, weight, italic: false, align: 'left', lineHeight: 1.2, maxWidthPx: 0 }));
+      const tex = painted(ctx.gpu, `road word ${text}|${family}|${sizePx}|${weight}`, () => {
+        const bmp = raster({ text, font: family, sizePx, weight, italic: false, align: 'left', lineHeight: 1.2, maxWidthPx: 0 });
+        // words the host has not drawn yet (the first still of an export) are asked for again, never kept
+        return (bmp as { pending?: boolean } | null)?.pending ? null : bmp;
+      });
       if (tex) size = { width: tex.width, height: tex.height };
       return tex ? { tex, ...size } : null;
     };
+    // the words that are there are part of the key: a sign painted without one is painted again when it comes
+    const sign = (line: string, words: (Word | null)[], plate: boolean) => signTexture(ctx.gpu, `${line}|${family}|${words.map((w) => w?.width ?? 0).join()}`, words, plate);
     const signs = road.signs.map((s) => {
       const line = lines[mod(s.item, lines.length || 1)] ?? '';
       if (!line) return null;
       const w = signWords(line);
-      return signTexture(ctx.gpu, `${line}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(w.title, 124, 900), word(w.sub, 60, 600), word(w.year, 52, 900)], false);
+      return sign(line, [word(w.title, 124, 900), word(w.sub, 60, 600), word(w.year, 52, 900)], false);
     });
     const plateText = String(p.plate).trim().slice(0, 10);
     const [pr, pg, pb] = p.paint;
@@ -257,7 +263,7 @@ export default defineNode({
       screens,
       signs,
       roadside: events.some((list) => list.length) ? roadsidePass(ctx.gpu, { scene: side, road, state: remembered, cut: (k, shape) => cuts.get(`${k} ${shape}`) ?? null, windows, phase, loopSeconds }) : undefined,
-      plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
+      plate: p.car ? sign(plateText, [word(plateText, 80, 900)], true) : null,
       car: p.car,
       paint,
       phase,

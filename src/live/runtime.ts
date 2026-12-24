@@ -204,7 +204,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     try {
       if (resized) {
         graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
-        engine.clear();
+        // the pictures go, what nodes remember stays: a car does not start over because the picture got smaller
+        engine.clear({ demote: true });
         gpu.trim();
         resized = false;
       }
