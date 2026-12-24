@@ -279,7 +279,6 @@ export function drawRoad(gpu: NodeGpu, o: Look3d): ImageValue {
   rp.setBindGroup(0, plain);
   rp.setPipeline(P.pipes.sky);
   rp.draw(3);
-  o.roadside?.(rp, 'sky', G, buffer);
   rp.setBindGroup(0, plain);
   rp.setPipeline(P.pipes.ground);
   rp.setVertexBuffer(0, M.ground.vertices);
@@ -338,6 +337,9 @@ export function drawRoad(gpu: NodeGpu, o: Look3d): ImageValue {
       picture(m, { tex: o.plate, aspect: 2.5 }, { tex: o.plate, aspect: 2.5 }, 2.5, 0, false, false, 1);
     }
   }
+
+  // the giant pictures in the sky lie over whatever they meet, a tunnel or a gantry too
+  o.roadside?.(rp, 'sky', G, buffer);
 
   const soft = softThings(o);
   if (soft.length) {

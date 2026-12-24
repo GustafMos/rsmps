@@ -271,10 +271,16 @@ export function roadScene(o: RoadInput): Road {
   const inStretch = (j: number, a: number) => leadOf(j) + a * Math.min(P, lenOf(j));
   const lookOf = (j: number) => o.looks[itemOf(j) % o.looks.length];
   const eventsOf = (j: number) => o.events?.[itemOf(j)];
+  // stretches that fly and follow each other are one flight: the car comes down only before the last one ends
   const flies = (m: number) => {
     const j = stretchAt(m);
-    const [local, len] = [m - startOf(j), lenOf(j)];
-    return hasEvent(eventsOf(j), 'fly') && local > Math.min(150, len * 0.25) && local < len - Math.min(230, len * 0.3);
+    const has = (q: number) => hasEvent(eventsOf(q), 'fly');
+    if (!has(j)) return false;
+    let [a, b] = [j, j];
+    while (j - a < n && has(a - 1)) a--;
+    while (b - j < n && has(b + 1)) b++;
+    const [local, len] = [m - startOf(a), startOf(b) + lenOf(b) - startOf(a)];
+    return local > Math.min(150, len * 0.25) && local < len - Math.min(230, len * 0.3);
   };
   const whole = (k: number) => (Math.max(1, Math.round((k * period) / TAU)) * TAU) / period;
   const cells = period / CELL;

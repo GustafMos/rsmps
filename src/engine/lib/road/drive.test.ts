@@ -117,3 +117,19 @@ it('lays cones, balloons and ramps where the events ask, and keeps far billboard
   expect(props.ramp.length).toBeGreaterThan(0);
   for (const s of roadSpots(roadScene(input()), String)) expect((s.quad[2] - s.quad[0]) * 390).toBeGreaterThan(43);
 });
+
+it('stays in the air from one flying stretch to the next, and lands before the last one ends', () => {
+  const height = (position: number) => {
+    let last: DriveState | null = null;
+    for (let i = 1; i <= 240; i++) {
+      last = roadScene({
+        width: 390, height: 844, count: 3, looks: ROAD_LOOKS, aspects: [], stretch: 344, position, speed: 0, steer: 0, drive: false,
+        open: 0, openItem: 0, openAt: [0.5, 0.5], openSize: [0.5, 0.5], camera: 1, bend: 1, amount: 1, phase: 0, loopSeconds: 24,
+        events: parseEvents('fly\nfly\n', 3), live: { last, seconds: i / 60 },
+      }).state!;
+    }
+    return last!.y;
+  };
+  expect(height(1)).toBeGreaterThan(4);
+  expect(height(1.9)).toBeLessThan(0.5);
+});
