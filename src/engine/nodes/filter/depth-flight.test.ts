@@ -68,7 +68,9 @@ describe('Depth Flight', () => {
     const { t, picture, depth } = await make();
     const out = await t.run('depth-flight', { progress: 0.47 }, { image: picture, depth }, { project });
     const px = await t.pixels(out.depth as ImageValue);
-    expect(px.at(W / 2, H / 2)[0]).toBeGreaterThan(200);
+    // half the picture's size
+    expect((out.depth as ImageValue).width).toBe(W / 2);
+    expect(px.at(W / 4, H / 4)[0]).toBeGreaterThan(200);
     expect(px.at(1, 1)[0]).toBeLessThan(20);
   });
 

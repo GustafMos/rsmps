@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
-import { drawFlight } from '../../lib/fall/flight';
+import { drawFlight, drawNothing, moment } from '../../lib/fall/flight';
 import { prepare } from '../../lib/fall/prepare';
 import { clamp01 } from '../../lib/fall/gpu';
 import type { ImageValue } from '../../types';
@@ -73,6 +73,13 @@ export default defineNode({
     const depth = ctx.in.depth ?? null;
     const key = (name: 'image' | 'depth' | 'second' | 'secondDepth') => ctx.inputKey?.(name) ?? '';
     const made = (pic: ImageValue, dep: ImageValue | null, a: string, b: string) => prepare(ctx.gpu, a ? `${a}|${b}` : '', pic, dep);
+    const num = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+    const size = { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit };
+    const times = { forms: p.forms, sharp: p.sharp, leaves: p.leaves };
+    const progress = Math.min(1, Math.max(-0.4, num(p.progress, 0.2)));
+    // nothing of it shows (the picture waiting behind the one on screen): nothing is prepared for it
+    const seen = moment(progress, times);
+    if (seen.form <= 0 || seen.alpha <= 0) return drawNothing(ctx.gpu, size, ctx.wants('depth'));
     const first = made(picture, depth, key('image'), key('depth'));
     const two = ctx.in.second ?? null;
     // a second picture of another shape would be stretched: it is left out
@@ -80,15 +87,13 @@ export default defineNode({
     const mixed = p.secondBy === 'mix' ? clamp01(Number.isFinite(p.secondMix) ? p.secondMix : 0) : null;
     const due = mixed === null ? p.progress > 0.4 : mixed > 0;
     const second = fits && due ? made(two, ctx.in.secondDepth ?? null, key('second'), key('secondDepth')) : null;
-    const num = (v: number, d: number) => (Number.isFinite(v) ? v : d);
     const sway = num(p.sway, 1);
-    const size = { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit };
     const out = drawFlight(
       ctx.gpu,
       size,
       { first, second, push: ctx.in.push ?? null, aspect: picture.width / picture.height },
       {
-        progress: Math.min(1, Math.max(-0.4, num(p.progress, 0.2))),
+        progress,
         lookX: Math.min(1.5, Math.max(-1.5, num(p.lookX, 0))),
         lookY: Math.min(1.5, Math.max(-1.5, num(p.lookY, 0))),
         point: [clamp01(p.point[0]), clamp01(p.point[1])],
@@ -99,7 +104,7 @@ export default defineNode({
         focus: num(p.focus, 0.5),
         whole: num(p.whole, 0),
         melt: mixed,
-        times: { forms: p.forms, sharp: p.sharp, leaves: p.leaves },
+        times,
         phase: ctx.time.phase,
         loopSeconds: ctx.time.loopSeconds,
         sway,

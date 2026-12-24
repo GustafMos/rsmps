@@ -36,8 +36,11 @@ export interface LiveRun {
   visitor: Visitor;
   /** Numbers for tests and for a look in the console. */
   state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; settled: number; error: string | null };
-  /** Stand still at this position and time at full size; `state.settled` counts pictures drawn with everything loaded. */
-  hold(position: number, seconds: number): void;
+  /**
+   * Stand at this position at full size; `state.settled` counts pictures drawn with everything loaded. With `seconds` time stands
+   * still too (pictures that can be compared), with null it runs on (what a picture costs).
+   */
+  hold(position: number, seconds: number | null): void;
   stop(): void;
 }
 
@@ -88,6 +91,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let tick = 0;
   let seconds = 0;
   let held: number | null = null;
+  /** Position and size are held for a test. */
+  let pinned = false;
   let last = performance.now();
   let drawnAt = 0;
   let graph = data.graph;
@@ -121,7 +126,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   async function draw(): Promise<void> {
     busy = true;
     const from = performance.now();
-    const calm = held !== null && host.idle && !upgraded && !resized;
+    const calm = pinned && host.idle && !upgraded && !resized;
     try {
       if (resized) {
         graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
@@ -151,7 +156,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         canvas.height = height;
       }
       device.present(v.texture);
-      run.state.settled = calm && held !== null && host.idle && !upgraded ? run.state.settled + 1 : 0;
+      run.state.settled = calm && host.idle && !upgraded ? run.state.settled + 1 : 0;
       run.state.frames++;
       run.state.draws = device.draws;
       if (!shown) {
@@ -169,8 +174,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     }
   }
 
-  function hold(position: number, at: number): void {
+  function hold(position: number, at: number | null): void {
     held = at;
+    pinned = true;
     visitor.hold(position);
     run.state.settled = 0;
     step = 0;
@@ -184,7 +190,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const frame = drawnAt ? Math.min(500, now - drawnAt) : ms;
     drawnAt = now;
     run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + frame * 0.1 : frame;
-    if (run.state.frames < 5 || held !== null) return;
+    if (run.state.frames < 5 || pinned) return;
     slow = run.state.frameMs > 42 ? slow + 1 : 0;
     fast = run.state.frameMs < 19 ? fast + 1 : 0;
     if (slow > 20 && step < SCALES.length - 1) {
@@ -227,12 +233,12 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     last = now;
     if (document.hidden) return;
     if (held !== null) seconds = held;
-    else if (!still) seconds += dt;
+    else if (!still || pinned) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
-    if (busy || (still && held === null && shown && !dirty && !upgraded)) return;
+    if (busy || (still && !pinned && shown && !dirty && !upgraded)) return;
     dirty = false;
     void draw();
   }

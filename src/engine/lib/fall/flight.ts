@@ -213,8 +213,10 @@ struct V {
 }
 
 struct Surface { col: vec4f, w: f32 }
+/** Where and how much the relief covers this pixel, and the numbers the colour needs again. */
+struct Cover { uv: vec2f, gx: vec2f, gy: vec2f, n: f32, n1: f32, n2: f32, d: f32, alpha: f32, paint: vec3f, wake: f32, form: f32, torn: f32 }
 
-fn surface(i: V) -> Surface {
+fn cover(i: V) -> Cover {
   let uv = i.uvw.xy / i.uvw.z;
   let gx = dpdx(uv);
   let gy = dpdy(uv);
@@ -244,7 +246,15 @@ fn surface(i: V) -> Surface {
   if (u.a.z > 0.001) { alpha *= smoothstep(0.0, 0.07, torn); }
   alpha *= smoothstep(0.12, 0.7, i.clip.w + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.5);
   if (alpha < 0.012) { discard; }
+  return Cover(uv, gx, gy, n, n1, n2, d, alpha, paint, wake, form, torn);
+}
 
+fn surface(i: V) -> Surface {
+  let cv = cover(i);
+  let uv = cv.uv; let gx = cv.gx; let gy = cv.gy; let n = cv.n; let n1 = cv.n1; let n2 = cv.n2; let d = cv.d;
+  let alpha = cv.alpha; let paint = cv.paint; let wake = cv.wake; let form = cv.form; let torn = cv.torn;
+  let asp = vec2f(u.b.w, 1.0);
+  let back = u.c.w > 0.5;
   let fog = fogColor();
   var grey: vec3f;
   var shade = 0.0;
@@ -303,8 +313,8 @@ struct Out { @location(0) col: vec4f, @builtin(frag_depth) z: f32 }
 }
 /** The same surface as a depth map: bright is near, black is nothing. Thin places fade to black, never with a hard edge. */
 @fragment fn fsDepth(i: V) -> @location(0) vec4f {
-  let s = surface(i);
-  let w = mix(9.0, s.w, smoothstep(0.15, 0.95, s.col.a));
+  let a = cover(i).alpha;
+  let w = mix(9.0, i.clip.w, smoothstep(0.15, 0.95, a));
   let d = clamp((1.0 / w - 1.0 / ZF) / (1.0 / ZN - 1.0 / ZF), 0.0, 1.0);
   return vec4f(d, d, d, 1.0);
 }
@@ -378,6 +388,9 @@ const DISC = COMMON + PARTICLE + GAP + /* wgsl */ `
   var size = u.d.x * zOf(d) / max(c.w, 0.05) * (0.9 + r.z * r.z * 2.2) * mix(0.6, 1.0, grow) * (1.0 + (1.0 - e) * 1.2 + wisp * 1.1 + gap * 0.6 + (1.0 - solid) * 0.35);
   size = min(size, u.d.x * 12.0) * u.d.z;
   let turn = r.w * TAU + sin(u.c.x + r.x * TAU) * 0.35;
+  let alpha = u.a.w * thin * smoothstep(0.0, 0.6, grow) * mix(1.0, 0.6, wisp) * (1.0 - t * 0.35) * smoothstep(0.12, 0.9, c.w);
+  // (nothing to see: stop before the colours are fetched)
+  if (size < 1.2 || alpha < 0.01 || c.w < 0.1) { return P(vec4f(2.0, 2.0, 2.0, 1.0), vec4f(0.0), vec2f(0.0), vec2f(0.0)); }
   var col = textureSampleLevel(color1, smp, uv, 2.0 + u.h.z).rgb;
   if (u.b.y > 0.001) { col = mix(col, textureSampleLevel(color2, smp, uv, 2.0 + u.h.z).rgb, clamp(u.b.y * 2.2 - (1.0 - d) * 1.2, 0.0, 1.0)); }
   let g = gain();
@@ -385,14 +398,12 @@ const DISC = COMMON + PARTICLE + GAP + /* wgsl */ `
   // first only the depth, pale as plaster, then the colours
   let pale = mix(fogColor() * 0.62, vec3f(1.0, 0.98, 0.95), d);
   col = mix(mix(pale, col, 0.45), col, smoothstep(0.3, 0.9, k + (nz.a - 0.5) * 0.3));
-  let alpha = u.a.w * thin * smoothstep(0.0, 0.6, grow) * mix(1.0, 0.6, wisp) * (1.0 - t * 0.35) * smoothstep(0.12, 0.9, c.w);
   let q = corner(vi);
   var o: P;
   o.pos = place(c, size, q);
   o.q = q;
   o.col = vec4f(min(col, vec3f(1.0)), alpha);
   o.turn = vec2f(cos(turn), sin(turn));
-  if (size < 1.2 || alpha < 0.01 || c.w < 0.1) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); }
   return o;
 }
 @fragment fn fs(i: P) -> @location(0) vec4f {
@@ -433,6 +444,12 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   c = vec4f(c.xy + paint.yz * (0.05 + r.w * r.w * 0.2) * c.w + vec2f(curl.y, -curl.x) * paint.x * 0.012 * c.w * r.z, c.zw);
   let edge = min(min(uv.x, 1.0 - uv.x) * u.b.w, min(uv.y, 1.0 - uv.y));
   let ef = select(1.0, smoothstep(0.0, 0.14, edge / max(u.c.z, 0.0001) + (nz.a - 0.5) * 0.2), u.c.z > 0.0);
+  var vis = (1.0 - e) * 0.55 * step(0.35, r.x + d * 0.5) + e * (1.0 - u.b.x) * 0.3 * (0.35 + d) + loose * e * 0.55 + t * (1.0 - t * 0.55) * 2.2 + paint.x * (1.0 - paint.x) * 1.4;
+  vis *= ef * u.a.w * smoothstep(0.1, 0.6, c.w);
+  if (line) { vis *= smoothstep(0.0, 0.15, t); }
+  if (d < 0.06 && e > 0.9 && t < 0.01) { vis *= 0.3; }
+  // (nothing to see: stop before the colours are fetched)
+  if (vis < 0.012) { return P(vec4f(2.0, 2.0, 2.0, 1.0), vec4f(0.0), vec2f(0.0), vec2f(0.0)); }
   let fog = fogColor();
   var grey = mix(fog, plaster(uv, d).c, smoothstep(0.02, 0.5, d) * 0.85 + 0.15);
   var col = textureSampleLevel(color1, smp, uv, 1.0 + u.h.z).rgb;
@@ -441,10 +458,6 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   let bleed = max(smoothstep(-0.02, 0.12, u.a.y - dist + (nz.a - 0.5) * 0.4) * step(0.001, u.a.y), smoothstep(0.1, 0.6, paint.x));
   grey = mix(grey, col, smoothstep(0.3, 0.8, u.a.x) * 0.9);
   var rgb = mix(mix(grey, fog * 0.85, (1.0 - e) * r.x), col, max(bleed, t));
-  var vis = (1.0 - e) * 0.55 * step(0.35, r.x + d * 0.5) + e * (1.0 - u.b.x) * 0.3 * (0.35 + d) + loose * e * 0.55 + t * (1.0 - t * 0.55) * 2.2 + paint.x * (1.0 - paint.x) * 1.4;
-  vis *= ef * u.a.w * smoothstep(0.1, 0.6, c.w);
-  if (line) { vis *= smoothstep(0.0, 0.15, t); }
-  if (d < 0.06 && e > 0.9 && t < 0.01) { vis *= 0.3; }
   rgb = mix(rgb, rgb * 1.35 + 0.05, t);
   let size = clamp(u.d.x / c.w * (0.55 + r.z * 0.8) * (1.0 + (1.0 - e) * 1.3 + loose * 1.2 + t * 1.8 * r.w), 1.0, 26.0 * u.h.y);
   var o: P;
@@ -458,7 +471,6 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
     o.pos = place(c, size, q);
     o.q = q;
   }
-  if (vis < 0.012) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); }
   return o;
 }
 @fragment fn fs(i: P) -> @location(0) vec4f {
@@ -498,6 +510,17 @@ export interface FlightInput {
   aspect: number;
 }
 
+/** An empty picture (and depth), for a moment at which nothing of the picture shows. */
+export function drawNothing(gpu: NodeGpu, size: { width: number; height: number; unit: number }, wantDepth: boolean): { image: ImageValue; depth: ImageValue | null } {
+  const image = gpu.alloc(size.width, size.height, size.unit);
+  const depth = wantDepth ? gpu.alloc(Math.max(1, size.width >> 1), Math.max(1, size.height >> 1), size.unit / 2, 'rgba8unorm') : null;
+  const frame = new Frame(gpu);
+  frame.pass(image, []);
+  if (depth) frame.pass(depth, []);
+  frame.submit();
+  return { image, depth };
+}
+
 export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; unit: number }, input: FlightInput, s: FlightSettings, wantDepth: boolean): { image: ImageValue; depth: ImageValue | null } {
   const W = size.width;
   const H = size.height;
@@ -505,14 +528,9 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const p = s.progress;
   const m = moment(p, s.times);
   const image = gpu.alloc(W, H, size.unit);
-  const depthImage = wantDepth ? gpu.alloc(W, H, size.unit, 'rgba8unorm') : null;
+  // the depth picture only says where smoke goes behind what: half the size is plenty, and a quarter of the work
+  const depthImage = wantDepth ? gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2, 'rgba8unorm') : null;
   const frame = new Frame(gpu);
-  if (m.form <= 0 || m.alpha <= 0) {
-    frame.pass(image, []);
-    if (depthImage) frame.pass(depthImage, []);
-    frame.submit();
-    return { image, depth: depthImage };
-  }
   const main = p >= 0;
   const framing = frameOf(input.aspect, A, s.focus, s.whole);
   const phase = s.phase * Math.PI * 2;
@@ -600,7 +618,10 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   frame.pass(image, draws, { depth: zbuf, clear: !(behind > 0.01) });
   if (depthImage) {
     const depthPipe = pipe(gpu, { key: 'flight depth', code: MESH, vs: 'vs', fs: 'fsDepth', textures: textures.length, format: depthImage.texture.format, depth: { write: true } });
-    frame.pass(depthImage, [{ pipe: depthPipe, uniforms: uni({ gx: nx, gy: ny }), textures, verts: grid.count, index: grid.buffer }], { depth: zbuf });
+    const zHalf = depthBuffer(gpu, depthImage.width, depthImage.height);
+    frame.pass(depthImage, [{ pipe: depthPipe, uniforms: uni({ gx: nx, gy: ny }), textures, verts: grid.count, index: grid.buffer }], { depth: zHalf });
+    frame.submit();
+    gpu.releaseScratchTexture(zHalf);
   }
   frame.submit();
   gpu.releaseScratchTexture(zbuf);
