@@ -79,11 +79,12 @@ const TABLETOP = material({
     math('color', 'multiply'),
     noise('sheen', grey(0.34), grey(0.66), { scale: 5, detail: 8, roughness: 0.62, contrast: 1.9, seed: 21, size: '1024' }),
     scratches('marks', { count: 520, length: 0.045, width: 0.6, curve: 0.25, seed: 6, size: '2048' }),
-    math('rmap', 'add', { amount: 0.3 }),
+    levels('scratched', { outWhite: 1 }),
+    math('rmap', 'add'),
     mat('m', { baseColor: lin(0.25, 0.135, 0.062), roughness: 0.56, coat: 0.1, coatRoughness: 0.35, bumpHeight: 0.00008, grain: 'piece' }),
   ],
-  wires: ['figure.image -> wood.image', 'fibre.image -> wood.b', 'pores.image -> open.image', 'wood.image -> grained.image', 'open.image -> grained.b', 'grained.image -> color.image', 'use.image -> color.b', 'color.image -> m.colorMap', 'sheen.image -> rmap.image', 'marks.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'fibre.image -> m.heightMap'],
-  show: [colorShow('m'), roughShow('m'), { node: 'rmap', param: 'amount', label: 'Scratches' }, { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
+  wires: ['figure.image -> wood.image', 'fibre.image -> wood.b', 'pores.image -> open.image', 'wood.image -> grained.image', 'open.image -> grained.b', 'grained.image -> color.image', 'use.image -> color.b', 'color.image -> m.colorMap', 'sheen.image -> rmap.image', 'marks.image -> scratched.image', 'scratched.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'fibre.image -> m.heightMap'],
+  show: [colorShow('m'), roughShow('m'), { node: 'scratched', param: 'outWhite', label: 'Scratches' }, { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
   thumb: 0.45,
 });
 
