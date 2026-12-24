@@ -329,3 +329,48 @@ it('a page that stays put does not move when a project opens', () => {
   expect(out.open).toBeGreaterThan(0.9);
   expect(out.openItem).toBe(2);
 });
+
+describe('a phone', () => {
+  const finger = (x: number, y: number) => ({ clientX: x, clientY: y, pointerType: 'touch', pointerId: 1 });
+
+  it('stays centred while a thumb scrolls at either edge, and after it lifts', () => {
+    for (const x of [900, 180]) {
+      const a = make({ autoFall: 0, momentum: true });
+      a.fire('pointerdown', finger(x, 600));
+      let tilt = 0;
+      for (let i = 1; i <= 8; i++) {
+        a.fire('pointermove', finger(x + i, 600 - i * 50));
+        tilt = Math.max(tilt, Math.abs(a.run(1 / 60).pointerX), Math.abs(a.out.pointerY));
+      }
+      a.fire('pointerup', { ...finger(x, 200), timeStamp: 150 });
+      expect(tilt).toBe(0);
+      a.run(3);
+      expect(a.out.position).toBeGreaterThan(0.3);
+      expect([a.out.pointerX, a.out.pointerY]).toEqual([0, 0]);
+      // the trail stays where the finger was
+      expect(a.out.markX).toBeCloseTo(((x + 8) / 1000) * 2 - 1, 1);
+    }
+  });
+
+  it('a finger that rests or strokes sideways points, and lets go back to the middle', () => {
+    const a = make({ autoFall: 0 });
+    a.fire('pointerdown', finger(900, 400));
+    expect(a.run(1).pointerX).toBeGreaterThan(0.5);
+    a.fire('pointerup', { ...finger(900, 400), timeStamp: 1000 });
+    expect(Math.abs(a.run(5).pointerX)).toBeLessThan(0.01);
+  });
+
+  it('tilting looks around, and however the phone is held it settles in the middle', () => {
+    const a = make({ autoFall: 0 });
+    const tilt = (gamma: number, beta: number, at: number) => a.fire('deviceorientation', { gamma, beta, timeStamp: at });
+    tilt(0, 80, 0);
+    expect(a.run(2).pointerY).toBe(0);
+    tilt(15, 80, 16);
+    expect(a.run(1).pointerX).toBeGreaterThan(0.3);
+    for (let t = 1; t < 600; t++) {
+      tilt(15, 80, 16 + t * 16);
+      a.run(1 / 60);
+    }
+    expect(Math.abs(a.out.pointerX)).toBeLessThan(0.02);
+  });
+});

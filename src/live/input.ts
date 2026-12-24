@@ -77,6 +77,13 @@ interface Press {
   turnX?: number;
   turnAt?: number;
   id?: number;
+  /** A finger: it points only while it rests or strokes sideways, and leaves nothing behind. */
+  touch?: boolean;
+  /** Where it is now, seconds it has been down, and whether the stroke is a scroll. */
+  cx: number;
+  cy: number;
+  age: number;
+  scrolls?: boolean;
   /** Momentum: speed of the drag, sections per second, and when it last moved. */
   v: number;
   moved: number;
@@ -195,7 +202,8 @@ export class Visitor {
       if (e.pointerType === 'touch') this.over = null;
       this.tapped = null;
       if (this.stopped) return;
-      this.point(e.clientX, e.clientY);
+      const touch = e.pointerType === 'touch';
+      this.point(e.clientX, e.clientY, touch);
       this.lastX = this.tx;
       this.lastY = this.ty;
       if (CONTROLS(e.target) || e.button > 0 || this.inPanel(e.target)) return;
@@ -205,7 +213,7 @@ export class Visitor {
         this.down.far = 99;
         return;
       }
-      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp };
+      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, cx: e.clientX, cy: e.clientY, age: 0 };
       if (this.opts.momentum && !this.opts.step && !this.sitting) {
         this.vel = 0;
         this.target = null;
@@ -215,9 +223,16 @@ export class Visitor {
     on('pointermove', (e: PointerEvent) => {
       this.over = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY, control: CONTROLS(e.target) };
       if (this.stopped) return;
-      this.point(e.clientX, e.clientY);
       const p = this.down;
+      this.point(e.clientX, e.clientY, e.pointerType === 'touch');
       if (!p) return;
+      if (p.touch && e.pointerId === p.id) {
+        p.cx = e.clientX;
+        p.cy = e.clientY;
+        const dx = Math.abs(e.clientX - p.x);
+        const dy = Math.abs(e.clientY - p.y);
+        if (Math.max(dx, dy) > 8 && dy > dx * 1.2) p.scrolls = true;
+      }
       const two = this.second;
       if (two && (e.pointerId === two.id || e.pointerId === p.id)) {
         if (e.pointerId === two.id) Object.assign(two, { x: e.clientX, y: e.clientY });
@@ -247,6 +262,7 @@ export class Visitor {
       const p = this.down;
       this.down = null;
       if (!p) return;
+      if (p.touch) this.tx = this.ty = 0;
       const tapped = isTap(p.far, e.timeStamp - p.at, this.opts.momentum ? 12 : 9);
       // a tap on a thing in the picture opens it, and does not move the page
       const item = tapped && this.onPick ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
@@ -284,6 +300,7 @@ export class Visitor {
       const p = this.down;
       this.down = null;
       this.second = null;
+      if (p?.touch) this.tx = this.ty = 0;
       if (p && this.opts.step && !this.sitting) this.settle(this.sectionNow());
       else if (p && this.opts.snap && this.opts.momentum && !this.sitting) this.throwTo(0);
     };
@@ -291,8 +308,18 @@ export class Visitor {
     on('blur', drop);
     on('deviceorientation', (e: DeviceOrientationEvent) => {
       if (this.stopped || e.gamma == null || e.beta == null) return;
-      this.tx = clamp(e.gamma / 24, -1, 1);
-      this.ty = clamp((45 - e.beta) / 30, -1, 1);
+      // tilting the phone looks around; however it is held, that is soon the middle again
+      const t = (this.held ??= { g: e.gamma, b: e.beta, at: e.timeStamp });
+      const k = 1 - Math.exp(-Math.min(1000, Math.max(0, e.timeStamp - t.at)) / 1500);
+      t.g += (e.gamma - t.g) * k;
+      t.b += (e.beta - t.b) * k;
+      t.at = e.timeStamp;
+      // (past upright the angles jump: that is a new way of holding it)
+      if (Math.abs(e.gamma - t.g) > 60 || Math.abs(e.beta - t.b) > 90) Object.assign(t, { g: e.gamma, b: e.beta });
+      if (this.down) return;
+      const lean = (d: number, full: number) => clamp((Math.sign(d) * Math.max(0, Math.abs(d) - 2)) / full, -1, 1);
+      this.tx = lean(e.gamma - t.g, 24);
+      this.ty = lean(t.b - e.beta, 30);
     });
   }
 
@@ -594,10 +621,20 @@ export class Visitor {
     }
   }
 
-  private point(cx: number, cy: number): void {
+  /** How the phone has been held lately. */
+  private held?: { g: number; b: number; at: number };
+  /** Where the last mouse or finger was: what a trail follows (it stays when the finger lifts). */
+  private markX = 0;
+  private markY = 0;
+
+  /** `finger`: the picture is not turned to it here (step() does that for one that rests or strokes sideways). */
+  private point(cx: number, cy: number, finger = false): void {
     const x = clamp((cx / this.view.innerWidth) * 2 - 1, -1, 1);
     const y = clamp(1 - (cy / this.view.innerHeight) * 2, -1, 1);
-    this.moved += Math.hypot(x - this.tx, y - this.ty);
+    this.moved += Math.hypot(x - this.markX, y - this.markY);
+    this.markX = x;
+    this.markY = y;
+    if (finger) return;
     this.tx = x;
     this.ty = y;
   }
@@ -646,6 +683,13 @@ export class Visitor {
     const { still, sections, restAt, loop } = this.opts;
     const before = this.s;
     let ph = wrap(this.s, 1);
+    const p = this.down;
+    if (p?.touch && !this.stopped) {
+      p.age += dt;
+      const points = !p.scrolls && (p.age > 0.12 || p.far > 10);
+      this.tx = points ? clamp((p.cx / this.view.innerWidth) * 2 - 1, -1, 1) : 0;
+      this.ty = points ? clamp(1 - (p.cy / this.view.innerHeight) * 2, -1, 1) : 0;
+    }
     if (this.frozen) {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
     } else if (!this.stopped) {
@@ -714,6 +758,8 @@ export class Visitor {
       speed: Math.abs(this.speed) < 1e-3 ? 0 : this.speed,
       pointerX: this.px,
       pointerY: this.py,
+      markX: this.markX,
+      markY: this.markY,
       pointerSpeed: this.pointerSpeed < 1e-3 ? 0 : this.pointerSpeed,
       press: this.press < 1e-3 ? 0 : this.press,
       rest: this.down ? 0 : this.hang,
