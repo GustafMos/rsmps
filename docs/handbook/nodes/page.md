@@ -69,5 +69,5 @@ A web page made from your project: a heading, text, your moving pictures and but
 These templates use it. Open one and press play.
 
 - **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
+- **Two faces** (template): A website where a cloud of soft discs turns from one of your pictures into the next as you scroll. Press Export website.
 - **Chrome words page** (template): A website where chrome balloon words melt into one another as you scroll. Type your words, then press Export website.
-- **One-page site** (template): A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.
