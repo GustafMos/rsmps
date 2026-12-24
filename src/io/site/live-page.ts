@@ -98,7 +98,7 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string): string 
 }
 
 const arrow = (dir: -1 | 1, label: string): string =>
-  `<button type="button" class="pl-arrow" data-step="${dir}" aria-label="${label}"><svg viewBox="0 0 44 24" width="44" height="24" aria-hidden="true"><path d="${dir < 0 ? 'M42 12H3M13 3 3 12l10 9' : 'M2 12h39M31 3l10 9-10 9'}" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>`;
+  `<button type="button" class="pl-arrow" data-step="${dir}" aria-label="${label}"><svg viewBox="0 0 44 24" width="54" height="30" aria-hidden="true"><path d="${dir < 0 ? 'M42 12H3M13 3 3 12l10 9' : 'M2 12h39M31 3l10 9-10 9'}" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>`;
 
 /** Everything inside the page, apart from the picture. */
 export function liveBody(site: Site, words: LiveWords): string {
@@ -150,7 +150,7 @@ function extraCss(w: SitePage['words']): string {
   const title = w.titleSize;
   if (title) css += `.pl-cap h2 { font-size: max(15px, calc(clamp(28px, 6.6cqi, 104px) * var(--pl-size) * ${title})); }\n@container (max-width: 700px) { .pl-cap h2 { font-size: max(15px, calc(clamp(28px, 14cqi, 76px) * var(--pl-size) * ${title})); } }\n`;
   if (w.lineSize) css += `.pl-cap p { font-size: max(12px, calc(18px * var(--pl-size) * ${w.lineSize})); }\n`;
-  if (w.open) css += `.pl-go { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: 4px; font-weight: 700; font-size: max(20px, calc(34px * var(--pl-size))); text-decoration: none; pointer-events: auto; }\n.pl-go:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }\n.pl:not(.ui) .pl-go, .pl-cap:not(.on) .pl-go { visibility: hidden; pointer-events: none; }\n`;
+  if (w.open) css += `.pl-go { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: 4px; font-weight: 700; font-size: max(20px, calc(52px * var(--pl-size))); line-height: 1.1; text-decoration: none; pointer-events: auto; }\n.pl-go:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }\n.pl:not(.ui) .pl-go, .pl-cap:not(.on) .pl-go { visibility: hidden; pointer-events: none; }\n`;
   if (w.arrows) {
     css += `.pl.ui .pl-arrows { display: flex; gap: 8px; z-index: 2; right: max(8px, 2cqi); bottom: calc(env(safe-area-inset-bottom) + 7cqh); }
 .pl-arrow { display: grid; place-items: center; width: 64px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
