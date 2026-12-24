@@ -52,3 +52,13 @@ export function clipSourceTime(info: ClipInfo, p: ClipParams, seconds: number): 
   const local = clipLocal(m, p, seconds);
   return m.a + (p.loopVideo ? ((local % m.span) + m.span) % m.span : Math.min(Math.max(local, 0), m.span - 1e-4));
 }
+
+/**
+ * Longest side Media In asks a frame to be decoded at (0 = the file's own size). A large clip in a smaller project is read at project size
+ * unless full resolution is on. Shared with the player, which gets the first frame of the next clip ready at this size.
+ */
+export function mediaMaxSide(info: { width: number; height: number }, fullRes: boolean, proxy: number, canvas: { width: number; height: number }): number {
+  const srcLong = Math.max(info.width, info.height);
+  const wanted = fullRes ? srcLong * proxy : Math.min(srcLong * proxy, Math.max(canvas.width, canvas.height));
+  return wanted < srcLong - 0.5 ? Math.ceil(wanted) : 0;
+}

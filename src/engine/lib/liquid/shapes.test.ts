@@ -223,10 +223,10 @@ describe('small fast drops', () => {
     const cur = Float32Array.from([0, 1, 0, 1, 0, 0]);
     const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birth: [0, -3, 0] as const, lowest: -1 };
     const out = rainStreaks(args);
-    // the first falls at 3 units a second: a streak from it upwards (1/40 s long), not part of the surface; the second rests
+    // the first falls at 3 units a second: a streak from it upwards (1/24 s long), not part of the surface; the second rests
     expect(Array.from(out.drops)).toEqual([1, 0, 0]);
     expect(out.streaks.length).toBe(6);
-    expect(out.streaks[4] - out.streaks[1]).toBeCloseTo(3 / 40, 6);
+    expect(out.streaks[4] - out.streaks[1]).toBeCloseTo(3 / 24, 6);
   });
 
   it('rest as lone beads unless crowded into a pool', () => {

@@ -8,6 +8,7 @@ import { liquidPart, modelValue } from '../../lib/model-value';
 import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4, type ColliderSet } from '../../lib/liquid/colliders';
 import { prepareFeed } from '../../lib/liquid/feed';
 import { rainStreaks, sitOn, splitBeads, STREAK_WIDTH, type RainPicture } from '../../lib/liquid/streaks';
+import { airRain, rainWet, WET_HISTORY, type RainWet } from '../../lib/liquid/wet';
 import { eulerFromQuat } from '../../lib/physics/rotation';
 import type { CameraValue, ModelValue, MotionValue, OutputDef } from '../../types';
 
@@ -41,6 +42,17 @@ const hasArea = (p: Record<string, unknown>) => isBox(p) || p.start === 'rain';
 const RAIN_GONE = 1;
 /** Rain's beads are drawn smaller than its particle spacing, so they stay fine. */
 const RAIN_THIN = 0.62;
+/** Particle frames of history held at once: with very many particles the trails reach back less far. */
+const HISTORY_PARTICLES = 1.2e6;
+/** The frames the water on things is made from: every even one the trails reach back over, and the last seven (splashes). */
+function wetFrames(k: number, count: number): number[] {
+  const span = Math.min(WET_HISTORY, Math.max(8, Math.floor(HISTORY_PARTICLES / Math.max(1, count))));
+  const out: number[] = [];
+  for (let f = Math.max(0, k - span); f <= k; f++) if (f % 2 === 0 || f >= k - 6) out.push(f);
+  return out;
+}
+/** The same frame is the same value (the 3D Scene caches by it). */
+const wetSeen = new WeakMap<Float32Array, { key: string; wet: RainWet }>();
 /** What is drawn of a frame of rain, kept so that the same frame is the same array (the 3D Scene caches by it). */
 type RainSeen = RainPicture & { split: ReturnType<typeof splitBeads> };
 const rainSeen = new WeakMap<Float32Array, { key: string; out: RainSeen }>();
@@ -110,6 +122,8 @@ export default defineNode({
       ],
     },
     amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small.' },
+    fineDrops: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Fine drops', group: 'Rain', hint: 'The mist of tiny drops that gathers on the things in the rain, seen in a 3D Scene. 0 is none.', visibleIf: (p) => p.start === 'rain' },
+    airRain: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Rain around', group: 'Rain', hint: 'Rain falling all around the box, only to be seen: it never touches anything. 0 is none.', visibleIf: (p) => p.start === 'rain' },
     slant: { type: 'number', default: 0, min: 0, max: 60, step: 1, unit: 'deg', label: 'Slant', group: 'Rain', hint: 'How far the rain leans, as in wind. 0 falls straight down. Slanted rain hits upright things, like the lenses of glasses.', visibleIf: (p) => p.start === 'rain' },
     slantDir: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Slant direction', group: 'Rain', hint: 'Which way the wind blows the rain. 0 is away from you, 90 to the right, -90 to the left, 180 toward you.', visibleIf: (p) => p.start === 'rain' && (p.slant as number) > 0 },
     pourX: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
@@ -305,9 +319,15 @@ export default defineNode({
     let positions: Float32Array;
     // rain is drawn from two frames (the streaks of the falling drops)
     let before: Float32Array | null = null;
+    // and, for a 3D Scene, from the frames before it: where the water on things has been
+    let history: { frame: number; positions: Float32Array }[] = [];
+    const wantWet = spec.start === 'rain' && ctx.wants('model');
     const fetch = async (r: LiquidRunLike) => {
       const feed = await feedFor(r);
       const opts = { lookahead: ctx.quality === 'preview' };
+      history = [];
+      // (oldest first: a run that holds only its last frames never has to go back)
+      if (wantWet) for (const f of wetFrames(k, spec.count)) history.push({ frame: f, positions: await r.get(f, feed, opts) });
       if (spec.start === 'rain') before = await r.get(Math.max(0, k - 1), feed, opts);
       return r.get(k, feed, opts);
     };
@@ -322,14 +342,24 @@ export default defineNode({
       run = getLiquidRun(spec);
       positions = await fetch(run);
     }
-    let streaks: { data: Float32Array; width: number } | undefined;
+    let streaks: { data: Float32Array; width: number; look: Float32Array } | undefined;
     // the normal view draws lone rain drops one by one; Raytraced takes them all from `positions`
     let split: ReturnType<typeof splitBeads> | undefined;
     if (before) {
       const seen = rainInSight(run, positions, before, k, currentSet);
       positions = seen.drops;
       split = seen.split;
-      streaks = { data: seen.streaks, width: run.spacing * STREAK_WIDTH };
+      streaks = { data: seen.streaks, width: run.spacing * STREAK_WIDTH, look: seen.look };
+      if (frame >= Math.round((p.startAt as number) * fps)) {
+        const around = airRain({ center: spec.pour, boxW: spec.boxW, boxD: spec.boxD, floor: spec.floor, top: spec.floor + spec.height, birth: rainAir(spec).birth, frame: k, fps, flow: spec.flow ?? 1, amount: p.airRain as number });
+        const join = (a: Float32Array, b: Float32Array) => {
+          const all = new Float32Array(a.length + b.length);
+          all.set(a);
+          all.set(b, a.length);
+          return all;
+        };
+        streaks = { data: join(streaks.data, around.data), width: streaks.width, look: join(streaks.look, around.look) };
+      }
     }
     // where each floating thing is now: the Motion wire of the object it belongs to
     const out: Record<string, unknown> = {};
@@ -368,7 +398,20 @@ export default defineNode({
       const w = spec.container === 'box' || rain ? spec.boxW / 2 : 2;
       const d = spec.container === 'box' || rain ? spec.boxD / 2 : 2;
       const top = spec.floor + (rain ? Math.max(1.5, spec.height + 0.2) : 1.5);
-      model = modelValue([liquidPart({ positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), ...(split ? { split } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
+      let wet: RainWet | undefined;
+      if (wantWet) {
+        const last = history[history.length - 1].positions;
+        const things = (ctx.in.things as ModelValue[] | undefined) ?? [];
+        const key = `${k} ${currentSet.sig} ${p.fineDrops} ${spec.flow} ${spec.floor} ${run.spacing}`;
+        const hit = wetSeen.get(last);
+        wet = hit?.key === key ? hit.wet : undefined;
+        if (!wet) {
+          const parts = things.flatMap((m) => m?.parts ?? []).map((q) => (q.matrix.length === 16 ? { ...q, matrix: q.matrix.map((v, i) => (i >= 12 && i < 15 ? v - place[i - 12] : v)) } : q));
+          wet = rainWet({ history, frame: k, set: currentSet, parts, spacing: run.spacing, fps, birth: rainAir(spec).birth, top: spec.floor + spec.height, floor: spec.container === 'none' ? null : spec.floor, gravity: spec.gravity, flow: spec.flow ?? 1, fineShare: p.fineDrops as number });
+          wetSeen.set(last, { key, wet });
+        }
+      }
+      model = modelValue([liquidPart({ positions: wet ? wet.pool : positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), ...(wet ? { wet } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
     }
     return { image, depth, model, ...out } as never;
   },

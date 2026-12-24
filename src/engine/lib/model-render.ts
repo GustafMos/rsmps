@@ -17,6 +17,7 @@ import { skyEvenLight } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
 import { drawStreaks, renderLiquid } from './liquid/render';
+import { drawWet } from './liquid/wet-render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
@@ -2269,14 +2270,30 @@ const GEOM_FS = /* wgsl */ `
 `;
 
 const DEPTH_FS = /* wgsl */ `
-@fragment fn fsDepth(i: VOut) -> @location(0) vec4f {
+fn distanceAt(i: VOut) -> f32 {
   var a = mt.color.a * i.col.a;
   if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, warpUv(i), 0.0).a; }
   if (mt.info.x > 0.5 && a < mt.info.y) { discard; }
   var d = length(i.wpos - fr.camPos.xyz);
   if (i32(fr.camPos.w) == 0) { d = dot(i.wpos - fr.camPos.xyz, fr.camFwd.xyz); }
+  return d;
+}
+@fragment fn fsDepth(i: VOut) -> @location(0) vec4f {
+  let d = distanceAt(i);
   return vec4f(d, d, d, 1.0);
 }
+`;
+
+/** The distance in two half floats (a coarse part that is exact in one, and the rest), z = 1 on clear glass: see lib/liquid/wet-render.ts. */
+const GUIDE_FS = /* wgsl */ `
+fn inTwo(i: VOut, glass: f32) -> vec4f {
+  let d = distanceAt(i);
+  let unit = exp2(floor(log2(max(d, 1e-6))) - 8.0);
+  let coarse = floor(d / unit) * unit;
+  return vec4f(coarse, d - coarse, glass, 1.0);
+}
+@fragment fn fsGuide(i: VOut) -> @location(0) vec4f { return inTwo(i, 0.0); }
+@fragment fn fsGuideGlass(i: VOut) -> @location(0) vec4f { return inTwo(i, 1.0); }
 `;
 
 interface DepthPipes {
@@ -2289,36 +2306,60 @@ interface DepthPipes {
 }
 const depthPipes = new WeakMap<GPUDevice, Promise<DepthPipes>>();
 
+/** Makes depth pipelines from one shader module. */
+async function depthPipelineMaker(device: GPUDevice, base: Pipelines, code: string) {
+  const module = device.createShaderModule({ label: 'model-3d depth', code });
+  const info = await module.getCompilationInfo();
+  const errors = info.messages.filter((m) => m.type === 'error');
+  if (errors.length) throw new Error(`model-3d depth shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout] });
+  const buffers: GPUVertexBufferLayout[] = [
+    {
+      arrayStride: 36,
+      attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x3' },
+        { shaderLocation: 1, offset: 12, format: 'float32x3' },
+        { shaderLocation: 2, offset: 24, format: 'float32x2' },
+        { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
+      ],
+    },
+  ];
+  return (cull: GPUCullMode, entryPoint = 'fsDepth') =>
+    device.createRenderPipelineAsync({
+      label: 'model-3d depth ' + cull,
+      layout,
+      vertex: { module, entryPoint: 'vs', buffers },
+      fragment: { module, entryPoint, targets: [{ format: 'rgba16float' }] },
+      primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+    });
+}
+interface GuidePipes {
+  solid: { cull: GPURenderPipeline; both: GPURenderPipeline };
+  glass: { cull: GPURenderPipeline; both: GPURenderPipeline };
+}
+const guidePipesOf = new WeakMap<GPUDevice, Promise<GuidePipes>>();
+/** Pipelines for the guide of rain's water (GUIDE_FS); only made when it rains. */
+function getGuidePipelines(device: GPUDevice, base: Pipelines): Promise<GuidePipes> {
+  let p = guidePipesOf.get(device);
+  if (!p) {
+    p = (async () => {
+      const make = await depthPipelineMaker(device, base, SHADER + DEPTH_FS + GUIDE_FS);
+      const [a, b, c, d] = await Promise.all([make('back', 'fsGuide'), make('none', 'fsGuide'), make('back', 'fsGuideGlass'), make('none', 'fsGuideGlass')]);
+      return { solid: { cull: a, both: b }, glass: { cull: c, both: d } };
+    })();
+    guidePipesOf.set(device, p);
+    p.catch(() => guidePipesOf.delete(device));
+  }
+  return p;
+}
+
 /** Pipelines that write the distance from the camera (see "Depth encoding" in docs/ENGINE.md): no anti-aliasing, one value per pixel. */
 function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPipes> {
   let p = depthPipes.get(device);
   if (!p) {
     p = (async () => {
-      const module = device.createShaderModule({ label: 'model-3d depth', code: SHADER + DEPTH_FS + GEOM_FS });
-      const info = await module.getCompilationInfo();
-      const errors = info.messages.filter((m) => m.type === 'error');
-      if (errors.length) throw new Error(`model-3d depth shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
-      const layout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout] });
-      const buffers: GPUVertexBufferLayout[] = [
-        {
-          arrayStride: 36,
-          attributes: [
-            { shaderLocation: 0, offset: 0, format: 'float32x3' },
-            { shaderLocation: 1, offset: 12, format: 'float32x3' },
-            { shaderLocation: 2, offset: 24, format: 'float32x2' },
-            { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
-          ],
-        },
-      ];
-      const make = (cull: GPUCullMode, entryPoint = 'fsDepth') =>
-        device.createRenderPipelineAsync({
-          label: 'model-3d depth ' + cull,
-          layout,
-          vertex: { module, entryPoint: 'vs', buffers },
-          fragment: { module, entryPoint, targets: [{ format: 'rgba16float' }] },
-          primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
-          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
-        });
+      const make = await depthPipelineMaker(device, base, SHADER + DEPTH_FS + GEOM_FS);
       const [cull, both, geomCull, geomBoth, noGeom] = await Promise.all([make('back'), make('none'), make('back', 'fsGeom'), make('none', 'fsGeom'), make('none', 'fsNoGeom')]);
       return { cull, both, geomCull, geomBoth, noGeom };
     })();
@@ -2703,6 +2744,27 @@ async function renderModelPartsBase(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // the distances again but finer, and where the clear glass is: what rain's water on things is laid on
+  let wetGuide: ImageValue | null = null;
+  // Rain's water on things, then what falls, over a picture whose distance picture is `depthT`; takes over `picture`
+  const layRain = (q: ModelPart, picture: ImageValue, depthT: ImageValue | null): ImageValue => {
+    const l = q.liquid!;
+    if (!l.wet) return picture;
+    const offset: [number, number, number] = [q.matrix[12], q.matrix[13], q.matrix[14]];
+    const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
+    let image = picture;
+    if (depthT) {
+      const wetted = drawWet(gpu, { image, depth: depthT, guide: wetGuide, camera: cam, size: frameSize, sky, light: light as [number, number, number], lamps: lampsOf(allParts, 4), wet: l.wet, fine: l.wet.fine, offset });
+      if (wetted !== image) gpu.recycle(image);
+      image = wetted;
+    }
+    const mid = l.box.min.map((v, i) => (v + l.box.max[i]) / 2 + offset[i]);
+    const eye = cameraBasis(cam).position;
+    const drawn = drawStreaks(gpu, { image, depth: depthT, camera: cam, size: frameSize, streaks: l.streaks ?? { data: new Float32Array(0), width: l.spacing / 4 }, drips: l.wet.drips, splashes: l.wet.splashes, offset, sky, focus: Math.hypot(eye[0] - mid[0], eye[1] - mid[1], eye[2] - mid[2]) });
+    if (drawn !== image) gpu.recycle(image);
+    return drawn;
+  };
+
   // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
   const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases, liquidList: readonly ModelPart[] = liquids, lampLight?: { buffer: GPUBuffer; cube?: GPUTexture }): { image: ImageValue; depth: ImageValue | null } => {
     let image = picture;
@@ -2712,8 +2774,7 @@ async function renderModelPartsBase(
       const l = q.liquid!;
       const box = l.box;
       const r = renderLiquid(gpu, {
-        positions: l.split?.pool ?? l.positions,
-        beads: l.split?.beads,
+        positions: l.positions,
         spacing: l.spacing,
         center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
         offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
@@ -2727,12 +2788,13 @@ async function renderModelPartsBase(
         skyHorizon: [0.92, 0.96, 1],
         wantDepth: true,
         scene: { image, depth: sceneDepth },
-        streaks: l.streaks,
+        streaks: l.wet ? undefined : l.streaks,
       });
       gpu.recycle(image);
       gpu.recycle(sceneDepth);
       image = r.image;
       sceneDepth = r.depth!;
+      image = layRain(q, image, sceneDepth);
     }
     // lamps light the smoke too: the scene's own lights buffer and shadow layers, or (over a traced picture) one made here, without shadows
     let gasLamps = lampLight;
@@ -2800,7 +2862,7 @@ async function renderModelPartsBase(
     const tracedGas = new Set(rtTracedGases(allParts));
     const overGases = gases.filter((q) => !tracedGas.has(q));
     // rain's falling drops are not traced: they go on top, hidden by the traced distance
-    const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length);
+    const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length || q.liquid!.wet);
     const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0 || streaked.length > 0;
     // fire lights and lamps, made as the normal picture makes them, for this ask only
     const rtFire = fireSourcesOf(gases);
@@ -2857,6 +2919,10 @@ async function renderModelPartsBase(
         depthT = mergedDepth;
       }
       for (const q of streaked) {
+        if (q.liquid!.wet) {
+          image = layRain(q, image, depthT);
+          continue;
+        }
         const drawn = drawStreaks(gpu, { image, depth: depthT, camera: cam, size: { width: W, height: H, unit: size.unit ?? 1 }, streaks: q.liquid!.streaks!, offset: [q.matrix[12], q.matrix[13], q.matrix[14]], sky });
         if (drawn !== image) gpu.recycle(image);
         image = drawn;
@@ -2945,6 +3011,7 @@ async function renderModelPartsBase(
   const needDepth = wantDepth || liquids.length > 0 || gases.length > 0 || fogs.length > 0;
   const contact = !lightView && sceneGroups.length > 0 ? Math.min(1, Math.max(0, opts.contact ?? 0)) : 0;
   const dp = needDepth || contact > 0 ? await getDepthPipelines(device, pl) : null;
+  const guidePipes = liquids.some((q) => q.liquid!.wet) ? await getGuidePipelines(device, pl) : null;
   // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
   // (a layer is never see-through itself; over a clear base it is drawn after the glass)
   const clear = sceneGroups.map(({ q }) => !lightView && !q.over && !!q.material && !q.catcher && clearGlass(q.material));
@@ -3554,21 +3621,34 @@ async function renderModelPartsBase(
       colorAttachments: [{ view: gpu.view(depthOut.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
       depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
-    for (const c of chunks) {
-      dpass.setBindGroup(0, c.frameBind);
-      for (const d of c.draws) {
-        const r = groupRes[d.gi];
-        if (r.q.over) continue;
-        dpass.setVertexBuffer(0, r.g.vertex);
-        dpass.setIndexBuffer(r.g.index, 'uint32');
-        for (const grp of r.q.mesh.groups) {
-          dpass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
-          dpass.setBindGroup(1, r.matBinds[grp.material]);
-          dpass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+    const drawDistances = (pass: GPURenderPassEncoder, pipesOf: (gi: number) => { cull: GPURenderPipeline; both: GPURenderPipeline }) => {
+      for (const c of chunks) {
+        pass.setBindGroup(0, c.frameBind);
+        for (const d of c.draws) {
+          const r = groupRes[d.gi];
+          if (r.q.over) continue;
+          const p2 = pipesOf(d.gi);
+          pass.setVertexBuffer(0, r.g.vertex);
+          pass.setIndexBuffer(r.g.index, 'uint32');
+          for (const grp of r.q.mesh.groups) {
+            pass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? p2.both : p2.cull);
+            pass.setBindGroup(1, r.matBinds[grp.material]);
+            pass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+          }
         }
       }
-    }
+    };
+    drawDistances(dpass, () => dp);
     dpass.end();
+    if (guidePipes) {
+      wetGuide = gpu.alloc(W, H, size.unit ?? 1, 'rgba16float');
+      const guidePass = enc.beginRenderPass({
+        colorAttachments: [{ view: gpu.view(wetGuide.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+        depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      });
+      drawDistances(guidePass, (gi) => (clear[gi] ? guidePipes.glass : guidePipes.solid));
+      guidePass.end();
+    }
   }
   device.queue.submit([enc.finish()]);
   gpu.releaseScratchTexture(msaa);
@@ -3590,6 +3670,7 @@ async function renderModelPartsBase(
     const r = layerVolumes(image, depthOut!, sun, gases, liquids, lamps.length ? { buffer: lightsBuf, cube: fireCube ?? undefined } : undefined);
     image = r.image;
     depthOut = r.depth;
+    if (wetGuide) gpu.recycle(wetGuide);
   }
   // the sun map and its uniform were still read by the gas marches above
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);

@@ -542,3 +542,126 @@ describe('performance', () => {
     expect(speed).toBeGreaterThan(5);
   });
 });
+
+describe('sync at a loop wrap', () => {
+  // 100 Hz over half a second: 50 whole periods, so the loop itself is seamless
+  const TOTAL = 24000;
+  const F = 100;
+  const at = (sample: number) => Math.fround(Math.sin((2 * Math.PI * F * (((sample % TOTAL) + TOTAL) % TOTAL)) / SR));
+  const MAX_STEP = (2 * Math.PI * F) / SR;
+
+  const reg = registerAudioNodes(new Registry());
+  reg.register(
+    defineNode({
+      id: 'clock-sine',
+      title: 'Clock sine',
+      category: 'audio-source',
+      description: 'x',
+      inputs: {},
+      outputs: { audio: { type: 'audio' } },
+      params: {},
+      audio: defineAudio({
+        create: () => ({}),
+        process(_s, io) {
+          for (let i = 0; i < io.frames; i++) io.out.audio[0][i] = io.out.audio[1][i] = at(io.time.sample + i);
+        },
+      }),
+    }),
+  );
+  const graph = makeGraph({ nodes: [{ id: 's', type: 'clock-sine' }, { id: 'out', type: 'audio-out', params: { limiter: false } }], edges: ['s.audio -> out.audio'] });
+  const make = (speakerMix = false) => {
+    const r = new AudioGraphRunner(reg, { sampleRate: SR, fadeOnRebuild: false, speakerMix });
+    r.setGraph(graph);
+    r.setTransport({ playing: true, seconds: 0, duration: TOTAL / SR, loop: true });
+    return r;
+  };
+  const sync = (seconds: number) => ({ playing: true, seconds, duration: TOTAL / SR, loop: true, sync: true });
+
+  /** `blocks` blocks; `events[k]` is applied before block k. */
+  const run = (blocks: number, events: Record<number, (r: AudioGraphRunner) => void> = {}) => {
+    const r = make();
+    const out = new Float32Array(blocks * 128);
+    const L = new Float32Array(128);
+    const R = new Float32Array(128);
+    for (let k = 0; k < blocks; k++) {
+      events[k]?.(r);
+      r.process(L, R, 128);
+      out.set(L, k * 128);
+    }
+    return { out, r };
+  };
+  const step = (x: Float32Array) => x.reduce((m, v, i) => (i ? Math.max(m, Math.abs(v - x[i - 1])) : m), 0);
+  /** Position of the clock that was never corrected, at the start of block k. */
+  const pos = (k: number) => (k * 128) % TOTAL;
+
+  it('a few milliseconds off (5 and 20) is left alone: sample for sample the same', () => {
+    const plain = run(400).out;
+    for (const ms of [5, -5, 20, -20]) {
+      const got = run(400, { 190: (r) => r.setTransport(sync((pos(190) + ms * 48) / SR)) }).out;
+      expect(got).toEqual(plain);
+    }
+  });
+
+  it('48 ms off, early or late: fades down, lands on the wanted time, no step louder than the sound itself', () => {
+    for (const ms of [48, -48]) {
+      const { out, r } = run(260, { 200: (x) => x.setTransport(sync((pos(200) + ms * 48) / SR)) });
+      for (let n = 208 * 128; n < 260 * 128; n++) expect(out[n]).toBeCloseTo(at(n + ms * 48), 6);
+      expect(r.time.sample).toBe((pos(260) + ms * 48) % TOTAL);
+      expect(Math.min(...out.subarray(204 * 128 - 8, 204 * 128).map(Math.abs))).toBe(0); // silent when it jumps
+      expect(step(out)).toBeLessThan(1.5 * MAX_STEP);
+    }
+  });
+
+  it('the drift is measured the shortest way round the loop', () => {
+    // wanted 0.01 s, position 0.02 s before the end: 30 ms ahead, not almost a whole loop behind
+    const near = make();
+    near.setTransport({ seconds: (TOTAL - 960) / SR });
+    near.setTransport(sync(0.01));
+    const L = new Float32Array(128);
+    for (let k = 0; k < 16; k++) near.process(L, L.slice(), 128);
+    expect(near.time.sample).toBe((TOTAL - 960 + 16 * 128) % TOTAL);
+    // 0.04 s before the end: 50 ms ahead, jumps forward over the wrap
+    const far = make();
+    far.setTransport({ seconds: (TOTAL - 1920) / SR });
+    far.setTransport(sync(0.01));
+    for (let k = 0; k < 16; k++) far.process(L, L.slice(), 128);
+    expect(far.time.sample).toBe((TOTAL - 1920 + 16 * 128 + 2400) % TOTAL);
+  });
+
+  it('a hard seek, a stop or a changed length drops the jump', () => {
+    const L = new Float32Array(128);
+    const R = new Float32Array(128);
+    const r = make();
+    r.setTransport(sync(0.1));
+    r.process(L, R, 128);
+    r.setTransport({ seconds: 0.2 });
+    for (let k = 0; k < 16; k++) r.process(L, R, 128);
+    expect(r.time.sample).toBe(9600 + 16 * 128);
+    r.setTransport(sync(0.1));
+    r.setTransport({ playing: false });
+    for (let k = 0; k < 16; k++) r.process(L, R, 128);
+    expect(r.time.sample).toBe(9600 + 16 * 128);
+    // not playing, or another length: the old hard seek
+    r.setTransport(sync(0.1));
+    expect(r.time.sample).toBe(4800);
+    r.setTransport({ ...sync(0.3), duration: 2 });
+    expect(r.time.sample).toBe(14400);
+  });
+
+  it('the speakers pass fades and jumps in the same blocks, once', () => {
+    const a = make();
+    const b = make(true);
+    const L = new Float32Array(128);
+    const R = new Float32Array(128);
+    const l = new Float32Array(128);
+    for (let k = 0; k < 30; k++) {
+      if (k === 10) a.setTransport(sync((pos(10) + 2400) / SR));
+      b.followTime(a);
+      b.process(l, R.slice(), 128);
+      a.process(L, R, 128);
+      expect(l).toEqual(L);
+      expect(b.time.sample).toBe(a.time.sample);
+    }
+    expect(a.time.sample).toBe(pos(30) + 2400);
+  });
+});

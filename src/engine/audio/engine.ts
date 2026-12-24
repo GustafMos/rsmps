@@ -179,7 +179,7 @@ class WebAudioEngine implements AudioEngine {
 
   setTransport(state: TransportState): void {
     const itemChanged = (state.item ?? 0) !== (this.transport.item ?? 0);
-    this.transport = { ...state };
+    this.transport = { ...state, sync: undefined }; // replayed when the sound starts: then it is a plain seek
     this.post({ type: 'transport', ...state });
     if (itemChanged) this.loadAssets(); // Media In decodes only the current item's sound
   }
