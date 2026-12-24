@@ -112,6 +112,8 @@ export default defineNode({
     },
     menuWords: { advanced: true, type: 'string', default: '', label: 'Menu words', hint: 'The words of the disc menu, with commas between: Play, Scenes, Credits, Next, Close, Back.', visibleIf: disc },
     titleFonts: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', label: 'Title fonts', hint: 'A font for the big title of each project, in the order of the projects. Missing ones use the text font.', visibleIf: disc, batch: false },
+    menuLooks: { advanced: true, type: 'string', default: '', label: 'Menu layouts', hint: 'A layout for each project\u2019s disc menu, in order: list, stair, glow, pop, strip, studio. Empty = one look for all.', visibleIf: disc },
+    saverText: { advanced: true, type: 'string', default: '', label: 'Screensaver word', hint: 'After 20 seconds in a disc menu this word bounces about until the visitor does something. Empty = never.', visibleIf: disc },
     bigTitle: {
       advanced: true,
       type: 'enum',
@@ -140,8 +142,8 @@ export default defineNode({
       label: 'Index look',
       hint: 'How the list of all projects looks. The colours come from the projects.',
       visibleIf: live,
-      options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }, { value: 'exits', label: 'Exit signs' }, { value: 'rows', label: 'Rows' }, { value: 'pop', label: 'Popping screens' }, { value: 'cards', label: 'Cards' }, { value: 'dream', label: 'Drifting mist' }],
-      optionHints: { rows: 'A list with small pictures. With Keep picture live, the row under the mouse shows in the picture.', dream: 'Soft tiles in drifting mist; their Stills flicker under the mouse.' },
+      options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }, { value: 'exits', label: 'Exit signs' }, { value: 'rows', label: 'Rows' }, { value: 'pop', label: 'Popping screens' }, { value: 'cards', label: 'Cards' }, { value: 'dream', label: 'Drifting mist' }, { value: 'teletext', label: 'Teletext' }],
+      optionHints: { rows: 'A list with small pictures. With Keep picture live, the row under the mouse shows in the picture.', dream: 'Soft tiles in drifting mist; their Stills flicker under the mouse.', teletext: 'A numbered list on black, like television text; typing a number opens it. Sub pages look the same.' },
     },
     opening: {
       type: 'enum',

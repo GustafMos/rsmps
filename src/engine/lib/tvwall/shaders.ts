@@ -549,6 +549,8 @@ fn rbox(p: vec2f, h: vec2f, r: f32) -> f32 { let q = abs(p) - h + r; return leng
       col = clamp(col * cos(u.glow.w) + cross(k, col) * sin(u.glow.w) + k * dot(k, col) * (1.0 - cos(u.glow.w)), vec3f(0.0), vec3f(1.0));
     }
     col = col * col * (3.0 - 2.0 * col) * 0.3 + col * 0.7;
+    // (shown whole: black round the picture)
+    if (max(u.cover.x, u.cover.y) > 1.0005 && (any(s < vec2f(0.0)) || any(s > vec2f(1.0)))) { col = vec3f(0.0); }
     // ground for words laid over it: 1 left, 2 bottom, 3 everything, 4 top and bottom
     let shade = u.body.w;
     var g = 0.0;
