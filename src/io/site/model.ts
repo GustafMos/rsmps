@@ -78,6 +78,8 @@ export interface WordStyle {
   hint?: string;
   /** Previous and next are unseen areas at the left and right of the picture, not buttons in the corner. */
   sides?: boolean;
+  /** The part of every section (from, to) in which the words over the picture are light on dark. */
+  light?: [number, number];
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
@@ -133,6 +135,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.haloShape === 'letters' ? { tight: true } : {}),
     ...(p.buttons === 'keys' ? { keys: true } : {}),
     ...(p.indexLook === 'wall' ? { wall: true } : {}),
+    ...(Number(p.lightTo) > Number(p.lightFrom ?? 0) ? { light: [Number(p.lightFrom) || 0, Number(p.lightTo)] as [number, number] } : {}),
     ...(titleSize !== 1 ? { titleSize } : {}),
     ...(lineSize !== 1 ? { lineSize } : {}),
     ...(p.arrows === true ? { arrows: true } : {}),

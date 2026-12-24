@@ -30,12 +30,16 @@ export default defineNode({
     fromPicture: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Picture color', hint: '0 = the set colour, 1 = the colour of the picture toward the light.' },
     smoke: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Smoke', hint: 'How much drifting smoke breaks the shafts. 0 = clean beams.' },
     shimmer: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Shimmer', hint: 'How often the shafts breathe in one loop. 0 = still.' },
+    vignette: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Vignette', hint: 'Darker corners, in the same pass as the light: cheaper than a second node on a web page.' },
+    grain: { advanced: true, type: 'number', default: 0, min: 0, max: 0.3, step: 0.005, label: 'Grain', hint: 'Fine film noise, in the same pass as the light.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 999, step: 1, integer: true, label: 'Seed' },
   },
   summary: (p) => `${Math.round(p.amount * 100)}%`,
   render(ctx) {
     const p = ctx.params;
-    if (p.amount <= 0) return { image: ctx.in.image };
+    const vig = p.vignette > 0 ? p.vignette : 0;
+    const grain = p.grain > 0 ? p.grain : 0;
+    if (p.amount <= 0 && !vig && !grain) return { image: ctx.in.image };
     const turn = p.shimmer > 0 ? rateTurns(rateClock(ctx.time, p, 'shimmer')) * Math.PI * 2 : 0;
     const uniforms = {
       at: p.at,
@@ -77,15 +81,24 @@ fn shafts(uv: vec2f) -> vec3f {
   let add = sh * u.amount * mix(0.45, 1.35, smoothstep(0.1, 0.8, through)) * tone;
   return add;
 }`;
+    // the finish shares the last pass; the grain takes a new place about seven times a second, whole times in a loop
+    const finish = vig || grain ? { vig, grain, shake: grain ? (ctx.time.phase * Math.max(1, Math.round(7 * ctx.time.loopSeconds))) % 1 : 0 } : null;
+    const last = finish ? { ...uniforms, ...finish } : uniforms;
+    const finishing = finish
+      ? /* wgsl */ `
+  c *= 1.0 - smoothstep(0.45, 0.95, length((uv - 0.5) * vec2f(1.1, 1.0))) * u.vig;
+  c += (fract(sin(dot(floor(px) + u.shake * 91.0, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) * u.grain * base.a;`
+      : '';
     /** The light laid over the picture: it fills what is not yet white. */
     const lay = (add: string) => /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let base = textureSampleLevel(src, smp, uv, 0.0);
   let add = ${add} * max(vec3f(0.0), vec3f(1.0) - base.rgb);
-  return vec4f(base.rgb + add * base.a, base.a);
+  var c = base.rgb + add * base.a;${finishing}
+  return vec4f(c, base.a);
 }`;
     let image;
-    if (!livePage(ctx.gpu.device)) image = ctx.gpu.pass({ label: 'light-shafts', size: ctx.in.image, textures: { src: ctx.in.image }, uniforms, wgsl: shafts + lay('shafts(uv)') });
+    if (!livePage(ctx.gpu.device)) image = ctx.gpu.pass({ label: 'light-shafts', size: ctx.in.image, textures: { src: ctx.in.image }, uniforms: last, wgsl: shafts + lay('shafts(uv)') });
     else {
       // a live page works the beams (all soft) out at half size
       const low = ctx.gpu.pass({
@@ -96,7 +109,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         wgsl: shafts + `
 fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(shafts(uv), 1.0); }`,
       });
-      image = ctx.gpu.pass({ label: 'light-shafts-lay', size: ctx.in.image, textures: { src: ctx.in.image, low }, wgsl: lay('textureSampleLevel(low, smp, uv, 0.0).rgb') });
+      image = ctx.gpu.pass({ label: 'light-shafts-lay', size: ctx.in.image, textures: { src: ctx.in.image, low }, ...(finish ? { uniforms: last } : {}), wgsl: lay('textureSampleLevel(low, smp, uv, 0.0).rgb') });
     }
     return { image };
   },

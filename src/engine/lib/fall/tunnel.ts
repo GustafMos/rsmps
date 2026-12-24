@@ -4,7 +4,7 @@
  */
 import type { ImageValue, NodeGpu } from '../../types';
 import { livePage } from '../device-class';
-import { Frame, keptTexture, noiseTexture, pipe, puffTexture, kept, buildMips, blit, mipCount, type Tex } from './gpu';
+import { Frame, type Draw, keptTexture, noiseTexture, pipe, puffTexture, kept, buildMips, blit, mipCount, type Tex } from './gpu';
 import { tintTexture } from './tint';
 
 const COMMON = /* wgsl */ `
@@ -159,6 +159,7 @@ const COMPOSE = COMMON + /* wgsl */ `
 
 /** The half-size sky (in the smoke's place) with the picture over it. */
 const LAID = COMMON + /* wgsl */ `
+@group(0) @binding(11) var front: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
   let p = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
@@ -170,7 +171,8 @@ const LAID = COMMON + /* wgsl */ `
     let over = textureSampleLevel(behind, smp, sc, 0.0);
     col = over.rgb + col * (1.0 - over.a);
   }
-  return vec4f(col, 1.0);
+  let near = textureSampleLevel(front, smp, sc, 0.0);
+  return vec4f(near.rgb + col * (1.0 - near.a), 1.0);
 }
 `;
 
@@ -244,8 +246,10 @@ export function drawTunnel(gpu: NodeGpu, size: { width: number; height: number; 
   const smokePipe = pipe(gpu, { key: 'tunnel smoke', code: SMOKE, vs: 'vs', fs: 'fs', textures: 8, format: half.texture.format, topology: 'triangle-strip', blend: true });
   const overPipe = pipe(gpu, { key: 'tunnel over', code: COMPOSE, vs: 'vs', fs: 'fs', textures: 8, format: image.texture.format, blend: true });
   const frame = new Frame(gpu);
+  const smokeDraw: Draw = { pipe: smokePipe, uniforms: uni, textures: textures(blank.texture), verts: 4, instances: count };
   // on a live page the sky (all soft) is worked out at half size; the picture over it stays full size
   let low: ImageValue | null = null;
+  let none: ImageValue | null = null;
   if (livePage(gpu.device)) {
     low = gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2);
     const sky = uni.slice();
@@ -253,17 +257,26 @@ export function drawTunnel(gpu: NodeGpu, size: { width: number; height: number; 
     sky[26] = low.width;
     sky[27] = low.height;
     const lowPipe = pipe(gpu, { key: 'tunnel sky', code: SKY, vs: 'vs', fs: 'fs', textures: 8, format: low.texture.format });
-    const laidPipe = pipe(gpu, { key: 'tunnel laid', code: LAID, vs: 'vs', fs: 'fs', textures: 8, format: image.texture.format });
+    // sky, picture and smoke are laid down in one pass
+    const laidPipe = pipe(gpu, { key: 'tunnel laid', code: LAID, vs: 'vs', fs: 'fs', textures: 9, format: image.texture.format });
     frame.pass(low, [{ pipe: lowPipe, uniforms: sky, textures: textures(blank.texture), verts: 3 }]);
-    frame.pass(image, [{ pipe: laidPipe, uniforms: uni, textures: textures(low.texture), verts: 3 }]);
-  } else frame.pass(image, [{ pipe: skyPipe, uniforms: uni, textures: textures(blank.texture), verts: 3 }]);
-  if (s.amount > 0) {
-    frame.pass(half, [{ pipe: smokePipe, uniforms: uni, textures: textures(blank.texture), verts: 4, instances: count }]);
-    frame.pass(image, [{ pipe: overPipe, uniforms: uni, textures: textures(half.texture), verts: 3 }], { clear: false });
+    if (s.amount > 0) frame.pass(half, [smokeDraw]);
+    else {
+      none = gpu.alloc(1, 1, size.unit, 'rgba8unorm');
+      frame.pass(none, []);
+    }
+    frame.pass(image, [{ pipe: laidPipe, uniforms: uni, textures: [...textures(low.texture), (none ?? half).texture], verts: 3 }]);
+  } else {
+    frame.pass(image, [{ pipe: skyPipe, uniforms: uni, textures: textures(blank.texture), verts: 3 }]);
+    if (s.amount > 0) {
+      frame.pass(half, [smokeDraw]);
+      frame.pass(image, [{ pipe: overPipe, uniforms: uni, textures: textures(half.texture), verts: 3 }], { clear: false });
+    }
   }
   frame.submit();
   gpu.recycle(half);
   gpu.recycle(blank);
   if (low) gpu.recycle(low);
+  if (none) gpu.recycle(none);
   return image;
 }

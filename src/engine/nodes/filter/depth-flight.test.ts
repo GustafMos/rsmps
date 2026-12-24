@@ -80,4 +80,19 @@ describe('Depth Flight', () => {
     expect(r.motion, r.text).toBeGreaterThan(0.05);
     expect(r.exactDiff, r.text).toBe(0);
   });
+
+  it('draws Behind under the flight, also when nothing of the flight shows', async () => {
+    const { t, picture } = await make();
+    const behind = t.solid(W, H, [10, 200, 30, 255]);
+    const at = async (progress: number) => t.pixels((await t.run('depth-flight', { progress }, { image: picture, behind }, { project })).image as ImageValue);
+    expect((await at(1)).at(5, 5)).toEqual([10, 200, 30, 255]);
+    const some = await at(0.47);
+    expect(some.at(1, 1)[3]).toBe(255);
+  });
+
+  it('Gathered below 1 leaves the picture not yet formed', async () => {
+    const { t, picture } = await make();
+    const run = async (gathered: number) => (await t.run('depth-flight', { progress: 0.09, gathered }, { image: picture }, { project })).image as ImageValue;
+    expect(await t.diff(await run(1), await run(0.55))).toBeGreaterThan(1);
+  });
 });

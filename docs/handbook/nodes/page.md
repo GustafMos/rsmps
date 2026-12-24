@@ -45,6 +45,8 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster. Starts as Plain.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
 - **Halo shape** _(advanced)_: Soft glow: a cloud behind the words. Around letters: a tight shadow, for words on a busy picture. Choices: Soft glow; Around letters. Starts as Soft glow.
+- **Light words from** _(advanced)_: For a picture that turns dark in part of every section: the words over it are light from here (0 to 1 through the section) until Light words until. Equal = never. Starts at 0. Goes from 0 to 1.
+- **Light words until** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Accent color**: Set it in the panel and watch what changes.
 - **Media size** _(advanced)_: The longest side of the pictures and videos in the exported website. Choices: 720; 1280; 1920. Starts as 1280.
 

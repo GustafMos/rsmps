@@ -113,6 +113,13 @@ describe('the live page', () => {
     expect(css).toContain('* 1.6)');
     expect(css).not.toContain('onerror');
   });
+  it('marks the part of a section with light words only when asked', () => {
+    const plain = buildSite(template(), 'site')!.pages[0];
+    expect(doc(template()) + liveCss(plain, [])).not.toMatch(/data-light|pl-deep/);
+    const set = { ...template(), nodes: template().nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, lightFrom: 0.2, lightTo: 0.9 } } : n)) };
+    expect(doc(set)).toContain('data-light="0.2,0.9"');
+    expect(liveCss(buildSite(set, 'site')!.pages[0], [])).toContain('.pl.pl-deep');
+  });
   it('leaves a sub page out of the menu but links it at the end of the index and of the other sub pages', () => {
     let t = template();
     const items = t.nodes.find((n) => n.id === 'site')!.params.blocks;

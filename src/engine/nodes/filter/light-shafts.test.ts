@@ -22,4 +22,15 @@ describe('Light Shafts', () => {
     }
     expect(near).toBeGreaterThan(far + 100);
   });
+
+  it('Vignette darkens the corners and Grain speckles, in the same pass', async () => {
+    const t = await harness();
+    const grey = t.solid(128, 128, [128, 128, 128, 255]);
+    const dark = await t.pixels((await t.run('light-shafts', { amount: 0, vignette: 0.45 }, { image: grey })).image as ImageValue);
+    expect(dark.at(64, 64)[0]).toBeGreaterThanOrEqual(127);
+    expect(dark.at(1, 1)[0]).toBeLessThan(100);
+    const noisy = await t.pixels((await t.run('light-shafts', { amount: 0, grain: 0.1 }, { image: grey })).image as ImageValue);
+    const values = new Set(Array.from({ length: 64 }, (_, x) => noisy.at(x, 40)[0]));
+    expect(values.size).toBeGreaterThan(5);
+  });
 });

@@ -34,7 +34,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Audio Output](nodes/audio-out.md): The speakers and the exported sound track. Everything wired here is mixed together.
 - [Output](nodes/image-out.md): Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture…
 
-## Generate (82)
+## Generate (86)
 
 - [3D Animal](nodes/animal-3d.md): Shows a 3D cat or dog that walks on the spot, or copies the moves of a real animal in a video, your camera or…
 - [3D Array](nodes/array-3d.md): Makes many copies of a 3D model (or of a flat picture) and places them in a grid, tunnel, ring or spiral.
@@ -62,9 +62,12 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Displace 3D](nodes/bumpy-3d.md): Roughens the surface of a 3D shape with bumps.
 - [Draw](nodes/draw.md): Draws your lines and shapes on a see-through background, sharp at any size. A new node shows a sample drawing.
 - [Drip Trail](nodes/drips.md): Drops fall from a point and stay where they land, as small stains or a growing pool.
+- [Endless Road](nodes/endless-road.md): Drives a car down an endless road past your pictures on billboards.
 - [Flag](nodes/flag.md): Shows a flag on a pole waving in the wind, and prints any picture or video on it. It uses real cloth, so it…
+- [Flower Net](nodes/flower-net.md): Shows how your projects belong together, one flower open at a time.
 - [Footprints](nodes/footprints.md): Leaves a print each time a foot comes down, and they stay.
 - [Fractal](nodes/fractal.md): Mandelbrot, Julia, Burning ship, Tricorn, Newton and Phoenix fractals with zoom, spin, breathing and colours…
+- [Free Fall](nodes/free-fall.md): Drops a figure through the sky, past your pictures.
 - [Gaussian Splat](nodes/splat-3d.md): Shows a 3D scan (a splat file) as a 3D object: move, turn and resize it like a 3D Object. A camera only…
 - [Gradient](nodes/gradient.md): Fills the frame with a blend through your color stops. A stop can also be a picture, so the gradient…
 - [Group 3D](nodes/group-3d.md): Makes several 3D Models behave as one: one Move, Rotate and Size for all of them. A group can go into another…
@@ -91,6 +94,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Particles](nodes/particles.md): Dust, snow, rain, sparks, bubbles, fireflies, confetti or twinkling stars.
 - [Pattern](nodes/pattern.md): Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll in a perfect loop.
 - [Physics](nodes/physics.md): Makes objects fall and bounce. Wire the World AR Camera into this node and they land on the real floor.
+- [Pop-up Book](nodes/popup-book.md): Turns your projects into the spreads of a pop-up book.
 - [Projector Camera](nodes/projector-camera.md): Finds where a real projector stands from your 3D model, so the picture lands on the real object. Wire its…
 - [Ragdoll](nodes/ragdoll.md): Makes a 3D Character go limp at a moment you choose and fall to the floor, optionally knocked by a hit.
 - [Reaction Diffusion](nodes/reaction-diffusion.md): Living patterns like leopard spots, zebra stripes, coral and fingerprints, slowly morphing. Wire a picture in…

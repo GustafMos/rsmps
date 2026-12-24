@@ -255,6 +255,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       w.shown = true;
     }
     // the big title names the one in the middle, half way changes it
+    const light = cap.dataset.light?.split(',').map(Number);
+    if (light) root.classList.toggle('pl-deep', position - Math.floor(position) > light[0] && position - Math.floor(position) < light[1]);
     const count = sections || works.length;
     const middle = Math.round(position - (stepAt ?? 0.5));
     section = count > 0 ? ((middle % count) + count) % count : 0;
