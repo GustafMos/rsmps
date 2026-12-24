@@ -66,6 +66,11 @@ describe('disc gallery layout', () => {
     }
   });
 
+  it('the hovered wall tile grows and lies on top', () => {
+    const s = scene({ layout: 'wall', hover: 3, lift: 1 });
+    expect(s.panels[s.panels.length - 1].item).toBe(3);
+  });
+
   it('a written wall plan wins', () => {
     expect(wallPlan(2, false, '3 1\n0 0 2 1\n2 0 1 1').tiles).toEqual([{ col: 0, row: 0, w: 2, h: 1 }, { col: 2, row: 0, w: 1, h: 1 }]);
   });

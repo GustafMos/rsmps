@@ -30,6 +30,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Snap to section**: A wheel or swipe carries over several sections and comes to rest on the nearest one. A switch, off to start with.
 - **Rest at**: Progress at which the fall hangs: where your picture is sharp. Starts at 0.5. Goes from 0 to 0.9.
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.
+- **Open: stay put** _(advanced)_: A project opening beside the picture leaves the page where it is, instead of going to its section. A switch, off to start with.
 - **Loop round**: After the last section comes the first, so the page never ends. A switch, on to start with.
 - **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number and Hover. A switch, off to start with.
 

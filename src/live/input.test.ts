@@ -320,3 +320,12 @@ describe('snap to section', () => {
     expect(a.run(3).position).toBeCloseTo(1, 4);
   });
 });
+
+it('a page that stays put does not move when a project opens', () => {
+  const a = make({ autoFall: 0, stay: true });
+  a.v.project(2);
+  const out = a.run(2);
+  expect(out.position).toBeCloseTo(0, 3);
+  expect(out.open).toBeGreaterThan(0.9);
+  expect(out.openItem).toBe(2);
+});

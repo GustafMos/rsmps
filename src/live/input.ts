@@ -24,6 +24,8 @@ export interface InputOptions {
   momentum?: boolean;
   /** With momentum: a throw carries over several sections and comes to rest on the nearest one. */
   snap?: boolean;
+  /** A project that opens beside the picture does not move the page to its section. */
+  stay?: boolean;
 }
 
 /** Snap to section: how quickly a throw slows, the fastest it goes, and how stiffly it lands. */
@@ -486,8 +488,8 @@ export class Visitor {
     const { sections, loop, restAt, still } = this.opts;
     const here = Math.floor(this.s + 0.22);
     const delta = loop ? wrap(item - here + sections / 2, sections) - Math.floor(sections / 2) : item - here;
-    const goal = this.bound(here + delta + restAt);
-    const far = Math.abs(delta) > 1;
+    const goal = this.opts.stay ? this.s : this.bound(here + delta + restAt);
+    const far = !this.opts.stay && Math.abs(delta) > 1;
     let v = far ? 1.2 * Math.sign(delta) : (this.sitting?.v ?? this.vel);
     if (still) {
       this.s = goal;

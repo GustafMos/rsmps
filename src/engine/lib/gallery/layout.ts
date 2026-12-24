@@ -274,6 +274,8 @@ export function galleryScene(s: GalleryInput): GalleryScene {
       Object.assign(p, { x, y, w, h, mess, g: open });
       panels.push(p);
     }
+    // the grown tile lies over its neighbours
+    panels.sort((a, b) => a.order - b.order);
     return { panels, hero: open > 0.9 ? { ...target, item, alpha: smooth((open - 0.9) / 0.1) } : null, gather: open > 0 ? target : null };
   }
 

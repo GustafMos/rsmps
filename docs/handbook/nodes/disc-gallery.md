@@ -55,3 +55,9 @@ Many pictures at once, as a river, a wall or a ring. Each one is a sharp picture
 - [Page](page.md)
 - [Turning Discs](turning-discs.md)
 - [Media Switcher](media-pick.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Picture river** (template): A website where all your pictures flow past like a river: fast, they melt into colour; a click opens one. Press Export website.

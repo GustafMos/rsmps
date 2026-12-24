@@ -96,6 +96,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(rgb, f.a + b.a * (1.0 - f.a));
 }`,
     });
-    return { image };
+    // things that can be clicked stay where they are: what lies on top does not move the picture under it
+    return { image: bg.spots ? { ...image, spots: bg.spots } : image };
   },
 });

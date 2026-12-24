@@ -98,6 +98,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     step: setting<string>('moves', 'fall') === 'step',
     momentum: setting<string>('feel', 'gentle') === 'momentum',
     snap: setting('snap', false),
+    stay: setting('stay', false),
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
@@ -112,7 +113,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   };
   let hand = false;
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
