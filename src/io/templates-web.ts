@@ -84,9 +84,9 @@ export function livePortfolioGraph(): GraphDoc {
   return {
     ...g,
     name: 'Live portfolio page',
-    nodes: [...g.nodes.filter((n) => n.id !== 'out'), { id: 'site', type: 'page', x: 2560, y: 0, params: { title: 'Your Name', layout: 'live', blocks }, frame: 'steps' }],
+    nodes: [...g.nodes, { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', blocks }, frame: 'steps' }],
     edges: [
-      ...g.edges.filter((e) => e.to.node !== 'out'),
+      ...g.edges,
       { id: 'p1', from: { node: 'grain', port: 'image' }, to: { node: 'site', port: 'media1' } },
       { id: 'p2', from: { node: 'pics', port: 'image' }, to: { node: 'site', port: 'stills' } },
     ],
