@@ -35,7 +35,9 @@ export interface LiveData {
 export interface LiveRun {
   visitor: Visitor;
   /** Numbers for tests and for a look in the console. */
-  state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; error: string | null };
+  state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; settled: number; error: string | null };
+  /** Stand still at this position and time at full size; `state.settled` counts pictures drawn with everything loaded. */
+  hold(position: number, seconds: number): void;
   stop(): void;
 }
 
@@ -72,7 +74,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     still,
   });
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, error: null }, stop };
+  const run: LiveRun = { visitor, state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -85,6 +87,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let fast = 0;
   let tick = 0;
   let seconds = 0;
+  let held: number | null = null;
   let last = performance.now();
   let drawnAt = 0;
   let graph = data.graph;
@@ -118,6 +121,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   async function draw(): Promise<void> {
     busy = true;
     const from = performance.now();
+    const calm = held !== null && host.idle && !upgraded && !resized;
     try {
       if (resized) {
         graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
@@ -147,6 +151,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         canvas.height = height;
       }
       device.present(v.texture);
+      run.state.settled = calm && held !== null && host.idle && !upgraded ? run.state.settled + 1 : 0;
       run.state.frames++;
       run.state.draws = device.draws;
       if (!shown) {
@@ -164,13 +169,22 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     }
   }
 
+  function hold(position: number, at: number): void {
+    held = at;
+    visitor.hold(position);
+    run.state.settled = 0;
+    step = 0;
+    resize();
+    dirty = true;
+  }
+
   /** Step the size down when pictures come slowly, and up again after a long good stretch. */
   function pace(ms: number): void {
     const now = performance.now();
     const frame = drawnAt ? Math.min(500, now - drawnAt) : ms;
     drawnAt = now;
     run.state.frameMs = run.state.frameMs ? run.state.frameMs * 0.9 + frame * 0.1 : frame;
-    if (run.state.frames < 5) return;
+    if (run.state.frames < 5 || held !== null) return;
     slow = run.state.frameMs > 42 ? slow + 1 : 0;
     fast = run.state.frameMs < 19 ? fast + 1 : 0;
     if (slow > 20 && step < SCALES.length - 1) {
@@ -212,12 +226,13 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (document.hidden) return;
-    if (!still) seconds += dt;
+    if (held !== null) seconds = held;
+    else if (!still) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
-    if (busy || (still && shown && !dirty && !upgraded)) return;
+    if (busy || (still && held === null && shown && !dirty && !upgraded)) return;
     dirty = false;
     void draw();
   }

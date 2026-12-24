@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Opens an exported live page in a headless browser with WebGPU switched off, scrolls it to the positions asked for and takes
- * a screenshot of each; prints the first-frame time and the cost of a frame (software graphics: far slower than a real card).
- *   node scripts/live-shot.mjs <site dir> <shots dir> [--positions 0.35,0.95] [--size 1280x720] [--browser firefox]
+ * a screenshot of each, standing still at time --at (seconds) once everything is loaded; prints the first-frame time and the cost of a frame (software graphics: far slower than a real card).
+ *   node scripts/live-shot.mjs <site dir> <shots dir> [--positions 0.35,0.95] [--size 1280x720] [--browser firefox] [--at 1]
  */
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -17,6 +17,7 @@ const flag = (name, fallback) => {
 const positions = flag('--positions', '0.35,0.95').split(',').map(Number);
 const [width, height] = flag('--size', '1280x720').split('x').map(Number);
 const browserName = flag('--browser', 'chromium');
+const at = Number(flag('--at', '1'));
 const [site, shots] = args.map((a) => resolve(a));
 mkdirSync(shots, { recursive: true });
 
@@ -61,11 +62,9 @@ if (!(await until('window.rsmpsLive && window.rsmpsLive.state.firstFrameMs !== n
   console.log(`WebGPU in the page: ${await page.evaluate(() => (navigator.gpu ? 'present' : 'absent'))}`);
   console.log(`first live frame after ${Math.round(await page.evaluate(() => window.rsmpsLive.state.firstFrameMs))} ms`);
   for (const p of positions) {
-    await page.evaluate((to) => window.rsmpsLive.visitor.goTo(to), p);
-    const frames = await page.evaluate(() => window.rsmpsLive.state.frames);
-    await until(`window.rsmpsLive.state.frames > ${frames} + 2`);
-    // (the visitor moved just now, so the page does not start falling by itself for a few seconds)
-    await page.evaluate((to) => window.rsmpsLive.visitor.goTo(to), p);
+    // stand still: the same position and time every run, full size, and wait until every picture it needs has arrived
+    await page.evaluate(([to, seconds]) => window.rsmpsLive.hold(to, seconds), [p, at]);
+    if (!(await until('window.rsmpsLive.state.settled >= 2', 90_000))) console.log(`position ${p}: did not settle`);
     await new Promise((r) => setTimeout(r, 700));
     const file = join(shots, `${browserName}-${p}.png`);
     await page.screenshot({ path: file });
