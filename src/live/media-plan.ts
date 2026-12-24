@@ -39,7 +39,7 @@ export function mediaLists(graph: GraphDoc): MediaList[] {
         index,
       };
     });
-  return [...picks, ...roomLists(graph), ...wallLists(graph)];
+  return [...picks, ...roomLists(graph), ...wallLists(graph), ...netLists(graph)];
 }
 
 /** The longest side a TV Wall asks of the set you open (TV_SIDES.large). */
@@ -49,6 +49,13 @@ function wallLists(graph: GraphDoc): MediaList[] {
   return graph.nodes
     .filter((n) => n.type === 'tv-wall' && Array.isArray(n.params.pictures) && (n.params.pictures as string[]).length > 0)
     .map((n) => ({ node: n.id, assets: n.params.pictures as string[], fullRes: false, depth: false, side: WALL_SIDE, openOnly: true, index: null }));
+}
+
+/** A Flower Net shows small pictures everywhere and only the open project's face in full. */
+function netLists(graph: GraphDoc): MediaList[] {
+  return graph.nodes
+    .filter((n) => n.type === 'flower-net' && Array.isArray(n.params.pictures) && (n.params.pictures as string[]).length > 0)
+    .map((n) => ({ node: n.id, assets: n.params.pictures as string[], fullRes: false, depth: false, side: 1600, openOnly: true, index: null }));
 }
 
 /** What each room wired into a Nested Rooms node shows, in wire order: wall pictures, figures and the face, with the sizes asked. Pure. */
