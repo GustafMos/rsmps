@@ -64,7 +64,7 @@ const SOFT = `.pl.ui.pl-beside.pl-soft.pl-panel .pl-sheet { inset: 0; width: aut
   .pl.ui.pl-beside.pl-soft .pl-page.pl-work { margin-top: 38cqh; min-height: 62cqh; padding: 66px 16px 60px; background: linear-gradient(rgb(var(--pl-fog) / 0), rgb(var(--pl-fog) / 0.95) 56px, rgb(var(--pl-fog)) 100px); }
   .pl.ui.pl-beside.pl-soft .pl-sub > .pl-media:first-child { margin-top: 70px; }
   .pl.ui.pl-soft .pl-cap h2 { font-size: calc(17cqi * var(--pl-size)); overflow-wrap: anywhere; }
-  .pl.ui.pl-soft .pl-cap p { font-family: var(--pl-font); font-size: calc(16px * var(--pl-size)); }
+  .pl.ui.pl-soft .pl-cap p { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 600; font-size: calc(16px * var(--pl-size)); }
   .pl.ui.pl-soft.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 8px); left: auto; right: 14px; max-width: none; justify-content: flex-end; flex-wrap: nowrap; }
 }
 @container (min-aspect-ratio: 9/10) {
