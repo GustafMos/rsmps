@@ -365,8 +365,11 @@ function colorCss(site: Site): string {
 
 export const EMPTY_LIVE_TEXT = EMPTY_MEDIA_TEXT;
 
+/** `object-position` that brings the point `at` as near the middle of a cropped picture as it goes (for a tile showing about 3/5 of the picture). */
+const centred = (at: number): number => Math.round(Math.min(1, Math.max(0, 0.5 + (at - 0.5) * 2.5)) * 1000) / 10;
+
 /** The first stills keep their subject in view where they are cropped. */
-const focusCss = (focus: SitePage['words']['focus']): string => (focus ?? []).map((at, i) => (at ? `.pl img.pl-f${i} { object-position: ${Math.round(at[0] * 1000) / 10}% ${Math.round(at[1] * 1000) / 10}%; }\n` : '')).join('');
+const focusCss = (focus: SitePage['words']['focus']): string => (focus ?? []).map((at, i) => (at ? `.pl img.pl-f${i} { object-position: ${centred(at[0])}% ${centred(at[1])}%; }\n` : '')).join('');
 
 /** Rules only for the settings a page uses, so pages without them are written as before. */
 function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): string {

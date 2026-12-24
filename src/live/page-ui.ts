@@ -547,6 +547,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (top) setSmall(true);
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
+      if (work && root.classList.contains('pl-soft')) fitWords(works[item]);
       watchPage(name);
       if (name === 'index' && !masked) {
         masked = true;
@@ -697,6 +698,17 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   function choose(work: HTMLElement, item: HTMLElement | undefined, focus = false): void {
     for (const b of itemsOf(work)) b.classList.toggle('on', b === item);
     if (focus) item?.focus({ preventScroll: true });
+  }
+  /** A title whose longest word is wider than its panel gets smaller; it is never broken inside a word. */
+  function fitWords(work: HTMLElement): void {
+    const h = work.querySelector<HTMLElement>('h2');
+    if (!h) return;
+    const set = () => {
+      h.style.fontSize = '';
+      if (h.clientWidth && h.scrollWidth > h.clientWidth + 1) h.style.fontSize = `${Math.floor((parseFloat(view.getComputedStyle(h).fontSize) * h.clientWidth) / h.scrollWidth)}px`;
+    };
+    set();
+    void doc.fonts?.ready.then(set);
   }
   /** A title that is too long for two lines gets smaller. */
   function fitTitle(work: HTMLElement): void {

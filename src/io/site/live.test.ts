@@ -368,9 +368,9 @@ describe('the list of projects: its order, wide tiles, tile stills and subjects'
     expect(body).toMatch(/<li class="pl-wide"><a class="pl-tile" href="#two"/);
   });
   it('shows the chosen still and keeps its subject in view', () => {
-    const { body, css } = build({ tileStills: '2 1 1', pictureFocus: '0.25 0.4, , 7 -1' });
+    const { body, css } = build({ tileStills: '2 1 1', pictureFocus: '0.4 0.48, , 7 -1' });
     expect(body.split('pl-index')[1]).toContain('data-src="s/1b.webp" class="pl-f0"');
-    expect(css).toContain('.pl img.pl-f0 { object-position: 25% 40%; }');
+    expect(css).toContain('.pl img.pl-f0 { object-position: 25% 45%; }');
     expect(css).toContain('.pl img.pl-f2 { object-position: 100% 0%; }');
     expect(css).not.toContain('pl-f1 {');
   });

@@ -722,6 +722,7 @@ ${on} .pl-hint.pl-gone { filter: blur(8px); }
   ${on}:not(.pl-small) .pl-me h1.pl-stack span + span + span { padding-left: 0.4em; }
   ${on}:not(.pl-small) .pl-me p { max-width: 20em; }
   ${on}.pl-small .pl-me h1 { font-size: calc(17px * var(--pl-size)); }
+  ${on}.pl-small .pl-me h1.pl-stack span:first-child { flex-basis: 100%; }
   ${on} .pl-cap { max-width: none; }
   ${on} .pl-cap h2 { font-size: calc(clamp(52px, 17cqi, 78px) * ${title}); }
   ${on} .pl-cap.pl-long h2 { font-size: calc(clamp(40px, 11.4cqi, 54px) * ${title}); }

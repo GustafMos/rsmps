@@ -35,7 +35,7 @@ const SOFT = `.pl.ui.pl-beside.pl-soft.pl-panel .pl-sheet { inset: 0; width: aut
 .pl.ui.pl-beside.pl-soft.pl-panel.pl-open .pl-sheet { opacity: 1; transition: opacity 0.7s; }
 .pl.ui.pl-beside.pl-soft .pl-bar { display: none; }
 .pl.ui.pl-beside.pl-soft.pl-panel .pl-close:not([hidden]) { display: inline-flex !important; z-index: 7; }
-.pl.ui.pl-beside.pl-soft .pl-page.pl-work h2 { font-size: calc(clamp(46px, 6cqi, 84px) * var(--pl-size)); line-height: 1.28; hyphens: manual; }
+.pl.ui.pl-beside.pl-soft .pl-page.pl-work h2 { font-size: calc(clamp(46px, 6cqi, 84px) * var(--pl-size)); line-height: 1.28; hyphens: manual; overflow-wrap: normal; }
 .pl.ui.pl-beside.pl-soft .pl-work p { margin-top: 12px; }
 .pl.ui.pl-beside.pl-soft .pl-work .pl-by { font-style: italic; font-weight: 400; font-size: calc(21px * var(--pl-size)); margin-top: 8px; }
 .pl.ui.pl-beside.pl-soft .pl-work .pl-by { font-family: var(--pl-font); }
