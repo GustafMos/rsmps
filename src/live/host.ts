@@ -74,6 +74,10 @@ export class LiveHost implements Host {
   blocking = true;
   /** A better picture arrived where a worse one was drawn: what was made from it is out of date. */
   onUpgrade: (() => void) | null = null;
+  /** May the full file of this picture be fetched now? The runtime holds it back until the first picture shows, and for sections not reached. */
+  mayUpgrade: (id: string) => boolean = () => true;
+  /** Files that did not arrive: nothing later waits for them. */
+  private failed = new Set<string>();
 
   constructor(
     private gpu: Gpu,
@@ -110,6 +114,20 @@ export class LiveHost implements Host {
   /** Loads running now. */
   get busyLoads(): number {
     return this.loading.size;
+  }
+
+  /** All tiny pictures that are not inside the page, from their one file; a picture that has not been drawn yet starts from them. */
+  async loadSmalls(url: string): Promise<void> {
+    try {
+      const r = await fetch(new URL(url, this.base || undefined));
+      if (!r.ok) return;
+      for (const [id, data] of Object.entries((await r.json()) as Record<string, string>)) {
+        const m = this.entries.get(id);
+        if (m && !m.small) m.small = `data:image/webp;base64,${data}`;
+      }
+    } catch {
+      // the middle pictures do without them
+    }
   }
 
   private fetchBlob(url: string): Promise<Blob> {
@@ -175,7 +193,10 @@ export class LiveHost implements Host {
           this.trim(key);
           return held;
         },
-        () => null,
+        () => {
+          this.failed.add(running);
+          return null;
+        },
       );
       void p.finally(() => this.loading.delete(running));
       this.loading.set(running, p);
@@ -205,6 +226,8 @@ export class LiveHost implements Host {
   /** The best tier that can be shown quickly: what is fetched already, else the tiny or middle one. */
   private firstTier(m: MediaEntry, depth: boolean): number {
     if (this.fetched.has(m.large)) return LARGE;
+    // the first picture takes the middle size: sharp enough to stand, a fraction of the full file
+    if (this.blocking && m.medium) return MEDIUM;
     if (!depth && m.small && (m.small.startsWith('data:') || !m.medium)) return TINY;
     return m.medium ? MEDIUM : LARGE;
   }
@@ -240,8 +263,26 @@ export class LiveHost implements Host {
     if (!held) return null;
     held.used = ++this.tick;
     held.seen = true;
-    if (held.tier < LARGE) void this.load(id, w, h, LARGE);
+    if (held.tier < LARGE && this.mayUpgrade(id)) void this.load(id, w, h, LARGE);
     return held.image;
+  }
+
+  /** Is the full picture here at this size (or never coming)? */
+  ready(id: string, maxSide: number): boolean {
+    const m = this.entries.get(id);
+    if (m?.kind !== 'image') return true;
+    const { w, h } = this.size(m, maxSide);
+    const key = `${id}|${w}x${h}`;
+    return (this.pictures.get(key)?.tier ?? TINY - 1) >= LARGE || this.failed.has(`${key}|${LARGE}`);
+  }
+
+  /** Fetch the full file of every picture that was drawn from a smaller one and may have it now. */
+  upgradeDrawn(skip: ReadonlySet<string>): void {
+    for (const [key, held] of this.pictures) {
+      if (!held.seen || held.tier >= LARGE || skip.has(held.id) || !this.mayUpgrade(held.id)) continue;
+      const [w, h] = key.slice(key.lastIndexOf('|') + 1).split('x').map(Number);
+      if (!this.failed.has(`${key}|${LARGE}`)) void this.load(held.id, w, h, LARGE);
+    }
   }
 
   /** Fetch and decode one picture ahead of need, at the size it will be asked for. True when something was started. */

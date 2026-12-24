@@ -4,6 +4,7 @@
  * writes the HTML, CSS and shaders. What differs between the two (files, codecs, the program files) comes in as `ExportEnv`.
  */
 import './gpu-constants';
+import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
@@ -27,6 +28,9 @@ const SMALL_BUDGET = 60_000;
 const LARGE_SIDE = 2048;
 const MEDIUM_SIDE = 480;
 const STILL_SIDE = 1280;
+/** The first picture travels inside the page: this wide at most, and packed harder until it fits. */
+const FIRST_SIDE = 960;
+const FIRST_BUDGET = 40_000;
 const MEDIA_PICKERS = new Set(['media-pick', 'media-in']);
 
 export interface Baked {
@@ -58,8 +62,8 @@ export interface ExportEnv {
   bytes(id: string): Promise<Uint8Array>;
   /** A picture asset as webp, long side at most `side`. */
   picture(id: string, side: number, quality: number): Promise<{ data: Uint8Array; width: number; height: number }>;
-  /** Straight-alpha RGBA as webp. */
-  encode(rgba: Uint8ClampedArray, width: number, height: number, quality: number): Promise<Uint8Array>;
+  /** Straight-alpha RGBA as webp, made smaller when its long side is over `side`. */
+  encode(rgba: Uint8ClampedArray, width: number, height: number, quality: number, side?: number): Promise<Uint8Array>;
   /** Render a branch to one picture or loop. `add` makes it an asset the host and `picture` know, under the id it returns. */
   bake(graph: GraphDoc, source: SiteSource, name: string): Promise<Baked>;
   addAsset(name: string, baked: Baked): Promise<string>;
@@ -221,22 +225,25 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
-  const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number) => {
+  const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
     const res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     await gpu.checkErrors();
     if (res.errors.size) throw new Error(`The picture does not render: ${[...res.errors.values()].join('; ')}`);
     const image = res.value as ImageValue;
     const rgba = await gpu.read(image);
-    return env.encode(rgba, image.width, image.height, quality);
+    let data = await env.encode(rgba, image.width, image.height, quality, fit?.side);
+    for (let q = quality - 0.12; fit && data.length > fit.bytes && q > 0.2; q -= 0.12) data = await env.encode(rgba, image.width, image.height, q, fit.side);
+    return data;
   };
-  const still = dataUrl(await draw(graph, output.node, output.port, 0.72));
+  setLivePage(env.device, true); // drawn as the page will draw it
+  const still = dataUrl(await draw(graph, output.node, output.port, 0.72, { side: FIRST_SIDE, bytes: FIRST_BUDGET }).finally(() => setLivePage(env.device, false)));
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
   const media: MediaEntry[] = [];
   const ids = new Map<string, string>();
   const large = new Map<string, string>();
-  // of every Media Switcher list only the first two; pictures in no list go inline while there is room
+  // of every Media Switcher list only the first; pictures in no list go inline while there is room
   const listed = new Set<string>();
   const atOnce = new Set<string>();
   const lists = (nodes: GraphDoc['nodes']) => {
@@ -245,13 +252,14 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       else if (n.type === 'media-pick' && Array.isArray(n.params.assets)) {
         (n.params.assets as string[]).forEach((a, i) => {
           listed.add(a);
-          if (i < 2) atOnce.add(a);
+          if (i < 1) atOnce.add(a);
         });
       }
     }
   };
   lists(graph.nodes);
   let inlined = 0;
+  const smalls: Record<string, string> = {};
   for (const [i, asset] of [...assetIdsOf(graph, registry)].entries()) {
     check();
     const info = env.info(asset);
@@ -272,10 +280,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       else if (!listed.has(asset) && inlined + url.length < SMALL_BUDGET) {
         inlined += url.length;
         entry.small = url;
-      } else {
-        entry.small = `media/${id}-small.webp`;
-        files[entry.small] = tiny.data;
-      }
+      } else smalls[id] = url.slice(url.indexOf(',') + 1);
       // the middle one: what a page shows while the full file is on its way, and good enough for a depth map
       if (Math.max(entry.width, entry.height) > MEDIUM_SIDE) {
         entry.medium = `media/${id}-medium.webp`;
@@ -292,6 +297,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     }
     media.push(entry);
   }
+
+  if (Object.keys(smalls).length) files['media/small.json'] = JSON.stringify(smalls);
 
   // the stills of each project's own page, from whatever is wired into Stills
   const stills = new Map<string, string[]>();
@@ -381,6 +388,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     ...(output.port ? { port: output.port } : {}),
     sections,
     media,
+    ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
     shaders: 'shaders.json',
   };

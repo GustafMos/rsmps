@@ -36,6 +36,15 @@ export function subRoutes(site: Site): string[] {
   });
 }
 
+/**
+ * A picture of a page that is not open yet: page-ui.ts gives it its address when the page opens, so none is fetched before (a
+ * browser's own lazy loading fetches the first ones at once). Without script the plain copy shows.
+ */
+const later = (cls: string, src: string, alt: string): string => {
+  const rest = `${cls ? ` class="${cls}"` : ''} alt="${alt}"`;
+  return `<img data-src="${src}"${rest}><noscript><img src="${src}"${rest} loading="lazy"></noscript>`;
+};
+
 function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: string): string {
   switch (b.type) {
     case 'heading':
@@ -51,7 +60,7 @@ function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: st
       const m = b.source ? words.media(b.source, b.slot) : null;
       if (!m || m.kind === 'audio' || m.kind === 'canvas') return '';
       return m.kind === 'image'
-        ? `<img class="pl-media" src="${escapeHtml(m.src)}" alt="" loading="lazy">`
+        ? later('pl-media', escapeHtml(m.src), '')
         : `<video class="pl-media" muted loop playsinline controls preload="none"${m.poster ? ` poster="${escapeHtml(m.poster)}"` : ''} src="${escapeHtml(m.src)}"></video>`;
     }
     case 'music': {
@@ -72,7 +81,7 @@ function videoHtml(s: SiteSection): string {
 }
 
 function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords): string {
-  const stills = (words.stills.get(s.slug) ?? []).map((src, n) => `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(`${s.title}, picture ${n + 1}`)}" loading="lazy"></figure>`).join('');
+  const stills = (words.stills.get(s.slug) ?? []).map((src, n) => `<figure>${later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`))}</figure>`).join('');
   const turn = (to: SiteSection, label: string) => `<a class="pl-turn" data-turn href="#${escapeHtml(to.slug)}"><small>${label}</small><span>${escapeHtml(to.title)}</span></a>`;
   const next = all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${turn(all[(i + all.length - 1) % all.length], 'Back')}${turn(all[(i + 1) % all.length], 'Next')}</nav>` : '';
   return `<article class="pl-page pl-work" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}"><h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(s.line)}</p>` : ''}${paragraphs(s.text)}${videoHtml(s)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills">${stills}</div>` : ''}${next}</article>`;
@@ -82,7 +91,7 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string): string 
   const tiles = all
     .map((s) => {
       const src = words.stills.get(s.slug)?.[0];
-      return `<li><a class="pl-tile" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(s.line)}</span>` : ''}</span></a></li>`;
+      return `<li><a class="pl-tile" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '') : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(s.line)}</span>` : ''}</span></a></li>`;
     })
     .join('');
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
@@ -200,6 +209,7 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl-tile:focus-visible { outline: none; }
 .pl-tile:focus-visible b { text-decoration: underline; }
 .pl-after { padding: 40px 20px; }
+.pl img[data-src] { visibility: hidden; }
 
 /* the live overlay */
 .pl.ui { position: fixed; inset: 0; min-height: 0; overflow: hidden; container-type: size; }

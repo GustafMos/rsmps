@@ -9,3 +9,17 @@ export function setLightDevice(value: boolean): void {
 }
 
 export const lightDevice = (): boolean => light;
+
+/**
+ * Does this graphics device draw an exported live web page, which has to keep up while the visitor watches? Told by the live runtime
+ * and by the export's shader trace about their own device, never about the app's. Soft things (bloom, shafts, sky, a layer behind)
+ * are then worked out smaller and there are fewer particles.
+ */
+const liveDevices = new WeakSet<object>();
+
+export function setLivePage(device: object, value: boolean): void {
+  if (value) liveDevices.add(device);
+  else liveDevices.delete(device);
+}
+
+export const livePage = (device: object): boolean => liveDevices.has(device);

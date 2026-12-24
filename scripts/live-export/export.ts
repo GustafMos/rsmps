@@ -94,11 +94,12 @@ async function program(types: readonly string[]) {
     'startPageUi();',
   ].join('\n');
   const { globPlugin } = (await import(join(job.root, 'scripts/build-cli.mjs'))) as { globPlugin: import('esbuild').Plugin };
+  const { liveSlim } = (await import(join(job.root, 'scripts/live-slim.mjs'))) as { liveSlim: import('esbuild').Plugin };
   const made = await build({
     bundle: true,
     write: false,
     logLevel: 'error',
-    plugins: [globPlugin],
+    plugins: [liveSlim, globPlugin],
     stdin: { contents: entry, resolveDir: job.root, loader: 'ts' },
     platform: 'browser',
     format: 'iife',
@@ -121,7 +122,7 @@ const env: ExportEnv = {
   info: (id) => nodeHost.assetInfo(id),
   bytes: async (id) => new Uint8Array(readFileSync(id)),
   picture: (id, side, quality) => webp(id, side, quality),
-  encode: async (rgba, width, height, quality) => (await webp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), Math.max(width, height), quality, { width, height })).data,
+  encode: async (rgba, width, height, quality, side) => (await webp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), side ?? Math.max(width, height), quality, { width, height })).data,
   // only stills here: a moving branch is baked by the app, which can write video
   bake: async (g, source, name) => {
     const engine = new Engine(gpu, registry, newHost());
