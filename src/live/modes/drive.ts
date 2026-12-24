@@ -121,6 +121,7 @@ export function driveMode(host: ModeHost): Mode {
     },
     reset() {
       keys.clear();
+      gas = brake = false;
     },
     signals: () => ({ lane, gas: gas && !host.sitting ? 1 : 0, brake: brake && !host.sitting ? 1 : 0 }),
   };

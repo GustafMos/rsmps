@@ -35,6 +35,8 @@ export interface PageUi {
   pick(item: number): void;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
+  /** Close the open project, as its close button does. */
+  close(): void;
   destroy(): void;
 }
 
