@@ -46,6 +46,8 @@ export interface PageInput {
   tapItem: number;
   /** -1..1: the view dragged round, and the picture panned (window heights). Modes that do not drag it leave them at 0. */
   lookX: number;
+  /** Which view a disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing. */
+  menuView: number;
   lookY: number;
   panX: number;
   panY: number;
@@ -55,7 +57,7 @@ export interface PageInput {
   clock: number;
 }
 
-export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, clock: 0 });
+export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, clock: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;

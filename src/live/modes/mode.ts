@@ -38,6 +38,11 @@ export interface ModeHost {
   readonly pressed: ModePress | null;
   /** A project is open beside the picture. */
   readonly sitting: boolean;
+  /** Where the things of the picture stand (window pixels), the one picked with the keys (-1 none), pick one, open one. */
+  things?(): { item: number; x: number; y: number }[];
+  readonly picked?: number;
+  select?(item: number): void;
+  open?(item: number): boolean;
 }
 
 export interface ModePress {
@@ -59,6 +64,8 @@ export interface Mode {
   readonly drags: boolean;
   readonly noMenu?: boolean;
   readonly closes?: boolean;
+  /** A finger does not turn Pointer X / Y: the mode moves the view with it. */
+  readonly ownsFinger?: boolean;
   readonly tap?: { ms: number; far: number };
   step(dt: number): void;
   down?(p: ModePress): void;

@@ -6,6 +6,7 @@
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
 import { driveMode } from './modes/drive';
+import { lookMode } from './modes/look';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
 
 export interface InputOptions {
@@ -62,7 +63,7 @@ export interface InputOptions {
   lookSwipe?: boolean;
 }
 
-const MODES: Record<string, ModeMaker> = { drive: driveMode };
+const MODES: Record<string, ModeMaker> = { drive: driveMode, look: lookMode };
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
@@ -187,6 +188,12 @@ export class Visitor {
   acted = false;
   /** A tap or a turn of the wheel on the parked picture closes the project (Drive). Set by the page's words layer. */
   onClose?: () => void;
+  /** Where the things of the picture stand, in window pixels. Set by the page's runtime. */
+  things?: () => { item: number; x: number; y: number }[];
+  /** The thing picked with the keys, or -1. */
+  private picked = -1;
+  /** Which view a disc menu shows (0 main, 1 scenes, 2 one scene, 3 credits, 4 playing). Set by the page's words layer. */
+  menuView = 0;
   private closing = false;
   private mode?: Mode;
   /** The position at the end of the last step: what speed is measured from. */
@@ -269,6 +276,8 @@ export class Visitor {
           if (e.key === 'Home') this.jump(0);
           else if (e.key === 'End') this.jump(this.opts.sections - 1);
           else if (!this.mode.key?.(e.key, true)) return;
+          // (the words must not answer the same Enter)
+          if (e.key === 'Enter') e.stopImmediatePropagation();
           e.preventDefault();
           return;
         }
@@ -297,6 +306,7 @@ export class Visitor {
       if (e.pointerType === 'touch') this.over = null;
       this.tapped = null;
       if (this.stopped) return;
+      this.picked = -1;
       this.wait = 0;
       // where only one finger counts, the others are not there
       if (this.second === null && this.other(e) && this.single()) return;
@@ -427,7 +437,10 @@ export class Visitor {
     // (on the click, not on the lift: the page that opens must not be what a finger's click lands on)
     on('click', () => this.pick());
     on('pointerout', (e: PointerEvent) => {
-      if (!e.relatedTarget) this.over = null;
+      if (!e.relatedTarget) {
+        this.over = null;
+        if (this.mode?.ownsFinger && e.pointerType === 'mouse') this.tx = this.ty = 0;
+      }
     });
     const drop = () => {
       const p = this.down;
@@ -484,6 +497,18 @@ export class Visitor {
       },
       get sitting() {
         return !!self.sitting;
+      },
+      things: () => self.things?.() ?? [],
+      get picked() {
+        return self.picked;
+      },
+      select: (item) => {
+        self.picked = item;
+      },
+      open: (item) => {
+        if (!self.onPick || self.sitting) return false;
+        self.onPick(item);
+        return true;
       },
     };
   }
@@ -821,6 +846,7 @@ export class Visitor {
     if (item === null) {
       if (!this.sitting) return;
       this.sitting = null;
+      this.menuView = 0;
       this.vel = this.idleHold = this.wait = 0;
       this.down = null;
       this.mode?.closed?.();
@@ -962,7 +988,7 @@ export class Visitor {
     const p = this.down;
     this.time += dt;
     if (p && !this.stopped) p.age += dt;
-    if (p?.touch && !this.stopped && !this.opts.lookSwipe) {
+    if (p?.touch && !this.stopped && !this.opts.lookSwipe && !this.mode?.ownsFinger) {
       const points = !p.scrolls && (p.age > 0.12 || p.far > 10);
       this.tx = points ? clamp((p.cx / this.view.innerWidth) * 2 - 1, -1, 1) : 0;
       this.ty = points ? clamp(1 - (p.cy / this.view.innerHeight) * 2, -1, 1) : 0;
@@ -1052,6 +1078,7 @@ export class Visitor {
       panX: set?.panX ?? 0,
       panY: set?.panY ?? 0,
       zoom: set?.zoom ?? this.zoom,
+      menuView: this.menuView,
       taps: this.taps,
       tapX: this.tapX,
       tapY: this.tapY,
@@ -1104,6 +1131,7 @@ export class Visitor {
     const p = this.down;
     if (p?.touch && !this.stopped) return p.far < 9 && !p.link ? (this.hit?.(p.cx, p.cy) ?? -1) : -1;
     const o = this.over;
+    if (this.picked >= 0 && !this.stopped) return this.picked;
     return o && !o.control && !this.stopped ? (this.hit?.(o.x, o.y) ?? -1) : -1;
   }
 
