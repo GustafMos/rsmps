@@ -149,7 +149,11 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
               <TextField large value={String(node.params.openText ?? '')} placeholder="Empty: no button" onChange={(v) => ed.setParam(nodeId, 'openText', v)} />
               <span className="rs-page__kind">Hint</span>
               <TextField large value={String(node.params.hint ?? '')} placeholder="Empty: no hint" onChange={(v) => ed.setParam(nodeId, 'hint', v)} />
-              <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />
+              <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'low', label: 'Low left, small' }, { value: 'front', label: 'Front panel' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />
+              <SelectField large label="Projects open" value={String(node.params.projects ?? 'over')} options={[{ value: 'over', label: 'Over the picture' }, { value: 'beside', label: 'Beside the picture' }]} onChange={(v) => ed.setParam(nodeId, 'projects', v)} />
+              <SelectField large label="Opening words" value={String(node.params.opening ?? 'big')} options={[{ value: 'big', label: 'Big' }, { value: 'top', label: 'Big, at the top' }, { value: 'corner', label: 'In the corner' }]} onChange={(v) => ed.setParam(nodeId, 'opening', v)} />
+              <SelectField large label="Buttons" value={String(node.params.buttons ?? 'plain')} options={[{ value: 'plain', label: 'Plain' }, { value: 'keys', label: 'Keys' }]} onChange={(v) => ed.setParam(nodeId, 'buttons', v)} />
+              <SelectField large label="Index look" value={String(node.params.indexLook ?? 'tiles')} options={[{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }]} onChange={(v) => ed.setParam(nodeId, 'indexLook', v)} />
             </>
           )}
         </div>

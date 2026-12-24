@@ -71,6 +71,8 @@ export function traceSamples(graph: GraphDoc, sections: number): TraceSample[] {
         pointerY: odd ? -0.5 : 0.8,
         pointerSpeed: odd ? 1 : 0,
         press: i % 3 === 0 ? 1 : 0,
+        // a project open beside the picture
+        ...(odd ? { open: 1, openItem: i % sections, picture: i } : {}),
       },
       canvas: shapes[0],
       light: false,

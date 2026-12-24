@@ -22,9 +22,15 @@ export interface PageInput {
   aspect: number;
   /** Seconds the visitor has been hanging at the rest point. */
   rest: number;
+  /** 0..1 while a project is open beside the picture, with a little spring. */
+  open: number;
+  /** Which project is open (0 = the first); stays while it closes. */
+  openItem: number;
+  /** Counts up while a project is open: which of its pictures shows. */
+  picture: number;
 }
 
-export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0 });
+export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0 });
 
 /** How good a held picture is. */
 const TINY = 0;

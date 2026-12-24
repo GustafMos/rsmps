@@ -19,12 +19,18 @@ export interface InputOptions {
   still: boolean;
   /** One section for each swipe, wheel notch, key or button; nothing moves by itself. */
   step?: boolean;
+  /** Falling only: the hand throws you on and it coasts back to the creep; two fingers pinch. */
+  momentum?: boolean;
 }
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
 /** After a wheel step the wheel does nothing for this long, in milliseconds. */
 const WHEEL_LOCK = 700;
+/** A project beside the picture shows its next picture this often, and keeps a chosen one this much longer. */
+export const PICTURE_SECONDS = 0.72;
+const CHOSEN_HOLD = 2.5;
+const TAPPED_HOLD = 1.5;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** Where a falling page starts: a little inside the first section, where its picture is already gathering. */
@@ -47,6 +53,10 @@ interface Press {
   section: number;
   axis?: 'x' | 'y';
   lastX: number;
+  id?: number;
+  /** Momentum: speed of the drag, sections per second, and when it last moved. */
+  v: number;
+  moved: number;
 }
 
 export class Visitor {
@@ -77,6 +87,17 @@ export class Visitor {
   private wheelLock = 0;
   private frozen = false;
   private stopped = false;
+  /** A project is open beside the picture: nothing falls, the camera still tilts. */
+  private sitting: { goal: number; v: number } | null = null;
+  private opened = 0;
+  private openVel = 0;
+  private item = 0;
+  private clock = 0;
+  /** Which picture of the open project shows: counts up. */
+  count = 0;
+  /** A second finger, and how far apart the two were. */
+  private second: { id: number; x: number; y: number } | null = null;
+  private pinch = 0;
   /** The visitor has done something that moves the page (scrolled, swiped, tapped, pressed a key). */
   acted = false;
   private off: (() => void)[] = [];
@@ -94,9 +115,15 @@ export class Visitor {
       'wheel',
       (e: WheelEvent) => {
         // paused: the wheel is left to whatever is on top
-        if (this.stopped) return;
+        // (with a project open the wheel scrolls its panel)
+        if (this.stopped || this.sitting) return;
         e.preventDefault();
         if (this.opts.step) return this.wheelStep(e);
+        if (this.opts.momentum) {
+          // (a touchpad's pinch comes as a wheel with Ctrl)
+          const raw = clamp(e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? view.innerHeight : 1), -160, 160);
+          return this.push(raw * (e.ctrlKey ? -0.012 : 0.0034));
+        }
         const d = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? view.innerHeight : 1), -240, 240);
         this.s = this.bound(this.s + d * 0.00025);
         this.push(d * 0.0022);
@@ -106,7 +133,7 @@ export class Visitor {
     on(
       'keydown',
       (e: KeyboardEvent) => {
-        if (this.stopped) return;
+        if (this.stopped || this.sitting) return;
         // the arrow buttons of the page keep the arrow keys working after a click; step by step, links and buttons do too
         const arrows = e.key.startsWith('Arrow');
         const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step ? 'a, button' : '.pl-arrow');
@@ -114,6 +141,7 @@ export class Visitor {
         const dir = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
         if (e.key === 'Home') this.jump(0);
         else if (e.key === 'End') this.jump(this.opts.sections - 1);
+        else if (this.opts.momentum && !this.opts.step && dir !== undefined) this.push(dir * 0.85);
         // a key held down does not pile up steps
         else if (dir !== undefined) {
           if (!(this.opts.step && e.repeat && this.way)) this.turn(dir);
@@ -128,16 +156,34 @@ export class Visitor {
       this.point(e.clientX, e.clientY);
       this.lastX = this.tx;
       this.lastY = this.ty;
-      if (CONTROLS(e.target) || e.button > 0) return;
-      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow() };
+      if (CONTROLS(e.target) || e.button > 0 || this.inPanel(e.target)) return;
+      if (this.down && this.opts.momentum && !this.opts.step && !this.sitting && e.pointerId !== this.down.id) {
+        this.second = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        this.pinch = Math.hypot(e.clientX - this.down.lastX, e.clientY - this.down.lastY);
+        this.down.far = 99;
+        return;
+      }
+      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp };
+      if (this.opts.momentum && !this.opts.step && !this.sitting) {
+        this.vel = 0;
+        this.target = null;
+      }
     });
     on('pointermove', (e: PointerEvent) => {
       if (this.stopped) return;
       this.point(e.clientX, e.clientY);
       const p = this.down;
       if (!p) return;
+      const two = this.second;
+      if (two && (e.pointerId === two.id || e.pointerId === p.id)) {
+        if (e.pointerId === two.id) Object.assign(two, { x: e.clientX, y: e.clientY });
+        else Object.assign(p, { lastX: e.clientX, lastY: e.clientY });
+        return this.spread(Math.hypot(two.x - p.lastX, two.y - p.lastY));
+      }
       p.far = Math.max(p.far, Math.hypot(e.clientX - p.x, e.clientY - p.y));
+      if (this.sitting) return;
       if (this.opts.step) return this.drag(p, e.clientX, e.clientY);
+      if (this.opts.momentum) return this.swipe(p, e.clientX, e.clientY, e.timeStamp);
       const dy = (p.lastY - e.clientY) / view.innerHeight;
       p.lastY = e.clientY;
       // a swipe up falls deeper; mostly upright strokes only
@@ -147,16 +193,31 @@ export class Visitor {
       }
     });
     on('pointerup', (e: PointerEvent) => {
+      if (this.second && (e.pointerId === this.second.id || e.pointerId === this.down?.id)) {
+        // the pinch is over when either finger leaves
+        this.second = null;
+        this.down = null;
+        return;
+      }
       const p = this.down;
       this.down = null;
       if (!p) return;
-      if (this.opts.step) this.letGo(p, e.timeStamp);
-      else if (p.far < 9 && e.timeStamp - p.at < 450) this.tap();
+      const tapped = p.far < (this.opts.momentum ? 12 : 9) && e.timeStamp - p.at < 450;
+      if (this.sitting) {
+        // a tap on the picture shows the next one
+        if (tapped) {
+          this.count++;
+          this.clock = -TAPPED_HOLD;
+        }
+      } else if (this.opts.step) this.letGo(p, e.timeStamp);
+      else if (tapped) this.tap();
+      else if (this.opts.momentum && e.timeStamp - p.moved < 90) this.vel = clamp(p.v, -2.6, 2.6);
     });
     const drop = () => {
       const p = this.down;
       this.down = null;
-      if (p && this.opts.step) this.settle(this.sectionNow());
+      this.second = null;
+      if (p && this.opts.step && !this.sitting) this.settle(this.sectionNow());
     };
     on('pointercancel', drop);
     on('blur', drop);
@@ -173,9 +234,10 @@ export class Visitor {
 
   private push(v: number): void {
     this.acted = true;
-    this.vel = clamp(this.vel + v, -1.6, 1.6);
+    const most = this.opts.momentum ? 2.6 : 1.6;
+    this.vel = clamp(this.vel + v, -most, most);
     this.target = null;
-    this.idleHold = v < 0 ? 3 : 0;
+    this.idleHold = v < 0 && !this.opts.momentum ? 3 : 0;
     this.frozen = false;
   }
 
@@ -215,7 +277,7 @@ export class Visitor {
 
   /** One section on (1) or back (-1): a key or one of the page's arrow buttons. */
   turn(dir: number): void {
-    if (this.stopped) return;
+    if (this.stopped || this.sitting) return;
     if (!this.opts.step) return this.stepTo(dir);
     this.acted = true;
     this.settle((this.way ? Math.round(this.way.to - this.opts.restAt) : this.sectionNow()) + Math.sign(dir));
@@ -268,11 +330,116 @@ export class Visitor {
 
   /** A short tap: on to the sharp picture, or from its far side on to the next one. */
   private tap(): void {
+    if (this.opts.momentum) return this.push(0.55);
     const { restAt } = this.opts;
     const base = Math.floor(this.s);
     const ph = this.s - base;
     if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
     else if (ph < restAt - 0.2) this.glide(base + restAt);
+  }
+
+  /** The open panel is not the picture: a touch there is for reading and scrolling. */
+  private inPanel(t: EventTarget | null): boolean {
+    return !!this.sitting && typeof HTMLElement !== 'undefined' && t instanceof HTMLElement && !!t.closest('.pl-page');
+  }
+
+  /** Momentum: the fall follows the finger up and down, and keeps its speed when let go. */
+  private swipe(p: Press, x: number, y: number, at: number): void {
+    const ds = (p.lastY - y) / (this.view.innerHeight * 0.62);
+    p.lastY = y;
+    p.lastX = x;
+    this.s = this.bound(this.s + ds);
+    p.v = p.v * 0.4 + (ds / (Math.max(8, at - p.moved) / 1000)) * 0.6;
+    p.moved = at;
+    if (p.far > 10) {
+      this.acted = true;
+      this.frozen = false;
+    }
+  }
+
+  /** Two fingers apart falls in, together goes back. */
+  private spread(distance: number): void {
+    const now = Math.max(distance, 8);
+    if (this.pinch > 0) {
+      const ds = Math.log(now / Math.max(8, this.pinch)) * 0.9;
+      this.s = this.bound(this.s + ds);
+      this.vel = clamp(ds * 40, -2.5, 2.5);
+      this.acted = true;
+      this.frozen = false;
+    }
+    this.pinch = now;
+  }
+
+  /**
+   * A project opens beside the picture (its number), or closes (null). Opening goes to its section, the short way round, with a
+   * little rush when it is far.
+   */
+  project(item: number | null): void {
+    if (item === null) {
+      if (!this.sitting) return;
+      this.sitting = null;
+      this.vel = this.idleHold = 0;
+      this.down = null;
+      // step by step: left standing at a rest point
+      if (this.opts.step) this.settle(this.sectionNow());
+      return;
+    }
+    const { sections, loop, restAt, still } = this.opts;
+    const here = Math.floor(this.s + 0.22);
+    const delta = loop ? wrap(item - here + sections / 2, sections) - Math.floor(sections / 2) : item - here;
+    const goal = this.bound(here + delta + restAt);
+    const far = Math.abs(delta) > 1;
+    let v = far ? 1.2 * Math.sign(delta) : (this.sitting?.v ?? this.vel);
+    if (still) {
+      this.s = goal;
+      this.opened = 1;
+      v = 0;
+    } else if (far) this.s = this.bound(goal - 0.35 * Math.sign(delta));
+    this.sitting = { goal, v };
+    this.item = item;
+    this.count = 0;
+    this.clock = -0.4;
+    this.vel = 0;
+    this.way = null;
+    this.target = null;
+    this.down = null;
+    this.second = null;
+    this.frozen = false;
+    this.acted = true;
+  }
+
+  /** Show this picture of the open project and keep it a while (a click on a small picture). */
+  picture(n: number): void {
+    this.count = n;
+    this.clock = -CHOSEN_HOLD;
+  }
+
+  /** The spring of a project opening and closing, and its pictures going round. */
+  private stepSide(dt: number): void {
+    const want = this.sitting ? 1 : 0;
+    if (this.opts.still) {
+      this.opened = want;
+      this.openVel = 0;
+    } else {
+      for (let left = Math.min(dt, 0.25); left > 1e-6; left -= 1 / 60) {
+        const h = Math.min(left, 1 / 60);
+        this.openVel += ((want - this.opened) * 60 - this.openVel * 13) * h;
+        this.opened += this.openVel * h;
+        const sit = this.sitting;
+        if (sit) {
+          sit.v += ((sit.goal - this.s) * 38 - sit.v * 11) * h;
+          this.s += sit.v * h;
+        }
+      }
+      if (!want && this.opened < 0.001) this.opened = this.openVel = 0;
+    }
+    if (this.sitting) {
+      this.clock += dt;
+      if (this.clock > (this.opts.still ? 3 : PICTURE_SECONDS)) {
+        this.clock = 0;
+        this.count++;
+      }
+    }
   }
 
   private point(cx: number, cy: number): void {
@@ -310,6 +477,7 @@ export class Visitor {
     if (on === this.stopped) return;
     this.stopped = on;
     if (!on) return;
+    this.second = null;
     // a step under way is finished behind the open page: nothing is left standing between two sections
     if (this.way) this.s = this.way.to;
     this.way = null;
@@ -328,7 +496,10 @@ export class Visitor {
     if (this.frozen) {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
     } else if (!this.stopped) {
-      if (this.opts.step) {
+      this.stepSide(dt);
+      if (this.sitting) {
+        // the spring above holds the page on the project
+      } else if (this.opts.step) {
         const way = this.way;
         if (way) {
           way.t = Math.min(1, way.t + dt / STEP_SECONDS);
@@ -343,21 +514,24 @@ export class Visitor {
         // time to see the first picture before the fall gathers speed
         let idle = this.opts.autoFall * fallFactor(ph, this.opts) * (this.fallen < 0.1 ? 0.5 : 1);
         if (still || this.idleHold > 0 || (this.down && this.down.far >= 9)) idle = 0;
+        // momentum: a finger on the picture holds it
+        if (this.opts.momentum && this.down) idle = 0;
         // holding still pulls you under
-        if (this.down && this.down.far < 9) {
+        if (!this.opts.momentum && this.down && this.down.far < 9) {
           this.down.held += dt;
           const t = clamp((this.down.held - 0.4) / 0.7, 0, 1);
           idle += 0.24 * t * t * (3 - 2 * t);
         }
         this.s += idle * dt + (still ? 0 : this.vel * dt);
       }
-      this.vel *= Math.exp(-3.2 * dt);
+      this.vel *= Math.exp(-(this.opts.momentum ? (still ? 5 : 2.1) : 3.2) * dt);
       this.s = this.bound(this.s);
       this.fallen += this.s - before;
       ph = wrap(this.s, 1);
       // leaving the rest point it runs out quickly, not at once: what it drives eases back
       this.hang = atRest(ph, { restAt, rest: this.opts.rest }) ? this.hang + dt : Math.max(0, Math.min(this.hang, 5) - dt * 10);
-      const speed = dt > 0 ? (this.s - before) / dt : 0;
+      // (opening a far project jumps close to it first: that jump is not speed)
+      const speed = this.sitting ? this.sitting.v : dt > 0 ? (this.s - before) / dt : 0;
       this.speed += (speed - this.speed) * (still ? 1 : 1 - Math.exp(-8 * dt));
       // the camera has weight: the pointer is followed on a spring
       if (still) {
@@ -387,6 +561,9 @@ export class Visitor {
       pointerSpeed: this.pointerSpeed < 1e-3 ? 0 : this.pointerSpeed,
       press: this.press < 1e-3 ? 0 : this.press,
       rest: this.down ? 0 : this.hang,
+      open: Math.max(0, this.opened),
+      openItem: this.item,
+      picture: this.count,
     };
     let changed = false;
     for (const [k, v] of Object.entries(next) as [keyof typeof next, number][]) {
