@@ -38,6 +38,7 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. Text.
 - **Hint** _(advanced)_: A few words that go away after the first touch, like Swipe it. Empty = none. Text.
 - **Link shows in** _(advanced)_: For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages. Choices: Top menu; Bottom corner; Index only. Starts as Top menu.
+- **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster. Starts as Plain.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
 - **Accent color**: Set it in the panel and watch what changes.
 - **Media size** _(advanced)_: The longest side of the pictures and videos in the exported website. Choices: 720; 1280; 1920. Starts as 1280.
