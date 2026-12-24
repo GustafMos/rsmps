@@ -142,6 +142,16 @@ fn shapeAt(p: vec2f, W: f32, H: f32) -> S {
     let q = (p - vec2f(W * 0.5, H * 0.5)) / W;
     let d = min(min(length(q - vec2f(-0.2, -0.12)) - 0.25, length(q - vec2f(0.2, -0.12)) - 0.25), tri(q, vec2f(-0.43, 0.0), vec2f(0.43, 0.0), vec2f(0.0, 0.42)));
     s = put(s, d * W, A);
+  } else if (k == 16) { // a pull tab with an arrow towards the reader
+    let q = p * vec2f(260.0 / W, 190.0 / H);
+    s = put(s, box(q, vec2f(130.0, 68.0), vec2f(124.0, 118.0), 46.0), A);
+    s = put(s, min(box(q, vec2f(130.0, 51.0), vec2f(24.0, 29.0), 1.0), tri(q, vec2f(64.0, 80.0), vec2f(196.0, 80.0), vec2f(130.0, 162.0))), vec3f(0.165, 0.063, 0.19));
+  } else if (k == 17) { // a gate: a round-topped frame with a hole to see through
+    let top = oval(p, vec2f(W * 0.5, H * 0.4), vec2f(W * 0.5 - 2.0, H * 0.4 - 2.0));
+    let outer = max(min(top, box(p, vec2f(W * 0.5, H * 0.7), vec2f(W * 0.5 - 2.0, H * 0.3), 0.0)), p.y - H + 2.0);
+    let r = u.kind.z;
+    let hole = min(oval(p, vec2f(W * 0.5, H * 0.64), vec2f(W * 0.5 * r, H * 0.62 * r)), box(p, vec2f(W * 0.5, H * 0.86), vec2f(W * 0.5 * r, H * 0.22), 0.0));
+    s = put(s, max(outer, -hole), A);
   } else if (k == 13) { // striped band
     var col = A; if (uv.y > 0.667) { col = C; } else if (uv.y > 0.333) { col = B; }
     s = put(s, box(p, vec2f(W, H) * 0.5, vec2f(W * 0.5 - 1.0, H * 0.5 - 1.0), 0.0), col);
@@ -235,6 +245,7 @@ fn word(t: texture_2d<f32>, r: vec4f, p: vec2f) -> f32 {
     if (x < 10.0 && fract((p.y - 20.0) / 130.0) < 0.54) { c = vec3f(1.0, 0.85, 0.18); }
   }
   if (g == 6) { if (((i32(floor(p.x / 90.0)) + i32(floor(p.y / 90.0))) & 1) == 1) { c = mix(c, u.label.rgb, 0.16); } }
+  if (g == 7) { c = mix(c, u.ink.rgb, clamp(5.0 - abs(box(p, vec2f(W, H) * 0.5, vec2f(W, H) * 0.5 - 29.0, 22.0)), 0.0, 1.0)); }
   c *= 1.0 - 0.05 * dots(p, 13.0);
   // the label cards, with a shadow and a printed rule
   var cards = array<vec4f, 1>(u.card0);

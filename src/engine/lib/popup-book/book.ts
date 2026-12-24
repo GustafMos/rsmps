@@ -4,6 +4,8 @@ import { Frame, buildMips, depthBuffer, gridIndex, keptTexture, mipCount, once, 
 import { find, make } from './kept';
 import { COVER_W, V, cameraOf, norm, project, sunMatrix, type V3 } from './camera';
 import { NY, PD, PW, SEG, Y0, boardY, clamp, mech, shape, sheetPhi, smooth, wedgeOf, type Mech, type Wedge } from './mech';
+import { freshState, partStep, type BookState, type PartState, type Touch } from './live';
+import { PART_SPOT, GRAB_SPOT, SCREEN_SPOT, WATCH_SPOT } from './spots';
 import { ART, CAST, DOWN, MAX_VERTS, PAGE, PAPER } from './shaders';
 import { GROUNDS, MASKS, SHAPES, type PartSpec, type SpreadSpec } from './spreads';
 
@@ -30,7 +32,7 @@ export interface Words {
 /* ---------- printed art ---------- */
 
 /** The natural box of each shape, in printed pixels. */
-const BOX: Record<string, [number, number]> = { sunburst: [900, 480], mountains: [900, 340], hills: [900, 260], wave: [900, 150], pagoda: [300, 420], cloud: [420, 220], star: [220, 220], flame: [240, 380], tree: [220, 340], moon: [420, 420], disc: [220, 220], sun: [480, 480], heart: [160, 150], band: [900, 90] };
+const BOX: Record<string, [number, number]> = { sunburst: [900, 480], mountains: [900, 340], hills: [900, 260], wave: [900, 150], arrow: [260, 190], gate: [720, 470], pagoda: [300, 420], cloud: [420, 220], star: [220, 220], flame: [240, 380], tree: [220, 340], moon: [420, 420], disc: [220, 220], sun: [480, 480], heart: [160, 150], band: [900, 90] };
 const PHOTO: Record<string, [number, number]> = { rect: [380, 250], arch: [360, 460], circle: [420, 420], star: [400, 400], scallop: [520, 340] };
 
 export function naturalAspect(part: PartSpec, pic: Pic | null): number {
@@ -44,7 +46,8 @@ function artOf(gpu: NodeGpu, part: PartSpec, aspect: number, height: number, pic
   const W = Math.round(clamp(H * aspect, 32, 1024) / 8) * 8;
   const colors = part.colors.length ? part.colors : ['#ffd92e'];
   const shapeName = (part.shape === 'picture' || part.shape === 'photo') && !pic ? 'disc' : part.shape;
-  const key = `book art ${shapeName} ${part.mask} ${colors.join(' ')} ${W}x${H} ${pic ? pic.key : ''}`;
+  const hole = shapeName === 'gate' ? (part.n.hole ?? 0.65) : null;
+  const key = `book art ${shapeName} ${part.mask} ${colors.join(' ')} ${hole ?? ''} ${W}x${H} ${pic ? pic.key : ''}`;
   return make(gpu, key, () => {
     const t = keptTexture(gpu, W, H, 'rgba8unorm', mipCount(W, H));
     const p = pipe(gpu, { key: 'book art', code: ART, vs: 'vs', fs: 'fs', format: 'rgba8unorm', textures: 1 });
@@ -53,7 +56,7 @@ function artOf(gpu: NodeGpu, part: PartSpec, aspect: number, height: number, pic
     const c = (i: number): number[] => [...rgb(colors[i] ?? colors[colors.length - 1]), 1];
     const border = Math.max(3, Math.round(Math.min(W, H) * 0.024));
     const frame = new Frame(gpu);
-    frame.pass({ texture: t, view: t.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, [{ pipe: p, uniforms: new Float32Array([W, H, border, 0, kind, MASKS.indexOf(part.mask), pic?.aspect ?? 1, pic ? 1 : 0, ...c(0), ...c(1), ...c(2)]), textures: [pic?.tex ?? blank], verts: 3 }]);
+    frame.pass({ texture: t, view: t.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, [{ pipe: p, uniforms: new Float32Array([W, H, border, 0, kind, MASKS.indexOf(part.mask), hole ?? pic?.aspect ?? 1, pic ? 1 : 0, ...c(0), ...c(1), ...c(2)]), textures: [pic?.tex ?? blank], verts: 3 }]);
     frame.submit();
     buildMips(gpu, frame, t);
     frame.submit();
@@ -189,7 +192,13 @@ export interface BookInput {
   spreads: number;
   /** The spreads that can be seen now. */
   open: SpreadScene[];
-  cover: { title: Words | null; colors: [string, string, string]; pic: Pic | null };
+  cover: { title: Words | null; colors: [string, string, string]; line: Words | null; pics: Pic[] };
+  /** The words on the back cover. */
+  back: Words | null;
+  /** 0..1: the book moves over for words that lie on it. */
+  aside: number;
+  /** A live page: what the book remembers, and the time since the last picture. */
+  live: { state: BookState; dt: number } | null;
   table: Rgb;
   pointer: [number, number];
   phase: number;
@@ -222,6 +231,13 @@ export function machinesOf(spec: SpreadSpec, pics: readonly Pic[], portrait: boo
     }
     aspect = w / h;
     const x = n.x ?? 0;
+    if (kind === 'tab') {
+      w = n.w ?? 0.56;
+      h = n.h ?? 0.42;
+      const side = n.side ?? (x < 0 ? -1 : 1);
+      made.push({ mech: mech('tab', { w, h, side, x: n.x ?? (portrait ? 1.66 : 1.78), z: n.z ?? 1.44 }), spec: part, pic: null });
+      continue;
+    }
     const m = mech(kind, { w, h, x, y: n.y ?? (kind === 'floating' ? 1.6 : 0), z: n.z ?? (kind === 'card' ? 0.1 : -0.6), side: x < 0 ? -1 : 1, alpha: ((n.alpha ?? 80) * Math.PI) / 180, d: n.d ?? 1.95, len: n.len ?? 4.9, wide: n.wide ?? 0.5, off: n.off ?? 0.05, lean: n.lean ?? (kind === 'movie' ? 0.13 : 0.06) });
     m.yaw = n.yaw ?? -m.side * 0.22;
     if (kind === 'movie') m.y = n.y ?? 0.3;
@@ -244,23 +260,55 @@ export function machinesOf(spec: SpreadSpec, pics: readonly Pic[], portrait: boo
   return made;
 }
 
-/** Every part of a spread folded into its wedge, with the small idle movements. */
-export function placeParts(parts: readonly Part[], wedge: Wedge, angle: number, lift: number): PlacedPart[] {
+/**
+ * Every part of a spread folded into its wedge, with the small idle movements. `t` are seconds for what moves by itself,
+ * `pull` how far the spread's tab is out, `live` each part's own spring.
+ */
+export function placeParts(parts: readonly Part[], wedge: Wedge, angle: number, lift: number, t = angle * 2.5, pull = 0, live?: (k: number) => PartState): PlacedPart[] {
   return parts.map((part, k) => {
     const m = part.mech;
     const n = part.spec.n;
+    const own = live?.(k);
+    const v = pull;
     m.shear = m.kind === 'card' || m.kind === 'v-fold' ? Math.sin(angle + k * 2.1) * (m.kind === 'card' ? 0.015 : 0.004) : 0;
-    m.roll = (n.spin ? angle * Math.sign(n.spin) : Math.sin(angle + k) * (m.kind === 'floating' ? 0.04 : 0)) + (n.roll ?? 0) + Math.sin(angle * 2 + k) * (n.swing ?? 0);
+    m.roll = (n.spin ? angle * Math.sign(n.spin) : Math.sin(angle + k) * (m.kind === 'floating' ? 0.04 : 0)) + (n.roll ?? 0) + Math.sin(angle * 2 + k) * (n.swing ?? 0) - (own?.turn ?? 0);
     m.bob = Math.sin(angle * 2 + k * 1.7) * (n.bob ?? 0.035);
     m.lift = m.kind === 'movie' ? lift : 0;
-    const layer = 1 + k;
-    return { part, layer, ...shape(m, wedge, layer) };
+    m.hop = own?.hop ?? 0;
+    m.wob = own?.wob ?? 0;
+    m.pull = v;
+    // moving by itself
+    m.dx = m.dy = m.dz = 0;
+    m.scale = 1;
+    if (n.wave) m.roll += Math.sin(t * 4.2) * n.wave;
+    if (n.twinkle) m.scale = 0.75 + Math.sin(t * 2.2 + k * 2) * n.twinkle;
+    if (n.orbit) {
+      m.dx = Math.sin(t * 0.8) * n.orbit;
+      m.roll += Math.cos(t * 0.8) * 0.18;
+    }
+    if (n.rise) {
+      const q = (t * 0.28 + (n.step ?? 0)) % 1;
+      m.dy = q * n.rise;
+      m.dx = -q * (n.drift ?? 0) + Math.sin(q * 7) * 0.1;
+      m.scale = 0.3 + Math.sin(q * Math.PI) * 0.75;
+    }
+    // with the tab
+    const out = Math.max(0, v);
+    m.dx += v * (n.gox ?? 0);
+    m.dy += v * (n.goy ?? 0) + Math.abs(Math.sin(v * 9.4)) * (n.jump ?? 0);
+    m.dz += v * (n.goz ?? 0);
+    m.scale *= 1 + out * (n.grow ?? 0);
+    m.roll += v * (n.turn ?? 0);
+    m.shear += Math.sin(v * 5.5) * (n.tip ?? 0);
+    const layer = m.kind === 'tab' ? 0 : 1 + k;
+    return { part, layer, ...shape(m, wedge, layer, own?.s ?? wedge.a) };
   });
 }
 
 export interface BookResult {
   image: ImageValue;
   spots: { item: number; quad: number[] }[];
+  touches: Touch[];
 }
 
 export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
@@ -271,6 +319,9 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
   const red = rgb('#b32318');
   const cream = solid(gpu, rgb('#fff1d8'));
   const sheets: Sheet[] = [];
+  const state = b.live?.state ?? null;
+  // live, a leaf bends with the way and the speed it goes; else a little, as if it were on its way on
+  const bend = state ? clamp(state.speed * 0.28, -0.6, 0.6) : 0.35;
   const spreadAt = (i: number) => b.open.find((s) => s.i === i);
   const pageTex = (i: number, side: -1 | 1): Tex => {
     const s = spreadAt(i);
@@ -311,10 +362,21 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
     sheets.push(plain({ ...quad(at(CW, 0.015, 1.57), at(CW, 0.015, -1.57), at(CW, -0.015, 1.57), at(CW, -0.015, -1.57)), kind: 2, art: cream, back: red }));
     if (front) {
       sheets.push(plain({ ...rect(0.01, CW - 0.01, 0.0175, 1.56), art: coverOf(gpu, b.cover) }));
+      // two cut-outs stand on the lower half of the cover, lying flat on it
+      b.cover.pics.slice(0, 2).forEach((pic, j) => {
+        const wide = j ? 0.39 * CW : 0.3 * CW;
+        const x0 = (j ? 0.5 : 0.1) * CW;
+        const long = Math.min(1.35, wide / pic.aspect);
+        const at2 = (x: number, z: number): V3 => at(x, 0.0185 + j * 0.0005, z);
+        const art = artOf(gpu, { kind: 'card', shape: 'picture', picture: 1, mask: 'rect', colors: [], n: {}, back: '' }, pic.aspect, 512, pic);
+        sheets.push(plain({ ...quad(at2(x0, 1.34 - long), at2(x0 + long * pic.aspect, 1.34 - long), at2(x0, 1.34), at2(x0 + long * pic.aspect, 1.34)), art, casts: false }));
+      });
       // the underside, the first left page once it is turned
       sheets.push(plain({ ...rect(0, PW, -0.0175, PD / 2, true), art: pageTex(1, -1) }));
     } else {
       sheets.push(plain({ ...rect(0, PW, 0.0175, PD / 2), art: pageTex(n - 1, 1) }));
+      // the back cover, seen once it is shut
+      if (b.back) sheets.push(plain({ ...rect(0.01, CW - 0.01, -0.0175, 1.56, true), art: backOf(gpu, b.cover.colors, b.back) }));
     }
   };
   if (p < 2) board(true);
@@ -325,7 +387,7 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
   for (let k = 0; k < 3; k++) {
     const i = lo - 1 + k;
     if (i < 1 || i > n - 2) continue;
-    const ph = sheetPhi(i, p, n, 0.35);
+    const ph = sheetPhi(i, p, n, bend);
     const lift = i === lo ? 0 : -0.006;
     const g = grid(SEG + 1, 2, (col, row) => {
       const r = (col * PW) / SEG;
@@ -335,18 +397,58 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
     sheets.push(plain({ ...g, art: pageTex(i, 1), a: pageTex(i + 1, -1), backMode: 2 }));
   }
 
+  /* the flutter of a far jump: two blank leaves that stay ahead of the one that turns and behind the next */
+  const flying: { lead: Float64Array | null } = { lead: null };
+  if (state && state.riffle < 1.5) {
+    const fwd = state.dir > 0;
+    const rj = state.leaf;
+    const tr = Math.PI * clamp(p - rj, 0, 1);
+    if (fwd ? tr < Math.PI - 0.09 : tr > 0.09) {
+      const near = sheetPhi(clamp(rj, 0, n - 1), p, n, bend);
+      const far = sheetPhi(clamp(rj - state.dir, 0, n - 1), p, n, bend);
+      let prev = near;
+      for (const k of [1, 0]) {
+        const q = smooth(clamp(state.riffle * 1.15 - k * 0.18, 0, 1));
+        if (q <= 0) continue;
+        const t = Math.PI * (fwd ? q : 1 - q);
+        const curl = -state.dir * Math.sin(t) * 0.22;
+        const f = new Float64Array(SEG + 1);
+        for (let j = 0; j <= SEG; j++) {
+          const own = t + curl * (j / SEG) ** 2;
+          const gap = 0.004 + 0.0015 / Math.max(0.13, (j * PW) / SEG);
+          f[j] = fwd ? Math.min(Math.max(own, prev[j] + gap), far[j] - gap * (k + 1)) : Math.max(Math.min(own, prev[j] - gap), far[j] + gap * (k + 1));
+        }
+        prev = f;
+        flying.lead = f;
+        const g = grid(SEG + 1, 2, (col, row) => {
+          const r = (col * PW) / SEG;
+          return [[col ? r * Math.cos(f[col]) : 0, col ? Y0 + r * Math.sin(f[col]) : Y0, row ? PD / 2 : -PD / 2], col / SEG, row];
+        });
+        const side = state.speed >= 0 ? 1 : -1;
+        const art = solid(gpu, rgb(b.open.find((o) => o.i === clamp(rj + k, 1, n - 1))?.spec.paper ?? '#fff1d8'));
+        sheets.push(plain({ ...g, art, back: rgb('#fff1d8'), backMode: side > 0 ? 1 : 1 }));
+      }
+    }
+  }
+
   /* the paper parts */
+  const touches: Touch[] = [];
+  const things: { item: number; corners: V3[] }[] = [];
   const hits: { item: number; corners: V3[] }[] = [];
   const near = Math.round(p);
   let watched: V3[] | null = null;
   const spinTurns = b.phase * Math.PI * 2;
   for (const s of b.open) {
-    const w = wedgeOf(s.i, p, n, 0.35);
+    let w = wedgeOf(s.i, p, n, bend);
+    if (w && flying.lead && state && s.i === (state.dir > 0 ? state.leaf : state.leaf + 1)) w = pressed(s.i, p, n, bend, flying.lead, state.dir > 0);
     if (!w) continue;
     const c = Math.cos(w.rot);
     const sn = Math.sin(w.rot);
     const world = (x: number, y: number, z: number): V3 => [x * c - y * sn, Y0 + x * sn + y * c, z];
     const parts = machinesOf(s.spec, s.pics, b.portrait);
+    const tab = state?.tabs.get(s.i)?.v ?? 0;
+    const t = state ? state.clock : angle * 2.5;
+    const own = state ? (k: number) => partStep(state, s.i, k, w!.wedge.a, b.live!.dt) : undefined;
     const open = s.i === near ? smooth(b.openAmount) : 0;
     // how high the moving picture must go so nothing stands between it and the reader
     let lift = 0;
@@ -359,7 +461,9 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
       }
       lift = clamp(top + 0.12 - movie.mech.y, 0.1, 3.4) * smooth(open * 1.5) + (s.i === near && b.hover && open === 0 ? 0.08 : 0);
     }
-    for (const q of placeParts(parts, w.wedge, angle, lift)) {
+    let k = -1;
+    for (const q of placeParts(parts, w.wedge, angle, lift, t, tab, own)) {
+      k++;
       const { mech: m, spec, pic } = q.part;
       const cols = q.us.length;
       const g = grid(cols, NY + 1, (i, j) => {
@@ -374,7 +478,7 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
         // a movie with a picture number shows the pictures from that one on
         const list = s.pics.slice(Math.min(Math.max(0, s.pics.length - 1), Math.max(0, (spec.picture || 1) - 1)));
         const count = list.length;
-        const step = spinTurns * Math.max(1, Math.round(b.loopSeconds / 3.4)) / (Math.PI * 2);
+        const step = state ? state.clock / 3.4 : (spinTurns * Math.max(1, Math.round(b.loopSeconds / 3.4))) / (Math.PI * 2);
         const at = Math.floor(step);
         const a = count ? list[at % count] : null;
         const nxt = count ? list[(at + 1) % count] : null;
@@ -384,16 +488,29 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
         };
         const fill = solid(gpu, rgb(s.spec.paper));
         const title = s.titleSmall;
-        sheets.push(plain({ ...g, kind: 1, art: cream, a: a?.tex ?? fill, b: nxt?.tex ?? fill, mix: smooth((step - at - 0.7) / 0.3), fit: [...fit(a), ...fit(nxt)], ink: rgb(s.spec.ink), label: rgb(s.spec.label), words: title?.tex ?? null, wordsW: title ? Math.min(0.8, (title.w / title.h) * 0.08 * (424 / 640)) : 1 }));
+        sheets.push(plain({ ...g, kind: 1, art: cream, a: a?.tex ?? fill, b: nxt?.tex ?? fill, mix: smooth((step - at - 0.7) / 0.3), fit: [...fit(a), ...fit(nxt)].map((v) => v / (1.06 + (step - at) * 0.075)), ink: rgb(s.spec.ink), label: rgb(s.spec.label), words: title?.tex ?? null, wordsW: title ? Math.min(0.8, (title.w / title.h) * 0.08 * (424 / 640)) : 1 }));
         const corners = [corner(0, 0), corner(cols - 1, 0), corner(cols - 1, NY), corner(0, NY)];
         if (s.i === near) {
-          hits.push({ item: s.i - 1, corners });
+          if (state) {
+            things.push({ item: WATCH_SPOT + s.i - 1, corners });
+            // the window of the print, where a video can stand
+            if (open > 0.6) {
+              const inside = (u: number, v: number): V3 => V.mix(V.mix(corners[0], corners[1], u), V.mix(corners[3], corners[2], u), v);
+              things.push({ item: SCREEN_SPOT + s.i - 1, corners: [inside(0.05, 0.07), inside(0.95, 0.07), inside(0.95, 0.835), inside(0.05, 0.835)] });
+            }
+          } else hits.push({ item: s.i - 1, corners });
           watched = corners;
         }
       } else {
         const height = (m.kind === 'arch' ? 1 : m.h) * (m.kind === 'arch' ? 96 : 240);
         const art = m.kind === 'arch' ? artOf(gpu, spec, 10, height, null) : artOf(gpu, spec, m.w / m.h, height, pic);
         sheets.push(plain({ ...g, art, back: rgb(spec.back || (spec.shape === 'picture' ? s.spec.label : '#e9dcc4')), backMode: 1 }));
+      }
+      if (state && s.i === near && m.kind !== 'movie' && m.kind !== 'arch' && m.kind !== 'v-fold') {
+        const corners = [corner(0, 0), corner(cols - 1, 0), corner(cols - 1, NY), corner(0, NY)];
+        const kind = m.kind === 'tab' ? 'tab' : spec.n.wheel ? 'wheel' : 'part';
+        touches.push({ kind, i: s.i, k, quad: [] });
+        things.push({ item: (kind === 'part' ? PART_SPOT : GRAB_SPOT) + touches.length - 1, corners });
       }
     }
     if (s.i === near) {
@@ -402,10 +519,10 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
       hits.unshift({ item: s.i - 1, corners: page(-PW + 0.15, -0.15) }, { item: s.i - 1, corners: page(0.15, PW - 0.15) });
     }
   }
-  if (p < 0.5) hits.push({ item: 0, corners: [[0, Y0 + 0.02, -1.57], [COVER_W + 0.08, Y0 + 0.02, -1.57], [COVER_W + 0.08, Y0 + 0.02, 1.57], [0, Y0 + 0.02, 1.57]] });
+  if (p < 0.5 && !state) hits.push({ item: 0, corners: [[0, Y0 + 0.02, -1.57], [COVER_W + 0.08, Y0 + 0.02, -1.57], [COVER_W + 0.08, Y0 + 0.02, 1.57], [0, Y0 + 0.02, 1.57]] });
 
   /* draw */
-  const { eye, vp } = cameraOf({ width: b.width, height: b.height, portrait: b.portrait, p, last: n, pointer: b.pointer, sway: Math.cos(angle), open: b.openAmount, card: watched ? { corners: watched } : null });
+  const { eye, vp } = cameraOf({ aside: b.aside, loop: state ? state.clock * 0.23 : null, width: b.width, height: b.height, portrait: b.portrait, p, last: n, pointer: b.pointer, sway: Math.cos(angle), open: b.openAmount, card: watched ? { corners: watched } : null });
   const ss = Math.min(1.25, 2400 / Math.max(b.width, b.height));
   const W = Math.round(b.width * Math.max(1, ss));
   const H = Math.round(b.height * Math.max(1, ss));
@@ -439,28 +556,45 @@ export function drawBook(gpu: NodeGpu, b: BookInput): BookResult {
   frame.submit();
   for (const t of [big, shade, d1, d2]) gpu.releaseScratchTexture(t);
 
-  const spots = hits.map((h) => ({ item: h.item, quad: h.corners.flatMap((c) => project(vp, c)) }));
-  return { image, spots };
+  const spots = [...hits, ...things].map((h) => ({ item: h.item, quad: h.corners.flatMap((c) => project(vp, c)) }));
+  // (the camera is only known now: what was kept to be touched is put into the picture)
+  for (const t2 of touches) t2.quad = spots.find((q) => q.item === (t2.kind === 'part' ? PART_SPOT : GRAB_SPOT) + touches.indexOf(t2))!.quad;
+  return { image, spots, touches };
 }
 
-/** The cover: red cloth, a sunburst, the picture and the name. */
-function coverOf(gpu: NodeGpu, c: BookInput['cover']): Tex {
-  const key = `book cover ${c.colors.join(' ')} ${c.pic?.key ?? ''} ${c.title ? `${c.title.w}x${c.title.h}` : ''}`;
+/** A spread whose one page is the leaf that is passing over it: the scene is pressed flat under it. */
+function pressed(i: number, p: number, n: number, bend: number, lead: Float64Array, fwd: boolean): ReturnType<typeof wedgeOf> {
+  const up = fwd ? sheetPhi(i - 1, p, n, bend) : lead;
+  const lo = fwd ? lead : sheetPhi(i, p, n, bend);
+  const mid = SEG >> 1;
+  const a = clamp(up[mid] - lo[mid], 0, Math.PI);
+  if (a <= 0.06) return null;
+  const rot = (up[mid] + lo[mid]) / 2 - Math.PI / 2;
+  return { wedge: { up: up.map((v) => v - rot), lo: lo.map((v) => v - rot), a, q: 1 - smooth((a - 0.5) / 1.6) }, rot };
+}
+
+/** A cover board's print: a colour, maybe a rule round it, a name and a line under it. */
+function board_(gpu: NodeGpu, key: string, colors: [string, string, string], ground: number, word: [Words | null, number[]], line: [Words | null, number[]]): Tex {
   return make(gpu, key, () => {
     const t = keptTexture(gpu, PAGE_W, PAGE_H, 'rgba8unorm', mipCount(PAGE_W, PAGE_H));
     const p = pipe(gpu, { key: 'book page', code: PAGE, vs: 'vs', fs: 'fs', format: 'rgba8unorm', textures: 3 });
     const blank = once(gpu, 'book blank', () => keptTexture(gpu, 1, 1));
     const none = [0, 0, 0, 0];
-    const card = [56, 90, PAGE_W - 112, 260];
-    const k = c.title ? Math.min(1, (card[2] - 40) / c.title.w, (card[3] - 40) / c.title.h) : 0;
-    const word = c.title ? [card[0] + (card[2] - c.title.w * k) / 2, card[1] + (card[3] - c.title.h * k) / 2, c.title.w * k, c.title.h * k] : none;
-    const u = new Float32Array([...rgb(c.colors[0]), 1, ...rgb(c.colors[1]), 1, ...rgb(c.colors[2]), 1, 4, -1, PAGE_W, PAGE_H, ...(c.title ? card : none), ...none, ...word, ...none, ...none]);
+    const fit = ([w, r]: [Words | null, number[]]) => {
+      if (!w) return none;
+      const k = Math.min(1.6, r[2] / w.w, r[3] / w.h);
+      return [r[0] + (r[2] - w.w * k) / 2, r[1] + (r[3] - w.h * k) / 2, w.w * k, w.h * k];
+    };
+    // (the page shader prints its first word in ink and its second in the label colour)
+    const u = new Float32Array([...rgb(colors[0]), 1, 1, 1, 1, 1, ...rgb(colors[1]), 1, ground, 1, PAGE_W, PAGE_H, ...none, ...none, ...fit(word), ...fit(line), ...none]);
     const frame = new Frame(gpu);
-    const draws: Draw[] = [{ pipe: p, uniforms: u, textures: [c.title?.tex ?? blank, blank, blank], verts: 3 }];
-    frame.pass({ texture: t, view: t.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, draws);
+    frame.pass({ texture: t, view: t.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, [{ pipe: p, uniforms: u, textures: [word[0]?.tex ?? blank, line[0]?.tex ?? blank, blank], verts: 3 }]);
     frame.submit();
     buildMips(gpu, frame, t);
     frame.submit();
     return t;
   });
 }
+const size = (w: Words | null) => (w ? `${w.w}x${w.h}` : '');
+const coverOf = (gpu: NodeGpu, c: BookInput['cover']): Tex => board_(gpu, `book cover ${c.colors.join(' ')} ${size(c.title)} ${size(c.line)}`, c.colors, 7, [c.title, [70, 70, PAGE_W - 140, 400]], [c.line, [90, 490, PAGE_W - 180, 130]]);
+const backOf = (gpu: NodeGpu, colors: [string, string, string], words: Words): Tex => board_(gpu, `book back ${colors.join(' ')} ${size(words)}`, colors, 0, [null, []], [words, [60, 340, PAGE_W - 120, 280]]);

@@ -51,6 +51,10 @@ export interface CameraInput {
   sway: number;
   open: number;
   card: Card | null;
+  /** 0..1: the book moves over (wide) or up (tall) for words that lie on it. */
+  aside?: number;
+  /** Live: the angle of the slow drift, in place of the loop's. */
+  loop?: number | null;
 }
 
 export function cameraOf(c: CameraInput): { eye: V3; vp: Float32Array } {
@@ -64,7 +68,7 @@ export function cameraOf(c: CameraInput): { eye: V3; vp: Float32Array } {
   const eyeA: V3 = [cx, Y0 + dist, 0.001];
   const atA: V3 = [cx, Y0, 0];
   const el = ((c.portrait ? 39 : 30) * Math.PI) / 180 + c.pointer[1] * 0.06;
-  const az = c.pointer[0] * 0.11 + c.sway * 0.018;
+  const az = c.pointer[0] * 0.11 + (c.loop == null ? c.sway : Math.sin(c.loop)) * 0.018;
   const d = c.portrait ? 2.13 / (tn * asp) : Math.max(8.35, 3.0 / (tn * asp));
   const ty = c.portrait ? 1.74 : 0.98;
   const atB: V3 = [0, ty, c.portrait ? 0.1 : 0.15];
@@ -73,8 +77,10 @@ export function cameraOf(c: CameraInput): { eye: V3; vp: Float32Array } {
   let eye = mix3(eyeA, eyeB, b);
   let at = mix3(atA, atB, b);
   let up = norm([0, b, -(1 - b)]);
-  let zoom = 1;
-  let oy = c.portrait ? -0.058 * b : -0.012 * b;
+  const side = smooth(c.aside ?? 0);
+  let zoom = 1 - (c.portrait ? 0.25 : 0.12) * side;
+  let oy = c.portrait ? -0.058 * b + 0.29 * side : -0.012 * b;
+  let ox = c.portrait ? 0 : 0.2 * side;
   const s = c.card ? smooth(c.open) : 0;
   if (c.card && s > 0) {
     // lean in until the card is seen head on
@@ -93,10 +99,11 @@ export function cameraOf(c: CameraInput): { eye: V3; vp: Float32Array } {
     eye = mix3(eye, add(mul(wn, far), aim), s);
     at = mix3(at, aim, s);
     up = norm(mix3(up, wy, s));
-    zoom = 1;
+    zoom += (1 - zoom) * clamp(s, 0, 1);
     oy *= 1 - clamp(s, 0, 1);
+    ox *= 1 - clamp(s, 0, 1);
   }
-  const proj = perspective(fov, asp, 0.5, 60, zoom, 0, oy);
+  const proj = perspective(fov, asp, 0.5, 60, zoom, ox, oy);
   return { eye, vp: multiply(proj, lookAt(eye, at, up)) };
 }
 /** A world point as 0..1 of the picture, top left origin. */
