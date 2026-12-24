@@ -150,20 +150,16 @@ export function replaceWithMedia(graph: GraphDoc, id: string, port: string, asse
   return { ...graph, nodes, edges };
 }
 
-/** Numbers to seven places: curves are long lists of them. */
-const rounded = (v: unknown): unknown =>
-  typeof v === 'number' ? Math.round(v * 1e7) / 1e7 : Array.isArray(v) ? v.map(rounded) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rounded(x)])) : v;
-
 /** The graph without file paths, editor positions and anything else the page does not read. */
 export function packedGraph(graph: GraphDoc, registry: Registry, ids: ReadonlyMap<string, string>): GraphDoc {
   const rename = (n: NodeInstance): NodeInstance => {
     const params = { ...n.params };
     for (const [key, p] of Object.entries(registry.get(n.type)?.params ?? {})) {
-      const def = p as { type: string; default?: unknown };
+      const def = p as { type: string; default?: unknown; absent?: unknown };
       if (def.type === 'assets' && Array.isArray(params[key])) params[key] = (params[key] as string[]).map((f) => ids.get(f) ?? 'missing');
-      // what is set as it would be anyway is not written
-      if (n.type !== GROUP_TYPE && key in params && stableStringify(params[key]) === stableStringify(def.default)) delete params[key];
-      else if (key in params) params[key] = rounded(params[key]);
+      // What is set as it would be anyway is not written. Numbers stay exact: a curve with steps read right on a step must not
+      // slip to the one before. A setting whose absence means something else (`absent`) is always written.
+      if (n.type !== GROUP_TYPE && def.absent === undefined && key in params && stableStringify(params[key]) === stableStringify(def.default)) delete params[key];
     }
     if (n.type === GROUP_TYPE) params.group = { ...(params.group as object), nodes: groupData(n).nodes.map(rename) };
     return { id: n.id, type: n.type, x: 0, y: 0, params, ...(n.bypass ? { bypass: true } : {}), ...(n.label ? { label: n.label } : {}) };

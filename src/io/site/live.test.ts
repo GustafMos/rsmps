@@ -211,6 +211,14 @@ describe('what goes into the export', () => {
     expect(swapped.nodes.find((n) => n.id === noise)).toMatchObject({ type: 'media-pick', params: { assets: ['asset-1'] } });
     expect(packedGraph(swapped, registry, new Map([['asset-1', 'm1']])).nodes.find((n) => n.id === noise)!.params.assets).toEqual(['m1']);
   });
+
+  it('writes numbers exactly: a stepped curve read on a step stays on that step', () => {
+    const t = 2 / 22;
+    const curve = { keys: [{ t: 0, v: 0, interp: 'hold' }, { t, v: 1, interp: 'hold' }] };
+    const graph = { schema: 'rsmps/graph', version: 2, name: 'x', project: {}, nodes: [{ id: 'c', type: 'curve-remap', x: 0, y: 0, params: { curve } }], edges: [], frames: [] } as unknown as GraphDoc;
+    const out = packedGraph(graph, registry, new Map()).nodes[0].params.curve as typeof curve;
+    expect(out.keys[1].t).toBe(t);
+  });
 });
 
 describe('the Page node in the editor', () => {
