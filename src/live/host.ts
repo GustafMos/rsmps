@@ -152,6 +152,14 @@ export class LiveHost implements Host {
     return m ? { id, name: m.name, kind: m.kind, width: m.width, height: m.height, duration: m.duration ?? 0, fps: m.fps ?? (m.kind === 'video' ? 30 : 0), hasAudio: false } : null;
   }
 
+  /** Fetch what the first picture needs side by side: asked one after another they would each wait for the line. */
+  prefetch(ids: string[]): void {
+    for (const id of ids) {
+      const m = this.entries.get(id);
+      if (m?.kind === 'image') void this.fetchBlob(m.medium ?? m.large).catch(() => undefined);
+    }
+  }
+
   /** Counts the times a picture that was already drawn got better; part of the engine's cache key of the node that shows it. */
   assetVersion(id: string): number {
     return this.versions.get(id) ?? 0;

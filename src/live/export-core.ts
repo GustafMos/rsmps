@@ -3,6 +3,7 @@
  * scripts/live-export. Traces the shaders the picture uses, bakes the branches that cannot run on a page, packs the media and
  * writes the HTML, CSS and shaders. What differs between the two (files, codecs, the program files) comes in as `ExportEnv`.
  */
+import { forgetKept } from '../engine/lib/fall/gpu';
 import { restingInput } from './host';
 import './gpu-constants';
 import { setLivePage } from '../engine/lib/device-class';
@@ -249,6 +250,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     for (let round = 0; round < 16 && (await env.textPending?.()); round++) {
       engine.clear();
+      forgetKept(env.device);
       res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     }
     await gpu.checkErrors();
@@ -261,6 +263,10 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   };
   setLivePage(env.device, true); // drawn as the page will draw it
   const still = 'poster-desk.webp';
+  const asked = new Set<string>();
+  const { assetFrame, assetFrameNow } = host;
+  host.assetFrame = (id, ...rest) => (asked.add(id), assetFrame.call(host, id, ...rest));
+  if (assetFrameNow) host.assetFrameNow = (id, ...rest) => (asked.add(id), assetFrameNow.call(host, id, ...rest));
   const tall = 'poster-phone.webp';
   try {
     const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
@@ -272,7 +278,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     engine.clear();
   } finally {
     setLivePage(env.device, false);
+    Object.assign(host, { assetFrame, assetFrameNow });
   }
+  const firstAsked = [...asked];
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
@@ -467,6 +475,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     ...(output.port ? { port: output.port } : {}),
     sections,
     media: media.map(packMedia) as MediaEntry[],
+    ...(firstAsked.length ? { first: firstAsked.flatMap((a) => ids.get(a) ?? []) } : {}),
     ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
     shaders: 'shaders.json',
@@ -476,6 +485,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   if (site && page) {
     files['style.css'] = liveCss(page, fonts, site);
     files['index.html'] = liveDocument({
+      free: moves === 'roam',
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
       words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
       still,

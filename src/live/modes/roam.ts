@@ -78,6 +78,7 @@ export function roamMode(host: ModeHost): Mode {
 
   return {
     drags: true,
+    start: -1,
     free: true,
     noMenu: true,
     ownsFinger: true,

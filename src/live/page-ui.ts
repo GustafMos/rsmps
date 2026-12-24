@@ -1294,7 +1294,7 @@ export function startPageUi(doc: Document = document): void {
       run?.pause(on);
     },
   });
-  ui.frame(0);
+  ui.frame(root.hasAttribute('data-free') ? NaN : 0);
   const started = view.performance.now();
   const tick = () => {
     if (!run) {

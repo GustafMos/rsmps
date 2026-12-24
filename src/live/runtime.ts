@@ -29,6 +29,8 @@ export interface LiveData {
   port?: string;
   sections: number;
   media: MediaEntry[];
+  /** The pictures the first frame is made of, in the order it asks for them. */
+  first?: string[];
   /** One file with the tiny pictures that are not inside the page, by id; fetched after the first picture. */
   smalls?: string;
   /** Longest side of the picture in texels, on a computer and on a phone (a phone is sized by its points first). */
@@ -83,11 +85,12 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const device = createLiveDevice(gl, { program: (key) => book[key] });
   setLivePage(device, true);
   device.warm(Object.values(book));
-  await device.compiled();
   const gpu = new Gpu(device);
   gpu.limits.idleBytes = (phone ? 96 : 192) * 1024 * 1024;
   gpu.limits.scratchBytes = (phone ? 96 : 128) * 1024 * 1024;
   const host = new LiveHost(gpu, data.media);
+  if (data.first) host.prefetch(data.first);
+  await device.compiled();
   host.budget = (phone ? 192 : 384) * 1024 * 1024;
   const lists = mediaLists(data.graph);
   // on a metered or slow line nothing beyond the next section is fetched

@@ -593,6 +593,8 @@ export const liveCss = (page: SitePage, fonts: readonly FontFile[], site?: Site)
 export const LIVE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' data: blob:; font-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'";
 
 export interface LiveDocument {
+  /** The page starts with nothing open: no words until something is. */
+  free?: boolean;
   site: Site;
   words: LiveWords;
   /** The first picture, a data URL (shown until the live one runs, and when it cannot). */
@@ -641,7 +643,7 @@ ${preload}
 </head>
 <body>
 <div id="live">${stillHtml(d.still, d.tall)}<canvas aria-hidden="true"></canvas></div>
-<div class="${liveClasses(page)}" id="page">
+<div class="${liveClasses(page)}" id="page"${d.free ? ' data-free' : ''}>
 ${liveBody(d.site, d.words)}
 </div>
 <script type="application/json" id="live-data">${json}</script>

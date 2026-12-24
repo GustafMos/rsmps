@@ -44,6 +44,13 @@ interface DeviceCache {
 
 const caches = new WeakMap<GPUDevice, DeviceCache>();
 
+/** Everything kept for this device is made again: the export found words that were not drawn yet when it was made. */
+export function forgetKept(device: GPUDevice): void {
+  const c = caches.get(device);
+  c?.once.clear();
+  c?.kept.clear();
+}
+
 function cacheOf(device: GPUDevice): DeviceCache {
   let c = caches.get(device);
   if (!c) {

@@ -230,7 +230,7 @@ const FACES = `.pl.pl-btn-faces.pl-light { --pl-fog: 217 213 205; }
 .pl.pl-btn-faces.pl-btn-faces .pl-nav a { font-size: 31px; min-width: 48px; padding: 0 12px; }
 .pl.pl-btn-faces.pl-btn-faces ${BIG} { font-size: calc(54px * var(--pl-size)); min-height: 56px; }
 .pl.pl-btn-faces .pl-nav::before { display: none; }
-@container (max-width: 700px) { .pl.pl-btn-faces.pl-btn-faces .pl-nav a { font-size: 22px; padding: 0 7px; } .pl.pl-btn-faces.pl-btn-faces ${BIG} { font-size: calc(42px * var(--pl-size)); } }
+@container (max-width: 700px) { .pl.ui.pl-btn-faces.pl-btn-faces.pl-btn-faces .pl-nav { left: auto; right: 0; top: env(safe-area-inset-top); width: auto; max-width: none; justify-content: flex-end; } .pl.pl-btn-faces.pl-btn-faces .pl-nav a { font-size: 22px; padding: 0 7px; } .pl.pl-btn-faces.pl-btn-faces ${BIG} { font-size: calc(42px * var(--pl-size)); } }
 .pl.pl-btn-faces.pl-btn-faces .pl-page h2 { font-family: PageName, var(--pl-font); font-style: normal; font-weight: 800; }
 .pl.ui.pl-btn-faces.pl-btn-faces.pl-open .pl-close { top: calc(env(safe-area-inset-top) + 10px); left: max(10px, 2.6cqi); right: auto; font-size: 32px; font-style: italic; }
 .pl.ui.pl-btn-faces.pl-ix-rows .pl-index { display: flex; flex-direction: column; }
