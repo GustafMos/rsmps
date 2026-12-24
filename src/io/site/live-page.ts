@@ -205,7 +205,10 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl.ui { position: fixed; inset: 0; min-height: 0; overflow: hidden; container-type: size; }
 .pl.ui > * { position: absolute; }
 .pl.ui .pl-me, .pl.ui .pl-cap { z-index: 2; isolation: isolate; }
-.pl-me::before, .pl-cap::before { content: ''; position: absolute; inset: -30% -16%; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.82) 25%, rgb(var(--pl-halo) / 0.55) 58%, rgb(var(--pl-halo) / 0)); }
+.pl.ui .pl-nav::before { content: ''; position: absolute; inset: -18px -40px; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.75) 30%, rgb(var(--pl-halo) / 0.45) 65%, rgb(var(--pl-halo) / 0)); }
+.pl.ui .pl-nav { isolation: isolate; }
+.pl.ui.pl-open .pl-nav::before { display: none; }
+.pl-me::before, .pl-cap::before { content: ''; position: absolute; inset: -30% -16%; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.9) 35%, rgb(var(--pl-halo) / 0.65) 65%, rgb(var(--pl-halo) / 0)); }
 .pl.ui .pl-me:not(:is(.pl-small *)) { left: max(18px, 4cqi); right: 18px; bottom: calc(env(safe-area-inset-bottom) + 5cqh); width: fit-content; max-width: min(92cqi, 900px); }
 .pl.ui.pl-small .pl-me { left: max(16px, 2cqi); right: auto; bottom: auto; top: calc(env(safe-area-inset-top) + 10px); max-width: 55cqi; }
 .pl.ui.pl-small .pl-me h1 { font-size: calc(22px * var(--pl-size)); line-height: 44px; }
@@ -244,8 +247,11 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl.ui .pl-close { z-index: 6; top: calc(env(safe-area-inset-top) + 10px); right: max(14px, 1.6cqi); }
 
 @container (max-width: 700px) {
-  .pl-nav { gap: 2px 16px; }
-  .pl-nav a, .pl-close { font-size: 21px; }
+  .pl-nav { gap: 0 14px; }
+  .pl-nav a, .pl-close { font-size: 19px; }
+  .pl.ui.pl-open .pl-index { padding-top: 112px; }
+  .pl.ui.pl-open-index .pl-sheet::before, .pl.ui.pl-open .pl-sheet::before { height: 104px; margin-bottom: -104px; }
+  .pl.ui.pl-open-work .pl-sheet::before { height: 70px; margin-bottom: -70px; }
   .pl.ui.pl-small .pl-me { max-width: calc(100cqi - 32px); }
   .pl.ui.pl-small .pl-me h1 { font-size: 17px; line-height: 30px; }
   .pl.ui.pl-small .pl-nav { top: calc(env(safe-area-inset-top) + 40px); right: auto; left: 16px; max-width: calc(100cqi - 32px); justify-content: flex-start; }
