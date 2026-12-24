@@ -32,7 +32,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.
 - **Open: stay put** _(advanced)_: A project opening beside the picture leaves the page where it is, instead of going to its section. A switch, off to start with.
 - **Loop round**: After the last section comes the first, so the page never ends. A switch, on to start with.
-- **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number and Hover. A switch, off to start with.
+- **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag. A switch, off to start with.
 
 ## Wires in
 
@@ -52,6 +52,7 @@ Nothing goes in: this node makes its result by itself.
 - [Open project](../wires/number.md): A single number.
 - [Hover](../wires/number.md): A single number.
 - [Picture number](../wires/number.md): A single number.
+- [Drag](../wires/number.md): A single number.
 
 ## Connect next
 

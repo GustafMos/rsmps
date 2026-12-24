@@ -34,7 +34,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Audio Output](nodes/audio-out.md): The speakers and the exported sound track. Everything wired here is mixed together.
 - [Output](nodes/image-out.md): Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture…
 
-## Generate (81)
+## Generate (82)
 
 - [3D Animal](nodes/animal-3d.md): Shows a 3D cat or dog that walks on the spot, or copies the moves of a real animal in a video, your camera or…
 - [3D Array](nodes/array-3d.md): Makes many copies of a 3D model (or of a flat picture) and places them in a grid, tunnel, ring or spiral.
