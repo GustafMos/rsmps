@@ -333,7 +333,9 @@ export function fallScene(o: FallInput): Fall {
   ];
   let eye: V3 = [manX * 0.16, home[1], home[2]];
   const centreY = 0.46;
-  let shift: [number, number] = [0, -(0.5 - centreY) * 2];
+  // (with the opening scene the middle of the fall stands a little above the middle of the picture, else a little below)
+  const lift = (opening ? 1 : -1) * (0.5 - centreY) * 2;
+  let shift: [number, number] = [0, lift];
 
   /* the pictures of the stretches in reach */
   const screens: Screen[] = [];
@@ -418,7 +420,7 @@ export function fallScene(o: FallInput): Fall {
   const homeR = norm(cross(homeF, [0, 1, 0]));
   const homeU = cross(homeR, homeF);
   // straight down, far away: where everything comes from
-  const down = project(makeCamera(home, homeR, homeU, homeF, fov, aspect, [0, -(0.5 - centreY) * 2]), [home[0], home[1] - 1000, home[2]]);
+  const down = project(makeCamera(home, homeR, homeU, homeF, fov, aspect, [0, lift]), [home[0], home[1] - 1000, home[2]]);
   const vanish: [number, number] = down ? [down[0], 1 - down[1]] : [0.5, 0.1];
   const figureAt = (x: number, turn: number, lift: number, deep: number, alpha: number, tint: Figure['tint']): Figure => {
     // at the top he is huge, low and right of the middle, under the title
