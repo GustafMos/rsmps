@@ -16,6 +16,7 @@ import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, type FontFile } from
 import { escapeHtml, type PageMedia } from '../io/site/html';
 import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
+import { START_POSITION } from './input';
 import { traceShaders, type TraceProblem } from './trace';
 import type { ShaderBook } from './shader-book';
 import type { Translator } from './translate';
@@ -24,6 +25,7 @@ import type { Translator } from './translate';
 const PAGE_READERS = new Set(['page-input', 'pointer-trail']);
 const SMALL_BUDGET = 60_000;
 const LARGE_SIDE = 2048;
+const MEDIUM_SIDE = 480;
 const STILL_SIDE = 1280;
 const MEDIA_PICKERS = new Set(['media-pick', 'media-in']);
 
@@ -211,7 +213,11 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   // the still shown first: the top of the page
   say('Drawing the first picture…', 0.45);
   const { width, height } = graph.project;
-  host.signal = (node, name) => (node === 'page.input' && name === 'present' ? 1 : node === 'page.input' && name === 'aspect' ? width / height : 0);
+  // where the live page starts (input.ts), so the still is its first frame
+  const autoFall = opts.autoFall ?? Number(graph.nodes.find((n) => n.type === 'page-input')?.params.autoFall ?? registry.get('page-input')?.params.autoFall?.default ?? 0);
+  const start = autoFall > 0 ? START_POSITION : 0;
+  const first: Record<string, number> = { present: 1, aspect: width / height, position: start, scroll: start / sections };
+  host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
@@ -225,11 +231,26 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   };
   const still = dataUrl(await draw(graph, output.node, output.port, 0.72));
 
-  // media: short names; a tiny version inline for the first ones
+  // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
   const media: MediaEntry[] = [];
   const ids = new Map<string, string>();
   const large = new Map<string, string>();
+  // of every Media Switcher list only the first two; pictures in no list go inline while there is room
+  const listed = new Set<string>();
+  const atOnce = new Set<string>();
+  const lists = (nodes: GraphDoc['nodes']) => {
+    for (const n of nodes) {
+      if (n.type === GROUP_TYPE) lists(groupData(n).nodes);
+      else if (n.type === 'media-pick' && Array.isArray(n.params.assets)) {
+        (n.params.assets as string[]).forEach((a, i) => {
+          listed.add(a);
+          if (i < 2) atOnce.add(a);
+        });
+      }
+    }
+  };
+  lists(graph.nodes);
   let inlined = 0;
   for (const [i, asset] of [...assetIdsOf(graph, registry)].entries()) {
     check();
@@ -247,12 +268,18 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       files[entry.large] = pic.data;
       const tiny = await env.picture(asset, 96, 0.55);
       const url = dataUrl(tiny.data);
-      if (inlined + url.length < SMALL_BUDGET) {
+      if (atOnce.has(asset)) entry.small = url;
+      else if (!listed.has(asset) && inlined + url.length < SMALL_BUDGET) {
         inlined += url.length;
         entry.small = url;
       } else {
         entry.small = `media/${id}-small.webp`;
         files[entry.small] = tiny.data;
+      }
+      // the middle one: what a page shows while the full file is on its way, and good enough for a depth map
+      if (Math.max(entry.width, entry.height) > MEDIUM_SIDE) {
+        entry.medium = `media/${id}-medium.webp`;
+        files[entry.medium] = (await env.picture(asset, MEDIUM_SIDE, 0.72)).data;
       }
       large.set(asset, entry.large);
     } else {

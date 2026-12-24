@@ -19,6 +19,9 @@ export interface InputOptions {
   still: boolean;
 }
 
+/** Where a falling page starts: a little inside the first section, where its picture is already gathering. */
+export const START_POSITION = 0.09;
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const IGNORE = 'input, textarea, select, button, a, video, iframe';
 const CONTROLS = (t: EventTarget | null) => typeof HTMLElement !== 'undefined' && t instanceof HTMLElement && !!t.closest(IGNORE);
@@ -54,14 +57,14 @@ export class Visitor {
   private press = 0;
   private down: Press | null = null;
   private frozen = false;
+  private stopped = false;
   private off: (() => void)[] = [];
 
   constructor(
     private opts: InputOptions,
     private view: Window = window,
   ) {
-    // a falling page starts a little inside the first section, where its picture is already gathering
-    this.s = opts.still ? opts.restAt : opts.autoFall > 0 ? 0.09 : 0;
+    this.s = opts.still ? opts.restAt : opts.autoFall > 0 ? START_POSITION : 0;
     const on = (type: string, fn: (e: any) => void, passive = true) => {
       view.addEventListener(type, fn as EventListener, { passive });
       this.off.push(() => view.removeEventListener(type, fn as EventListener));
@@ -69,6 +72,8 @@ export class Visitor {
     on(
       'wheel',
       (e: WheelEvent) => {
+        // paused: the wheel is left to whatever is on top
+        if (this.stopped) return;
         e.preventDefault();
         const d = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? view.innerHeight : 1), -240, 240);
         this.s = this.bound(this.s + d * 0.00025);
@@ -79,7 +84,7 @@ export class Visitor {
     on(
       'keydown',
       (e: KeyboardEvent) => {
-        if (CONTROLS(e.target)) return;
+        if (this.stopped || CONTROLS(e.target)) return;
         const dir = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
         if (e.key === 'Home') this.glide(this.opts.restAt);
         else if (e.key === 'End') this.glide(this.opts.sections - 1 + this.opts.restAt);
@@ -90,6 +95,7 @@ export class Visitor {
       false,
     );
     on('pointerdown', (e: PointerEvent) => {
+      if (this.stopped) return;
       this.point(e.clientX, e.clientY);
       this.lastX = this.tx;
       this.lastY = this.ty;
@@ -97,6 +103,7 @@ export class Visitor {
       this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY };
     });
     on('pointermove', (e: PointerEvent) => {
+      if (this.stopped) return;
       this.point(e.clientX, e.clientY);
       const p = this.down;
       if (!p) return;
@@ -118,7 +125,7 @@ export class Visitor {
     on('pointercancel', drop);
     on('blur', drop);
     on('deviceorientation', (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
+      if (this.stopped || e.gamma == null || e.beta == null) return;
       this.tx = clamp(e.gamma / 24, -1, 1);
       this.ty = clamp((45 - e.beta) / 30, -1, 1);
     });
@@ -181,6 +188,25 @@ export class Visitor {
     this.frozen = true;
   }
 
+  get paused(): boolean {
+    return this.stopped;
+  }
+
+  /**
+   * Stand where it is (a page is open over the picture): no fall, inputs ignored, the pointer calm. Nothing is saved up, so
+   * letting go does not jump.
+   */
+  pause(on: boolean): void {
+    if (on === this.stopped) return;
+    this.stopped = on;
+    if (!on) return;
+    this.tx = this.px;
+    this.ty = this.py;
+    this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.vel = 0;
+    this.target = null;
+    this.down = null;
+  }
+
   /** Advance by `dt` seconds and write the numbers into `out`. True when anything moved noticeably. */
   step(dt: number, out: PageInput): boolean {
     const { still, sections, restAt, loop } = this.opts;
@@ -188,7 +214,7 @@ export class Visitor {
     let ph = wrap(this.s, 1);
     if (this.frozen) {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
-    } else {
+    } else if (!this.stopped) {
       if (this.target !== null) {
         this.s += (this.target - this.s) * (still ? 1 : 1 - Math.exp(-2.6 * dt));
         if (Math.abs(this.target - this.s) < 0.004) this.target = null;

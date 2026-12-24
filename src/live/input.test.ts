@@ -79,4 +79,24 @@ describe('the live visitor', () => {
     const o = a.run(2);
     expect([o.position, o.pointerX, o.pointerY, o.speed, o.rest]).toEqual([2.22, 0, 0, 0, 0]);
   });
+
+  it('stands while a page is open, saves nothing up and lets go without a jump', () => {
+    const a = make();
+    a.fire('pointermove', { clientX: 900, clientY: 100 });
+    a.run(1);
+    a.v.pause(true);
+    const at = { ...a.run(0.1) };
+    a.fire('wheel', { deltaY: 200 });
+    a.fire('keydown', { key: 'ArrowDown' });
+    a.fire('keydown', { key: 'End' });
+    a.fire('pointerdown', { clientX: 100, clientY: 700 });
+    a.fire('pointermove', { clientX: 100, clientY: 100 });
+    const o = a.run(5);
+    expect([o.position, o.pointerX, o.pointerY, o.speed, o.press]).toEqual([at.position, at.pointerX, at.pointerY, 0, 0]);
+    a.v.pause(false);
+    const next = a.run(1 / 60);
+    expect(next.position - at.position).toBeLessThan(0.005);
+    expect(next.pointerX).toBeCloseTo(at.pointerX, 6);
+    expect(a.run(2).position).toBeGreaterThan(at.position + 0.05);
+  });
 });

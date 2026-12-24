@@ -1,28 +1,32 @@
 /**
  * The words of a live page at work, over the picture that src/live/runtime.ts draws. It reads the picture only through
- * `LiveRun` (visitor.goTo, state.position, state.frames) and works on the HTML that io/site/live-page.ts wrote; the viewer's
+ * `LiveRun` (pause, sections, state.position) and works on the HTML that io/site/live-page.ts wrote; the viewer's
  * preview runs the very same code over the same HTML.
  */
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
   routing: boolean;
-  /** Keep the picture where it is (called while a page is open). */
-  hold?(): void;
+  /** True when a page opens over the picture, false when it closes: the picture stands still in between. */
+  hold?(on: boolean): void;
 }
 
 export interface PageUi {
-  /** Call when the fall position changed: which words show. */
-  frame(position: number): void;
+  /** Call when the fall position changed: which words show. `sections`: how many the fall goes round, when known. */
+  frame(position: number, sections?: number): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
   destroy(): void;
 }
 
-/** When the current project's words show: while its picture is sharp. Pure. */
-export function wordsAt(position: number): { section: number; intro: boolean; shown: boolean } {
-  const section = Math.max(0, Math.floor(position));
-  const p = position - section;
-  const intro = section === 0 && p < 0.2;
+/**
+ * When the current project's words show: while its picture is sharp. With Loop round the position counts for ever both ways,
+ * so the section wraps by `sections`; the intro is only there on the first pass. Pure.
+ */
+export function wordsAt(position: number, sections = 0): { section: number; intro: boolean; shown: boolean } {
+  const whole = Math.floor(position);
+  const section = sections > 0 ? ((whole % sections) + sections) % sections : Math.max(0, whole);
+  const p = position - whole;
+  const intro = position >= 0 && position < 0.2;
   return { section, intro, shown: !intro && p > 0.1 && p < 0.76 };
 }
 
@@ -113,11 +117,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   let shownRoute = '';
   let pushed = 0;
   let lastFocus: Element | null = null;
-  let holding = 0;
   let masked = false;
 
-  function frame(position: number): void {
-    const w = wordsAt(position);
+  function frame(position: number, sections?: number): void {
+    const w = wordsAt(position, sections || works.length);
     root.classList.toggle('pl-small', !w.intro);
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
@@ -164,11 +167,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         root.querySelectorAll<HTMLElement>('.pl-cloud').forEach((c, i) => c.style.setProperty('--m', masks[(i * 7) % 4]));
       }
       sheet.focus({ preventScroll: true });
-      o.hold?.();
-      if (!holding && o.hold) holding = view.setInterval(() => o.hold?.(), 400);
+      o.hold?.(true);
     } else {
-      view.clearInterval(holding);
-      holding = 0;
+      o.hold?.(false);
       (lastFocus as HTMLElement | null)?.focus?.({ preventScroll: true });
     }
   }
@@ -265,7 +266,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     frame,
     open: go,
     destroy() {
-      view.clearInterval(holding);
+      if (shownRoute) o.hold?.(false);
       view.removeEventListener('keydown', key);
       view.removeEventListener('popstate', sync);
       view.removeEventListener('hashchange', sync);
@@ -277,7 +278,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
 }
 
 interface Run {
-  visitor: { goTo(position: number): void };
+  pause(on: boolean): void;
+  sections: number;
   state: { position: number; frames: number };
 }
 
@@ -290,18 +292,26 @@ export function startPageUi(doc: Document = document): void {
   const supported = !!doc.createElement('canvas').getContext('webgl2');
   if (!supported || !canvas) return;
   let run: Run | undefined;
-  let last = -1;
+  let last: number | undefined;
+  /** A page can be open before the picture runs (a link straight to a project). */
+  let held = false;
   const ui = mountPageUi(root, {
     routing: true,
-    hold: () => run?.visitor.goTo(run.state.position),
+    hold: (on) => {
+      held = on;
+      run?.pause(on);
+    },
   });
   ui.frame(0);
   const started = view.performance.now();
   const tick = () => {
-    run ??= (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
+    if (!run) {
+      run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
+      run?.pause(held);
+    }
     if (run && run.state.position !== last) {
       last = run.state.position;
-      ui.frame(last);
+      ui.frame(last, run.sections);
     }
     // a picture that never starts must not hide the words: back to the plain page
     if (!run && view.performance.now() - started > 15000) {

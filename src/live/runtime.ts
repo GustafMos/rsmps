@@ -34,6 +34,10 @@ export interface LiveData {
 
 export interface LiveRun {
   visitor: Visitor;
+  /** How many sections the fall goes through (or round). */
+  sections: number;
+  /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
+  pause(on: boolean): void;
   /** Numbers for tests and for a look in the console. */
   state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; settled: number; error: string | null };
   /**
@@ -77,7 +81,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     still,
   });
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -233,12 +237,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     last = now;
     if (document.hidden) return;
     if (held !== null) seconds = held;
-    else if (!still || pinned) seconds += dt;
+    else if (!visitor.paused && (!still || pinned)) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
-    if (busy || (still && !pinned && shown && !dirty && !upgraded)) return;
+    const idle = shown && !dirty && !upgraded && (visitor.paused || (still && !pinned));
+    // the wait is not a slow picture: the next one is timed on its own
+    if (idle && visitor.paused) drawnAt = 0;
+    if (busy || idle) return;
     dirty = false;
     void draw();
   }

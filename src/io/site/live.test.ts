@@ -92,6 +92,11 @@ describe('the live page', () => {
     expect(wordsAt(0.05)).toMatchObject({ intro: true, shown: false });
     expect(wordsAt(0.4)).toMatchObject({ section: 0, intro: false, shown: true });
     expect(wordsAt(1.9)).toMatchObject({ section: 1, shown: false });
+    // going round: the section wraps both ways, the intro is only there on the first pass
+    expect(wordsAt(3.05, 3)).toMatchObject({ section: 0, intro: false, shown: false });
+    expect(wordsAt(7.4, 3)).toMatchObject({ section: 1, intro: false, shown: true });
+    expect(wordsAt(-0.6, 3)).toMatchObject({ section: 2, intro: false, shown: true });
+    expect(wordsAt(-2.95, 3)).toMatchObject({ section: 0, intro: false });
   });
   it('leaves column pages without any script', () => {
     const flat = buildSite(withBlocks(g.nodes.find((n) => n.id === 'site')!.params.blocks, { layout: 'column' }), 'site')!;
