@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (350)
+## Nodes that make picture (351)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -141,6 +141,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Flag](../nodes/flag.md)
 - [Footprints](../nodes/footprints.md)
 - [Fractal](../nodes/fractal.md)
+- [Free Fall](../nodes/free-fall.md)
 - [Gradient](../nodes/gradient.md)
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)
@@ -367,7 +368,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (308)
+## Nodes that take picture (309)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -491,6 +492,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Flag](../nodes/flag.md)
 - [Footprints](../nodes/footprints.md)
 - [Fractal](../nodes/fractal.md)
+- [Free Fall](../nodes/free-fall.md)
 - [Gradient](../nodes/gradient.md)
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)

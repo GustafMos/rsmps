@@ -232,3 +232,26 @@ export function roadTripGraph(): GraphDoc {
     frames: [{ id: 'steps', label: '1 Press play: the car drives past the billboards.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
+
+const FALL_PROJECTS = ROAD_PROJECTS.map((p) => ({ ...p }));
+
+/** "Free fall": a web page where a figure falls past your pictures; scroll to fall, click one to face it. */
+export function freeFallGraph(): GraphDoc {
+  const count = FALL_PROJECTS.length;
+  const g = build(
+    'Free fall',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, advOut: true } },
+      { id: 'fall', type: 'free-fall', label: 'Your pictures', params: { drive: false, names: FALL_PROJECTS.map((p) => p.title).join('\n') } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: FALL_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.position>fall.position', 'page.speed>fall.speed', 'page.pointerX>fall.steer', 'page.hover>fall.hover', 'page.open>fall.open', 'page.openItem>fall.openItem', 'page.picture>fall.picture', 'fall>site.media1', 'fall>out'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the figure falls past the pictures.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}

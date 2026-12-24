@@ -160,6 +160,7 @@ export const ROWS: Row[] = [
   { id: 'turning-discs', note: 'the loose discs drift', params: { progress: 0.5 }, input: 'img', exact: true },
   { id: 'tv-wall', note: 'sway, dust, cuts of the made-up pictures, rolling sets', params: {}, input: 'none', exact: true },
   { id: 'endless-road', note: 'the car drives one stretch, stars, exhaust', params: {}, input: 'none', exact: true },
+  { id: 'free-fall', note: 'falls one project length, clouds, confetti, the flailing figure', params: {}, input: 'none', exact: true },
   { id: 'nested-rooms', note: 'sway, moving patterns and decor half way into a screen', params: { position: 0.4, sway: 1.7 }, input: 'none', exact: true },
   { id: 'room-set', note: 'the front picture sways and its patterns move', params: { decor1: 'coins', wallPattern: 'water' }, input: 'none', port: 'image', exact: true },
   { id: 'depth-flight', note: 'camera sway, breathing and drifting cloud while forming', params: { progress: 0.2 }, input: 'img', exact: true },
