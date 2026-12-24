@@ -8,6 +8,7 @@ import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
+import { stableStringify } from '../engine/lib/stable-json';
 import { upstream } from '../engine/graph';
 import { groupData, GROUP_TYPE } from '../engine/group';
 import type { AssetInfo, GraphDoc, Host, ImageValue, NodeInstance } from '../engine/types';
@@ -15,13 +16,13 @@ import { assetIdsOf } from '../io/asset-ids';
 import { buildSite, type Site, type SiteSource } from '../io/site/model';
 import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, stillHtml, stillPreload, titleFontIds, type FontFile } from '../io/site/live-page';
 import { escapeHtml, type PageMedia } from '../io/site/html';
-import type { MediaEntry } from './media';
+import { packMedia, type MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
 import { roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
-import type { ShaderBook } from './shader-book';
+import { packBook } from './shader-book';
 import type { Translator } from './translate';
 
 /** Node types that read what the visitor does: what they feed cannot be baked. */
@@ -149,21 +150,26 @@ export function replaceWithMedia(graph: GraphDoc, id: string, port: string, asse
   return { ...graph, nodes, edges };
 }
 
+/** Numbers to seven places: curves are long lists of them. */
+const rounded = (v: unknown): unknown =>
+  typeof v === 'number' ? Math.round(v * 1e7) / 1e7 : Array.isArray(v) ? v.map(rounded) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rounded(x)])) : v;
+
 /** The graph without file paths, editor positions and anything else the page does not read. */
 export function packedGraph(graph: GraphDoc, registry: Registry, ids: ReadonlyMap<string, string>): GraphDoc {
   const rename = (n: NodeInstance): NodeInstance => {
     const params = { ...n.params };
     for (const [key, p] of Object.entries(registry.get(n.type)?.params ?? {})) {
-      if ((p as { type: string }).type === 'assets' && Array.isArray(params[key])) params[key] = (params[key] as string[]).map((f) => ids.get(f) ?? 'missing');
+      const def = p as { type: string; default?: unknown };
+      if (def.type === 'assets' && Array.isArray(params[key])) params[key] = (params[key] as string[]).map((f) => ids.get(f) ?? 'missing');
+      // what is set as it would be anyway is not written
+      if (n.type !== GROUP_TYPE && key in params && stableStringify(params[key]) === stableStringify(def.default)) delete params[key];
+      else if (key in params) params[key] = rounded(params[key]);
     }
     if (n.type === GROUP_TYPE) params.group = { ...(params.group as object), nodes: groupData(n).nodes.map(rename) };
     return { id: n.id, type: n.type, x: 0, y: 0, params, ...(n.bypass ? { bypass: true } : {}), ...(n.label ? { label: n.label } : {}) };
   };
   return { schema: 'rsmps/graph', version: 2, name: graph.name, project: graph.project, nodes: graph.nodes.map(rename), edges: graph.edges, frames: [] } as GraphDoc;
 }
-
-const slim = (s: { glsl: string } | null) => s && { ...s, glsl: s.glsl.replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') };
-export const slimBook = (book: ShaderBook): unknown => Object.fromEntries(Object.entries(book).map(([k, p]) => [k, { vs: slim(p.vs), fs: slim(p.fs) }]));
 
 const dataUrl = (data: Uint8Array): string => {
   let s = '';
@@ -287,6 +293,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   // of the rooms, only the first one's pictures travel with the page
   for (const n of graph.nodes) {
     if (n.type !== 'nested-rooms') continue;
+    // a room's other pictures come when someone sits down: none of them belongs in the page
+    for (const e of graph.edges) if (e.to.node === n.id && e.to.port === 'rooms') for (const a of [graph.nodes.find((x) => x.id === e.from.node)?.params.pictures].flat()) if (typeof a === 'string') listed.add(a);
     roomAssets(graph, n.id).forEach((room, i) => {
       for (const a of room) {
         listed.add(a.id);
@@ -322,8 +330,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
         inlined += url.length;
         entry.small = url;
       } else smalls[id] = url.slice(url.indexOf(',') + 1);
-      // its colours are there from the start: a picture that has not arrived is never a black hole
-      if (!entry.small) entry.tint = dataUrl((await env.picture(asset, TINT_SIDE, 0.4)).data);
+      // what has no tiny picture anywhere still gets its colours, so it is never a black hole (the others' arrive after the first picture)
+      if (!entry.small && !smalls[id]) entry.tint = dataUrl((await env.picture(asset, TINT_SIDE, 0.4)).data);
       // the middle one: what a page shows while the full file is on its way, and good enough for a depth map
       if (Math.max(entry.width, entry.height) > MEDIUM_SIDE) {
         entry.medium = `media/${id}-medium.webp`;
@@ -426,13 +434,13 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const modules = [...types].sort();
   const program = await env.program(modules);
   Object.assign(files, program.files);
-  files['shaders.json'] = JSON.stringify(slimBook(traced.book));
+  files['shaders.json'] = JSON.stringify(packBook(traced.book));
   const data: LiveData & { shaders: string } = {
     graph: packedGraph(graph, registry, ids),
     output: output.node,
     ...(output.port ? { port: output.port } : {}),
     sections,
-    media,
+    media: media.map(packMedia) as MediaEntry[],
     ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
     shaders: 'shaders.json',

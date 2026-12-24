@@ -55,9 +55,9 @@ export function subRoutes(site: Site): string[] {
  * A picture of a page that is not open yet: page-ui.ts gives it its address when the page opens, so none is fetched before (a
  * browser's own lazy loading fetches the first ones at once). Without script the plain copy shows.
  */
-const later = (cls: string, src: string, alt: string): string => {
+const later = (cls: string, src: string, alt: string, plain = true): string => {
   const rest = `${cls ? ` class="${cls}"` : ''} alt="${alt}"`;
-  return `<img data-src="${src}"${rest}><noscript><img src="${src}"${rest} loading="lazy"></noscript>`;
+  return `<img data-src="${src}"${rest}>${plain ? `<noscript><img src="${src}"${rest} loading="lazy"></noscript>` : ''}`;
 };
 
 function blockHtml(b: SiteBlock, words: LiveWords, routes: string[], heading: string): string {
@@ -107,7 +107,8 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const shown = onPicture !== undefined && (words.stills.get(s.slug)?.length ?? 0) < 2 ? [] : (words.stills.get(s.slug) ?? []);
   const stills = shown
     .map((src, n) => {
-      const picture = later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`));
+      // without script one picture of a project is enough (every copy makes the page longer to load)
+      const picture = later('', escapeHtml(src), escapeHtml(`${s.title}, picture ${n + 1}`), n === 0);
       return thumbs ? `<button type="button" class="pl-thumb" data-picture="${n}" aria-pressed="${n === 0}">${picture}</button>` : `<figure>${picture}</figure>`;
     })
     .join('');
@@ -124,7 +125,7 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string): string 
   const tiles = all
     .map((s, i) => {
       const src = words.stills.get(s.slug)?.[0];
-      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '') : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
+      return `<li><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}"><span class="pl-cloud">${src ? later('', escapeHtml(src), '', false) : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${s.line ? `<span>${escapeHtml(splitLine(s.line)[0])}</span>` : ''}</span></a></li>`;
     })
     .join('');
   return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
