@@ -22,6 +22,12 @@ export interface Spot {
   item: number;
   label?: string;
   quad: number[];
+  /** A tap on it on a live page flies this many sections on, instead of opening anything. */
+  go?: number;
+  /** A tap on it does not move the page: it only counts (Page Input Taps and Tapped thing). */
+  stay?: boolean;
+  /** While a project is open, only a tap on such a thing counts. */
+  only?: boolean;
 }
 
 /**

@@ -63,6 +63,10 @@ export interface InputOptions {
   tapFront?: boolean;
   /** Two fingers (and Ctrl+wheel): move along (default), feed `zoom` (also + and -), or nothing. */
   pinch?: 'move' | 'zoom' | 'off';
+  /** A sideways drag turns the pointer from where it stands (grab the picture and pull), on a stiffer spring. */
+  headTurn?: boolean;
+  /** Up arrow goes on and Down goes back. */
+  upForward?: boolean;
   /** Pointer X / Y follow a finger exactly also while it swipes, and stay after it lifts. */
   lookSwipe?: boolean;
 }
@@ -124,6 +128,8 @@ interface Press {
   cx: number;
   cy: number;
   age: number;
+  /** Head turn: where the pointer stood when it went down. */
+  turnFrom?: number;
   scrolls?: boolean;
   /** Momentum: the finger has moved far enough to have stopped the coast and to hold the page. */
   caught?: boolean;
@@ -135,6 +141,8 @@ interface Press {
 export class Visitor {
   private s: number;
   private vel = 0;
+  /** Flying to a position after a tap on a thing that leads there. */
+  private fly: number | null = null;
   private target: number | null = null;
   private idleHold = 0;
   /** Snap to section: where it is coming to rest (null: still coasting), and how long since it was last pushed. */
@@ -184,6 +192,8 @@ export class Visitor {
   private pinch = 0;
   /** Which clickable thing of the picture lies at this window point, or -1. Set by the page's runtime. */
   hit?: (x: number, y: number) => number;
+  /** What the thing under this point does besides being clicked (Spot go, stay, only). Set by the page's runtime. */
+  act?: (x: number, y: number) => { go?: number; stay?: boolean; miss?: boolean };
   /** A tap or click on such a thing. Set by the page's words layer. */
   onPick?: (item: number) => void;
   /** Tap opens: the sharp picture was tapped; the page opens the project its caption names. */
@@ -289,7 +299,8 @@ export class Visitor {
           e.preventDefault();
           return;
         }
-        const dir = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
+        const up = this.opts.upForward ? 1 : -1;
+        const dir = { ArrowDown: -up, ArrowRight: 1, PageDown: 1, ArrowUp: up, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
         if (e.key === 'Home') this.jump(0);
         else if (e.key === 'End') this.jump(this.opts.sections - 1);
         else if (this.opts.momentum && this.opts.snap && !this.opts.step && dir !== undefined) this.land(this.nearest(this.goal ?? this.s) + dir);
@@ -314,6 +325,7 @@ export class Visitor {
       if (e.pointerType === 'touch') this.over = null;
       this.tapped = null;
       if (this.stopped) return;
+      this.fly = null;
       this.picked = -1;
       this.wait = 0;
       // where only one finger counts, the others are not there
@@ -333,7 +345,7 @@ export class Visitor {
         return;
       }
       this.onWords = !!(e.target as Element | null)?.closest?.('p, h1, h2, h3, li, a, button');
-      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, link, cx: e.clientX, cy: e.clientY, age: 0 };
+      this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, link, cx: e.clientX, cy: e.clientY, age: 0, turnFrom: this.tx };
       // (momentum: a coast goes on until the finger moves)
       if (!this.sitting) this.mode?.down?.(this.down);
     });
@@ -369,6 +381,8 @@ export class Visitor {
         return this.spread(Math.hypot(two.x - p.lastX, two.y - p.lastY));
       }
       p.far = Math.max(p.far, Math.hypot(e.clientX - p.x, e.clientY - p.y));
+      // (also with a project open)
+      if (this.opts.headTurn && p.far > 4) this.tx = clamp((p.turnFrom ?? 0) - ((e.clientX - p.x) / view.innerWidth) * (p.touch ? 2.4 : 1.6) / 0.9, -1.78, 1.78);
       if (this.sitting) return;
       if (this.opts.turns && this.turnStroke(p, e.clientX, e.clientY, e.timeStamp)) return;
       if (this.mode) return this.mode.move?.(p);
@@ -408,6 +422,19 @@ export class Visitor {
       const still = p.far < 9 && (this.mode ? tapped : !this.holding(p));
       const hit = still ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
       if (hit >= 0 || tapped) this.tapItem = hit;
+      const act = still ? this.act?.(e.clientX, e.clientY) : undefined;
+      if (act?.go !== undefined && !this.sitting) {
+        done(false);
+        this.acted = true;
+        this.frozen = false;
+        this.target = null;
+        if (this.opts.still) this.s = this.prevS = this.bound(this.s + act.go);
+        else this.fly = this.s + act.go;
+        return;
+      }
+      // a thing that answers for itself: the tap counts and the page stays
+      if (act?.stay) return done(true);
+      if (act?.miss && this.sitting && tapped) return;
       // a thing numbered past the sections (a letter, say) is nobody's page: never turned to or opened, and a tap there counts
       const item = hit < this.opts.sections ? hit : -1;
       if (item >= 0 && this.onPick && this.elsewhere(item)) {
@@ -612,6 +639,7 @@ export class Visitor {
   }
 
   private push(v: number): void {
+    this.fly = null;
     this.acted = true;
     const most = this.opts.momentum ? (this.opts.snap ? (this.opts.throwMost ?? 14) : 2.6) : 1.6;
     this.goal = null;
@@ -902,6 +930,8 @@ export class Visitor {
     this.sitting = { goal, v: drives ? 0 : v, section: this.opts.stay ? NaN : here + delta };
     this.closing = false;
     this.goal = goal;
+    this.fly = null;
+    if (this.opts.headTurn) this.tx = this.ty = 0;
     this.item = item;
     this.count = 0;
     this.clock = -0.4;
@@ -981,6 +1011,8 @@ export class Visitor {
     this.markX = x;
     this.markY = y;
     if (finger && !this.opts.lookSwipe) return;
+    // with head turn only a hovering mouse points; a drag turns (pointermove)
+    if (this.opts.headTurn && (finger || this.down)) return;
     this.tx = x;
     this.ty = y;
   }
@@ -1034,7 +1066,7 @@ export class Visitor {
     const p = this.down;
     this.time += dt;
     if (p && !this.stopped) p.age += dt;
-    if (p?.touch && !this.stopped && !this.opts.lookSwipe && !this.mode?.ownsFinger) {
+    if (p?.touch && !this.stopped && !this.opts.lookSwipe && !this.mode?.ownsFinger && !this.opts.headTurn) {
       const points = !p.scrolls && (p.age > 0.12 || p.far > 10);
       this.tx = points ? clamp((p.cx / this.view.innerWidth) * 2 - 1, -1, 1) : 0;
       this.ty = points ? clamp(1 - (p.cy / this.view.innerHeight) * 2, -1, 1) : 0;
@@ -1060,6 +1092,13 @@ export class Visitor {
           this.s = way.from + (way.to - way.from) * ease(way.t);
           if (way.t >= 1) this.way = null;
         }
+      } else if (this.fly !== null) {
+        for (let left = Math.min(dt, 0.25); left > 1e-6 && this.fly !== null; left -= 1 / 60) {
+          const h = Math.min(left, 1 / 60);
+          this.vel = clamp(this.vel + ((this.fly - this.s) * 14 - this.vel * 7.2) * h, -4, 4);
+          this.s += this.vel * h;
+          if (Math.abs(this.fly - this.s) < 0.03) this.fly = null;
+        }
       } else if (this.target !== null) {
         this.s += (this.target - this.s) * (still ? 1 : 1 - Math.exp(-2.6 * dt));
         if (Math.abs(this.target - this.s) < 0.004) this.target = null;
@@ -1084,7 +1123,7 @@ export class Visitor {
         }
         this.s += idle * dt + (still ? 0 : this.vel * dt);
       }
-      if (!(this.opts.momentum && this.opts.snap)) this.vel *= Math.exp(-(this.opts.momentum ? (still ? 5 : 2.1) : 3.2) * dt);
+      if (!(this.opts.momentum && this.opts.snap) && this.fly === null) this.vel *= Math.exp(-(this.opts.momentum ? (still ? 5 : 2.1) : 3.2) * dt);
       this.s = this.bound(this.s);
       this.fallen += this.s - before;
       ph = wrap(this.s, 1);
@@ -1100,11 +1139,12 @@ export class Visitor {
         this.py = this.ty;
       } else {
         // (in small steps: a long frame must not fling the spring)
+        const [stiff, damp] = this.opts.headTurn ? [46, 9] : [14, 5.5];
         for (let left = Math.min(dt, 0.25); left > 1e-6; left -= 1 / 60) {
           const h = Math.min(left, 1 / 60);
-          this.pvx += ((this.tx - this.px) * 14 - this.pvx * 5.5) * h;
+          this.pvx += ((this.tx - this.px) * stiff - this.pvx * damp) * h;
           this.px += this.pvx * h;
-          this.pvy += ((this.ty - this.py) * 14 - this.pvy * 5.5) * h;
+          this.pvy += ((this.ty - this.py) * stiff - this.pvy * damp) * h;
           this.py += this.pvy * h;
         }
       }

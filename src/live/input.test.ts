@@ -797,3 +797,59 @@ describe('shared by every way of moving', () => {
     expect(c.v.cursor()).toBe('grab');
   });
 });
+
+describe('turn the view, up goes forward and things that answer for themselves', () => {
+  const touch = (a: ReturnType<typeof make>, type: string, x: number, y: number, at = 0) => a.fire(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'touch', timeStamp: at });
+  const over = { autoFall: 0, momentum: true, headTurn: true, upForward: true } as const;
+
+  it('a drag to the right turns from where the view stands, and a lifted finger lets it come back', () => {
+    const a = make(over);
+    touch(a, 'pointerdown', 500, 400);
+    touch(a, 'pointermove', 700, 400, 100);
+    expect(a.run(2).pointerX).toBeCloseTo((-0.2 * 2.4) / 0.9, 2);
+    touch(a, 'pointerup', 700, 400, 500);
+    expect(a.run(3).pointerX).toBeCloseTo(0, 2);
+  });
+
+  it('a mouse keeps the turn it was dragged to', () => {
+    const a = make(over);
+    const mouse = (type: string, x: number) => a.fire(type, { clientX: x, clientY: 400, pointerId: 1, pointerType: 'mouse' });
+    mouse('pointermove', 500);
+    mouse('pointerdown', 500);
+    mouse('pointermove', 300);
+    mouse('pointerup', 300);
+    expect(a.run(2).pointerX).toBeCloseTo((0.2 * 1.6) / 0.9, 2);
+  });
+
+  it('Up goes on and Down goes back', () => {
+    const a = make(over);
+    a.fire('keydown', { key: 'ArrowUp' });
+    const on = a.run(3).position;
+    expect(on).toBeGreaterThan(0.2);
+    a.fire('keydown', { key: 'ArrowDown' });
+    expect(a.run(3).position).toBeLessThan(on);
+  });
+
+  it('a tap on a thing that leads on flies there and stops', () => {
+    const a = make(over);
+    a.v.hit = () => 2_000_000;
+    a.v.act = () => ({ go: 1.04 });
+    const from = a.run(0.1).position;
+    touch(a, 'pointerdown', 500, 400);
+    touch(a, 'pointerup', 500, 400, 80);
+    expect(a.run(3).position).toBeCloseTo(from + 1.04, 1);
+    expect(a.out.taps).toBe(0);
+  });
+
+  it('a tap on a thing that stays counts and does not move the page', () => {
+    const a = make(over);
+    a.v.hit = () => 1_000_003;
+    a.v.act = () => ({ stay: true });
+    const from = a.run(0.1).position;
+    touch(a, 'pointerdown', 500, 400);
+    touch(a, 'pointerup', 500, 400, 80);
+    a.run(2);
+    expect(a.out.position).toBeCloseTo(from, 6);
+    expect([a.out.taps, a.out.tapItem]).toEqual([1, 1_000_003]);
+  });
+});

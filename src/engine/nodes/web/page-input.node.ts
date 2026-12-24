@@ -146,6 +146,8 @@ export default defineNode({
     lengths: { advanced: true, type: 'string', default: '', label: 'Section lengths', visibleIf: drive, hint: 'How long each section is compared with the others, like 1.35 1 1. Empty = all the same.' },
     parkAt: { advanced: true, type: 'number', default: -1, min: -1, max: 0.99, step: 0.01, label: 'Park at', visibleIf: drive, hint: 'Progress at which a project that opens is parked. -1 = at Rest at.' },
     tilt: { advanced: true, type: 'bool', default: true, label: 'Phone tilt', visibleIf: (p) => !drive(p), hint: 'Tilting the phone moves Pointer X and Y.' },
+    headTurn: { advanced: true, type: 'bool', default: false, label: 'Drag turns view', visibleIf: fall, hint: 'A sideways drag turns Pointer X from where it stands, like pulling the picture, on a quicker spring. A finger no longer points.' },
+    upForward: { advanced: true, type: 'bool', default: false, label: 'Up goes forward', visibleIf: fall, hint: 'On the live page the Up arrow goes on and Down goes back.' },
     lookSwipe: { advanced: true, type: 'bool', default: false, label: 'Finger looks round', hint: 'Pointer X and Y follow a finger also while it swipes, and stay where it lifted.' },
     tapOpens: { advanced: true, type: 'bool', default: false, label: 'Tap opens', visibleIf: fall, hint: 'On the live page: a tap on the sharp picture opens its project. Before or after that moment it goes to the next sharp one.' },
     tapFront: { advanced: true, type: 'bool', default: false, label: 'Tap turns to it', hint: 'A tap on a thing that belongs to another section turns to it instead of opening it.' },

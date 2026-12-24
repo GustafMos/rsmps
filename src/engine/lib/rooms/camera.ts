@@ -83,7 +83,7 @@ export function viewOf(look: Look, count: number, place: (i: number) => Place, s
   const F: V3 = [r.T[0] / (1 - r.k), r.T[1] / (1 - r.k), r.T[2] / (1 - r.k)];
   const cam: V3 = [(0 - F[0]) * kk + F[0], (H / 2 - F[1]) * kk + F[1], (d - F[2]) * kk + F[2]];
   const t = (rate: number) => turn(rate, look.phase, look.loopSeconds);
-  const lx = clamp(look.pointerX, -1.6, 1.6) * 0.9;
+  const lx = clamp(look.pointerX, -1.8, 1.8) * 0.9;
   const ly = -clamp(look.pointerY, -1, 1) * 0.8;
   cam[0] += (Math.sin(t(0.63)) * 0.07 * look.sway + lx * 0.55) * kk;
   cam[1] += (Math.sin(t(0.91)) * 0.045 * look.sway - ly * 0.35) * kk;

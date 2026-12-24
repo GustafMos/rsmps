@@ -50,3 +50,17 @@ it('runs on a live page: render pipelines only, no storage and no readback', asy
   expect(traced.problems).toEqual([]);
   expect(Object.keys(traced.book).length).toBeGreaterThanOrEqual(5);
 });
+
+it('on a live page the screen leads on and the things of the room can be clicked', async () => {
+  const page: Host = { assetInfo: () => null, assetFrame: async () => null, signal: (_node, name) => (name === 'present' ? 1 : 0) };
+  const t = await harness([], page);
+  const image = (await t.run('nested-rooms', { position: 0.1 }, {}, { project: PROJECT })).image as ImageValue;
+  const screen = image.spots!.find((s) => s.go !== undefined)!;
+  expect(screen.go).toBeCloseTo(0.94, 2);
+  // the screen is in the middle of the picture
+  const xs = [0, 2, 4, 6].map((i) => screen.quad[i]);
+  expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(0.5, 1);
+  // sitting in front of it, only the screen counts
+  const sat = (await t.run('nested-rooms', { position: 0.1, open: 1 }, {}, { project: PROJECT })).image as ImageValue;
+  expect(sat.spots!.map((s) => [s.item, s.only])).toEqual([[0, true]]);
+});

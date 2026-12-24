@@ -17,7 +17,7 @@ import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
 import { Pace, Refresh } from './pace';
 import { mountReport } from './report';
-import { coverPoint, hitSpot, itemBox, type ItemBox, type Spot } from './spots';
+import { coverPoint, hitSpot, inQuad, itemBox, type ItemBox, type Spot } from './spots';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -127,6 +127,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     tapOpens: setting('tapOpens', false),
     pinch: setting<'move' | 'zoom' | 'off'>('pinch', 'move'),
     lookSwipe: setting('lookSwipe', false),
+    headTurn: setting('headTurn', false),
+    upForward: setting('upForward', false),
     stay: setting('stay', false),
     hold: setting('hold', 0),
     visit: setting('visit', false),
@@ -144,6 +146,12 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     if (!spots?.length) return -1;
     const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
     return hitSpot(spots, at.x, at.y);
+  };
+  visitor.act = (x, y) => {
+    if (!spots?.length) return {};
+    const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
+    const hit = [...spots].reverse().find((s) => inQuad(s.quad, at.x, at.y));
+    return { go: hit?.go, stay: hit?.stay, miss: !hit && spots.some((s) => s.only) };
   };
   visitor.things = () => {
     const box = canvas.getBoundingClientRect();
