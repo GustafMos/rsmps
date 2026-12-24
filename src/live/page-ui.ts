@@ -538,6 +538,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       // back from a project to the list, the keyboard stands on the tile it came from
       const from = name === 'index' ? [...root.querySelectorAll<HTMLAnchorElement>('.pl-index a.pl-tile')].find((a) => a.getAttribute('href') === `#${was}`) : undefined;
       (from ?? sheet).focus({ preventScroll: true });
+      // (going back to an address with #, the browser drops the focus after this: say it once more)
+      if (from) view.setTimeout(() => shownRoute === name && from.focus({ preventScroll: true }), 60);
       if (side) {
         if (cfg.flash !== undefined && farFrom(at[0], at[1] || works.length, item)) flash(root);
         o.hold?.(false);
