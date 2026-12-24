@@ -313,6 +313,9 @@ export function roadScene(o: RoadInput): Road {
     shift[0] = (o.openAt[0] - 0.5) * 2 * park;
     shift[1] = (0.5 - o.openAt[1]) * 2 * park;
   }
+  // the camera shakes at speed
+  const rattle = o.phase * TAU * Math.max(1, Math.round(o.loopSeconds * 9));
+  eye = [eye[0] + Math.sin(rattle) * fast * 0.07, eye[1] + Math.sin(rattle * 2 + 1) * fast * 0.04, eye[2]];
   const camera = makeCamera(eye, look, fov, o.width / o.height, -curve[0] * 90 * (1 - park) * 0.6, shift);
 
   /* scenery, cell by cell */

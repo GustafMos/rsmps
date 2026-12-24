@@ -81,8 +81,9 @@ export function plan(slots: readonly Slot[], p: Play) {
     const { count } = picturesOf(slot.item, p);
     // a second set of the same project starts on another of its pictures
     const base = primary.get(slot.item) === i ? 0 : (1 + i) % count;
-    let k = base + Math.floor(p.position);
-    let tear = p.position > 0 && fract(p.position) < 0.04 ? 1 - fract(p.position) / 0.04 : 0;
+    // a step changes the channel a quarter of the way on, in a burst of snow: whole and half positions, where a page rests, are clean
+    let k = base + Math.floor(p.position + 0.75);
+    let tear = Math.max(0, 1 - Math.abs(fract(p.position) - 0.25) / 0.15);
     if (p.cut > 0 && count > 1) {
       const period = p.cut * (1 + ((i * 29) % 50) / 100);
       // a whole number of rounds through its pictures per loop

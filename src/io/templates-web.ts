@@ -220,7 +220,7 @@ export function roadTripGraph(): GraphDoc {
   const g = build(
     'Road trip',
     [
-      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, advOut: true } },
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, hold: 0.12, advOut: true } },
       { id: 'road', type: 'endless-road', label: 'Your pictures', params: { drive: false, names: ROAD_PROJECTS.map((p) => `${p.title}|${p.line}`).join('\n') } },
       { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: ROAD_PROJECTS }] } },
       { id: 'out', type: 'image-out' },
@@ -248,7 +248,7 @@ export function freeFallGraph(): GraphDoc {
       { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: FALL_PROJECTS }] } },
       { id: 'out', type: 'image-out' },
     ],
-    ['page.position>fall.position', 'page.speed>fall.speed', 'page.pointerX>fall.steer', 'page.hover>fall.hover', 'page.open>fall.open', 'page.openItem>fall.openItem', 'page.picture>fall.picture', 'fall>site.media1', 'fall>out'],
+    ['page.press>fall.kick', 'page.position>fall.position', 'page.speed>fall.speed', 'page.pointerX>fall.steer', 'page.hover>fall.hover', 'page.open>fall.open', 'page.openItem>fall.openItem', 'page.picture>fall.picture', 'fall>site.media1', 'fall>out'],
     { duration: 30, loop: true },
   );
   return {

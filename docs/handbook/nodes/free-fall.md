@@ -24,6 +24,7 @@ A person falls through a sky of drifting clouds, past stacks of your pictures th
 - **Fall by itself**: Falls one project length in each loop. Turn off when Position moves it. A switch, on to start with.
 - **Speed**: Projects per second: longer streaks, a trail. Wire Page Input Scroll speed. Starts at 0. Goes from -60 to 60.
 - **Steer**: Moves the figure left and right. Wire Page Input Pointer X. Starts at 0. Goes from -1 to 1.
+- **Kick**: 1 jolts the figure and shakes the view. Wire Page Input Press: a tap or a held finger does it. Starts at 0. Goes from 0 to 1.
 - **Hover**: The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover. Starts at -1. Goes from -1 to 1000, whole numbers only.
 - **Open**: 1 = facing the picture of one project. Starts at 0. Goes from 0 to 1.
 - **Open project**: Which project Open turns to, 0 = the first. Starts at 0. Goes from 0 to 1000, whole numbers only.

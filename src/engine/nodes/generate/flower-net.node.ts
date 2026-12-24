@@ -15,6 +15,8 @@ interface Memory {
   since: number;
   at: number;
   position: number;
+  over: number;
+  moving: boolean;
 }
 
 export default defineNode({
@@ -80,13 +82,17 @@ export default defineNode({
     let { a, b, t } = focusOf(position, films);
     const over = Math.round(num(p.hover, -1));
     const open = Math.min(1, Math.max(0, num(p.open)));
-    const memory = once<Memory>(ctx.gpu, `flower net memory ${ctx.nodeId}`, () => ({ item: -1, from: 0, since: 0, at: -1, position: 0 }));
+    const memory = once<Memory>(ctx.gpu, `flower net memory ${ctx.nodeId}`, () => ({ item: -1, from: 0, since: 0, at: -1, position, over: -1, moving: false }));
     const now = ctx.time.seconds;
     const live = now - memory.at > 0 && now - memory.at < 0.25;
-    if (over >= 0 && over < films && open === 0) {
-      if (over !== memory.item) Object.assign(memory, { from: memory.item >= 0 ? memory.item : t < 0.5 ? a : b, item: over, since: live ? now : now - 10 });
-      memory.position = position;
-    } else if (memory.item >= 0 && Math.abs(position - memory.position) > 0.08) memory.item = -1;
+    // a newly pointed-at flower opens; one that only stays under a resting mouse does not hold back the page
+    if (over !== memory.over) {
+      memory.over = over;
+      if (over >= 0 && over < films && open === 0 && over !== (memory.item >= 0 ? memory.item : t < 0.5 ? a : b)) Object.assign(memory, { from: memory.item >= 0 ? memory.item : t < 0.5 ? a : b, item: over, since: live ? now : now - 10 });
+    }
+    // the page's own move takes over when it comes to rest
+    if (Math.abs(position - memory.position) > 0.001) Object.assign(memory, { position, moving: true });
+    else if (memory.moving) Object.assign(memory, { item: -1, moving: false });
     memory.at = now;
     if (memory.item >= 0) [a, b, t] = [memory.from % films, memory.item, Math.min(1, (now - memory.since) / 0.7)];
     let dive = open;
