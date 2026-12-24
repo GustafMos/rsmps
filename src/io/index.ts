@@ -240,6 +240,7 @@ export const createIo: CreateIo = async () => {
   };
   const projects = new ProjectStoreImpl(registry);
   projects.onPurge = purgeOwned;
+  projects.media = library;
 
   // Process mode: one scheduler for every long job (bake, clip analysis...). Bake is a thin layer over it.
   const processes = new ProcessRuntime({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() });

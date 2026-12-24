@@ -4609,6 +4609,45 @@ export class Editor {
     }
   }
 
+  /** File → Save with media: the project and every file it uses as one `.rsmps.zip` download. Clears the dirty dot like Save. */
+  async saveWithMedia(): Promise<void> {
+    if (this.exportBusy) {
+      this.toast(this.exportBusy, 'info');
+      return;
+    }
+    const id = this.state.activeProject;
+    this.persistLiveState();
+    const graph: GraphDoc = isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph);
+    const ac = new AbortController();
+    this.exportAbort = ac;
+    this.patch({ exportJob: { label: 'Packing…', fraction: 0 } });
+    try {
+      const { packProject } = await import('../../io/project-package');
+      const res = await packProject(
+        graph,
+        this.registry,
+        async (asset) => {
+          const rec = this.io.library.assetRecord(asset);
+          return rec && { name: rec.info.name, kind: rec.info.kind, blob: rec.blob, frames: rec.frames, fps: rec.info.fps };
+        },
+        { signal: ac.signal, onProgress: (fraction, label) => this.patch({ exportJob: { label, fraction } }) },
+      );
+      const name = (graph.name || 'project').replace(/[\\/:*?"<>|]/g, '_').trim() || 'project';
+      download(`${name}.rsmps.zip`, res.blob, 'application/zip');
+      if (id) {
+        await this.io.projects.markSaved(id);
+        this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });
+      }
+      const left = res.missing ? ` ${res.missing} file${res.missing === 1 ? ' was' : 's were'} missing and left out.` : '';
+      this.toast(`Project saved with ${res.files} file${res.files === 1 ? '' : 's'} (${(res.blob.size / 1048576).toFixed(1)} MB).${left}`, res.missing ? 'info' : 'ok');
+    } catch (err) {
+      if (!ac.signal.aborted) this.toast(`Could not save: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      this.exportAbort = null;
+      this.patch({ exportJob: null });
+    }
+  }
+
   /** File → Open: the file becomes a NEW tab. */
   async openFileTab(): Promise<void> {
     try {
@@ -4618,6 +4657,8 @@ export class Editor {
       const { graph: g, held } = holdRemoteNodes(opened, this.registry);
       await this.newProjectTab(g);
       if (held.length) setRemoteHold({ held, projectId: this.state.activeProject });
+      const lost = this.io.projects.lastOpenMissing;
+      if (lost) this.toast(`${lost} file${lost === 1 ? ' was' : 's were'} not in the package, so ${lost === 1 ? 'its node is' : 'their nodes are'} empty.`, 'info');
     } catch (err) {
       this.toast(`Could not open: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }

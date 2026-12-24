@@ -113,3 +113,15 @@ All the encoders the app writes itself are original code written from published 
 - Media is matched by file name. A missing file gets an empty source node with its name; its sound clips carry `waits: true` until a file is chosen there.
 - An EDL states no frame rate, and its source times are timecodes: `place.ts` moves them so they fall inside the file.
 - Not read: `.fcpxmld` packages, `.otioz` / `.otiod`, AAF.
+
+## Project with media (`name.rsmps.zip`)
+
+A `.rsmps.json` project holds only asset ids; its pictures, clips and fonts stay in the browser's media library. **File > Save with media** writes one plain zip that moves to another computer; **Open** takes it like a project file and adds the files to Media.
+
+- `project.rsmps.json`: the project, as Save writes it.
+- `media.json`: `{ "format": "rsmps/media", "version": 1, "media": [{ "id", "name", "kind", "type", "file" }] }`. `id` is the asset id used in the project. An image sequence has `frames` (a list of files) and `fps` instead of `file`.
+- `media/<n>-<name>`: the files, stored without compression.
+
+Live catches of Freeze into Points and baked results are not included. A file already in Media with the same name and size is used again. When reading, only the files the list names are unpacked, sizes and counts are limited (1.5 GB, 5000 files) and the project gets the same checks as a `.rsmps.json`.
+
+From the command line, for a project whose asset ids are file paths: `node scripts/pack-project.mjs project.rsmps.json out.rsmps.zip`.

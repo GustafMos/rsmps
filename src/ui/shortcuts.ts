@@ -217,6 +217,7 @@ export const COMMANDS: Command[] = [
     defaults: ['Ctrl+S'],
     run: ({ app }) => void app.ed.saveFile(),
   },
+  { id: 'file.saveMedia', label: 'Save with media…', group: 'File', defaults: [], run: ({ app }) => void app.ed.saveWithMedia() },
   {
     id: 'file.open',
     label: 'Open project in a new tab…',
