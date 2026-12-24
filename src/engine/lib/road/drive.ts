@@ -186,12 +186,13 @@ export function stepDrive(last: DriveState | null, hands: Hands, road: Ground, s
     o.markAt = road.s;
   }
   o.s = road.s;
-  const drove = hands.gas > 0.5 || hands.brake > 0.5 || hands.taps > from.taps || Math.abs(hands.lane) > 0.05 || o.time > 9;
-  o.away = from.away >= 0 ? from.away + (jumped ? 0 : Math.max(0, ds)) : drove ? 0 : -1;
   const v0 = from.v;
   o.v = v0 + (ds / dt - v0) * toward(14, dt);
   const speed = Math.abs(o.v);
   const acc = (o.v - v0) / dt;
+  // (a swipe is no gas and no tap: the car speeding up of its own tells of it)
+  const drove = hands.gas > 0.5 || hands.brake > 0.5 || hands.taps > from.taps || Math.abs(hands.lane) > 0.05 || o.time > 9 || (o.time > 0.6 && !jumped && acc > 4);
+  o.away = from.away >= 0 ? from.away + (jumped ? 0 : Math.max(0, ds)) : drove ? 0 : -1;
 
   /* sideways: a spring to the wanted place; pulling over takes the car to the billboard, and leaving lets it drive on from there */
   const idle = hands.gas < 0.5 && hands.brake < 0.5 && Math.abs(hands.lane) < 0.05 && Math.abs(hands.steer) < 0.05;
