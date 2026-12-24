@@ -18,6 +18,7 @@ import { escapeHtml, type PageMedia } from '../io/site/html';
 import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
+import { roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
 import type { ShaderBook } from './shader-book';
@@ -267,6 +268,16 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     }
   };
   lists(graph.nodes);
+  // of the rooms, only the first one's pictures travel with the page
+  for (const n of graph.nodes) {
+    if (n.type !== 'nested-rooms') continue;
+    roomAssets(graph, n.id).forEach((room, i) => {
+      for (const a of room) {
+        listed.add(a.id);
+        if (i < 1) atOnce.add(a.id);
+      }
+    });
+  }
   let inlined = 0;
   const smalls: Record<string, string> = {};
   for (const [i, asset] of [...assetIdsOf(graph, registry)].entries()) {

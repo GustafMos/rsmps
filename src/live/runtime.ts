@@ -95,6 +95,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     sections: Math.max(1, data.sections),
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
     step: setting<string>('moves', 'fall') === 'step',
+    momentum: setting<string>('feel', 'gentle') === 'momentum',
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
@@ -258,7 +259,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       for (const { id, list } of plan) {
         const info = host.assetInfo(id);
         if (!info) continue;
-        const side = mediaMaxSide(info, list.fullRes, 1, { width, height });
+        const side = list.side ?? mediaMaxSide(info, list.fullRes, 1, { width, height });
         if (host.ready(id, side)) continue;
         waiting = true;
         if (host.busyLoads < room) host.preload(id, side);

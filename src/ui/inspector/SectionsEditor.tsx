@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { MAX_LABEL, MAX_LINK, MAX_SECTIONS, MAX_SECTION_LINKS, MAX_TEXT, MAX_TITLE, newSection, safeHref, videoOf, type SectionItem, type SectionsBlock } from '../../engine/lib/page-blocks';
-import { SelectField, TextField } from '../components/fields';
+import type { ColorValue } from '../../engine/types';
+import { MAX_LABEL, MAX_LINK, MAX_SECTIONS, MAX_SECTION_LINKS, MAX_TEXT, MAX_TITLE, DEFAULT_ACCENT, newSection, safeHref, videoOf, type SectionItem, type SectionsBlock } from '../../engine/lib/page-blocks';
+import { ColorField, SelectField, TextField } from '../components/fields';
+import { hexOf, rgbOf } from '../lib/drag';
 import { Icon } from '../components/Icon';
 
 interface Props {
@@ -61,6 +63,19 @@ export function SectionsEditor({ block, live, sources, stills, type, step, addSt
                 </div>
               ))}
               <button className="rs-btn" disabled={s.links.length >= MAX_SECTION_LINKS} onClick={() => step(items.map((x, k) => (k === i ? { ...x, links: [...x.links, { label: '', link: '' }] } : x)))}><Icon name="plus" size={14} /> Link</button>
+              {(['color', 'ink'] as const).map((key) => {
+                const label = key === 'color' ? 'Panel color' : 'Panel text color';
+                const value = s[key];
+                const rgb = value ? rgbOf(value) : null;
+                return rgb ? (
+                  <div key={key} className="rs-page__link">
+                    <ColorField large label={label} value={[...rgb, 1] as ColorValue} onChange={(c) => patch(i, { [key]: hexOf(c) })} />
+                    <button className="rs-btn rs-btn--icon rs-btn--ghost" aria-label={`Remove ${label.toLowerCase()}`} title="Remove" onClick={() => step(items.map((x, k) => (k === i ? { ...x, [key]: undefined } : x)))}><Icon name="trash" size={14} /></button>
+                  </div>
+                ) : (
+                  <button key={key} className="rs-btn" onClick={() => step(items.map((x, k) => (k === i ? { ...x, [key]: key === 'color' ? DEFAULT_ACCENT : '#ffffff' } : x)))}><Icon name="plus" size={14} /> {label}</button>
+                );
+              })}
               <label className="rs-page__still">
                 <span>Still number</span>
                 <TextField large value={s.still ? String(s.still) : ''} placeholder={String(i + 1)} onChange={(v) => patch(i, { still: Math.max(0, Math.min(10000, Math.round(Number(v)) || 0)) })} />

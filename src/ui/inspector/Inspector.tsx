@@ -67,6 +67,7 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
+import { RoomLooks } from './RoomLooks';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import { stackRowControls } from './StackLayerControls';
 import { openLayers } from '../layers-panel/layersStore';
@@ -312,6 +313,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'keyframes-curve' && <CurveKeys node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
+      {node.type === 'room-set' && <RoomLooks nodeId={node.id} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Edit</div>

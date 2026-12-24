@@ -10,7 +10,7 @@ const { MAX_SECTIONS, MAX_SECTION_LINKS, addBlocksForNewWires, parseBlocks, pars
 const { templateGraph, TEMPLATES } = await import('../templates');
 const { bakeChoice, packedGraph, readsVisitor, replaceWithMedia } = await import('../../live/export-core');
 const { buildSite, routeSlug } = await import('./model');
-const { LIVE_CSP, liveCss, liveDocument, sectionsOf, subRoutes } = await import('./live-page');
+const { LIVE_CSP, liveBody, liveCss, liveDocument, liveVars, sectionsOf, subRoutes } = await import('./live-page');
 const { pageDocument } = await import('./html');
 const { programFiles } = await import('./live-export-app');
 const { wordsAt } = await import('../../live/page-ui');
@@ -142,6 +142,30 @@ describe('the live page', () => {
     expect(css).toContain('font-family: PageBody; src:');
     for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
   });
+  it('writes the looks only when asked, with each project its own colours and nothing unescaped', () => {
+    const nasty = '"><img src=x onerror=alert(1)>';
+    const items = [{ title: 'A', color: '#f0a000' }, { title: nasty, color: 'red;} body{display:none', ink: 'url(x)' }, { title: 'C', color: '#07080f', ink: '#e9ecff' }];
+    const plain = withBlocks([{ type: 'media', slot: 1 }, { type: 'sections', items }]);
+    const base = buildSite(plain, 'site')!;
+    for (const s of ['pl-beside', 'pl-bar', 'pl-station', 'pl-screens', 'pl-keys', 'pl-top', 'pl-thumb']) expect(doc(plain), s).not.toContain(s);
+    expect(sectionsOf(base).map((s) => [s.color, s.ink])).toEqual([['#f0a000', undefined], [undefined, undefined], ['#07080f', '#e9ecff']]);
+    const g = withBlocks([{ type: 'media', slot: 1 }, { type: 'sections', items }], { projects: 'beside', buttons: 'keys', wordsAt: 'front', indexLook: 'wall', opening: 'top' });
+    const site = buildSite(g, 'site')!;
+    const words = { stills: new Map([['a', ['media/s1.webp', 'media/s2.webp']]]), media: () => null };
+    const html = liveDocument({ site, words, still: 'x', data: {}, script: { src: 'js/start.js', module: true } });
+    expect(html).toContain('class="pl pl-dark pl-at-front pl-beside pl-keys pl-screens pl-top"');
+    expect(html).toContain('<button type="button" class="pl-word pl-shut">Close</button>');
+    expect(html).toContain('<button type="button" class="pl-thumb" data-picture="1" aria-pressed="false">');
+    expect(html).toContain('<a class="pl-go" href="#index">Open</a>');
+    expect(html).not.toContain('<img src=x');
+    expect(html).not.toContain('style="');
+    expect(html).toContain('style-src');
+    const css = liveCss(site.pages[0], [], site);
+    expect(css).toContain('.pl .pl-c0 { --pl-bg: #f0a000; --pl-fg: #140c10; }');
+    expect(css).toContain('.pl .pl-c2 { --pl-bg: #07080f; --pl-fg: #e9ecff; }');
+    expect(css).not.toContain('pl-c1');
+    expect(css).not.toContain('url(x)');
+  });
   it('gives the words to the nearest rest point when it moves step by step', () => {
     expect(wordsAt(0.32, 3, 0.32)).toEqual({ section: 0, intro: false, shown: true });
     expect(wordsAt(0.8, 3, 0.32)).toMatchObject({ shown: false });
@@ -195,5 +219,24 @@ describe('the Page node in the editor', () => {
     expect(blocks()).toHaveLength(1);
     ed.undo();
     expect(JSON.stringify(blocks())).toBe(before);
+  });
+});
+
+describe('a sub page as a poster', () => {
+  const site = (look: string) => {
+    const page = (id: string, params: Record<string, unknown>) => ({ id, type: 'page', x: 0, y: 0, params });
+    const graph = { schema: 'rsmps/graph', version: 2, name: 't', project: {}, nodes: [page('root', { title: 'Root', layout: 'live' }), page('about', { title: 'About', accent: '#f0a000', subLook: look, blocks: [{ id: 'a', type: 'heading', text: 'About' }, { id: 'b', type: 'text', text: '<b>words</b>' }] })], edges: [{ id: 'e', from: { node: 'about', port: 'page' }, to: { node: 'root', port: 'pages1' } }], frames: [] };
+    return buildSite(graph as never, 'root')!;
+  };
+  it('stands on its accent colour, its text escaped, and costs nothing when off', () => {
+    const on = site('poster');
+    const html = liveBody(on, { stills: new Map(), media: () => null });
+    expect(html).toContain('pl-poster pl-p0');
+    expect(html).toContain('&lt;b&gt;words&lt;/b&gt;');
+    expect(html).not.toContain('style=');
+    expect(liveVars(on.pages[0], [], on)).toContain('.pl .pl-p0 { --pl-bg: #f0a000; --pl-fg: #140c10; }');
+    expect(liveBody(site('plain'), { stills: new Map(), media: () => null })).not.toContain('pl-poster');
+    const off = site('plain');
+    expect(liveVars(off.pages[0], [], off)).not.toContain('poster');
   });
 });

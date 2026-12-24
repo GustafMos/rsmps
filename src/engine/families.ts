@@ -33,7 +33,7 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 
 /** The kinds of each family, in mark order (first = plain dot, second = ring, ...). */
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
-  picture: ['image', 'mask', 'page', 'surface'],
+  picture: ['image', 'mask', 'page', 'surface', 'room'],
   value: ['number', 'color', 'vector', 'palette', 'curve'],
   motion: ['motion', 'path', 'track', 'blast', 'plane'],
   sound: ['audio', 'midi'],
@@ -46,7 +46,7 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 
 /** Typed over SocketType: a new SocketType without a family does not compile. */
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
-  image: 'picture', mask: 'picture', page: 'picture', surface: 'picture',
+  image: 'picture', mask: 'picture', page: 'picture', surface: 'picture', room: 'picture',
   number: 'value', color: 'value', vector: 'value', palette: 'value', curve: 'value',
   motion: 'motion', path: 'motion', track: 'motion', blast: 'motion', plane: 'motion',
   audio: 'sound', midi: 'sound',
@@ -58,6 +58,7 @@ export const FAMILY_OF: Record<SocketType, FamilyId> = {
 /** The plain name people see for a kind, and the mark drawn in its socket dot. */
 export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   image: { name: 'Picture', mark: 'dot' },
+  room: { name: 'Room', mark: 'diamond' },
   mask: { name: 'Mask (one channel)', mark: 'ring' },
   surface: { name: 'Surface mask', mark: 'square' },
   number: { name: 'Number', mark: 'dot' },

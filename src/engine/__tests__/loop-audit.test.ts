@@ -158,6 +158,8 @@ export const ROWS: Row[] = [
   { id: 'displace', note: 'evolution 0.37', params: { amount: 6, scale: 16, evolution: 0.37 }, input: 'img', exact: true },
   { id: 'particle-reveal', note: 'cloud, loose particles circle once', params: { amount: 0.4, size: 4, drift: 1 }, input: 'img', exact: true },
   { id: 'turning-discs', note: 'the loose discs drift', params: { progress: 0.5 }, input: 'img', exact: true },
+  { id: 'nested-rooms', note: 'sway, moving patterns and decor half way into a screen', params: { position: 0.4, sway: 1.7 }, input: 'none', exact: true },
+  { id: 'room-set', note: 'the front picture sways and its patterns move', params: { decor1: 'coins', wallPattern: 'water' }, input: 'none', port: 'image', exact: true },
   { id: 'depth-flight', note: 'camera sway, breathing and drifting cloud while forming', params: { progress: 0.2 }, input: 'img', exact: true },
   { id: 'cloud-tunnel', note: 'cloud and smoke pass by, drift 2', params: { drift: 2 }, exact: true },
   { id: 'light-shafts', note: 'shafts breathe 3 times', params: { shimmer: 3, amount: 1 }, input: 'img', exact: true },

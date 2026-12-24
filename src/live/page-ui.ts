@@ -10,6 +10,10 @@ export interface PageUiOptions {
   hold?(on: boolean): void;
   /** One section on (1) or back (-1): the arrow buttons. */
   turn?(dir: number): void;
+  /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
+  project?(item: number | null): void;
+  /** A small picture of the open project was clicked. */
+  picture?(n: number): void;
 }
 
 export interface PageUi {
@@ -17,6 +21,8 @@ export interface PageUi {
   frame(position: number, sections?: number, stepAt?: number): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
+  /** Mark which small picture of the open project shows (the number counts up and goes round). */
+  picture(n: number): void;
   destroy(): void;
 }
 
@@ -137,6 +143,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   if (hint) hint.hidden = false;
   /** Step by step: the page has left its start, so big opening words stay small. */
   let started = false;
+  const beside = root.classList.contains('pl-beside');
+  const front = root.classList.contains('pl-at-front');
+  const top = root.classList.contains('pl-top');
+  const station = $('.pl-station');
 
   let current = '';
   let shownRoute = '';
@@ -160,6 +170,25 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   void doc.fonts?.ready.then(fit);
   let small: boolean | undefined;
 
+  /** The opening words step into the corner; from the middle of the top they travel there. */
+  function setSmall(on: boolean): void {
+    if (on === small) return void root.classList.toggle('pl-small', on);
+    const travel = top && on && small === false && me && typeof me.animate === 'function' && !view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? me.getBoundingClientRect() : null;
+    root.classList.toggle('pl-small', on);
+    small = on;
+    fit();
+    if (!travel || !me) return;
+    const to = me.getBoundingClientRect();
+    if (to.width && to.height) me.animate([{ transform: `translate(${travel.left - to.left}px, ${travel.top - to.top}px) scale(${travel.width / to.width}, ${travel.height / to.height})` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.3,1.35,.4,1)' });
+  }
+  // with the name at the top, a page that is left alone steps it aside too
+  const later = top
+    ? view.setTimeout(() => {
+        started = true;
+        setSmall(true);
+      }, 7000)
+    : 0;
+
   function frame(position: number, sections?: number, stepAt?: number): void {
     const w = wordsAt(position, sections || works.length, stepAt);
     if (stepAt !== undefined) {
@@ -169,22 +198,31 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       // a quiet caption stays, and changes half way
       if (root.classList.contains('pl-at-low')) Object.assign(w, { intro: false, shown: true });
     }
-    const now = !w.intro || root.classList.contains('pl-corner');
-    root.classList.toggle('pl-small', now);
-    if (now !== small) {
-      small = now;
-      fit();
+    if (front) {
+      // the panel is always there and names the room you are in
+      const n = sections || works.length;
+      const at = stepAt !== undefined ? Math.round(position - stepAt) : Math.floor(position + 0.22);
+      w.section = n > 0 ? ((at % n) + n) % n : Math.max(0, at);
+      w.shown = true;
     }
+    setSmall(top ? started : !w.intro || root.classList.contains('pl-corner'));
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
       current = work.dataset.route!;
       const title = work.querySelector('h2')!.textContent ?? '';
-      gather(link, title);
+      // on the front panel the display pops; elsewhere the letters gather
+      if (front) {
+        link.textContent = title;
+        station?.classList.remove('pl-pop');
+        void station?.offsetWidth;
+        station?.classList.add('pl-pop');
+      } else gather(link, title);
       link.setAttribute('href', `#${current}`);
       openLink?.setAttribute('href', `#${current}`);
       const [first, ...more] = (work.dataset.line ?? '').split('\n');
       line.textContent = first;
-      if (more.length) {
+      // (the front panel's display holds one line)
+      if (more.length && !front) {
         const small = doc.createElement('small');
         small.textContent = more.join(' ').trim();
         line.append(small);
@@ -208,6 +246,12 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (name === shownRoute) return;
     const was = shownRoute;
     shownRoute = name;
+    const item = works.findIndex((p) => p.dataset.route === name);
+    const work = item >= 0;
+    const side = beside && work;
+    // the panel keeps its words while it slides away
+    if (beside && name) root.classList.toggle('pl-panel', work);
+    const leaving = !name && root.classList.contains('pl-panel');
     // a playing video stops with its page
     for (const p of root.querySelectorAll<HTMLElement>('.pl-video')) {
       const a = p.dataset.link;
@@ -217,15 +261,16 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       }
     }
     for (const p of pages) {
-      p.classList.toggle('pl-on', p.dataset.route === name);
+      if (!leaving) p.classList.toggle('pl-on', p.dataset.route === name);
       if (name && p.dataset.route === name) fillPictures(p);
     }
-    const work = works.some((p) => p.dataset.route === name);
     root.classList.toggle('pl-open', !!name);
     root.classList.toggle('pl-open-work', work);
     close.hidden = !name;
     fit();
     if (name) {
+      started = true;
+      if (top) setSmall(true);
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
       if (name === 'index' && !masked) {
@@ -234,11 +279,37 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         root.querySelectorAll<HTMLElement>('.pl-cloud').forEach((c, i) => c.style.setProperty('--m', masks[(i * 7) % 4]));
       }
       sheet.focus({ preventScroll: true });
-      o.hold?.(true);
+      if (side) {
+        o.hold?.(false);
+        o.project?.(item);
+        picture(0);
+      } else {
+        if (beside) o.project?.(null);
+        o.hold?.(true);
+      }
     } else {
       o.hold?.(false);
+      if (beside) o.project?.(null);
       (lastFocus as HTMLElement | null)?.focus?.({ preventScroll: true });
     }
+  }
+
+  function picture(n: number): void {
+    const thumbs = root.querySelectorAll<HTMLElement>('.pl-page.pl-on .pl-thumb');
+    if (!thumbs.length) return;
+    const at = ((n % thumbs.length) + thumbs.length) % thumbs.length;
+    thumbs.forEach((t, i) => t.setAttribute('aria-pressed', String(i === at)));
+  }
+
+  /** Left and right arrow keys turn the open panel. */
+  function turnPanel(e: KeyboardEvent): boolean {
+    if (!root.classList.contains('pl-panel') || !shownRoute || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return false;
+    if ((e.target as Element).closest?.('input, textarea, select, video') || e.altKey || e.metaKey || e.ctrlKey) return false;
+    const a = root.querySelector<HTMLAnchorElement>(`.pl-page.pl-on .pl-step[data-dir="${e.key === 'ArrowRight' ? 1 : -1}"]`);
+    if (!a) return false;
+    e.preventDefault();
+    a.click();
+    return true;
   }
 
   const hashRoute = (): string => {
@@ -291,16 +362,30 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     }
   }
 
-  /** The hint has done its work once the visitor does anything. */
-  const used = () => hint?.classList.add('pl-gone');
+  /** The hint has done its work once the visitor does anything, and the name at the top steps aside. */
+  const used = () => {
+    hint?.classList.add('pl-gone');
+    if (top) {
+      started = true;
+      setSmall(true);
+    }
+  };
   const inputs = ['wheel', 'pointerdown', 'keydown'] as const;
-  if (hint) for (const type of inputs) view.addEventListener(type, used, { passive: true });
+  if (hint || top) for (const type of inputs) view.addEventListener(type, used, { passive: true });
 
   const click = (e: MouseEvent) => {
     const arrow = (e.target as Element).closest?.('.pl-arrow');
     if (arrow) {
       used();
       o.turn?.(Number(arrow.getAttribute('data-step')));
+      return;
+    }
+    if ((e.target as Element).closest?.('.pl-shut')) return shut();
+    const thumb = (e.target as Element).closest?.('.pl-thumb');
+    if (thumb) {
+      const n = Number(thumb.getAttribute('data-picture'));
+      o.picture?.(n);
+      picture(n);
       return;
     }
     const a = (e.target as Element).closest?.('a');
@@ -325,10 +410,12 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   };
   for (const type of ['wheel', 'touchmove', 'keydown'] as const) root.addEventListener(type, keep);
   const key = (e: KeyboardEvent) => {
+    if (turnPanel(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
     else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) go(current);
   };
   const escape = (e: KeyboardEvent) => {
+    if (turnPanel(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
   };
   root.addEventListener('keydown', escape);
@@ -343,8 +430,11 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   return {
     frame,
     open: go,
+    picture,
     destroy() {
       if (shownRoute) o.hold?.(false);
+      if (beside) o.project?.(null);
+      view.clearTimeout(later);
       sized?.disconnect();
       for (const type of inputs) view.removeEventListener(type, used);
       view.removeEventListener('keydown', key);
@@ -363,6 +453,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number };
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -377,9 +468,17 @@ export function startPageUi(doc: Document = document): void {
   let last: number | undefined;
   /** A page can be open before the picture runs (a link straight to a project). */
   let held = false;
+  let item: number | null = null;
+  let shownPicture = 0;
   const ui = mountPageUi(root, {
     routing: true,
     turn: (dir) => run?.turn?.(dir),
+    project: (i) => {
+      item = i;
+      shownPicture = 0;
+      run?.visitor?.project(i);
+    },
+    picture: (n) => run?.visitor?.picture(n),
     hold: (on) => {
       held = on;
       run?.pause(on);
@@ -391,7 +490,9 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
+      if (item !== null) run?.visitor?.project(item);
     }
+    if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
     if (run && run.state.position !== last) {
       last = run.state.position;
       ui.frame(last, run.sections, run.stepAt);

@@ -28,6 +28,10 @@ The black and white square that Marker Camera looks for. Show it full screen on 
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Connect next
+
+- [Nested Rooms](nested-rooms.md)
+
 ## See it working
 
 These templates use it. Open one and press play.

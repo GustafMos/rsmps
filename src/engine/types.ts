@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -1059,6 +1059,14 @@ export interface PageValue {
   kind: 'page';
 }
 
+/** What a Room Set sends down its wire: one room as plain data (settings and asset ids), never anything on the graphics card. */
+export interface RoomValue {
+  kind: 'room';
+  /** Stable: equal rooms have equal keys, so their geometry is made once. */
+  key: string;
+  data: import('./lib/rooms/data').RoomData;
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -1092,6 +1100,7 @@ export interface SocketValueMap {
   curve: CurveWireValue;
   page: PageValue;
   surface: SurfaceMaskValue;
+  room: RoomValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -1710,6 +1719,11 @@ export interface Host {
    * rendering. A project that is merely opened has no pending press. Optional: exports, the command line and plain tests answer nothing (= no).
    */
   catchPending?(nodePath: string, tick: number): boolean;
+  /**
+   * A picture that is already here, or null while the host fetches it (it raises `assetVersion` when it lands). Only a live page has this:
+   * a node uses it for things that may pop in, so they never hold up a frame. Absent: await `assetFrame`.
+   */
+  assetFrameNow?(assetId: string, maxSide: number): { texture: GPUTexture; width: number; height: number; kind: 'image'; unit: number } | null;
   /** Load font files (assets) and answer the family name to ask `rasterizeText` for; null when they cannot be loaded. */
   fontFamily?(ids: readonly string[]): Promise<string | null>;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */

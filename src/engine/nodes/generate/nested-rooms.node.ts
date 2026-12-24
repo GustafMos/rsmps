@@ -1,0 +1,66 @@
+import { defineNode } from '../../define';
+import type { RoomValue } from '../../types';
+import { drawJourney } from '../../lib/rooms/draw';
+import { lookRoom } from '../../lib/rooms/looks';
+
+/** The rooms flown through while nothing is wired. */
+const MADE_UP = [0, 2, 5];
+const clamp = (v: number, lo: number, hi: number, d: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+export default defineNode({
+  id: 'nested-rooms',
+  title: 'Nested Rooms',
+  category: 'generate',
+  description:
+    'A room with a screen in its back wall, and inside the screen the next room, and so on for ever. Position flies you in without a seam: 1 is the second room. Nothing wired shows three made-up rooms.',
+  keywords: ['droste', 'infinite room', 'endless', 'recursion', 'tv in tv', 'zoom', 'tunnel', 'fly through', 'screens', 'portal', 'web', 'scroll'],
+  guide: {
+    does: 'Flies you through rooms that sit inside each other\u2019s screens, for ever.',
+    steps: [
+      'Add it: three made-up rooms appear. Drag Position to fly into the screen.',
+      'Wire Room Sets into Rooms, in the order you want to visit them.',
+      'Wire Page Input Position into Position for a web page, or an animated number for a video.',
+    ],
+    seeAlso: ['room-set', 'page-input', 'page'],
+  },
+  inputs: { rooms: { type: 'room', multi: true, label: 'Rooms', addLabel: 'Add room' } },
+  outputs: { image: { type: 'image', label: 'Image' } },
+  defaultPins: ['position'],
+  params: {
+    position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 3, step: 0.01, label: 'Position', wire: 'basic', hint: 'How many rooms you have flown through. 0.5 is half way into the first screen; it goes round after the last room.' },
+    speed: { type: 'number', default: 0, min: -20, max: 20, softMin: -3, softMax: 3, step: 0.05, label: 'Speed', hint: 'Rooms per second: widens the view and draws streaks. Wire Page Input Scroll speed.' },
+    pointerX: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer X', hint: 'Looks left and right.' },
+    pointerY: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer Y', hint: 'Looks up and down.' },
+    open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Sit down', hint: '1 sits you in front of the screen of the room you are in.' },
+    picture: { type: 'number', default: 0, min: 0, max: 100000, softMax: 8, step: 1, integer: true, label: 'Screen picture', hint: 'Which wall picture that screen shows.' },
+    glass: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Glass' },
+    ripple: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Ripple', hint: 'The wave just after you pass through the glass.' },
+    sway: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.05, label: 'Sway', hint: 'The camera breathing and the decor moving.' },
+    streaks: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Streaks', hint: 'Speed lines and colour split.' },
+    vignette: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.05, label: 'Vignette' },
+    grain: { advanced: true, type: 'number', default: 1, min: 0, max: 4, step: 0.05, label: 'Grain' },
+    angle: { advanced: true, type: 'number', default: 0, min: 0, max: 80, step: 1, label: 'View angle', hint: '0 = the usual one: 40 degrees wide screens, 56 tall ones.' },
+  },
+  summary: (p, wired) => (wired && !wired.has('rooms') ? 'three made-up rooms' : `position ${Math.round(p.position * 100) / 100}`),
+  async render(ctx) {
+    const p = ctx.params;
+    const wired = ((ctx.in.rooms ?? []) as RoomValue[]).filter(Boolean);
+    const rooms = wired.length ? wired : MADE_UP.map(lookRoom);
+    const image = await drawJourney(ctx, rooms, {
+      position: clamp(p.position, -1e6, 1e6, 0),
+      speed: clamp(p.speed, -20, 20, 0),
+      pointerX: clamp(p.pointerX, -1, 1, 0),
+      pointerY: clamp(p.pointerY, -1, 1, 0),
+      open: clamp(p.open, 0, 1.06, 0),
+      picture: clamp(p.picture, 0, 1e9, 0),
+      glass: clamp(p.glass, 0, 2, 1),
+      ripple: clamp(p.ripple, 0, 2, 1),
+      sway: clamp(p.sway, 0, 3, 1),
+      streaks: clamp(p.streaks, 0, 2, 1),
+      vignette: clamp(p.vignette, 0, 3, 1),
+      grain: clamp(p.grain, 0, 4, 1),
+      angle: clamp(p.angle, 0, 80, 0),
+    });
+    return { image };
+  },
+});

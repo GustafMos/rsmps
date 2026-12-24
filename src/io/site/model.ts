@@ -28,6 +28,9 @@ export interface SiteSection {
   video: Video | null;
   /** Which item of the Stills wires (0 = the first). */
   still: number;
+  /** The project's own colour and the text on it. */
+  color?: string;
+  ink?: string;
 }
 
 /** How a live page sets its words. */
@@ -36,7 +39,15 @@ export interface WordStyle {
   /** Asset ids of the font files (only with font = 'file'). */
   fontFiles: string[];
   textSize: number;
-  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low';
+  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low' | 'front';
+  /** A project opens as a panel beside the picture, which stays live. */
+  beside?: boolean;
+  /** Buttons look like the keys of an old set. */
+  keys?: boolean;
+  /** The index is a wall of little screens. */
+  wall?: boolean;
+  /** The big opening words stand centred at the top and shrink into the corner on the first move. */
+  top?: boolean;
   halo: number;
   /** The opening words stay small in the corner from the start. */
   corner?: boolean;
@@ -68,6 +79,8 @@ export interface SitePage {
   blocks: SiteBlock[];
   /** A sub page left out of the top menu. */
   unlisted?: boolean;
+  /** A sub page on its accent colour, its picture beside the words. */
+  poster?: boolean;
   /** ... and linked small in the bottom corner instead. */
   foot?: boolean;
 }
@@ -91,6 +104,9 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   const open = words(p.openText, MAX_BUTTON);
   const hint = words(p.hint, MAX_HINT);
   return {
+    ...(p.projects === 'beside' ? { beside: true } : {}),
+    ...(p.buttons === 'keys' ? { keys: true } : {}),
+    ...(p.indexLook === 'wall' ? { wall: true } : {}),
     ...(titleSize !== 1 ? { titleSize } : {}),
     ...(lineSize !== 1 ? { lineSize } : {}),
     ...(p.arrows === true ? { arrows: true } : {}),
@@ -154,6 +170,8 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
   }),
   video: videoOf(s.video),
   still: s.still > 0 ? s.still - 1 : i,
+  ...(s.color ? { color: s.color } : {}),
+  ...(s.ink ? { ink: s.ink } : {}),
 });
 
 const stillsOf = (graph: GraphDoc, node: string): SiteSource[] =>
@@ -173,13 +191,15 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       font: p.font === 'sans' || p.font === 'file' ? p.font : 'serif',
       fontFiles: p.font === 'file' ? fontIds(p.fontFile) : [],
       textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
-      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' ? p.wordsAt : 'bottom-left',
+      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' ? p.wordsAt : 'bottom-left',
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
       ...(p.opening === 'corner' ? { corner: true } : {}),
+      ...(p.opening === 'top' ? { top: true } : {}),
       ...liveExtras(p),
     },
     ...(p.menuLink === 'bottom' || p.menuLink === 'index' ? { unlisted: true } : {}),
     ...(p.menuLink === 'bottom' ? { foot: true } : {}),
+    ...(p.subLook === 'poster' ? { poster: true } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

@@ -1,5 +1,6 @@
 /** "Fall through pictures": a web page you fall through, with made-up pictures, built only from nodes. */
 import { build } from './templates-build';
+import { lookParams, LOOKS } from '../engine/lib/rooms/looks';
 import { REST_THEN_TURN } from '../engine/lib/turn-setup';
 import type { GraphDoc } from '../engine/types';
 
@@ -136,5 +137,29 @@ export function twoFacesGraph(): GraphDoc {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
     frames: [{ id: 'steps', label: '1 Press play: the cloud turns from one picture to the next.  2 Add your own to Your pictures and set Sections on Scroll to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+/** "Endless rooms": scroll a web page and fly from one made-up room into the screen of the next. */
+export function endlessRoomsGraph(): GraphDoc {
+  const room = (id: string, at: [number, number], look: number) => ({ id, type: 'room-set', at, label: LOOKS[look].label, params: lookParams(LOOKS[look]) });
+  const g = build(
+    'Endless rooms',
+    [
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Scroll', params: { sections: 3, moves: 'fall', start: 0, restAt: 0, rest: 0, autoFall: 0.036, advOut: true } },
+      room('one', [0, 420], 0),
+      room('two', [0, 840], 2),
+      room('three', [0, 1260], 5),
+      { id: 'rooms', type: 'nested-rooms', at: [360, 420] },
+      { id: 'out', type: 'image-out', at: [720, 420] },
+      { id: 'site', type: 'page', at: [720, 760], params: { title: 'Your Name', layout: 'live', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+    ],
+    ['page.position>rooms.position', 'page.speed>rooms.speed', 'page.pointerX>rooms.pointerX', 'page.pointerY>rooms.pointerY', 'one.room>rooms.rooms', 'two.room>rooms.rooms', 'three.room>rooms.rooms', 'rooms>out', 'rooms>site.media1'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: you fly from room to room.  2 Pick another look or change a room.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }

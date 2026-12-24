@@ -467,6 +467,8 @@ export function valueSig(v: Value | Value[] | null, sourceKey: string): string {
     const { picture, ...rest } = v as SdfValue;
     return `s:${stableStringify(rest, true)}${picture ? `|${sourceKey}` : ''}`;
   }
+  // a room is big plain data, and a picture of it that got better leaves the data as it was: the producing node's key is the identity
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'room') return `r:${sourceKey}`;
   // a block world is a big grid: its key names it (the seed and the number of changes), no need to read the cells
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'blocks') return `b:${(v as { key?: string }).key}`;
   // a crowd is lists of numbers: its key names this exact list

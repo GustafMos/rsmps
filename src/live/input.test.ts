@@ -172,3 +172,89 @@ describe('step by step', () => {
     expect(a.run(1).position).toBeCloseTo(1.3, 6);
   });
 });
+
+describe('a project beside the picture', () => {
+  it('opens with a spring, moves to its section the short way and holds there', () => {
+    const a = make({ sections: 8, autoFall: 0.1, restAt: 0.3 });
+    a.run(1);
+    a.v.project(6);
+    const early = a.run(0.1);
+    expect(early.open).toBeGreaterThan(0.05);
+    expect(early.open).toBeLessThan(0.6);
+    const out = a.run(4);
+    expect(out.open).toBeCloseTo(1, 2);
+    expect(out.openItem).toBe(6);
+    // section 6 from section 0 is two back, not six on
+    expect(out.position).toBeCloseTo(-2 + 0.3, 2);
+    // wheel, keys and swipes do not move it; the pointer still tilts
+    a.fire('wheel', { deltaY: 200 });
+    a.fire('keydown', { key: 'ArrowDown' });
+    a.fire('pointermove', { clientX: 900, clientY: 100 });
+    expect(a.run(2).position).toBeCloseTo(-1.7, 2);
+    expect(a.out.pointerX).toBeGreaterThan(0.5);
+    a.v.project(null);
+    a.run(3);
+    expect(a.out.open).toBe(0);
+    expect(a.out.openItem).toBe(6);
+    expect(a.out.position).toBeGreaterThan(-1.7);
+  });
+
+  it('shows its pictures in turn, and keeps a chosen one for a while', () => {
+    const a = make();
+    a.v.project(0);
+    expect(a.run(1).picture).toBe(0);
+    expect(a.run(0.2).picture).toBe(1);
+    expect(a.run(0.75).picture).toBe(2);
+    a.v.picture(7);
+    expect(a.run(3.1).picture).toBe(7);
+    expect(a.run(0.2).picture).toBe(8);
+    a.v.project(1);
+    expect(a.run(0.1).picture).toBe(0);
+  });
+
+  it('snaps with less motion', () => {
+    const a = make({ still: true, restAt: 0.3 });
+    a.v.project(2);
+    const out = a.run(1 / 60);
+    expect([out.open, out.position]).toEqual([1, -2 + 0.3]);
+  });
+});
+
+describe('falling with momentum', () => {
+  it('creeps evenly with no rest', () => {
+    const a = make({ autoFall: 0.036, rest: 0 });
+    a.run(20);
+    const from = a.out.position;
+    for (let i = 0; i < 5; i++) expect(a.run(5).speed).toBeCloseTo(0.036, 3);
+    expect(a.out.position - from).toBeCloseTo(0.9, 1);
+  });
+
+  it('a wheel notch, a key and a tap throw you on and it coasts back to the creep', () => {
+    const go = (type: string, e: Record<string, unknown>) => {
+      const a = make({ autoFall: 0, momentum: true });
+      a.fire(type, e);
+      return a.run(5).position;
+    };
+    expect(go('wheel', { deltaY: 100 })).toBeCloseTo(0.34 / 2.1, 1);
+    expect(go('keydown', { key: 'ArrowDown' })).toBeCloseTo(0.85 / 2.1, 1);
+    expect(go('keydown', { key: 'ArrowUp' })).toBeCloseTo(-0.85 / 2.1, 1);
+    const a = make({ autoFall: 0, momentum: true });
+    a.fire('pointerdown', { clientX: 500, clientY: 400, pointerId: 1 });
+    a.fire('pointerup', { pointerId: 1, timeStamp: 100 });
+    expect(a.run(5).position).toBeCloseTo(0.55 / 2.1, 1);
+  });
+
+  it('follows a swipe, keeps its speed, and pinches', () => {
+    const a = make({ autoFall: 0, momentum: true });
+    a.fire('pointerdown', { clientX: 500, clientY: 600, pointerId: 1 });
+    for (let i = 1; i <= 6; i++) a.fire('pointermove', { clientX: 500, clientY: 600 - i * 40, pointerId: 1, timeStamp: i * 16 });
+    expect(a.run(1 / 60).position).toBeCloseTo(240 / (800 * 0.62), 2);
+    a.fire('pointerup', { pointerId: 1, timeStamp: 100 });
+    expect(a.run(3).position).toBeGreaterThan(1);
+    const b = make({ autoFall: 0, momentum: true });
+    b.fire('pointerdown', { clientX: 400, clientY: 400, pointerId: 1 });
+    b.fire('pointerdown', { clientX: 500, clientY: 400, pointerId: 2 });
+    b.fire('pointermove', { clientX: 600, clientY: 400, pointerId: 2 });
+    expect(b.run(1 / 60).position).toBeGreaterThan(0.5);
+  });
+});

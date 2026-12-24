@@ -15,7 +15,7 @@ export interface ButtonBlock { id: string; type: 'button'; label: string; link: 
 export interface MusicBlock { id: string; type: 'music' }
 export interface SectionLink { label: string; link: string }
 /** One project of a Sections block. `video` is a YouTube or video file address; `still` is which item of the Stills wires (1 = the first, 0 = the same number as the project). */
-export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number }
+export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number; color?: string; ink?: string }
 /** A list of projects, one per part of a live page. One per page. */
 export interface SectionsBlock { id: string; type: 'sections'; items: SectionItem[] }
 export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock | SectionsBlock;
@@ -83,7 +83,7 @@ export function parseSections(raw: unknown): SectionItem[] {
       l && typeof l === 'object' ? [{ label: str((l as Record<string, unknown>).label, MAX_LABEL), link: str((l as Record<string, unknown>).link, MAX_LINK) }] : [],
     );
     const still = Math.round(Number(s.still));
-    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0 });
+    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0, ...(isColor(s.color) ? { color: s.color } : {}), ...(isColor(s.ink) ? { ink: s.ink } : {}) });
   }
   return out;
 }
@@ -138,9 +138,19 @@ export function safeHref(raw: unknown): string | null {
   return /^[^/?#]*:/.test(s) ? null : s;
 }
 
+/** `#rgb` or `#rrggbb` and nothing else: safe to write into a stylesheet. */
+export const isColor = (raw: unknown): raw is string => typeof raw === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw);
+
 /** `#rgb` or `#rrggbb`, else the default accent. */
 export function safeColor(raw: unknown): string {
-  return typeof raw === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : DEFAULT_ACCENT;
+  return isColor(raw) ? raw : DEFAULT_ACCENT;
+}
+
+/** Text that reads on a colour: near black on light colours, white on dark ones. */
+export function inkOn(color: string): string {
+  const hex = color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04 ? v / 12.9 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.22 ? '#140c10' : '#ffffff';
 }
 
 export const mediaPort = (slot: number): string => `media${slot}`;

@@ -134,6 +134,7 @@ export const NO_POINTS_FORM: Record<string, string> = {
   blast: 'A blast is one explosion (where, when, how hard), not spots.',
   sky: 'The sky is a backdrop, not points.',
   page: 'A web page is a document of text and pictures, not spots.',
+  room: 'A room is a list of settings for a set, not spots.',
   surface: 'A surface mask is a rule about a model\u2019s shape, not a list of spots.',
   plane: 'A plane is the position of one flat surface in a frame, not spots.',
   blocks: 'Blocks are a building kit with their own nodes.',
