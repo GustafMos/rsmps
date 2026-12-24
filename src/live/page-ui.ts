@@ -558,6 +558,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       let lo = 20;
       let hi = box.maxSize;
       big.style.width = 'max-content';
+      // a word is never broken to make the letters larger (only one too long at the smallest size)
+      big.style.overflowWrap = 'normal';
       for (let i = 0; i < 9; i++) {
         const mid = (lo + hi) / 2;
         big.style.fontSize = `${mid}px`;
@@ -566,6 +568,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         if (big.scrollWidth <= box.width + 1 && big.offsetHeight <= (named ? box.maxHeight : Math.min(box.maxHeight, mid * 2))) lo = mid;
         else hi = mid;
       }
+      if (lo === 20) big.style.overflowWrap = '';
       big.style.fontSize = `${Math.floor(lo)}px`;
       big.style.width = `${box.width}px`;
     }
