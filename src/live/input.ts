@@ -164,7 +164,7 @@ export class Visitor {
   private frozen = false;
   private stopped = false;
   /** A project is open beside the picture: nothing falls, the camera still tilts. */
-  private sitting: { goal: number; v: number } | null = null;
+  private sitting: { goal: number; v: number; section: number } | null = null;
   private opened = 0;
   private covered = false;
   private openVel = 0;
@@ -662,7 +662,8 @@ export class Visitor {
     const n = this.opts.sections;
     if (!this.opts.loop) return section + at;
     const now = Math.round(from - at);
-    return now + wrap(section - now + n / 2, n) - Math.floor(n / 2) + at;
+    // (whole halves: with an odd number of sections n / 2 would leave the answer half way between two)
+    return now + wrap(section - now + Math.floor(n / 2), n) - Math.floor(n / 2) + at;
   }
 
   /** Where a project stands inside its section. A longer section (Section lengths) leads in first. */
@@ -823,17 +824,18 @@ export class Visitor {
   project(item: number | null): void {
     if (item === null) {
       if (!this.sitting) return;
+      const { section } = this.sitting;
       this.sitting = null;
       this.vel = this.idleHold = this.wait = 0;
       this.down = null;
       this.mode?.closed?.();
-      // step by step: left standing at a rest point
-      if (this.opts.step) this.settle(this.sectionNow());
+      // step by step: left standing at the rest point of what was open (Park at can stand half way to the next one)
+      if (this.opts.step) this.settle(Number.isNaN(section) ? this.sectionNow() : section);
       return;
     }
     const { sections, loop, restAt, still } = this.opts;
     const here = Math.floor(this.s + 0.22);
-    const delta = loop ? wrap(item - here + sections / 2, sections) - Math.floor(sections / 2) : item - here;
+    const delta = loop ? wrap(item - here + Math.floor(sections / 2), sections) - Math.floor(sections / 2) : item - here;
     const goal = this.opts.stay ? this.s : this.bound(here + delta + this.parkAt(here + delta));
     // (a mode may drive there itself)
     const drives = !this.opts.stay && !!this.mode?.park;
@@ -845,7 +847,7 @@ export class Visitor {
       this.opened = 1;
       v = 0;
     } else if (far) this.s = this.bound(goal - 0.35 * Math.sign(delta));
-    this.sitting = { goal, v: drives ? 0 : v };
+    this.sitting = { goal, v: drives ? 0 : v, section: this.opts.stay ? NaN : here + delta };
     this.closing = false;
     this.goal = goal;
     this.item = item;

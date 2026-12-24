@@ -336,6 +336,25 @@ describe('things in the picture', () => {
 describe('snap to section', () => {
   const snapping = () => make({ autoFall: 0, momentum: true, snap: true, restAt: 0 });
 
+  it('an odd number of sections: a project opens on its own section, not half way to the next', () => {
+    const a = make({ autoFall: 0, step: true, restAt: 0.32, sections: 23 });
+    a.v.project(3);
+    expect(a.run(4).position).toBeCloseTo(3.32, 2);
+    a.v.project(null);
+    expect(a.run(4).position).toBeCloseTo(3.32, 2);
+  });
+
+  it('step by step, closing goes back to the section that was open, wherever it was parked', () => {
+    for (const parkAt of [0.8, 0.82, 0.84]) {
+      const a = make({ autoFall: 0, step: true, parkAt, restAt: 0.32 });
+      a.v.project(2);
+      a.run(4);
+      a.v.project(null);
+      // (position counts on round the loop: -1.68 is the same place as 2.32)
+      expect((a.run(4).position + 4) % 4).toBeCloseTo(2.32, 2);
+    }
+  });
+
   it('a few wheel notches carry over several sections and come to rest on a whole one', () => {
     const a = snapping();
     for (let i = 0; i < 6; i++) a.fire('wheel', { deltaY: 100 });
