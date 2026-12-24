@@ -114,6 +114,8 @@ export const ROWS: Row[] = [
   { id: 'bands', note: 'new random stripes every 3 frames (a jump by design); frame N = frame 0', params: { count: 12, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
   { id: 'cells', note: 'new random blocks every 3 frames (a jump by design); frame N = frame 0', params: { block: 4, lit: 0.4, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
   { id: 'random-bursts', note: 'bursts hashed from seed + frame; one that starts near the end carries on into frame 0', params: { rate: 8, length: 3 }, input: 'none', port: 'value', exact: true, motion: 0.1, seam: 'skip' },
+  { id: 'chrome-text', note: 'motion 1.3', params: { motion: 1.3, text: 'OK' }, input: 'size', exact: true },
+  { id: 'chrome-text', note: 'melting, motion 3', params: { motion: 3, melt: 0.5, text: 'OK' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'noise', note: 'evolution 0.37', params: { evolution: 0.37, scale: 20 }, input: 'size', exact: true },
   { id: 'noise', note: 'evolution 1.3', params: { evolution: 1.3, scale: 20 }, input: 'size', exact: true },
   { id: 'texture-noise', note: 'evolution 3, cracks', params: { kind: 'cracks', evolution: 3, scale: 4, size: '512' }, input: 'none', exact: true },

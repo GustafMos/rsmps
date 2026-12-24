@@ -118,7 +118,8 @@ function balloonLetters(text: string, thick: number): Lettered {
         break;
       }
       count++;
-      out.push({ adv: balloonAdvance(glyphWidth(ch), thick), field, id: `${ch.toUpperCase()}` });
+      const tall = balloonGlyph(ch)!.strokes.some((k) => k.segs.some((g) => g[1] < -20));
+      out.push({ adv: balloonAdvance(glyphWidth(ch), thick), field, id: ch.toUpperCase(), tall });
     }
     return out;
   });
@@ -170,7 +171,7 @@ function fontLetters(host: Host, text: string, font: string, weight: number, ita
       const w = Math.max(4, bmp.width - 2 * pad);
       const id = `${font}|${weight}|${italic ? 1 : 0}|${ch}|${perUnit.toFixed(3)}`;
       const field = bitmapField(id, bmp, pad + w / 2, (top + bottom) / 2, perUnit, grow);
-      out.push({ adv: w / perUnit + 8 + Math.max(0, grow), field, id });
+      out.push({ adv: w / perUnit + 8 + Math.max(0, grow), field, id, tall: ch.normalize('NFD').length > 1 });
     }
     return out;
   });
@@ -269,6 +270,7 @@ export default defineNode({
     background: { type: 'color', default: [1, 1, 1, 1], label: 'Background', group: 'Scene', visibleIf: (p) => p.transparent !== true },
     panelA: { type: 'color', default: [1, 0.165, 0.063, 1], label: 'Panel color 1', group: 'Scene' },
     panelB: { type: 'color', default: [0.114, 0.361, 1, 1], label: 'Panel color 2', group: 'Scene' },
+    wash: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Color walls', group: 'Scene', hint: 'Paints the studio walls in the two panel colors, which tints the whole object.' },
     poke: { type: 'bool', default: false, label: 'Poke', group: 'Pointer', hint: 'Shows the Pointer X, Pointer Y and Press inputs.' },
     dent: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Dent depth', group: 'Pointer', visibleIf: (p) => p.poke === true },
     quality: {
@@ -449,11 +451,12 @@ export default defineNode({
     };
     const textHalf = Math.max(0.5, -floorY - 0.3);
     if (p.droplets && pool < 0.05) {
-      const moons = [{ a: 1.25, rx: 0.98, ry: 1.12, k: 1, r: 0.085 }, { a: 4.35, rx: 1.04, ry: 0.95, k: -1, r: 0.055 }, { a: 5.2, rx: 0.86, ry: 1.2, k: 1, r: 0.038 }];
+      // beyond the ends of the word, so a still one never looks like an accent
+      const moons = [{ a: 0.55, rx: 1.17, ry: 1.3, k: 1, r: 0.085 }, { a: 3.6, rx: 1.15, ry: 1.0, k: -1, r: 0.055 }, { a: 5.75, rx: 1.14, ry: 1.25, k: 1, r: 0.038 }];
       const scale = Math.min(1.2, Math.max(0.5, unit / 0.0134));
       moons.forEach((o, k) => {
         const a = o.a + turn * o.k;
-        drop(Math.cos(a) * halfWidth * o.rx * 1.02, Math.sin(a) * textHalf * o.ry, Math.sin(a * 2 + k) * 0.4, o.r * scale);
+        drop(Math.cos(a) * halfWidth * o.rx, Math.sin(a) * textHalf * o.ry, Math.sin(a * 2 + k) * 0.4, o.r * scale);
       });
     }
     if (m > 0.02 && m < 0.999) {
@@ -512,6 +515,7 @@ export default defineNode({
         seam: p.seam,
         rough: p.roughness,
         rainbow: p.rainbow,
+        wash: p.wash,
         tint: [tint[0], tint[1], tint[2]],
         gelA: [panelA[0], panelA[1], panelA[2]],
         gelB: [panelB[0], panelB[1], panelB[2]],

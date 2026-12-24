@@ -194,6 +194,8 @@ export interface LetterSpec {
   /** advance width in letter units, including the stroke */
   adv: number;
   field: Field;
+  /** has a mark above the capital (an accent): its line needs more room */
+  tall?: boolean;
   /** identifies the field (letters that look alike share a tile) */
   id: string;
 }
@@ -246,20 +248,21 @@ export function arrange(lines: (LetterSpec | null)[][], portrait: boolean): Arra
     }
   }
   const total = letterCount(rows);
-  const gap = total > 4 ? 8 : 11;
+  const gap = total > 4 ? 5 : 7;
   const widths = rows.map((row) => row.reduce((s, l) => s + (l ? l.adv : SPACE), 0) + gap * Math.max(0, row.length - 1));
   const widest = Math.max(1, ...widths);
   const stack = rows.length;
   const tall = 100 + BALLOON_STROKE;
+  const pitch = LINE + (rows.some((row, r) => r > 0 && row.some((l) => l?.tall)) ? 34 : 0);
   const unit = portrait
-    ? Math.min(2.5 / Math.max(widest, 1), 4.1 / (stack * LINE), 1.55 / tall)
-    : Math.min(5.15 / widest, (stack > 1 ? 2.7 / (stack * LINE) : 1.66 / tall));
+    ? Math.min(2.5 / Math.max(widest, 1), 4.1 / (stack * pitch), 1.55 / tall)
+    : Math.min(5.15 / widest, (stack > 1 ? 2.7 / (stack * pitch) : 1.66 / tall));
   const out: Placed[] = [];
   let index = 0;
   rows.forEach((row, r) => {
     const shift = portrait && stack > 1 ? (r % 2 ? 0.14 : -0.14) * (row.length < 2 ? 2.6 : 1) : 0;
     let x = -widths[r] / 2;
-    const y = ((stack - 1) / 2 - r) * LINE * unit;
+    const y = ((stack - 1) / 2 - r) * pitch * unit;
     for (const l of row) {
       if (!l) {
         x += SPACE + gap;
@@ -279,7 +282,7 @@ export function arrange(lines: (LetterSpec | null)[][], portrait: boolean): Arra
     }
   });
   const halfWidth = Math.max(0.2, ...out.map((p) => Math.abs(p.x) + p.letter.field.box[0] * p.size));
-  const floor = -((stack - 1) / 2) * LINE * unit - (tall / 2) * unit - (portrait ? 0.24 : 0.3);
+  const floor = -((stack - 1) / 2) * pitch * unit - (tall / 2) * unit - (portrait ? 0.24 : 0.3);
   return { letters: out, floor, halfWidth, unit };
 }
 

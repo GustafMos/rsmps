@@ -1046,6 +1046,22 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'chrome-letters',
+    title: 'Chrome letters',
+    group: 'Design',
+    description: 'A word in liquid chrome balloons that sway and mirror colour panels, with a soft glow and film grain. Type your word and wire your own pictures into Reflections.',
+    graph: build(
+      'Chrome letters',
+      [
+        { id: 'chrome', type: 'chrome-text', label: 'Your word', params: { text: 'DREAM', motion: 1 } },
+        { id: 'glow', type: 'bloom', params: { threshold: 0.92, softness: 0.08, radius: 18, intensity: 0.2 } },
+        { id: 'grain', type: 'grain', params: { amount: 0.07, size: 1.2, animated: true } },
+        OUT,
+      ],
+      ['chrome>glow', 'glow>grain', 'grain>out'],
+    ),
+  }),
+  make({
     id: 'logo-zoom',
     title: 'Logo fall with Infinite Zoom',
     group: 'Video art',

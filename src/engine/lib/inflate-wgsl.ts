@@ -272,10 +272,11 @@ fn map(p: vec3f) -> f32 {
   for (var i = 0; i < nd; i++) { d = smin(d, length(p - D[i].xyz) - D[i].w, 0.17); }
   if (u.pool.y > 0.001) {
     let top = u.pool.x + u.pool.y * (0.030 * sin(p.x * 3.1 + u.wave.x) + 0.018 * sin(p.x * 7.3 - u.wave.y) + 0.012 * sin(p.x * 13.0 + u.wave.x * 2.0));
-    let v = vec2f(p.y - top, abs(p.z - 0.05 * sin(p.x * 4.2 - u.wave.x) * sin(p.y * 7.0 + u.wave.y)) - 0.02);
-    let slab = length(max(v, vec2f(0.0))) + min(max(v.x, v.y), 0.0) - 0.16 * u.pool.y;
-    let across = length(vec2f(max(abs(p.x) - u.pool.z * u.pool.y, 0.0), 0.0));
-    let pool = max(slab, max(across - 0.12, u.floorY - 0.2 - p.y));
+    // a rounded puddle: flat top, soft ends, no corners
+    let below = max(p.y - top, top - 0.2 - p.y);
+    let swell = abs(p.z - 0.05 * sin(p.x * 4.2 - u.wave.x) * sin(p.y * 7.0 + u.wave.y)) - 0.02;
+    let v = vec3f(max(abs(p.x) - u.pool.z * u.pool.y, 0.0), below, swell);
+    let pool = length(max(v, vec3f(0.0))) + min(max(v.y, v.z), 0.0) - 0.16 * u.pool.y;
     d = smin(d, pool * 0.9, 0.22);
   }
   if (d < 0.3) {
@@ -397,7 +398,11 @@ fn studio(r: vec3f, fw: f32) -> vec3f {
   let az = atan2(r.x, r.z); let el = asin(clamp(r.y, -1.0, 1.0));
   // the sweep: white ceiling, pale floor
   var col = mix(vec3f(0.80, 0.80, 0.82), vec3f(1.04), smoothstep(-0.9, 0.5, el));
-  col = mix(col, u.gelB, 0.75 * smoothstep(-0.55, -0.75, el) * (1.0 - smoothstep(-1.15, -1.4, el)));
+  // the walls between the screens and the floor, painted in the two panel colours
+  let wash = u.wash;
+  col = mix(col, u.gelA, wash * 0.93 * smoothstep(-0.6, -0.5, el) * (1.0 - smoothstep(0.55, 0.62, el)));
+  col = mix(col, u.gelB, mix(0.75, 0.95, wash) * smoothstep(-0.55, -0.75, el) * (1.0 - smoothstep(-1.15, -1.4, el)));
+  col = mix(col, u.gelB, wash * 0.8 * smoothstep(0.96, 1.0, el) * (1.0 - smoothstep(1.0, 1.06, el)));
   col = ring(col, az, el, 0.60, 0.98, 7.0, u.drift, 1.0, fw);
   col = ring(col, az, el, 0.035, 0.50, 6.0, -u.drift * 1.4, 2.0, fw);
   col = ring(col, az, el, -0.55, -0.085, 6.0, u.drift * 1.9, 3.0, fw);
