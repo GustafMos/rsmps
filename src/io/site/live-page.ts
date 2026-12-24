@@ -118,7 +118,7 @@ export function liveBody(site: Site, words: LiveWords): string {
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
-export const liveClasses = (page: SitePage): string => `pl pl-${page.look} pl-at-${page.words.wordsAt}`;
+export const liveClasses = (page: SitePage): string => `pl pl-${page.look} pl-at-${page.words.wordsAt}${page.words.corner ? ' pl-corner' : ''}`;
 
 export const EMPTY_LIVE_TEXT = EMPTY_MEDIA_TEXT;
 
@@ -188,7 +188,7 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 
 .pl-wall { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(42cqi, 260px), 1fr)); gap: 0; }
 .pl-wall li { position: relative; aspect-ratio: 4 / 3; }
-.pl-tile { position: absolute; inset: 0; display: block; color: #fff; text-decoration: none; transition: opacity 0.6s; }
+.pl a.pl-tile { position: absolute; inset: 0; display: block; color: #fff; text-decoration: none; transition: opacity 0.6s; }
 .pl-cloud { position: absolute; inset: -13%; overflow: hidden; background: #241c33; -webkit-mask: var(--m, radial-gradient(closest-side, #000 62%, #0000)) center / 100% 100% no-repeat; mask: var(--m, radial-gradient(closest-side, #000 62%, #0000)) center / 100% 100% no-repeat; transition: transform 0.8s cubic-bezier(0.2, 0.9, 0.25, 1); }
 .pl-cloud img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pl-name { position: absolute; z-index: 1; left: 12%; right: 8%; bottom: 10%; text-shadow: 0 0 3px #150e22, 0 0 10px #150e22, 0 1px 22px #150e22; }

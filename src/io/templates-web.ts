@@ -93,3 +93,25 @@ export function livePortfolioGraph(): GraphDoc {
     frames: [{ id: 'steps', label: '1 Press Export website on the Page node and put the unzipped folder on a web host.  2 Add your own pictures to Your pictures.  3 Change the words in the Page panel and set Sections to the number of projects.', color: '#8ab4ff' }],
   };
 }
+
+/** "Chrome words page": scroll a web page and one chrome word melts into the next; a made-up name and words. */
+export function chromeWordsGraph(): GraphDoc {
+  const g = build(
+    'Chrome words page',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll', params: { sections: 3, start: 0.3, autoFall: 0.03, restAt: 0.32, rest: 0.9 } },
+      { id: 'turn', type: 'curve-remap', label: 'Rest, then change', params: { curve: { keys: [[0, 0], [0.55, 0], [1, 1]].map(([t, v]) => ({ t, v, interp: 'linear' })) } } },
+      { id: 'number', type: 'math', label: 'Word number', params: { op: 'add' } },
+      { id: 'chrome', type: 'chrome-text', label: 'Your words', params: { perLine: true, text: 'DREAM\n:heart:\nHELLO', motion: 1 } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.progress>turn.value', 'page.section>number.a', 'turn.value>number.b', 'number.value>chrome.index', 'chrome>site.media1', 'chrome>out'],
+    { duration: 9, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: one word melts into the next.  2 Type your own words into Your words, one per line, and set Sections on Scroll to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}

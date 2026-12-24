@@ -25,6 +25,7 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Font files**: Your own .woff2 or .ttf, up to 4 (for example one for other alphabets). Your own files: drop them on the node or choose them here.
 - **Text size**: Starts at 1. Goes from 0.6 to 1.6.
 - **Words position**: On a phone the words are always at the bottom. Choices: Bottom left; Bottom right; Top left. Starts as Bottom left.
+- **Opening words**: Big fills the start of the page and then shrinks into the corner. In the corner leaves the picture free from the start. Choices: Big; In the corner. Starts as Big.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
 - **Accent color**: Set it in the panel and watch what changes.
 - **Media size** _(advanced)_: The longest side of the pictures and videos in the exported website. Choices: 720; 1280; 1920. Starts as 1280.
@@ -62,5 +63,5 @@ A web page made from your project: a heading, text, your moving pictures and but
 These templates use it. Open one and press play.
 
 - **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
+- **Chrome words page** (template): A website where chrome balloon words melt into one another as you scroll. Type your words, then press Export website.
 - **One-page site** (template): A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.
-- **Album page** (template): A website for a record: square cover loop, music player, track list and link buttons. Export website saves it.

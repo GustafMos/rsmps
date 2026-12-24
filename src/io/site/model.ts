@@ -38,6 +38,8 @@ export interface WordStyle {
   textSize: number;
   wordsAt: 'bottom-left' | 'bottom-right' | 'top-left';
   halo: number;
+  /** The opening words stay small in the corner from the start. */
+  corner?: boolean;
 }
 
 export interface SitePage {
@@ -133,6 +135,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
       wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' ? p.wordsAt : 'bottom-left',
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
+      ...(p.opening === 'corner' ? { corner: true } : {}),
     },
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),

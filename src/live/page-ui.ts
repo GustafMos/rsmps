@@ -121,7 +121,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
 
   function frame(position: number, sections?: number): void {
     const w = wordsAt(position, sections || works.length);
-    root.classList.toggle('pl-small', !w.intro);
+    root.classList.toggle('pl-small', !w.intro || root.classList.contains('pl-corner'));
     const work = w.section < works.length ? works[w.section] : null;
     if (w.shown && work && current !== work.dataset.route) {
       current = work.dataset.route!;

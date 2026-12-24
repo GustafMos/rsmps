@@ -620,7 +620,8 @@ export default defineNode({
     };
     const textHalf = Math.max(0.5, -floorY - 0.3);
     if (p.droplets && pool < 0.05) {
-      const scale = Math.min(1.2, Math.max(0.5, unit / 0.0134));
+      // with words that change, the two droplets stay small: they are company, not letters
+      const scale = Math.min(1.2, Math.max(0.5, unit / 0.0134)) * (perLine ? 0.7 : 1);
       for (const d of sideDroplets(turn, halfWidth, textHalf, W / 2 / ppu, scale)) {
         // placed as seen on screen: undo the perspective, so depth never carries one in over the letters
         const persp = (CAMERA - d.z) / CAMERA;

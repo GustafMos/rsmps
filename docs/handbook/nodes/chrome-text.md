@@ -8,7 +8,7 @@ Blows words up into shiny chrome balloons. The colours you see are reflections: 
 
 1. It works as added: type your word into Text. An empty Text shows nothing.
 2. Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.
-3. Wire Image into Bloom, then Grain, for a photographed look. Set Motion to 1 to make it sway.
+3. For several words or symbols, tick One word per line and wire a number into Word number.
 4. To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.
 
 ## In more detail
@@ -18,6 +18,10 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 ## Settings
 
 - **Text**: Text, starting as "HELLO".
+- **One word per line**: Each line of Text is shown on its own, chosen by Word number. A line such as :heart: is a symbol: fang, apple, wheel, car, glasses, orbit, flame, helmet, goose, target, note, heart, nodes, scorpion. A switch, off to start with.
+- **Word number**: 0 is the first line. In between, the letters melt and come out as the next word. Starts at 0. At least -100000.
+- **Stack when tall**: In an upright picture the letters stand under each other. A switch, on to start with.
+- **Colors per word**: One line per word: two colors such as #ff2a10 #1d5cff, then 0 to 1 for Color walls. A missing line uses the settings below. Text.
 - **Lettering**: Choices: Round balloon; A font. Starts as Round balloon.
 - **Font**: Text, starting as "sans-serif".
 - **Weight**: Starts at 800. Goes from 100 to 900, whole numbers only.
@@ -45,6 +49,7 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Reflections](../wires/image.md) _(optional)_: A picture (one frame of a picture or video). Takes several wires.
+- [Next reflections](../wires/image.md) _(optional)_: A picture (one frame of a picture or video). Takes several wires.
 - [Shape picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Pointer X](../wires/number.md) _(optional)_: A single number.
 - [Pointer Y](../wires/number.md) _(optional)_: A single number.
@@ -65,3 +70,4 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 These templates use it. Open one and press play.
 
 - **Chrome letters** (template): A word in liquid chrome balloons that sway and mirror colour panels, with a soft glow and film grain. Type your word and wire your own pictures into Reflections.
+- **Chrome words page** (template): A website where chrome balloon words melt into one another as you scroll. Type your words, then press Export website.

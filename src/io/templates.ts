@@ -13,7 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
-import { fallThroughGraph, livePortfolioGraph } from './templates-web';
+import { chromeWordsGraph, fallThroughGraph, livePortfolioGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2472,6 +2472,15 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page'],
     graph: livePortfolioGraph(),
+  },
+  {
+    id: 'chrome-words-page',
+    title: 'Chrome words page',
+    group: 'Web pages',
+    description: 'A website where chrome balloon words melt into one another as you scroll. Type your words, then press Export website.',
+    view: 'page',
+    requires: ['page-input', 'curve-remap', 'math', 'chrome-text', 'page', 'image-out'],
+    graph: chromeWordsGraph(),
   },
   {
     id: 'one-page-site',

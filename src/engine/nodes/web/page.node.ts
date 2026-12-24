@@ -90,6 +90,14 @@ export default defineNode({
       visibleIf: live,
       options: [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }],
     },
+    opening: {
+      type: 'enum',
+      default: 'big',
+      label: 'Opening words',
+      hint: 'Big fills the start of the page and then shrinks into the corner. In the corner leaves the picture free from the start.',
+      visibleIf: live,
+      options: [{ value: 'big', label: 'Big' }, { value: 'corner', label: 'In the corner' }],
+    },
     halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {
