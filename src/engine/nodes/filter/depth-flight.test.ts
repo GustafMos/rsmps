@@ -26,6 +26,16 @@ describe('Depth Flight', () => {
     expect(moment(0.47, times)).toMatchObject({ camZ: 0, still: 1, through: 0, toPoint: 0, tear: 0 });
   });
 
+  it('on a tall screen it keeps the focus column, or shows the whole width when asked', () => {
+    const A = 390 / 844;
+    const half = 0.466 * A;
+    const cropped = frameOf(16 / 9, A, 0.7);
+    expect(cropped.hx).toBeGreaterThan(half * 2);
+    expect(cropped.fu).toBeCloseTo(0.7, 6);
+    const whole = frameOf(16 / 9, A, 0.5, 1);
+    expect(whole.hx).toBeCloseTo(half * 1.04, 6);
+  });
+
   it('at the sharp moment, straight on, it is exactly the picture', async () => {
     const { t, picture, depth } = await make();
     const out = await t.run('depth-flight', { progress: 0.47, softEdge: 0 }, { image: picture, depth }, { project });

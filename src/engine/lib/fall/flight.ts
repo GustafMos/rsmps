@@ -16,8 +16,8 @@ export interface Framing {
   fu: number;
 }
 
-/** Where a picture of shape `a` sits on a screen of shape `A` (both width / height). `focus` keeps that column in view on a tall screen. Pure. */
-export function frameOf(a: number, A: number, focus: number): Framing {
+/** Where a picture of shape `a` sits on a screen of shape `A` (both width / height). `focus` keeps that column in view on a tall screen; `whole` 0..1 makes it smaller there until its full width shows. Pure. */
+export function frameOf(a: number, A: number, focus: number, whole = 0): Framing {
   let hy: number;
   let ox = 0;
   let oy = 0;
@@ -25,6 +25,7 @@ export function frameOf(a: number, A: number, focus: number): Framing {
   if (A < 0.85) {
     hy = TANH * (a < 1 ? 0.86 : a < 1.3 ? 0.74 : 0.66);
     oy = TANH * 0.1;
+    hy = mix(hy, Math.min(hy, (TANH * A * 1.04) / a), clamp01(whole));
     const half = TANH * A;
     const hx = hy * a;
     if (hx > half) {
@@ -476,6 +477,8 @@ export interface FlightSettings {
   dust: number;
   softEdge: number;
   focus: number;
+  /** 0..1: on a tall screen, show the whole width. */
+  whole?: number;
   /** How far the second picture has melted in; null = by Progress. */
   melt?: number | null;
   times: FlightTimes;
@@ -511,7 +514,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
     return { image, depth: depthImage };
   }
   const main = p >= 0;
-  const framing = frameOf(input.aspect, A, s.focus);
+  const framing = frameOf(input.aspect, A, s.focus, s.whole);
   const phase = s.phase * Math.PI * 2;
   const sway = s.sway * (1 - m.still);
   const lx = Math.sin(phase) * 0.35 * sway + s.lookX;

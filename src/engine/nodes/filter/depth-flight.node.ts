@@ -64,6 +64,7 @@ export default defineNode({
     },
     secondMix: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Second mix', hint: 'How much of the second picture has melted in.', visibleIf: (p) => p.secondBy === 'mix' },
     focus: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Tall screen focus', hint: 'On a tall screen: which column of a wide picture stays in view.' },
+    whole: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Tall: show whole', hint: 'On a tall screen: 1 makes a wide picture smaller until all of it shows, for lettering and screenshots.' },
   },
   summary: (p) => `progress ${Math.round(p.progress * 100)}%`,
   render(ctx) {
@@ -95,7 +96,8 @@ export default defineNode({
         cloud: p.cloud,
         dust: p.dust,
         softEdge: p.softEdge,
-        focus: p.focus,
+        focus: num(p.focus, 0.5),
+        whole: num(p.whole, 0),
         melt: mixed,
         times: { forms: p.forms, sharp: p.sharp, leaves: p.leaves },
         phase: ctx.time.phase,
