@@ -7,10 +7,11 @@
  *
  * Turned away from the own camera, the depth map's soft edges are made hard first (SNAP below), or in-between depths hang in the air.
  *
- * DRAWING: (1) the picture as a relief, a grid pushed out by the depth map; where the depth jumps inside a cell the cell is drawn twice (near and
- * far), each keeping its own side's pixels, so turning opens a gap instead of stretching the skin. Every grid point has one near and one far
- * depth (CORNERS below), so cells that share an edge meet there: the near edge is smooth, not a saw of flat tiles. It also writes how far each pixel's surface
- * is from the camera. Behind it, what the camera never saw (backdrop.ts): a second, coarse relief kept just behind the real one, reaching past the picture's frame into a dim backdrop colour, with its own distances, so drops hide behind it too. (2) the drops, shaped as in the flat picture, their head and tail then carried into the world and hidden behind that surface.
+ * DRAWING: (1) the picture as a relief, a grid pushed out by the depth map, one connected skin. Where the depth is cut (silhouette.ts) a cell is
+ * drawn twice (near and far), each keeping its own side's pixels, so turning opens a gap instead of stretching the skin. Every grid point has
+ * one near and one far depth (CORNERS below), the same for all cells sharing it, so there are no cracks; they come together as the cut fades,
+ * so a cut can end inside a surface. It also writes how far each pixel's surface
+ * is from the camera. Behind it, what the camera never saw (backdrop.ts): a second, coarse relief kept just behind the real one, reaching past the picture's frame into a soft blurred surround, with its own distances, so drops hide behind it too. (2) the drops, shaped as in the flat picture, their head and tail then carried into the world and hidden behind that surface.
  * A ring covers the same patch of the picture as in the flat draw, and each of its corners takes the depth of the surface's slope at the
  * landing point: from the own camera it looks the same, turned it lies on the relief.
  */
@@ -19,6 +20,7 @@ import { cameraBasis, type V3 } from '../gen-camera';
 import { cameraRays } from '../node-camera';
 import { backdrop, backdropSize, BackdropMemory, type Backdrop } from './backdrop';
 import { RELIGHT_CAMERA } from '../relight';
+import { cleanedDepth, cleanSize, EdgeMemory, JUMP } from './silhouette';
 import { DRAW_COMMON, DROP_SHAPE, RING_SHAPE, rainVertices, type RainLook, type RainRun } from './sim';
 
 const DIST = -RELIGHT_CAMERA.position[2];
@@ -27,8 +29,6 @@ const TAN = Math.tan((RELIGHT_CAMERA.fov * Math.PI) / 360);
 export const RAIN_HEIGHT = 2 * DIST * TAN;
 /** Cells of the relief on the long side. */
 const GRID = 256;
-/** A difference of nearness inside one cell above this is a jump between two things, not a slope. */
-const JUMP = 0.05;
 /** A flat relief would leave nothing to hide behind: never flatter than this. */
 const MIN_RELIEF = 0.02;
 /** How far past the picture the backdrop reaches, on each side, as a share of the picture. */
@@ -79,61 +79,6 @@ fn project(v: vec3f) -> vec4f {
 }
 `;
 
-/** Long side of the cleaned depth at most. */
-const CLEAN_LONG = 1024;
-/** Half window in which a depth edge is looked for, as a share of the long side: the blur of an AI depth map (5 texels of 512). */
-const CLEAN_REACH = 5 / 512;
-
-/** r = the nearness farthest in the window, g = the nearest; first along x, then along y. */
-const RANGE = (axis: 'x' | 'y', reach: number) => /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var lo = 1e9;
-  var hi = -1e9;
-  for (var i = -${reach}; i <= ${reach}; i++) {
-    let v = textureSampleLevel(src, smp, uv + vec2f(${axis === 'x' ? 'f32(i), 0.0' : '0.0, f32(i)'}) / u.size, 0.0);
-    lo = min(lo, v.r);
-    hi = max(hi, v.${axis === 'x' ? 'r' : 'g'});
-  }
-  return vec4f(lo, hi, 0.0, 1.0);
-}`;
-
-/**
- * The depth with soft edges made hard: where two things meet (the window's range is a jump), a nearness floating between them goes to the
- * nearer or the farther one, steeply but smoothly. Floating = something clearly farther AND something clearly nearer right beside it, so a
- * hard edge and a surface are left as they are, also where three things meet. `turned` blends it in.
- */
-const SNAP = (step: number) => /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let z = textureSampleLevel(depthMap, smp, uv, 0.0).r;
-  let r = textureLoad(range, vec2i(px), 0).rg;
-  var lo = z;
-  var hi = z;
-  for (var j = -1; j <= 1; j++) {
-    for (var i = -1; i <= 1; i++) {
-      let v = textureSampleLevel(depthMap, smp, uv + vec2f(f32(i), f32(j)) * ${step}.0 / u.size, 0.0).r;
-      lo = min(lo, v);
-      hi = max(hi, v);
-    }
-  }
-  let t = (z - r.r) / max(r.g - r.r, 1e-4);
-  let to = mix(r.r, r.g, smoothstep(0.4, 0.6, t));
-  let amount = smoothstep(${JUMP}, ${2 * JUMP}, r.g - r.r) * smoothstep(0.015, 0.035, min(z - lo, hi - z)) * u.turned;
-  return vec4f(mix(z, to, amount), 0.0, 0.0, 1.0);
-}`;
-
-/** The depth the relief is drawn with, seen from the side. */
-function cleanedDepth(gpu: NodeGpu, depth: ImageValue, turned: number): ImageValue {
-  const k = Math.min(1, CLEAN_LONG / Math.max(depth.width, depth.height));
-  const size = { width: Math.max(1, Math.round(depth.width * k)), height: Math.max(1, Math.round(depth.height * k)), unit: 1 };
-  const reach = Math.max(2, Math.round(CLEAN_REACH * Math.max(size.width, size.height)));
-  const across = gpu.pass({ label: 'rain-depth-range-x', size, format: 'rgba16float', textures: { src: depth }, wgsl: RANGE('x', reach) });
-  const range = gpu.pass({ label: 'rain-depth-range', size, format: 'rgba16float', textures: { src: across }, wgsl: RANGE('y', reach) });
-  const out = gpu.pass({ label: 'rain-depth-clean', size, format: 'rgba16float', textures: { depthMap: depth, range }, wgsl: SNAP(Math.max(1, Math.round(reach / 3))), uniforms: { turned } });
-  gpu.recycle(across);
-  gpu.recycle(range);
-  return out;
-}
-
 /** 0 at the own camera, 1 once it has gone about 7 degrees round. */
 function turnedBy(camera: CameraValue): number {
   const [x, y, z] = cameraBasis(camera).position;
@@ -141,22 +86,42 @@ function turnedBy(camera: CameraValue): number {
   return t * t * (3 - 2 * t);
 }
 
-/** One texel per grid point: r = the depth there, g = the near side's depth where a jump passes close by (else r), b = the far side's. */
+/**
+ * One texel per grid point: r = the depth there, g = the near side's depth and b = the far side's, a = how strongly the depth is cut close by
+ * (the depth texture's g; 0 everywhere when `cleaned` is 0, from the own camera). Without a cut g and b are the MEAN of the depths round the
+ * point (this picture's noise, seen from the side, would make the wall's lines shimmer). A side's depth is the MEAN of
+ * its own end of the range round the point: taken from single places, neighbouring points would differ by a little, and seen from the side each
+ * difference is a spike on the outline.
+ */
 const CORNERS = (cols: number, rows: number) => /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let cells = vec2f(${cols}.0, ${rows}.0);
   let q = floor(uv * (cells + 1.0)) / cells;
   let z = textureSampleLevel(depthMap, smp, q, 0.0).r;
+  var around: array<f32, 81>;
   var lo = z;
   var hi = z;
-  for (var j = -2; j <= 2; j++) {
-    for (var i = -2; i <= 2; i++) {
-      let v = textureSampleLevel(depthMap, smp, q + vec2f(f32(i), f32(j)) * 0.5 / cells, 0.0).r;
-      lo = min(lo, v);
-      hi = max(hi, v);
-    }
+  var cut = 0.0;
+  var sum = 0.0;
+  for (var k = 0; k < 81; k++) {
+    let v = textureSampleLevel(depthMap, smp, q + vec2f(f32(k % 9 - 4), f32(k / 9 - 4)) * 0.5 / cells, 0.0).rg;
+    around[k] = v.r;
+    lo = min(lo, v.r);
+    hi = max(hi, v.r);
+    cut = max(cut, v.g);
+    sum += v.r;
   }
-  return vec4f(z, select(z, hi, hi - z > ${JUMP}), select(z, lo, z - lo > ${JUMP}), 1.0);
+  cut *= smoothstep(${JUMP}, ${2 * JUMP}, hi - lo) * u.cleaned;
+  let m = select(z, sum / 81.0, u.cleaned > 0.5);
+  if (cut <= 0.0) { return vec4f(z, m, m, 0.0); }
+  var near = vec2f(0.0);
+  var far = vec2f(0.0);
+  for (var k = 0; k < 81; k++) {
+    let v = around[k];
+    if (v >= hi - 0.03) { near += vec2f(v, 1.0); }
+    if (v <= lo + 0.03) { far += vec2f(v, 1.0); }
+  }
+  return vec4f(z, mix(m, near.x / near.y, cut), mix(m, far.x / far.y, cut), cut);
 }`;
 
 const SURFACE = (hasPic: boolean) => /* wgsl */ `
@@ -183,27 +148,34 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let cols = u32(c.cols);
   let cell = vec2f(f32((vi / 6u) % cols), f32((vi / 6u) / cols));
   let cells = vec2f(c.cols, c.rows);
-  var lo = 1e9;
-  var hi = -1e9;
-  for (var j = 0; j < 3; j++) {
-    for (var i = 0; i < 3; i++) {
-      let v = dp((cell + vec2f(f32(i), f32(j)) * 0.5) / cells);
-      lo = min(lo, v);
-      hi = max(hi, v);
-    }
+  // cut close to any of its corners: drawn twice. A corner without a cut has one depth, so a cell drawn once meets its neighbours there
+  var cut = 0.0;
+  var nearest = -1e9;
+  var farthest = 1e9;
+  for (var k = 0; k < 4; k++) {
+    let a = textureLoad(corners, vec2i(cell) + vec2i(k & 1, k >> 1), 0);
+    cut = max(cut, a.a);
+    nearest = max(nearest, a.g);
+    farthest = min(farthest, a.b);
   }
-  let jump = hi - lo > ${JUMP};
+  let jump = cut > 0.0;
   if (ii == 1u && !jump) { return o; }
   let corner = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1))[vi % 6u];
   let q = (cell + corner) / cells;
   let g = textureLoad(corners, vec2i(cell + corner), 0).rgb;
-  var z = g.r;
-  // (within this cell's own range: where three things meet, a neighbour's far side is not this cell's)
-  if (jump) { z = clamp(select(g.b, g.g, ii == 0u), lo, hi); }
+  let z = select(g.b, g.g, ii == 0u);
   let p = world(q, z);
   o.clip = project(view(p.xyz));
   o.q = vec3f(q * p.w, p.w);
-  o.side = vec2f(select(0.0, select(-1.0, 1.0, ii == 0u), jump), (lo + hi) * 0.5);
+  // divided half way between the two things round the cell, not between the cell's own values: a cell on the foot of a soft edge would cut
+  // elsewhere than its neighbour, and the line would be a saw
+  // (-0.25: the far copy of a faint cut, which keeps every pixel)
+  let half = (nearest + farthest) * 0.5;
+  // Where the two sides round the cell are close (less than a real step: two depths of one sloping or round arm, which got its cut from the
+  // wall's edge beside it), the near copy keeps all but what lies clearly behind both, or turning would open slits through the arm. The far
+  // copy still divides half way.
+  let kept = mix(farthest - 0.05, half, smoothstep(0.08, 0.14, nearest - farthest));
+  o.side = vec2f(select(0.0, select(select(-0.25, -1.0, cut > 0.5), 1.0, ii == 0u), jump), select(half, kept, ii == 0u));
   return o;
 }
 
@@ -224,26 +196,64 @@ fn fs(in: Out) -> Surface {
       for (var i = -1; i <= 1; i++) { around = max(around, textureSampleLevel(depthTex, smp, q + vec2f(f32(i), f32(j)) * step2, 0.0).r); }
     }
   }
-  let rim = smoothstep(${JUMP}, ${2 * JUMP}, around - r) * turned;
+  // (only at a real cut: on the stretched skin of a small step it would paint the wall across an arm or a chin)
+  let solid = smoothstep(0.5, 1.0, textureSampleLevel(depthTex, smp, q, 0.0).g);
+  let rim = smoothstep(${JUMP}, ${2 * JUMP}, around - r) * turned * solid;
   color = vec4f(mix(color.rgb, textureSampleLevel(behindTex, smp, q, 0.0).rgb, rim), color.a);` : ''}
+  ${hasPic ? `// the near side of a cut ends softly, over one pixel, into the colour behind (seen from the side only)
+  let width = max(fwidth(r), 1e-5);
+  if (in.side.x > 0.5 && turned > 0.0) {
+    let covered = clamp((r - in.side.y) / width + 0.5, 0.0, 1.0);
+    color = vec4f(mix(color.rgb, textureSampleLevel(behindTex, smp, q, 0.0).rgb, (1.0 - covered) * turned * solid), color.a);
+  }` : ''}
+  // Each copy keeps its own side. Where the cut is only faint the far copy keeps everything: it lies behind the near one and fills the slit
+  // between the two with the thing's own colours.
   if ((in.side.x > 0.5 && r < in.side.y) || (in.side.x < -0.5 && r >= in.side.y)) { discard; }
   // the distance of this very pixel's depth (not the grid's), so from the front rain is hidden exactly as in the flat picture
   return Surface(color, view(world(q, r).xyz).z);
 }
 `;
 
-/** The dim colour round everything: the picture's average, darkened. */
-const DIM = (hasPic: boolean) => (hasPic ? 'textureLoad(meanTex, vec2i(0), 0).rgb * 0.3' : 'vec3f(0.028)');
+/**
+ * What surrounds everything: the picture's own edges (the background estimate, very blurred), looked up by the DIRECTION a pixel looks in, so it
+ * goes on without a line at any angle; a little quieter the farther off the picture that direction points. The backdrop fades into this very
+ * colour before it ends. Without a picture: a plain dark shade.
+ */
+const AROUND = (hasPic: boolean) =>
+  hasPic
+    ? /* wgsl */ `
+fn around(at: vec2f) -> vec3f {
+  let ndc = vec2f(at.x / c.size.x * 2.0 - 1.0, 1.0 - at.y / c.size.y * 2.0);
+  let s = (ndc * c.size / min(c.size.x, c.size.y) - 2.0 * c.shift) * select(c.t, 0.4, c.ortho > 0.5);
+  let d = normalize(c.fwd + c.right * s.x + c.up * s.y);
+  let q = 0.5 + vec2f(d.x * c.size.y / c.size.x, -d.y) * (c.dist / c.height);
+  let step = 0.6 / vec2f(textureDimensions(softerTex));
+  var color = vec3f(0.0);
+  for (var j = -1; j <= 1; j += 2) {
+    for (var i = -1; i <= 1; i += 2) {
+      color += textureSampleLevel(softerTex, smp, clamp(q + vec2f(f32(i), f32(j)) * step, vec2f(0.0), vec2f(1.0)), 0.0).rgb * 0.25;
+    }
+  }
+  let out = length(max(abs(q - 0.5) - 0.5, vec2f(0.0)));
+  color = mix(color, textureLoad(meanTex, vec2i(0), 0).rgb, 0.5 * smoothstep(0.0, 1.2, out));
+  return color * mix(0.85, 0.6, smoothstep(0.0, 1.0, out));
+}`
+    : 'fn around(at: vec2f) -> vec3f { return vec3f(0.028); }';
 
 const SKY = (hasPic: boolean) => /* wgsl */ `
-${hasPic ? '@group(0) @binding(0) var meanTex: texture_2d<f32>;' : ''}
+${hasPic ? `${WORLD}
+@group(0) @binding(0) var<uniform> c: C;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var softerTex: texture_2d<f32>;
+@group(0) @binding(3) var meanTex: texture_2d<f32>;` : ''}
+${AROUND(hasPic)}
 struct Surface { @location(0) color: vec4f, @location(1) dist: f32 }
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
   return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[vi], 1.0, 1.0);
 }
 @fragment
-fn fs() -> Surface { return Surface(vec4f(${DIM(hasPic)}, 1.0), 1e9); }
+fn fs(@builtin(position) at: vec4f) -> Surface { return Surface(vec4f(around(at.xy), 1.0), 1e9); }
 `;
 
 const BEHIND = (hasPic: boolean) => /* wgsl */ `
@@ -264,6 +274,7 @@ struct Out {
   @location(2) stands: f32,                            // below the picture, under a near thing cut off by the bottom edge
 }
 
+${AROUND(hasPic)}
 fn dp(q: vec2f) -> f32 { return textureSampleLevel(depthTex, smp, q, 0.0).r; }
 /** How far outside the picture, in shares of it. */
 fn outside(q: vec2f) -> f32 { let o = max(abs(q - 0.5) - 0.5, vec2f(0.0)); return length(o); }
@@ -313,7 +324,7 @@ fn fs(in: Out) -> Surface {
   color = mix(color, textureSampleLevel(softTex, smp, qc, 0.0).rgb, smoothstep(0.0, 0.025, out));
   color = mix(color, textureSampleLevel(softerTex, smp, qc, 0.0).rgb, smoothstep(0.01, 0.11, out));
   ${hasPic ? 'color = mix(color, textureSampleLevel(pic, smp, vec2f(qc.x, 0.988), 0.0).rgb, in.stands);' : 'color = vec3f(mix(0.035, 0.09, clamp(in.z, 0.0, 1.0)));'}
-  color = mix(color, ${DIM(hasPic)}, smoothstep(0.0, ${REACH - 0.02}, out));
+  color = mix(color, around(in.clip.xy), smoothstep(0.0, ${REACH - 0.02}, out));
   return Surface(vec4f(color, 1.0), view(world(q, in.z).xyz).z);
 }
 `;
@@ -547,8 +558,20 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
 
   // from the own camera the depth is used as it is: the flat picture's hiding, pixel for pixel
   const turned = turnedBy(o.camera);
-  const relief = turned > 0 ? cleanedDepth(gpu, depth, turned) : depth;
-  const corners = gpu.pass({ label: 'rain-relief-points', size: { width: cols + 1, height: rows + 1, unit: 1 }, format: 'rgba16float', textures: { depthMap: relief }, wgsl: CORNERS(cols, rows) });
+  let edges: EdgeMemory | null = null;
+  if (o.live && o.pic) {
+    const at = cleanSize(depth);
+    edges = run.edges as EdgeMemory | null;
+    if (!edges || edges.width !== at.width || edges.height !== at.height) {
+      edges?.dispose();
+      run.edges = edges = new EdgeMemory(gpu, at.width, at.height);
+    }
+  } else if (run.edges) {
+    run.edges.dispose();
+    run.edges = null;
+  }
+  const relief = turned > 0 ? cleanedDepth(gpu, depth, o.pic, behind.est, turned, edges, o.live?.key ?? '') : depth;
+  const corners = gpu.pass({ label: 'rain-relief-points', size: { width: cols + 1, height: rows + 1, unit: 1 }, format: 'rgba16float', textures: { depthMap: relief }, wgsl: CORNERS(cols, rows), uniforms: { cleaned: turned > 0 ? 1 : 0 } });
   const cam = uniforms(o, width, height, cols, rows);
   const camBuf = gpu.scratch(cam.data.byteLength, GPUBufferUsage.UNIFORM, 'rain camera');
   device.queue.writeBuffer(camBuf, 0, cam.data as Float32Array<ArrayBuffer>);
@@ -567,7 +590,20 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
     depthStencilAttachment: { view: gpu.view(z), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
   });
   sp.setPipeline(sky);
-  if (hasPic) sp.setBindGroup(0, device.createBindGroup({ layout: sky.getBindGroupLayout(0), entries: [{ binding: 0, resource: gpu.view(behind.mean.texture) }] }));
+  if (hasPic) {
+    sp.setBindGroup(
+      0,
+      device.createBindGroup({
+        layout: sky.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: backBuf, size: backCam.data.byteLength } },
+          { binding: 1, resource: p.smp },
+          { binding: 2, resource: gpu.view(behind.softer.texture) },
+          { binding: 3, resource: gpu.view(behind.mean.texture) },
+        ],
+      }),
+    );
+  }
   sp.draw(3);
   sp.setPipeline(surf);
   sp.setBindGroup(
