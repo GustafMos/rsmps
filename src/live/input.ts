@@ -9,6 +9,7 @@ import { MARKS, MARK_DOWN, MARK_DRAG, MARK_HOVER } from '../engine/lib/fall/trai
 import { driveMode } from './modes/drive';
 import { lookMode } from './modes/look';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
+import { roamMode } from './modes/roam';
 import { steerMode } from './modes/steer';
 
 export interface InputOptions {
@@ -69,9 +70,12 @@ export interface InputOptions {
   upForward?: boolean;
   /** Pointer X / Y follow a finger exactly also while it swipes, and stay after it lifts. */
   lookSwipe?: boolean;
+  /** Roam: things that open one after another until the first touch, and the seconds each stays. */
+  tour?: number[];
+  tourEvery?: number;
 }
 
-const MODES: Record<string, ModeMaker> = { drive: driveMode, look: lookMode, steer: steerMode };
+const MODES: Record<string, ModeMaker> = { drive: driveMode, look: lookMode, steer: steerMode, roam: roamMode };
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
@@ -254,6 +258,7 @@ export class Visitor {
         e.preventDefault();
         this.wait = 0;
         // (a touchpad's pinch comes as a wheel with Ctrl)
+        if (e.ctrlKey && this.mode?.pinch) return this.mode.pinch(Math.exp(-e.deltaY * unit * 0.0011));
         if (e.ctrlKey && this.opts.pinch === 'off') return;
         if (e.ctrlKey && this.opts.pinch === 'zoom') return this.zoomBy(-e.deltaY * unit * 0.012);
         this.zoomWant = 0;
@@ -341,7 +346,7 @@ export class Visitor {
         this.second = { id: e.pointerId, x: e.clientX, y: e.clientY };
         this.pinch = Math.hypot(e.clientX - this.down.lastX, e.clientY - this.down.lastY);
         this.down.far = 99;
-        if (this.opts.pinch !== 'zoom') this.grab(this.down);
+        if (this.opts.pinch !== 'zoom' && !this.mode?.pinch) this.grab(this.down);
         return;
       }
       this.onWords = !!(e.target as Element | null)?.closest?.('p, h1, h2, h3, li, a, button');
@@ -418,6 +423,14 @@ export class Visitor {
         if (!this.sitting) this.mode?.up?.(p, nothing);
       };
       if ((tapped || p.far < 9) && p.link) return done(false);
+      if (this.mode?.free && !this.sitting) {
+        const at = tapped ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
+        if (tapped) this.tapItem = at;
+        if (tapped && at < 0) this.countTap(e.clientX, e.clientY);
+        const open = this.mode.up?.(p, tapped, at);
+        if (typeof open === 'number') this.tapped = open;
+        return;
+      }
       // a tap on a thing in the picture opens it, and does not move the page: however long, unless holding drives
       const still = p.far < 9 && (this.mode ? tapped : !this.holding(p));
       const hit = still ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
@@ -481,6 +494,8 @@ export class Visitor {
     on('pointerout', (e: PointerEvent) => {
       if (!e.relatedTarget) {
         this.over = null;
+        // (a lifted finger "leaves" too: only a mouse counts)
+        if (e.pointerType === 'mouse') this.mode?.leave?.();
         if (this.mode?.ownsFinger && e.pointerType === 'mouse') this.tx = this.ty = 0;
       }
     });
@@ -551,6 +566,7 @@ export class Visitor {
       select: (item) => {
         self.picked = item;
       },
+      hit: (x, y) => self.hit?.(x, y) ?? -1,
       open: (item) => {
         if (!self.onPick || self.sitting) return false;
         self.onPick(item);
@@ -566,6 +582,7 @@ export class Visitor {
 
   private pinches(): boolean {
     const how = this.opts.pinch ?? 'move';
+    if (this.mode?.pinch) return how !== 'off';
     return how === 'zoom' || (how === 'move' && !this.mode && !!this.opts.momentum && !this.opts.step);
   }
 
@@ -635,7 +652,7 @@ export class Visitor {
   }
 
   private bound(s: number): number {
-    return this.opts.loop ? s : clamp(s, 0, this.opts.sections - 0.001);
+    return this.opts.loop || this.mode?.free ? s : clamp(s, 0, this.opts.sections - 0.001);
   }
 
   private push(v: number): void {
@@ -883,7 +900,8 @@ export class Visitor {
   /** Two fingers apart falls in, together goes back. */
   private spread(distance: number): void {
     const now = Math.max(distance, 8);
-    if (this.pinch > 0 && this.opts.pinch === 'zoom') this.zoomBy((now - this.pinch) / 260);
+    if (this.pinch > 0 && this.mode?.pinch) this.mode.pinch(now / this.pinch);
+    else if (this.pinch > 0 && this.opts.pinch === 'zoom') this.zoomBy((now - this.pinch) / 260);
     else if (this.pinch > 0) {
       const ds = Math.log(now / Math.max(8, this.pinch)) * 0.9;
       this.s = this.bound(this.s + ds);
@@ -1165,6 +1183,8 @@ export class Visitor {
       panY: set?.panY ?? 0,
       zoom: set?.zoom ?? this.zoom,
       menuView: this.menuView,
+      grab: set?.grab ?? -1,
+      pointing: set?.pointing ?? 0,
       taps: this.taps,
       tapX: this.tapX,
       tapY: this.tapY,

@@ -83,6 +83,8 @@ export function traceSamples(graph: GraphDoc, sections: number): TraceSample[] {
     out.push({ seconds: f * duration, input: { position, scroll: f }, canvas: shapes[1], light: true });
   }
   out.push({ seconds: 0, input: {}, canvas: shapes[0], light: false });
+  // a page that roams also has a moment with nothing open (-1)
+  if (graph.nodes.some((n) => n.type === 'page-input' && n.params.moves === 'roam')) out.push({ seconds: 1, input: { position: -1 }, canvas: shapes[0], light: false });
   return out;
 }
 

@@ -352,3 +352,22 @@ fn hill(x: f32, k: f32) -> f32 { return sin(x * 5.0 + k) * 0.5 + sin(x * 11.0 + 
   return vec4f(c, 1.0);
 }
 `;
+
+/** A line of the big name: the written word's cover in one colour. */
+export const TITLE = HEAD + /* wgsl */ `
+struct U { res: vec4f, box: vec4f, ink: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(3) var word: texture_2d<f32>;
+struct V { @builtin(position) pos: vec4f, @location(0) v: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+  let c = vec2f(f32(i & 1u), f32(i >> 1u));
+  var o: V;
+  o.pos = pix(u.res, u.box.xy + c * u.box.zw, 0.5);
+  o.v = c;
+  return o;
+}
+@fragment fn fs(v: V) -> @location(0) vec4f {
+  let a = textureSample(word, smp, v.v).a * u.ink.a;
+  return vec4f(u.ink.rgb * a, a);
+}
+`;

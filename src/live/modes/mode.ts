@@ -43,6 +43,8 @@ export interface ModeHost {
   things?(): { item: number; x: number; y: number }[];
   readonly picked?: number;
   select?(item: number): void;
+  /** The thing under this window point, or -1. */
+  hit?(x: number, y: number): number;
   open?(item: number): boolean;
 }
 
@@ -71,7 +73,14 @@ export interface Mode {
   step(dt: number): void;
   down?(p: ModePress): void;
   move?(p: ModePress): void;
-  up?(p: ModePress, tap: boolean): void;
+  /** A `free` mode is also told what was tapped, and may answer with the project to open. */
+  up?(p: ModePress, tap: boolean, item?: number): number | void;
+  /** The mode's position is not held to the sections (-1 may mean nothing), and what a tap opens is its own business. */
+  readonly free?: boolean;
+  /** The mouse left the window. */
+  leave?(): void;
+  /** Two fingers (or a touchpad's pinch): how much farther apart they are than a moment ago. */
+  pinch?(ratio: number): void;
   wheel?(dx: number, dy: number, e: WheelEvent): void;
   /** A mouse moving over the picture with no button down, in window pixels. */
   hover?(x: number, y: number): void;
@@ -83,7 +92,7 @@ export interface Mode {
   parkStep?(dt: number): void;
   closed?(): void;
   reset?(): void;
-  signals?(): Partial<Pick<PageInput, 'lane' | 'gas' | 'brake' | 'lookX' | 'lookY' | 'panX' | 'panY' | 'zoom'>>;
+  signals?(): Partial<Pick<PageInput, 'lane' | 'gas' | 'brake' | 'lookX' | 'lookY' | 'panX' | 'panY' | 'zoom' | 'grab' | 'pointing'>>;
 }
 
 export type ModeMaker = (host: ModeHost) => Mode;

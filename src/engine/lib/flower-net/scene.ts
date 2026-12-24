@@ -99,6 +99,8 @@ export interface Scene {
   ground: { base: Rgb; wave: Rgb; x: number; y: number; radius: number };
   spots: { item: number; quad: number[] }[];
   dive: number;
+  /** The big name written behind the buds: a line each, its middle and height in page units. */
+  title?: { text: string; size: number; x: number; y: number; align: 'left' | 'right'; alpha: number }[];
 }
 
 const TAU = Math.PI * 2;
@@ -107,7 +109,7 @@ const D = 40;
 /** Whole turns in one loop, close to `perSecond` radians a second. */
 export const turns = (perSecond: number, loopSeconds: number): number => Math.max(1, Math.round((loopSeconds * perSecond) / TAU));
 
-function ringLayout(out: Float32Array, wid: Float32Array, sw: number, sh: number, L: number, turn: number, square: boolean): void {
+export function ringLayout(out: Float32Array, wid: Float32Array, sw: number, sh: number, L: number, turn: number, square: boolean): void {
   const hw = sw / 2;
   const hh = sh / 2;
   const perim = Math.PI * Math.sqrt(2 * ((hw + L * 0.5) ** 2 + (hh + L * 0.5) ** 2));
@@ -128,7 +130,7 @@ function ringLayout(out: Float32Array, wid: Float32Array, sw: number, sh: number
 export const insetOf = (W: number, tall: boolean) => (tall ? { l: 14, r: 14, t: 84, b: 16 } : { l: Math.max(84, W * 0.085), r: Math.max(84, W * 0.085), t: 96, b: 30 });
 
 /** Petals curled round the edge of the window, a living border. */
-function frameLayout(out: Float32Array, wid: Float32Array, W: number, H: number, tall: boolean, a: number): void {
+export function frameLayout(out: Float32Array, wid: Float32Array, W: number, H: number, tall: boolean, a: number): void {
   const q = insetOf(W, tall);
   const P = 2 * (W + H);
   for (let k = 0; k < PETALS; k++) {
@@ -158,7 +160,7 @@ function frameLayout(out: Float32Array, wid: Float32Array, W: number, H: number,
   }
 }
 
-const zOf = (z: number): number => 0.5 - clamp(z / 30, -0.9, 0.9) * 0.45;
+export const zOf = (z: number): number => 0.5 - clamp(z / 30, -0.9, 0.9) * 0.45;
 
 /** A point of a bent cord. */
 export const bez = (a: readonly number[], m: readonly number[], b: readonly number[], t: number): [number, number] => {
@@ -350,7 +352,7 @@ interface Rect {
 }
 
 /** The names: tags written along their cords, names under the related buds. Never on top of one another. */
-function wordsOf(s: SceneInput, posed: readonly Posed[], R: readonly number[], cords: ReadonlyMap<string, Cord>, main: number, fl: Flower, alpha: number): Word[] {
+export function wordsOf(s: Pick<SceneInput, 'net' | 'W' | 'H' | 'tall' | 'clear' | 'measure'>, posed: readonly Posed[], R: readonly number[], cords: ReadonlyMap<string, Cord>, main: number, fl: Flower, alpha: number): Word[] {
   const { net: g, W, H, tall } = s;
   const size = tall ? 15 : 17;
   const f = posed[main];
