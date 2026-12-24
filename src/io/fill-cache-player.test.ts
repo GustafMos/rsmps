@@ -17,14 +17,18 @@ import { TEMPLATES, templateGraph } from './templates';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
- * After a pause the player draws the frame once in full, and then the fill loop stores it once more (about 250 ms after that): work that
- * ends by itself, but not within a fixed time on a slow machine. Resolves true once `count` stood still for 700 ms, false if it never does.
+ * After a pause or a seek the player draws the frame once in full, which takes the place of the playback-size one in the cache, and
+ * then the fill loop draws that one again: work that ends by itself, but on a slow
+ * machine there can be a long silence before the last of it. So quiet alone is not enough: the player must also have nothing left to do.
+ * Resolves true once both held for 700 ms, false if they never do.
  */
-async function settled(count: () => number, max = 20_000): Promise<boolean> {
+async function settled(player: PlayerImpl, count: () => number, max = 60_000): Promise<boolean> {
+  const p = player as unknown as { running: boolean; kickQueued: boolean; dirty: boolean; capturing: boolean; pendingCaptures: unknown[]; fillBusy: boolean; fillPlanNow(): { plan: { kind: string } } };
+  const idle = () => !p.running && !p.kickQueued && !p.dirty && !p.capturing && p.pendingCaptures.length === 0 && !p.fillBusy && p.fillPlanNow().plan.kind !== 'next';
   const start = performance.now();
   for (let last = count(), since = start; performance.now() - start < max; ) {
     await sleep(50);
-    if (count() !== last) [last, since] = [count(), performance.now()];
+    if (count() !== last || !idle()) [last, since] = [count(), performance.now()];
     else if (performance.now() - since > 700) return true;
   }
   return false;
@@ -345,7 +349,7 @@ describe('Fill cache speed (paused)', () => {
       expect(await until(() => player.getState().fillCache.state === 'done', 120_000)).toBe(true);
       expect(player.getState().fillCache.cached).toBe(6);
       // paused with every frame cached: no evaluation, no card work (the fill loop and the player are quiet)
-      expect(await settled(() => evaluations() + submits)).toBe(true);
+      expect(await settled(player, () => evaluations() + submits)).toBe(true);
       const e0 = evaluations();
       const s0 = submits;
       await sleep(2000);
@@ -353,7 +357,7 @@ describe('Fill cache speed (paused)', () => {
       expect(submits - s0).toBe(0);
       // playing round the loop twice: every frame comes from the cache
       player.seek(0);
-      await sleep(400);
+      expect(await settled(player, () => evaluations() + submits)).toBe(true);
       player.play();
       await sleep(300);
       const e1 = evaluations();
@@ -361,7 +365,7 @@ describe('Fill cache speed (paused)', () => {
       expect(player.getState().playing).toBe(true);
       expect(evaluations() - e1).toBe(0);
       player.pause();
-      expect(await settled(() => evaluations() + submits)).toBe(true);
+      expect(await settled(player, () => evaluations() + submits)).toBe(true);
       const e2 = evaluations();
       const s2 = submits;
       await sleep(1500);
