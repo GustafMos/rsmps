@@ -194,7 +194,7 @@ export function liveBody(site: Site, words: LiveWords): string {
     w.openAs === 'disc'
       ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}`)
       : projectHtml(s, i, all, words, !!w.beside, w.openAs === 'picture' ? (w.open ?? '') : undefined).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap" hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -202,6 +202,11 @@ export const liveClasses = (page: SitePage): string => {
   const w = page.words;
   return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}`;
 };
+
+/** Words over a picture that is dark at the moment. */
+const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
+.pl > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { transition: color 0.8s; }
+`;
 
 /** The colours of the projects that have their own. */
 function colorCss(site: Site): string {
@@ -300,7 +305,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
   const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}`;
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */

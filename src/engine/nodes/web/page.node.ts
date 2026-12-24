@@ -165,6 +165,8 @@ export default defineNode({
     },
     halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
     haloShape: { advanced: true, type: 'enum', default: 'soft', label: 'Halo shape', hint: 'Soft glow: a cloud behind the words. Around letters: a tight shadow, for words on a busy picture.', visibleIf: live, options: [{ value: 'soft', label: 'Soft glow' }, { value: 'letters', label: 'Around letters' }] },
+    lightFrom: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Light words from', hint: 'For a picture that turns dark in part of every section: the words over it are light from here (0 to 1 through the section) until Light words until. Equal = never.', visibleIf: live },
+    lightTo: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Light words until', visibleIf: live },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {
       advanced: true,
