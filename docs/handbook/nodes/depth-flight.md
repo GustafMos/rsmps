@@ -33,7 +33,10 @@ A picture as a relief of its depth map that you fall through: soft cloud gathers
 - **Formed at** _(advanced)_: Starts at 0.08. Goes from -0.2 to 0.3.
 - **Sharp at** _(advanced)_: Starts at 0.27. Goes from 0.1 to 0.45.
 - **Leaves at** _(advanced)_: Starts at 0.77. Goes from 0.55 to 0.8.
+- **Second comes** _(advanced)_: Choices: With Progress (Melts in just after the sharp moment); By Second mix (Melts in as far as Second mix says, for example after a long rest). Starts as With Progress.
+- **Second mix** _(advanced)_: How much of the second picture has melted in. Starts at 0. Goes from 0 to 1.
 - **Tall screen focus** _(advanced)_: On a tall screen: which column of a wide picture stays in view. Starts at 0.5. Goes from 0 to 1.
+- **Tall: show whole** _(advanced)_: On a tall screen: 1 makes a wide picture smaller until all of it shows, for lettering and screenshots. Starts at 0. Goes from 0 to 1.
 
 ## Wires in
 

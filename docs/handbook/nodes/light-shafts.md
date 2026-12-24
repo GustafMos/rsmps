@@ -16,7 +16,7 @@ Adds shafts of light from a chosen point across the picture.
 
 ## In more detail
 
-Shafts of light falling from a sun or moon across the picture. They are broken up like light through cloud and pass more where the picture is bright towards the light.
+Thin shafts of light falling from a sun or moon across the picture, gathered in a few places. Drifting smoke breaks them up and they pass more where the picture is bright towards the light.
 
 ## Settings
 
@@ -25,6 +25,7 @@ Shafts of light falling from a sun or moon across the picture. They are broken u
 - **Length**: Part of the picture height. Starts at 1.7. Goes from 0.2 to 3.
 - **Color**: A color, starting at #fff2e6.
 - **Picture color**: 0 = the set colour, 1 = the colour of the picture toward the light. Starts at 0. Goes from 0 to 1.
+- **Smoke**: How much drifting smoke breaks the shafts. 0 = clean beams. Starts at 0.7. Goes from 0 to 1.
 - **Shimmer**: How often the shafts breathe in one loop. 0 = still. Starts at 1 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 999, whole numbers only.
 - **Red**: A switch, on to start with.
