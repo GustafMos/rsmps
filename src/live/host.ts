@@ -16,9 +16,9 @@ export interface PageInput {
   speed: number;
   pointerX: number;
   pointerY: number;
-  /** Where the mouse or finger last was, unsmoothed; it stays when the finger lifts (pointerX / Y go back to the middle). */
-  markX: number;
-  markY: number;
+  /** Where the mouse or finger last was, without the weight Pointer X and Y have (-1..1); it stays when the finger lifts. */
+  fingerX: number;
+  fingerY: number;
   pointerSpeed: number;
   press: number;
   present: number;
@@ -37,7 +37,7 @@ export interface PageInput {
   drag: number;
 }
 
-export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, markX: 0, markY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0 });
+export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;

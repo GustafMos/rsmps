@@ -348,7 +348,7 @@ describe('a phone', () => {
       expect(a.out.position).toBeGreaterThan(0.3);
       expect([a.out.pointerX, a.out.pointerY]).toEqual([0, 0]);
       // the trail stays where the finger was
-      expect(a.out.markX).toBeCloseTo(((x + 8) / 1000) * 2 - 1, 1);
+      expect(a.out.fingerX).toBeCloseTo(((x + 8) / 1000) * 2 - 1, 1);
     }
   });
 
