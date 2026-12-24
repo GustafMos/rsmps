@@ -115,6 +115,7 @@ export default defineNode({
     rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     stay: { advanced: true, type: 'bool', default: false, label: 'Open: stay put', hint: 'A project opening beside the picture leaves the page where it is, instead of going to its section.' },
     flick: { advanced: true, type: 'bool', default: false, label: 'Swipe sideways', visibleIf: (p) => p.moves === 'step', hint: 'Only a quick sideways swipe turns the page: a finger dragging on the picture is left to the picture.' },
+    visit: { advanced: true, type: 'bool', default: false, label: 'Tap goes there', hint: 'A tap on a thing in the picture that belongs to another section, or a mouse resting on it, goes there. A tap on the current one opens it.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag.' },
   },

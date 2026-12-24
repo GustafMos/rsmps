@@ -28,6 +28,8 @@ export interface InputOptions {
   stay?: boolean;
   /** Momentum: a finger or button held down (not scrolling) goes on by this many sections per second. */
   hold?: number;
+  /** A tap on a thing of another section, or a mouse resting on it, goes there; a tap on the current one opens it. */
+  visit?: boolean;
   /** A sideways stroke turns the picture (Drag) and does not move the page. */
   turns?: boolean;
   /** Step by step: only a quick sideways swipe (or wheel, key, button) steps; a finger on the picture does not move the page. */
@@ -231,6 +233,8 @@ export class Visitor {
       }
     });
     on('pointermove', (e: PointerEvent) => {
+      this.rested = 0;
+      this.pointed = e.pointerType !== 'touch';
       this.over = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY, control: CONTROLS(e.target) };
       if (this.stopped) return;
       const p = this.down;
@@ -277,6 +281,10 @@ export class Visitor {
       if (tapped && p.link) return;
       // a tap on a thing in the picture opens it, and does not move the page
       const item = tapped && this.onPick ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
+      if (item >= 0 && this.elsewhere(item)) {
+        this.jump(item);
+        return;
+      }
       if (item >= 0 && !(this.sitting && item === this.item)) {
         this.tapped = item;
         if (this.opts.step && !this.sitting) this.settle(this.sectionNow());
@@ -650,6 +658,9 @@ export class Visitor {
 
   /** How the phone has been held lately. */
   private held?: { g: number; b: number; at: number };
+  /** A mouse that moved and has not gone to anything yet, and how long it has lain still. */
+  private pointed = false;
+  private rested = 0;
   /** Where the last mouse or finger was: what a trail follows (it stays when the finger lifts). */
   private markX = 0;
   private markY = 0;
@@ -721,6 +732,7 @@ export class Visitor {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
     } else if (!this.stopped) {
       this.stepTurn(dt);
+      this.visitHovered(dt);
       this.stepSide(dt);
       if (this.sitting) {
         // the spring above holds the page on the project
@@ -809,6 +821,21 @@ export class Visitor {
     }
     out.present = 1;
     return changed;
+  }
+
+  /** With visit: is this thing of a section the page is not on? */
+  private elsewhere(item: number): boolean {
+    return !!this.opts.visit && !this.sitting && item !== wrap(this.sectionNow(), this.opts.sections);
+  }
+
+  /** A mouse that has moved and then rests on a thing goes to it (once: the picture may move another under it). */
+  private visitHovered(dt: number): void {
+    if (!this.opts.visit || !this.pointed || this.down || this.way) return;
+    this.rested += dt;
+    if (this.rested < 0.25) return;
+    this.pointed = false;
+    const item = this.hovered();
+    if (item >= 0 && this.elsewhere(item)) this.jump(item);
   }
 
   /** The thing under a hovering pointer, or -1 (no mouse, over a button, or a page lies over the picture). */

@@ -33,6 +33,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.
 - **Open: stay put** _(advanced)_: A project opening beside the picture leaves the page where it is, instead of going to its section. A switch, off to start with.
 - **Swipe sideways** _(advanced)_: Only a quick sideways swipe turns the page: a finger dragging on the picture is left to the picture. A switch, off to start with.
+- **Tap goes there** _(advanced)_: A tap on a thing in the picture that belongs to another section, or a mouse resting on it, goes there. A tap on the current one opens it. A switch, off to start with.
 - **Loop round**: After the last section comes the first, so the page never ends. A switch, on to start with.
 - **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag. A switch, off to start with.
 

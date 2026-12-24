@@ -220,6 +220,25 @@ describe('a project beside the picture', () => {
   });
 });
 
+describe('Tap goes there', () => {
+  it('a tap on another section goes there, a tap on the current one opens it', () => {
+    const a = make({ autoFall: 0, step: true, visit: true });
+    let picked = -1;
+    a.v.hit = () => 2;
+    a.v.onPick = (i) => (picked = i);
+    const tap = () => {
+      a.fire('pointerdown', { clientX: 500, clientY: 500 });
+      a.fire('pointerup', { clientX: 500, clientY: 500, timeStamp: 80 });
+      a.fire('click');
+    };
+    tap();
+    expect(picked).toBe(-1);
+    expect((a.run(2).position + 8) % 4).toBeCloseTo(2.5, 2);
+    tap();
+    expect(picked).toBe(2);
+  });
+});
+
 describe('falling with momentum', () => {
   it('Hold to go on: a held hand drives, a stroke up or down does not, and it coasts on release', () => {
     const a = make({ autoFall: 0, momentum: true, hold: 0.2 });
