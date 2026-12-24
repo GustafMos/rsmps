@@ -215,6 +215,7 @@ function moreCss(w: SitePage['words']): string {
 .pl.pl-chromed :is(.pl-go, .pl-play):active { transform: skewX(6deg) scale(0.96, 0.86); }
 .pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut) { font-style: normal; font-weight: 700; }
 .pl.pl-chromed :is(.pl-close, .pl-shut) { font-size: clamp(40px, 4cqi, 48px); }
+.pl.ui.pl-chromed.pl-open .pl-nav { right: calc(max(14px, 1.6cqi) + 140px); max-width: calc(100% - 164px); }
 @keyframes pl-flow { to { background-position: 150px 150px; } }
 @media (prefers-reduced-motion: reduce) { .pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a) { animation: none; transition: none; } }
 `;
