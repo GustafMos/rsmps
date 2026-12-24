@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (343)
+## Nodes that make picture (344)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -128,6 +128,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cape](../nodes/cape.md)
 - [Cells](../nodes/cells.md)
 - [3D Character](../nodes/character-3d.md)
+- [Inflated Text](../nodes/chrome-text.md)
 - [Climbing Plant](../nodes/climbing-plant.md)
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
@@ -360,7 +361,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (305)
+## Nodes that take picture (306)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -474,6 +475,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cape](../nodes/cape.md)
 - [Cells](../nodes/cells.md)
 - [3D Character](../nodes/character-3d.md)
+- [Inflated Text](../nodes/chrome-text.md)
 - [Cloth](../nodes/cloth.md)
 - [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Draw](../nodes/draw.md)
