@@ -47,6 +47,8 @@ export interface Step {
   dt: number;
   /** The word number as wired (fractions while the page glides to the next). */
   index: number;
+  /** How many words there are: the number goes round them. */
+  count: number;
   finger: Finger;
   /** -1..1, up and right positive. */
   tiltX: number;
@@ -339,7 +341,7 @@ export class BalloonSim {
   step(s: Step, homesOf: (film: number) => { homes: Home[]; floor: number }): void {
     const total = Math.min(s.dt, 0.1);
     const n = Math.max(1, Math.ceil(total / (1 / 60) - 1e-6));
-    const to = this.heading(s.index);
+    const to = this.heading(unwound(s.index, this.film, s.count));
     if (to !== this.film) this.change(to);
     if (s.greet && !this.greeted && this.time + total > 0.45 && this.time < 1) {
       this.greeted = true;
@@ -472,6 +474,11 @@ export class BalloonSim {
       }];
     });
   }
+}
+
+/** The same word number, on the round nearest to the word standing there: going past the last one does not run back through all. */
+export function unwound(index: number, film: number, count: number): number {
+  return index + count * Math.round((film - index) / count);
 }
 
 /** Bilinear reading of a letter's distance field at (u, v), 0..1 from its top left. */

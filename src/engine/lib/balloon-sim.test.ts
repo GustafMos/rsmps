@@ -10,7 +10,7 @@ function disc(): Field {
 }
 const homes = (): Home[] => [-0.7, 0.7].map((x) => ({ x, y: 0, size: 2, rz: 0, R: 0.2, half: [0.45, 0.45, 0.3], field: disc() }));
 const of = () => ({ homes: homes(), floor: -1 });
-const step = (more: Partial<Step> = {}): Step => ({ dt: 1 / 30, index: 0, finger: { x: 0, y: 3, down: false }, tiltX: 0, tiltY: 0, halfW: 1.4, portrait: true, floor: -1, greet: false, ...more });
+const step = (more: Partial<Step> = {}): Step => ({ dt: 1 / 30, index: 0, count: 2, finger: { x: 0, y: 3, down: false }, tiltX: 0, tiltY: 0, halfW: 1.4, portrait: true, floor: -1, greet: false, ...more });
 const run = (sim: BalloonSim, seconds: number, more: Partial<Step> = {}) => {
   for (let t = 0; t < seconds; t += 1 / 30) sim.step(step(more), of);
 };

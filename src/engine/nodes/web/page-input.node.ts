@@ -62,6 +62,8 @@ export default defineNode({
     speed: { type: 'number', label: 'Scroll speed', hint: 'Sections per second, negative going back up.', visibleIf: advOut },
     pointerX: { type: 'number', label: 'Pointer X', hint: 'Left is -1, right is 1.', visibleIf: advOut },
     pointerY: { type: 'number', label: 'Pointer Y', hint: 'Bottom is -1, top is 1.', visibleIf: advOut },
+    fingerX: { type: 'number', label: 'Finger X', hint: 'Where the pointer or finger really is, without the weight of Pointer X: -1 to 1.', visibleIf: advOut },
+    fingerY: { type: 'number', label: 'Finger Y', hint: 'Where the pointer or finger really is: -1 bottom to 1 top.', visibleIf: advOut },
     press: { type: 'number', label: 'Press', hint: '1 while the visitor holds the pointer down.', visibleIf: advOut },
     restTime: { type: 'number', label: 'Rest time', hint: 'Seconds the page has been hanging at the rest point.', visibleIf: advOut },
     open: { type: 'number', label: 'Open', hint: '0 to 1 while a project is open beside the picture.', visibleIf: advOut },
@@ -111,8 +113,9 @@ export default defineNode({
     restAt: { type: 'number', default: 0.5, min: 0, max: 0.9, step: 0.01, label: 'Rest at', hint: 'Progress at which the fall hangs: where your picture is sharp.' },
     rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     stay: { advanced: true, type: 'bool', default: false, label: 'Open: stay put', hint: 'A project opening beside the picture leaves the page where it is, instead of going to its section.' },
+    flick: { advanced: true, type: 'bool', default: false, label: 'Swipe sideways', visibleIf: (p) => p.moves === 'step', hint: 'Only a quick sideways swipe turns the page: a finger dragging on the picture is left to the picture.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag.' },
   },
   summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : 'preview by time'}`),
   render(ctx) {
@@ -122,6 +125,7 @@ export default defineNode({
     let side: { open: number; openItem: number; picture: number } | undefined;
     let hover = -1;
     let drag = 0;
+    let finger: [number, number] | undefined;
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
@@ -131,9 +135,11 @@ export default defineNode({
       side = { open: read('open'), openItem: read('openItem'), picture: read('picture') };
       hover = read('hover');
       drag = read('drag');
+      finger = [read('fingerX'), read('fingerY')];
     } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
-    return { ...side, hover, drag, section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
+    finger ??= [s.pointerX, s.pointerY];
+    return { ...side, hover, drag, fingerX: finger[0], fingerY: finger[1], section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
   },
 });

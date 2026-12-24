@@ -28,6 +28,8 @@ export interface InputOptions {
   stay?: boolean;
   /** A sideways stroke turns the picture (Drag) and does not move the page. */
   turns?: boolean;
+  /** Step by step: only a quick sideways swipe (or wheel, key, button) steps; a finger on the picture does not move the page. */
+  flick?: boolean;
 }
 
 /** Snap to section: how quickly a throw slows, the fastest it goes, and how stiffly it lands. */
@@ -454,6 +456,10 @@ export class Visitor {
   private drag(p: Press, x: number, y: number): void {
     if (p.far < 10) return;
     p.axis ??= Math.abs(x - p.x) > Math.abs(y - p.y) ? 'x' : 'y';
+    if (this.opts.flick) {
+      Object.assign(p, { lastX: x, lastY: y });
+      return;
+    }
     const d = p.axis === 'x' ? (p.x - x) / this.view.innerWidth : (p.y - y) / this.view.innerHeight;
     this.acted = true;
     this.way = null;
@@ -465,6 +471,12 @@ export class Visitor {
 
   /** A quick swipe goes one section on; a slow drag lets go to the nearest. A tap stays. */
   private letGo(p: Press, at: number): void {
+    if (this.opts.flick) {
+      // the hands of the picture are the finger's: only a clear sideways swipe turns the page
+      const dx = p.x - p.lastX;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(p.y - p.lastY) * 1.2 && (at - p.at < 900 || Math.abs(dx) > this.view.innerWidth * 0.4)) this.settle(p.section + Math.sign(dx));
+      return;
+    }
     const moved = p.axis === 'x' ? p.x - p.lastX : p.axis === 'y' ? p.y - p.lastY : 0;
     if (p.axis && at - p.at < 600 && Math.abs(moved) > 30) this.settle(p.section + Math.sign(moved));
     else this.settle(this.sectionNow());
@@ -714,6 +726,8 @@ export class Visitor {
       speed: Math.abs(this.speed) < 1e-3 ? 0 : this.speed,
       pointerX: this.px,
       pointerY: this.py,
+      fingerX: this.tx,
+      fingerY: this.ty,
       pointerSpeed: this.pointerSpeed < 1e-3 ? 0 : this.pointerSpeed,
       press: this.press < 1e-3 ? 0 : this.press,
       rest: this.down ? 0 : this.hang,
