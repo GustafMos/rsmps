@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (353)
+## Nodes that make picture (354)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -369,8 +369,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
+- [Subject Points](../nodes/subject-point.md)
 
-## Nodes that take picture (309)
+## Nodes that take picture (310)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -681,3 +682,4 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 - [Page](../nodes/page.md)
+- [Subject Points](../nodes/subject-point.md)

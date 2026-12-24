@@ -62,6 +62,7 @@ A picture as a relief of its depth map that you fall through: soft cloud gathers
 - [Media Switcher](media-pick.md)
 - [Depth from Image](depth-estimate.md)
 - [Particle Reveal](particle-reveal.md)
+- [Subject Points](subject-point.md)
 
 ## See it working
 

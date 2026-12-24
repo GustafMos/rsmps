@@ -42,7 +42,7 @@ export default defineNode({
       'Add your pictures to Media, then drag Index to step through them.',
       'Wire Page Input Section into Index, so every section of a page shows the next one.',
     ],
-    seeAlso: ['page-input', 'depth-flight', 'media-in'],
+    seeAlso: ['page-input', 'depth-flight', 'media-in', 'subject-point'],
   },
   inputs: {},
   outputs: {

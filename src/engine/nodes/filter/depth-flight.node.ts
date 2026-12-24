@@ -24,7 +24,7 @@ export default defineNode({
       'Wire Page Input Progress into Progress, and Cloud Tunnel after it for the sky.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to fall through.' }],
-    seeAlso: ['page-input', 'cloud-tunnel', 'media-pick', 'depth-estimate', 'particle-reveal'],
+    seeAlso: ['page-input', 'cloud-tunnel', 'media-pick', 'depth-estimate', 'particle-reveal', 'subject-point'],
   },
   inputs: {
     image: { type: 'image', required: true, label: 'Picture' },

@@ -34,6 +34,7 @@ Nothing goes in: this node makes its result by itself.
 - [Page Input](page-input.md)
 - [Depth Flight](depth-flight.md)
 - [Media In](media-in.md)
+- [Subject Points](subject-point.md)
 
 ## See it working
 

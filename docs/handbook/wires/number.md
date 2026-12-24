@@ -14,7 +14,7 @@ Wire a number into the small socket beside a setting to make that setting follow
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make number (57)
+## Nodes that make number (58)
 
 - [Envelope Follower](../nodes/audio-level.md)
 - [Beat Detector](../nodes/beat-detect.md)
@@ -73,6 +73,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Region Info](../nodes/region-info.md)
 - [Page Input](../nodes/page-input.md)
+- [Subject Points](../nodes/subject-point.md)
 
 ## Nodes that take number (21)
 
