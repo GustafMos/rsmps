@@ -20,7 +20,15 @@ import type { GraphDoc } from '../../engine/types';
 
 const registry = new Registry();
 registerBuiltins(registry);
-const template = () => templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!);
+/** The portfolio template as a bare live page: these tests add each look themselves, so its own finish and About page are taken off. */
+const template = (): GraphDoc => {
+  const g = templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!);
+  return {
+    ...g,
+    nodes: g.nodes.filter((n) => n.id !== 'about').map((n) => (n.id === 'site' ? { ...n, params: { title: n.params.title, layout: 'live', blocks: n.params.blocks } } : n)),
+    edges: g.edges.filter((e) => e.from.node !== 'about' && e.to.node !== 'about'),
+  };
+};
 const withBlocks = (blocks: unknown, params: Record<string, unknown> = {}): GraphDoc => {
   const g = template();
   return { ...g, nodes: g.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks, ...params } } : n)) };

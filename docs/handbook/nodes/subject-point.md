@@ -38,3 +38,9 @@ Remembers where the subject is in each picture of a list and gives out that plac
 - [Media Switcher](media-pick.md)
 - [Depth Flight](depth-flight.md)
 - [Page Input](page-input.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each, a drifting index and an About page. Press Export website.

@@ -76,7 +76,10 @@ const SAMPLE_PROJECTS = [
   { title: 'Night Market', line: 'Installation, 2023', text: 'Add as many projects as you like, and set Sections on Scroll and pointer to the same number.', links: [], video: '', still: 0 },
 ];
 
-/** "Live portfolio page": the fall through pictures with a Page node on it, ready for Export website. */
+/**
+ * "Live portfolio page": the fall through pictures finished as a whole site, ready for Export website. A depth map and a
+ * Subject Points place for each picture, bloom under the light shafts, a list in drifting mist and an About page.
+ */
 export function livePortfolioGraph(): GraphDoc {
   const g = fallThroughGraph();
   const blocks = [
@@ -85,16 +88,53 @@ export function livePortfolioGraph(): GraphDoc {
     { id: 'b3', type: 'media', slot: 1 },
     { id: 'b4', type: 'sections', items: SAMPLE_PROJECTS },
   ];
+  const aboutBlocks = [
+    { id: 'a1', type: 'heading', text: 'Your Name' },
+    { id: 'a2', type: 'media', slot: 1 },
+    { id: 'a3', type: 'text', text: 'A few lines about you: what you make, where you are, who you work with.' },
+    { id: 'a4', type: 'button', label: 'E-mail', link: 'mailto:you@example.com' },
+    { id: 'a5', type: 'button', label: 'Instagram', link: 'https://example.com' },
+    { id: 'a6', type: 'button', label: 'YouTube', link: 'https://example.com' },
+  ];
+  const added = [
+    { id: 'deps', type: 'media-pick', x: 0, y: 1500, label: 'Your depth maps', params: { blank: 'depth' } },
+    { id: 'points', type: 'subject-point', x: 320, y: 1500, label: 'Tap the subject', params: {} },
+    { id: 'portrait', type: 'media-pick', x: 2240, y: 760, label: 'Your portrait', params: {} },
+    { id: 'about', type: 'page', x: 2560, y: 760, label: 'About page', params: { title: 'About', subLook: 'about', blocks: aboutBlocks } },
+    { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', projects: 'beside', panelLook: 'soft', indexLook: 'dream', buttons: 'mist', wordsStyle: 'mist', captionPlace: 'empty', blocks } },
+  ];
+  // the order here: sky, then bloom, then the shafts, then grain
+  const moved = new Set(['sky>shafts', 'shafts>bloom', 'bloom>grain']);
+  const wires = [
+    'sky>bloom',
+    'bloom>shafts',
+    'shafts>grain',
+    'page.section>deps.index',
+    'page.section>points.index',
+    'pics>points',
+    'deps>flight.depth',
+    'deps.next>coming.depth',
+    'points.point>flight.point',
+    'points.across>flight.focus',
+    'points.nextPoint>coming.point',
+    'points.nextAcross>coming.focus',
+    'grain>site.media1',
+    'pics>site.stills',
+    'portrait>about.media1',
+    'about.page>site.pages1',
+  ];
+  const edges = wires.map((w, i) => {
+    const [a, b] = w.split('>');
+    const [fn, fp = 'image'] = a.split('.');
+    const [tn, tp = 'image'] = b.split('.');
+    return { id: `p${i + 1}`, from: { node: fn, port: fp }, to: { node: tn, port: tp } };
+  });
   return {
     ...g,
     name: 'Live portfolio page',
-    nodes: [...g.nodes, { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', blocks }, frame: 'steps' }],
-    edges: [
-      ...g.edges,
-      { id: 'p1', from: { node: 'grain', port: 'image' }, to: { node: 'site', port: 'media1' } },
-      { id: 'p2', from: { node: 'pics', port: 'image' }, to: { node: 'site', port: 'stills' } },
-    ],
-    frames: [{ id: 'steps', label: '1 Press Export website on the Page node and put the unzipped folder on a web host.  2 Add your own pictures to Your pictures.  3 Change the words in the Page panel and set Sections to the number of projects.', color: '#8ab4ff' }],
+    nodes: [...g.nodes, ...added.map((n) => ({ ...n, frame: 'steps' }))],
+    edges: [...g.edges.filter((e) => !moved.has(`${e.from.node}>${e.to.node}`)), ...edges],
+    frames: [{ id: 'steps', label: '1 Add your pictures to Your pictures and their depth maps, in the same order, to Your depth maps. No depth maps: delete those two wires.  2 Look at Tap the subject and tap each picture.  3 Change the words on the Page and the About page, set Sections to your number of projects, then press Export website.', color: '#8ab4ff' }],
   };
 }
 

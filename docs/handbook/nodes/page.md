@@ -30,10 +30,16 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Projects open**: Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it. On the picture: the words stand straight on the live picture. Disc menu: a big title and a list to choose from, like a film disc. Choices: Over the picture; Beside the picture; On the picture; Disc menu. Starts as Over the picture.
 - **Menu words** _(advanced)_: The words of the disc menu, with commas between: Play, Scenes, Credits, Next, Close, Back. Text.
 - **Title fonts** _(advanced)_: A font for the big title of each project, in the order of the projects. Missing ones use the text font. Your own files: drop them on the node or choose them here.
+- **Menu layouts** _(advanced)_: A layout for each project’s disc menu, in order: list, stair, glow, pop, strip, studio. Empty = one look for all. Text.
+- **Screensaver word** _(advanced)_: After 20 seconds in a disc menu this word bounces about until the visitor does something. Empty = never. Text.
 - **Big title** _(advanced)_: A very large name over the picture. It fades while the picture moves fast. Choices: Off; Page name, centre; On middle picture (Names the project in the middle and sits on its top edge. Works with pictures that can be clicked, like Disc Gallery). Starts as Off.
 - **Name on hover** _(advanced)_: A small name label on the thing in the picture the mouse is over. A switch, off to start with.
 - **Buttons** _(advanced)_: How the menu and the buttons under the words look. Choices: Plain; Keys (Ivory keys like on an old television); Road signs; Falling letters; Two faces (Italic words that turn round and come back upright); Luggage tags; Paper strips (Cut paper: bookmarks from the top edge and strips); Words in mist; Screen green. Starts as Plain.
-- **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens; Exit signs; Rows (A list with small pictures. With Keep picture live, the row under the mouse shows in the picture); Popping screens; Cards; Drifting mist (Soft tiles in drifting mist; their Stills flicker under the mouse); Round pictures. Starts as Soft tiles.
+- **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens; Exit signs; Rows (A list with small pictures. With Keep picture live, the row under the mouse shows in the picture); Popping screens; Cards; Drifting mist (Soft tiles in drifting mist; their Stills flicker under the mouse); Round pictures; Teletext (A numbered list on black, like television text; typing a number opens it. Sub pages look the same). Starts as Soft tiles.
+- **Index order** _(advanced)_: The order of the list of projects, as their numbers on the page, like 3 1 2. Projects left out follow. Empty = the order of the page. Text.
+- **Wide tiles** _(advanced)_: Numbers of the projects, as on the page, whose tile is twice as wide in the Drifting mist list. Empty = every seventh tile. Text.
+- **Tile stills** _(advanced)_: Which of its Stills stands on each project’s tile in the list, one number for each project, like 1 3 2. Empty = the first. Text.
+- **Picture focus** _(advanced)_: Where the subject is in the still on each project’s tile, kept in view when it is cropped: across and down from 0 to 1, one pair for each project, like 0.5 0.3, 0.2 0.4. Missing = the middle. Text.
 - **Opening words**: Big fills the start of the page and then shrinks into the corner. Big, at the top stands centred with a glow in the accent colour until the first move. In the corner leaves the picture free from the start. Choices: Big; Big, at the top; In the corner; Not shown; On a road sign (The heading and the first line stand on a sign that the picture passes under after the first input). Starts as Big.
 - **Title size**: How large the words of the current project are. Starts at 1. Goes from 0.4 to 1.5.
 - **Line size** _(advanced)_: The small line under each title. Starts at 1. Goes from 0.6 to 1.6.
@@ -45,6 +51,7 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster; About me (The picture as a portrait, a list starting with - as chips, a line ending in ? large, mail and social buttons). Starts as Plain.
 - **Message form** _(advanced)_: Under the mail button: a short form that writes a mail in the visitor’s own mail program. A switch, off to start with.
 - **Watch button** _(advanced)_: Words of the button that plays a project’s video. Empty = Play. Text.
+- **Video on picture** _(advanced)_: A tap on a moving picture that can be watched, or Play, plays the video right there in the picture, with Stop under it. Needs Page Input Watch wired into the picture. A switch, off to start with.
 - **Watch opens** _(advanced)_: Choices: In the page; A new tab. Starts as In the page.
 - **Stills per project** _(advanced)_: For one long Stills list: how many of its pictures each project has, in order, like 3 5 4. Empty = one wire for each picture place. Text.
 - **Next picture** _(advanced)_: Seconds before an open project shows its next picture. 0 = only when the visitor picks one. Starts at 0. Goes from 0 to 20.
@@ -52,16 +59,19 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Panel side** _(advanced)_: Choices: Left; Right. Starts as Left.
 - **Panel width** _(advanced)_: Percent of a wide window. Starts at 41. Goes from 20 to 65.
 - **Panel height** _(advanced)_: Percent of a phone’s height, from the bottom. Starts at 56. Goes from 30 to 80.
+- **Panel look** _(advanced)_: Choices: Sheet with a bar; Soft fade (The words rise out of a soft fade and Close stands in the corner. A paragraph that starts with * stands between two lines). Starts as Sheet with a bar.
+- **Hint place** _(advanced)_: Choices: At the bottom; Top left. Starts as At the bottom.
 - **Next with titles** _(advanced)_: The panel ends with the titles of the project before and after. A switch, off to start with.
 - **Caption shows** _(advanced)_: Choices: When sharp; Always; Nearest ahead (Names the largest clickable thing in the picture, and hides when there is none). Starts as When sharp.
 - **Caption motion** _(advanced)_: Choices: Letters gather; Letters slide up; Fade up. Starts as Letters gather.
+- **Caption place** _(advanced)_: Where the words stand on each picture. The emptiest corner is found when the website is exported. Choices: As set; Emptiest corner. Starts as As set.
 - **Hide when fast** _(advanced)_: The caption hides above this speed, in sections a second. 0 = never. Starts at 0. Goes from 0 to 20.
 - **Name links to** _(advanced)_: What a click on the name in the corner does. Choices: Nothing; The start; About page. Starts as Nothing.
 - **Hint on touch** _(advanced)_: Other words for a touch screen, like Swipe to go on. Text.
 - **Hint bobs** _(advanced)_: The hint bobs, and leaves by itself after 14 seconds. A switch, off to start with.
 - **Flash when far** _(advanced)_: A flash of light when a project far from the one in sight opens. A switch, off to start with.
 - **Tap ring** _(advanced)_: A ring opens where a tap landed. A switch, off to start with.
-- **Words style** _(advanced)_: Choices: Plain; Upright bold (The name small on one line, an upright bold menu and a large Open button, like a printed poster). Starts as Plain.
+- **Words style** _(advanced)_: Choices: Plain; Upright bold (The name small on one line, an upright bold menu and a large Open button, like a printed poster); Gathering mist (Large titles that gather letter by letter on a soft patch of fog, a small second line, a quiet hint). Starts as Plain.
 - **Open pages** _(advanced)_: Choices: Tinted veil; Plain paper (A solid page that drops in, Close at the top left. With Keep picture live, a strip of the picture stays at the bottom and Open is told to it for every page). Starts as Tinted veil.
 - **Project layout** _(advanced)_: Choices: One column; Facts and grid (A large title, the first paragraph beside the rest of the words, then all stills in a grid). Starts as One column.
 - **Button words** _(advanced)_: Liquid chrome: the large Open, Play and Close words are filled with moving bands of colour. Choices: Plain; Liquid chrome. Starts as Plain.
@@ -110,6 +120,6 @@ A web page made from your project: a heading, text, your moving pictures and but
 
 These templates use it. Open one and press play.
 
-- **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
+- **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each, a drifting index and an About page. Press Export website.
 - **Two faces** (template): A website where a cloud of soft discs turns from one of your pictures into the next as you scroll. Press Export website.
 - **Picture river** (template): A website where all your pictures flow past like a river: fast, they melt into colour; a click opens one. Press Export website.

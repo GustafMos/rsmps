@@ -2468,9 +2468,9 @@ export const TEMPLATES: Template[] = [
     id: 'live-portfolio',
     title: 'Live portfolio page',
     group: 'Web pages',
-    description: 'A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.',
+    description: 'A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each, a drifting index and an About page. Press Export website.',
     view: 'site',
-    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page'],
+    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail', 'page', 'subject-point'],
     graph: livePortfolioGraph(),
   },
   {
