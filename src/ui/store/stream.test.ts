@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamApi } from '../../io/api';
-import { DEFAULT_STREAM_SETTINGS, StreamController, fitInside, loadStreamSettings, qualityOf, recorderType, saveStreamSettings, streamClock, destinationMissing, destinationsReady, type StreamDestination, type StreamEnv, type StreamSettings } from './stream';
+import { DEFAULT_STREAM_SETTINGS, RECORD_BPS, StreamController, fitInside, loadStreamSettings, qualityOf, recorderType, saveStreamSettings, streamClock, destinationMissing, destinationsReady, type StreamDestination, type StreamEnv, type StreamSettings } from './stream';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -193,6 +193,42 @@ describe('going live', () => {
     await Promise.all(t.timers.map((fn) => fn())); // the status poll
     await tick();
     expect(t.ctl.store.get()).toMatchObject({ seconds: 12, kbps: 2900, fps: 30 });
+  });
+  it('asks the recorder for the high rate', async () => {
+    const t = setup();
+    await t.ctl.start(SETTINGS);
+    expect(RECORD_BPS).toBe(60_000_000);
+    expect(t.recorders[0].options.videoBitsPerSecond).toBe(RECORD_BPS);
+    await t.ctl.stop();
+  });
+  it('a recorder that fails before it delivered anything is started once more at the old rate; after that the stream ends', async () => {
+    const t = setup();
+    await t.ctl.start(SETTINGS);
+    t.recorders[0].onerror!();
+    expect(t.recorders).toHaveLength(2);
+    expect(t.recorders[1].options.videoBitsPerSecond).toBe(8_000_000);
+    expect(t.ctl.store.get().phase).toBe('live');
+    t.recorders[0].emit('stale'); // what the failed recorder still hands over is dropped
+    t.recorders[1].emit('good');
+    await tick(40);
+    expect(t.sent).toEqual(['good']);
+    await t.ctl.stop();
+    const u = setup();
+    await u.ctl.start(SETTINGS);
+    u.recorders[0].onerror!();
+    u.recorders[1].onerror!();
+    await tick(60);
+    expect(u.recorders).toHaveLength(2);
+    expect(u.ctl.store.get()).toMatchObject({ phase: 'idle', error: expect.stringMatching(/recording/) });
+  });
+  it('a recorder that fails after it delivered data ends the stream', async () => {
+    const t = setup();
+    await t.ctl.start(SETTINGS);
+    t.recorders[0].emit('a');
+    t.recorders[0].onerror!();
+    await tick(60);
+    expect(t.recorders).toHaveLength(1);
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', error: expect.stringMatching(/recording/) });
   });
   it('End stream flushes what is recorded, stops FFmpeg and releases only the picture capture', async () => {
     const t = setup();

@@ -22,7 +22,7 @@ import type { PcmAudio } from '../engine/audio/api';
 import { clockOf } from '../engine/lib/clock';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import { upcomingMedia, type UpcomingMedia } from '../engine/lib/upcoming-media';
-import { ProxyController, frameAtTime } from './clock';
+import { ProxyController, frameAtTime, proxyLevelAtLeast } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
 import { lowerProxyCap } from './proxy-cap';
 import { previewReason } from './preview-reason';
@@ -464,8 +464,10 @@ export class PlayerImpl implements Player {
     const changed =
       !prev || prev.graph !== view.graph || prev.node !== view.node || prev.port !== view.port || prev.item !== view.item || prev.itemCount !== view.itemCount || (prev.activeOutput ?? null) !== (view.activeOutput ?? null) || !sameIds(prev.selection, view.selection);
     if (!prev || prev.node !== view.node || prev.port !== view.port || (prev.activeOutput ?? null) !== (view.activeOutput ?? null)) this.fullReal = null;
+    const streamed = this.streamLevel();
     this.view = { graph: view.graph, node: view.node, port: view.port, item: view.item, itemCount: view.itemCount, activeOutput: view.activeOutput ?? null, selection: view.selection ?? [] };
     if (!changed) return;
+    if (this.streamLevel() !== streamed) this.updateCeiling();
     this.keyDirty = true;
     this.updateLive(view);
     for (const f of this.feedsOn()) if (this.feedShared(f, prev) !== this.feedShared(f, this.view)) f.dirty = true;
@@ -657,6 +659,7 @@ export class PlayerImpl implements Player {
     this.proxyFromDevice = deviceDefault;
     this.proxyMode = mode === 'auto' ? 'auto' : Math.min(1, Math.max(0.05, mode));
     this.resetMemoryCap(); // choosing a quality again clears an out-of-memory lowering
+    this.updateCeiling();
     this.ctl.reset();
     this.dirty = true;
     this.kick();
@@ -671,12 +674,35 @@ export class PlayerImpl implements Player {
     }
   }
 
-  /** Playback never renders finer than the screen can show (see playbackProxyCap). Returns true when the ceiling moved. */
+  /**
+   * While Go live sends the viewer's own picture (the viewer shows the Output), the size the stream needs as a share of the full frame:
+   * the same share `runFeed` would render at. 0 otherwise.
+   */
+  private streamScale(): number {
+    const feed = this.program;
+    if (!this.view || !feed.on || !feed.holders.has('stream') || !this.feedShared(feed)) return 0;
+    const spec = this.frameSpecFor(this.view);
+    const full = spec.conform?.size ?? spec.canvas ?? this.view.graph.project;
+    return Math.min(1, feed.maxSide / Math.max(1, full.width, full.height));
+  }
+
+  /** The preview level the stream needs (0 = no stream takes the viewer's picture): playback and paused frames are not drawn smaller. */
+  private streamLevel(): number {
+    return proxyLevelAtLeast(this.streamScale());
+  }
+
+  /**
+   * Playback never renders finer than the screen can show (see playbackProxyCap), or than the stream needs if that is finer. Returns true
+   * when the level moved.
+   */
   private updateCeiling(): boolean {
     const full = this.size ?? this.view?.graph.project;
-    const cap = full ? playbackProxyCap(this.viewerTarget, full) : 1;
+    const stream = this.streamLevel();
+    const cap = Math.max(full ? playbackProxyCap(this.viewerTarget, full) : 1, stream);
     const before = this.ctl.proxy;
     this.ctl.setCeiling(cap);
+    // a fixed quality overridden for the stream: the speed governor never goes below what the user chose
+    this.ctl.setFloor(stream && this.proxyMode !== 'auto' ? proxyLevelAtLeast(this.proxyMode) : 0);
     return this.ctl.proxy !== before;
   }
 
@@ -887,7 +913,15 @@ export class PlayerImpl implements Player {
 
   setProgramFeed(on: boolean, who = 'stream', maxSide: number = PROGRAM_MAX_SIDE): void {
     if (this.disposed) return;
+    const streamed = this.streamLevel();
     this.setFeed(this.program, on, who, maxSide);
+    if (this.streamLevel() !== streamed) {
+      // the viewer's own picture is what is sent: draw it again at the stream's size, or back at the chosen one
+      this.updateCeiling();
+      this.dirty = true;
+      this.kick();
+      this.markChanged();
+    }
     // a node feed of the active Output shares the program's picture while it is on: it renders for itself again when that changes
     for (const f of this.nodeFeeds.values()) f.dirty = true;
   }
@@ -1447,7 +1481,8 @@ export class PlayerImpl implements Player {
       this.oomStreak++;
       this.deps.memory?.relieve();
       if (this.oomStreak >= 2) {
-        if (this.playing && this.proxyMode === 'auto') {
+        // a stream above the fixed quality is governed like Automatic, down to that quality
+        if (this.playing && (this.proxyMode === 'auto' || (this.streamLevel() > 0 && this.ctl.proxy > this.proxyMode))) {
           this.ctl.forceLower();
           this.memoryLevel = this.ctl.proxy;
         }
@@ -1800,12 +1835,13 @@ export class PlayerImpl implements Player {
   }
 
   private currentProxy(): number {
+    const stream = this.streamLevel();
     if (this.lean && this.playing) {
       // as fine as the screen shows (rounded UP to a level, so never blurrier), never more than the picture itself; no governor
       const full = this.size ?? this.view?.graph.project;
-      return Math.min(full ? playbackProxyCap(this.viewerTarget, full) : 1, this.proxyCap);
+      return Math.min(Math.max(full ? playbackProxyCap(this.viewerTarget, full) : 1, stream), this.proxyCap);
     }
-    if (this.proxyMode !== 'auto') return Math.min(this.proxyMode, this.proxyCap);
+    if (this.proxyMode !== 'auto') return Math.min(stream ? Math.max(this.proxyMode, this.playing ? this.ctl.proxy : stream) : this.proxyMode, this.proxyCap);
     if (this.interactiveOn) return Math.min(INTERACTIVE_PROXY, this.playing ? this.ctl.proxy : 1, this.proxyCap);
     return Math.min(this.playing ? this.ctl.proxy : 1, this.proxyCap);
   }
@@ -1955,7 +1991,7 @@ export class PlayerImpl implements Player {
       } finally {
         this.gpu.release(image.texture);
       }
-      if (this.playing && !this.lean && this.proxyMode === 'auto' && !job.frameSpec.pixelSize) {
+      if (this.playing && !this.lean && (this.proxyMode === 'auto' || this.streamLevel() > 0) && !job.frameSpec.pixelSize) {
         // Wait for the GPU so the measurement is real and the queue cannot run away.
         const waitFrom = this.perfOn ? performance.now() : 0;
         await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
@@ -2114,7 +2150,7 @@ export class PlayerImpl implements Player {
    */
   private fillProxy(spec: FrameSpec): number {
     if (spec.pixelSize) return 1 / spec.pixelSize;
-    if (this.proxyMode !== 'auto') return Math.min(this.proxyMode, this.proxyCap);
+    if (this.proxyMode !== 'auto') return Math.min(this.streamLevel() ? Math.max(this.proxyMode, this.ctl.ceiling) : this.proxyMode, this.proxyCap);
     return Math.min(this.ctl.ceiling, this.proxyCap);
   }
 
@@ -2418,16 +2454,19 @@ export class PlayerImpl implements Player {
 
   private buildState(): PlayerState {
     const fps = this.fps();
+    const shown = this.shown ? this.shownProxy : this.currentProxy();
+    // a fixed quality the stream overrides is explained like Automatic, not as "your choice"
+    const overridden = this.proxyMode !== 'auto' && this.streamLevel() > 0 && Math.abs(shown - this.proxyMode) > 1e-6;
     return {
       playing: this.playing,
       seconds: this.frame / fps,
       frame: this.frame,
       totalFrames: this.totalFrames,
       measuredFps: this.measuredFps(),
-      proxy: this.shown ? this.shownProxy : this.currentProxy(),
+      proxy: shown,
       proxyReason: previewReason({
-        shown: this.shown ? this.shownProxy : this.currentProxy(),
-        mode: this.proxyMode,
+        shown,
+        mode: overridden ? 'auto' : this.proxyMode,
         deviceDefault: this.proxyFromDevice,
         ceiling: this.ctl.ceiling,
         memoryCap: this.proxyCap,

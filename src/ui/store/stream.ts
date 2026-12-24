@@ -6,8 +6,9 @@
  * recorded by MediaRecorder in quarter-second pieces, and each piece is posted, in order, to the main process, which feeds FFmpeg
  * (desktop/addons/live.mjs). FFmpeg re-encodes to H.264 + AAC and sends it over RTMP. MediaRecorder keeps picture and sound in sync.
  *
- * WHAT IS SENT: whatever the player renders (like the Output window), so the preview scale applies. The app window has to stay
- * visible: a hidden or minimised window stops drawing.
+ * WHAT IS SENT: the Output, at the stream's size. The viewer's size and Preview quality do not make the stream blurry (the player
+ * renders at least what the stream needs, see `setProgramFeed`); only a computer that cannot keep up lowers it. The app window has to
+ * stay visible: a hidden or minimised window stops drawing.
  */
 import type { StreamApi } from '../../io/api';
 import { createStore, type Store } from './createStore';
@@ -188,8 +189,14 @@ export interface StreamUi {
 
 const IDLE: StreamUi = { phase: 'idle', seconds: 0, kbps: 0, fps: 0, speed: 0, behind: false, error: null, destinations: [], liveMode: false };
 const PIECE_MS = 250;
-/** More than this waiting to be sent means the encoder or the connection is not keeping up. */
-const BEHIND_BYTES = 6 * 1024 * 1024;
+/** More than this waiting to be sent (a few seconds of recording) means the encoder or the connection is not keeping up. */
+const BEHIND_BYTES = 24 * 1024 * 1024;
+/**
+ * Asked of the recorder at least, far above the stream's bitrate: FFmpeg encodes again, and the less this first pass loses the better. Measured
+ * at 720p30 sent at 6000 kbit/s: VMAF 91.3 asking 15 Mbit, 94.8 asking 60, 96.2 with no first encode. The browser's encoder makes
+ * about half of what is asked.
+ */
+export const RECORD_BPS = 60_000_000;
 
 /** The hidden canvas of the stream's size that is recorded. */
 export interface StreamStage {
@@ -395,17 +402,33 @@ export class StreamController {
       return fail(err instanceof Error ? err.message : String(err));
     }
     try {
-      // recorded well above the stream's bitrate: FFmpeg encodes again, and the less this first pass loses the better
-      const rec = this.env.recorder(this.env.mediaStream([...this.videoTracks, ...audioTracks]), { mimeType: type, videoBitsPerSecond: Math.max(8_000_000, (settings.kbps || q.kbps) * 2500), audioBitsPerSecond: 256_000 });
-      rec.ondataavailable = (e) => {
-        if (!e.data || e.data.size === 0) return;
-        this.queue.push(e.data);
-        this.queued += e.data.size;
-        this.pump();
+      const media = this.env.mediaStream([...this.videoTracks, ...audioTracks]);
+      const record = (videoBitsPerSecond: number, retry: number | null): void => {
+        const rec = this.env.recorder(media, { mimeType: type, videoBitsPerSecond, audioBitsPerSecond: 256_000 });
+        let delivered = false;
+        rec.ondataavailable = (e) => {
+          if (this.rec !== rec || !e.data || e.data.size === 0) return;
+          delivered = true;
+          this.queue.push(e.data);
+          this.queued += e.data.size;
+          this.pump();
+        };
+        const broke = 'The recording of the output stopped unexpectedly.';
+        rec.onerror = () => {
+          if (this.rec !== rec) return;
+          // nothing was recorded yet: a graphics card may refuse the high rate, so try once more with a modest one
+          if (delivered || retry === null || this.store.get().phase !== 'live') return void this.end(broke);
+          try {
+            record(retry, null);
+          } catch {
+            void this.end(broke);
+          }
+        };
+        rec.start(PIECE_MS);
+        this.rec = rec;
       };
-      rec.onerror = () => void this.end('The recording of the output stopped unexpectedly.');
-      rec.start(PIECE_MS);
-      this.rec = rec;
+      const modest = Math.max(8_000_000, (settings.kbps || q.kbps) * 2500);
+      record(Math.max(RECORD_BPS, modest), modest);
     } catch (err) {
       void this.api.stop(this.id).catch(() => undefined);
       return fail(`The output could not be recorded for streaming (${err instanceof Error ? err.message : String(err)}).`);
