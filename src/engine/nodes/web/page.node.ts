@@ -187,6 +187,7 @@ export default defineNode({
     },
     mailForm: { advanced: true, type: 'bool', default: false, label: 'Message form', hint: 'Under the mail button: a short form that writes a mail in the visitor\u2019s own mail program.', visibleIf: (p) => p.subLook === 'about' },
     watchText: { advanced: true, type: 'string', default: '', label: 'Watch button', hint: 'Words of the button that plays a project\u2019s video. Empty = Play.', visibleIf: live },
+    videoOnPicture: { advanced: true, type: 'bool', default: false, label: 'Video on picture', hint: 'A tap on a moving picture that can be watched, or Play, plays the video right there in the picture, with Stop under it. Needs Page Input Watch wired into the picture.', visibleIf: live },
     videoOpens: { advanced: true, type: 'enum', default: 'page', label: 'Watch opens', visibleIf: live, options: [{ value: 'page', label: 'In the page' }, { value: 'tab', label: 'A new tab' }] },
     stillCounts: { advanced: true, type: 'string', default: '', label: 'Stills per project', hint: 'For one long Stills list: how many of its pictures each project has, in order, like 3 5 4. Empty = one wire for each picture place.', visibleIf: live },
     nextPicture: { advanced: true, type: 'number', default: 0, min: 0, max: 20, step: 0.1, label: 'Next picture', hint: 'Seconds before an open project shows its next picture. 0 = only when the visitor picks one.', visibleIf: live },

@@ -3,10 +3,12 @@
  * that hangs at the rest point. `position` counts sections and the page itself does not scroll; with Loop round it counts for
  * ever (both ways) and the graph wraps it, else it stays between the first and the last section.
  */
+import { WATCH_SPOT } from '../engine/lib/popup-book/spots';
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
 import { MARKS, MARK_DOWN, MARK_DRAG, MARK_HOVER } from '../engine/lib/fall/trail';
 import { driveMode } from './modes/drive';
+import { leafMode } from './modes/leaf';
 import { lookMode } from './modes/look';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
 import { roamMode } from './modes/roam';
@@ -75,7 +77,7 @@ export interface InputOptions {
   tourEvery?: number;
 }
 
-const MODES: Record<string, ModeMaker> = { drive: driveMode, look: lookMode, steer: steerMode, roam: roamMode };
+const MODES: Record<string, ModeMaker> = { leaf: leafMode, drive: driveMode, look: lookMode, steer: steerMode, roam: roamMode };
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
@@ -206,6 +208,12 @@ export class Visitor {
   /** Where a mouse or pen hovers (a finger does not). */
   private over: { x: number; y: number; control: boolean } | null = null;
   private tapped: number | null = null;
+  /** The moving picture being watched (a section), or -1, and how far the view has gone to it. */
+  private watching = -1;
+  private watchedItem = 0;
+  private watched = 0;
+  /** A tap on a moving picture that can be watched where it is. Set by the page's words layer. */
+  onWatch?: (item: number) => void;
   /** The visitor has done something that moves the page (scrolled, swiped, tapped, pressed a key). */
   acted = false;
   /** A tap or a turn of the wheel on the parked picture closes the project (Drive). Set by the page's words layer. */
@@ -240,6 +248,7 @@ export class Visitor {
     this.prevS = this.s;
     const make = opts.moves ? MODES[opts.moves] : undefined;
     if (make) this.mode = make(this.modeHost());
+    if (this.mode?.start !== undefined) this.s = this.prevS = this.mode.start;
     const on = (type: string, fn: (e: any) => void, passive = true) => {
       view.addEventListener(type, fn as EventListener, { passive });
       this.off.push(() => view.removeEventListener(type, fn as EventListener));
@@ -286,7 +295,7 @@ export class Visitor {
         if (this.stopped || this.sitting) return;
         // the arrow buttons of the page keep the arrow keys working after a click; step by step, links and buttons do too
         const arrows = e.key.startsWith('Arrow');
-        const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step ? 'a, button' : '.pl-arrow');
+        const ours = arrows && typeof HTMLElement !== 'undefined' && e.target instanceof HTMLElement && !!e.target.closest(this.opts.step || this.opts.moves === 'leaf' ? 'a, button' : '.pl-arrow');
         if (CONTROLS(e.target) && !ours) return;
         this.wait = 0;
         if (this.opts.pinch === 'zoom' && !e.ctrlKey && !e.metaKey && (e.key === '+' || e.key === '=' || e.key === '-')) {
@@ -448,6 +457,11 @@ export class Visitor {
       // a thing that answers for itself: the tap counts and the page stays
       if (act?.stay) return done(true);
       if (act?.miss && this.sitting && tapped) return;
+      if (tapped && hit >= WATCH_SPOT && hit < WATCH_SPOT + this.opts.sections && !this.sitting && !p.turning) {
+        done(false);
+        this.onWatch?.(hit - WATCH_SPOT);
+        return;
+      }
       // a thing numbered past the sections (a letter, say) is nobody's page: never turned to or opened, and a tap there counts
       const item = hit < this.opts.sections ? hit : -1;
       if (item >= 0 && this.onPick && this.elsewhere(item)) {
@@ -560,6 +574,7 @@ export class Visitor {
         return !!self.sitting;
       },
       things: () => self.things?.() ?? [],
+      hit: (x, y) => self.hit?.(x, y) ?? -1,
       get picked() {
         return self.picked;
       },
@@ -652,6 +667,8 @@ export class Visitor {
   }
 
   private bound(s: number): number {
+    const own = this.mode?.bounds;
+    if (own) return clamp(s, own.lo, own.hi);
     return this.opts.loop || this.mode?.free ? s : clamp(s, 0, this.opts.sections - 0.001);
   }
 
@@ -780,6 +797,7 @@ export class Visitor {
     if (this.stopped || this.sitting) return;
     this.wait = 0;
     this.zoomWant = 0;
+    if (this.mode?.turn) return this.mode.turn(dir);
     if (this.mode) {
       const here = Math.floor(this.s);
       const at = here + this.parkAt(here);
@@ -864,6 +882,29 @@ export class Visitor {
       else this.glide(base + (ph >= 0.76 ? 1 : 0) + restAt);
     } else if (ph >= restAt + 0.2) this.glide(base + 1 + restAt);
     else if (ph < restAt - 0.2) this.glide(base + restAt);
+  }
+
+  /** Watch the moving picture of this section where it is (null stops). */
+  watch(item: number | null): void {
+    this.watching = item ?? -1;
+    if (item !== null) {
+      this.watchedItem = item;
+      this.acted = true;
+      this.frozen = false;
+      this.mode?.go?.(item);
+    }
+  }
+
+  get watches(): number {
+    return this.watching;
+  }
+
+  private stepWatch(dt: number): void {
+    // a page that is turned away, or a page opened over it, ends it
+    if (this.watching >= 0 && (this.sitting || Math.abs(this.s - this.watching) > 0.6)) this.watching = -1;
+    const want = this.watching >= 0 && Math.abs(this.s - this.watching) < 0.05 ? 1 : 0;
+    this.watched += (want - this.watched) * Math.min(1, dt * (this.opts.still ? 40 : 4.2));
+    if (this.watched < 0.002) this.watched = 0;
   }
 
   /** The open panel is not the picture: a touch there is for reading and scrolling. */
@@ -1095,6 +1136,7 @@ export class Visitor {
       this.stepTurn(dt);
       this.visitHovered(dt);
       this.stepSide(dt);
+      this.stepWatch(dt);
       this.stepZoom(dt);
       if (this.sitting) {
         // the spring above holds the page on the project
@@ -1185,6 +1227,8 @@ export class Visitor {
       menuView: this.menuView,
       grab: set?.grab ?? -1,
       pointing: set?.pointing ?? 0,
+      watch: this.watched,
+      watchItem: this.watchedItem,
       taps: this.taps,
       tapX: this.tapX,
       tapY: this.tapY,

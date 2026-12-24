@@ -41,6 +41,8 @@ export interface ModeHost {
   readonly sitting: boolean;
   /** Where the things of the picture stand (window pixels), the one picked with the keys (-1 none), pick one, open one. */
   things?(): { item: number; x: number; y: number }[];
+  /** The thing under this window point, or -1. */
+  hit?(x: number, y: number): number;
   readonly picked?: number;
   select?(item: number): void;
   /** The thing under this window point, or -1. */
@@ -71,6 +73,11 @@ export interface Mode {
   readonly ownsFinger?: boolean;
   readonly tap?: { ms: number; far: number };
   step(dt: number): void;
+  /** The position may leave the sections by this much (a book's shut covers), and where it starts. */
+  readonly bounds?: { lo: number; hi: number };
+  readonly start?: number;
+  /** One on (1) or back (-1): a page arrow (without it, `go` to the next rest point). */
+  turn?(dir: number): void;
   down?(p: ModePress): void;
   move?(p: ModePress): void;
   /** A `free` mode is also told what was tapped, and may answer with the project to open. */

@@ -238,7 +238,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const autoFall = opts.autoFall ?? Number(graph.nodes.find((n) => n.type === 'page-input')?.params.autoFall ?? registry.get('page-input')?.params.autoFall?.default ?? 0);
   const moves = pageInput?.params.moves ?? 'fall';
   const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
-  const start = moves === 'roam' ? -1 : moves === 'step' ? restAt : autoFall > 0 && moves !== 'drive' ? START_POSITION : 0;
+  // (a book starts shut: -1, one before its first section; a net starts with nothing open)
+  const start = moves === 'roam' || moves === 'leaf' ? -1 : moves === 'step' ? restAt : autoFall > 0 && moves !== 'drive' ? START_POSITION : 0;
   const first: Record<string, unknown> = { ...restingInput(), present: 1, aspect: width / height, position: start, scroll: Math.max(0, start) / sections };
   host.signal = (node, name) => (node === 'page.input' && typeof first[name] === 'number' ? (first[name] as number) : 0);
   const gpu = new Gpu(env.device);

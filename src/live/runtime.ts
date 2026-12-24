@@ -50,6 +50,8 @@ export interface LiveRun {
   sections: number;
   /** Where the picture's item stands in the window, for the words that ride on it. */
   box(item: number): ItemBox | null;
+  /** The four corners of a thing of the picture, in window pixels. */
+  quad(item: number): number[] | null;
   /** What the picture is doing: how far a project is open, sections per second, and the thing under the mouse. */
   input: { open: number; speed: number; hover: number };
   /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
@@ -166,7 +168,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   };
   let cursor = '';
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || snap ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const quad = (item: number) => {
+    const spot = spots?.find((s) => s.item === item);
+    if (!spot) return null;
+    const b = canvas.getBoundingClientRect();
+    const k = Math.max(b.width / Math.max(1, canvas.width), b.height / Math.max(1, canvas.height));
+    const [w, h] = [canvas.width * k, canvas.height * k];
+    return spot.quad.map((v, i) => (i % 2 ? b.top + (b.height - h) / 2 + v * h : b.left + (b.width - w) / 2 + v * w));
+  };
+  const run: LiveRun = { visitor, quad, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || moves === 'leaf' || snap ? { stepAt: moves === 'leaf' ? 0 : setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;

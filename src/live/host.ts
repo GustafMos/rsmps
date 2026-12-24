@@ -58,12 +58,15 @@ export interface PageInput {
   pointing: number;
   /** Seconds since the page started; never wraps. */
   clock: number;
+  /** 0..1 as the view goes to the moving picture being watched, and whose it is. */
+  watch: number;
+  watchItem: number;
   /** The way the mouse or finger went, for a trail: how many places it has recorded so far, and the last MARKS of them as x, y, kind. */
   marks: number;
   path: number[];
 }
 
-export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0 });
+export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0, watch: 0, watchItem: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;
