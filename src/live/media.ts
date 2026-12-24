@@ -11,6 +11,8 @@ export interface MediaEntry {
   height: number;
   /** A tiny version (about 96 px) shown first: a data URL inside the page, or a file. */
   small?: string;
+  /** A dozen texels of its colours, inside the page: shown where nothing else of it has arrived. */
+  tint?: string;
   /** A middle version (about 480 px on the long side): shown when the tiny one is not inside the page, and good enough as a depth map. */
   medium?: string;
   /** The full version. */

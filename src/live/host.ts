@@ -40,6 +40,7 @@ export interface PageInput {
 export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, markX: 0, markY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0 });
 
 /** How good a held picture is. */
+const TINT = -1;
 const TINY = 0;
 const MEDIUM = 1;
 const LARGE = 2;
@@ -91,6 +92,8 @@ export class LiveHost implements Host {
   budget = 384 * 1024 * 1024;
   /** Until the first picture is on the page, a depth map that is not here yet is waited for. */
   blocking = true;
+  /** The colours of the pictures, decoded ahead so that one can stand in at once. */
+  private tints = new Map<string, ImageBitmap>();
   /** A better picture arrived where a worse one was drawn: what was made from it is out of date. */
   onUpgrade: (() => void) | null = null;
   /** May the full file of this picture be fetched now? The runtime holds it back until the first picture shows, and for sections not reached. */
@@ -104,6 +107,11 @@ export class LiveHost implements Host {
     private base = typeof document !== 'undefined' ? document.baseURI : '',
   ) {
     for (const m of media) this.entries.set(m.id, m);
+    if (typeof createImageBitmap !== 'function') return;
+    for (const m of media) {
+      const blob = m.tint ? blobOfDataUrl(m.tint) : null;
+      if (blob) void createImageBitmap(blob).then((b) => void this.tints.set(m.id, b), () => undefined);
+    }
   }
 
   assetInfo(id: string): AssetInfo | null {
@@ -254,6 +262,29 @@ export class LiveHost implements Host {
     return m.medium ? MEDIUM : LARGE;
   }
 
+  /**
+   * Nothing of this picture is here yet and the page already moves: its colours, at its size, at once (nothing is waited for),
+   * and the picture itself is asked for.
+   */
+  private tinted(m: MediaEntry, w: number, h: number): Held | null {
+    const bitmap = this.tints.get(m.id);
+    if (!bitmap || this.blocking || this.depthIds.has(m.id) || this.fetched.has(m.large) || typeof OffscreenCanvas === 'undefined') return null;
+    const canvas = new OffscreenCanvas(w, h);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, w, h);
+    const image = this.gpu.alloc(w, h, 1, 'rgba8unorm');
+    this.gpu.device.queue.copyExternalImageToTexture({ source: canvas }, { texture: image.texture, premultipliedAlpha: true }, [w, h]);
+    this.gpu.retain(image.texture);
+    markStill(image);
+    const key = `${m.id}|${w}x${h}`;
+    const held: Held = { image, id: m.id, tier: TINT, bytes: w * h * 4, used: ++this.tick, seen: true };
+    this.pictures.set(key, held);
+    this.held += held.bytes;
+    this.trim(key);
+    const tier = this.firstTier(m, false);
+    if (!this.failed.has(`${key}|${tier}`)) void this.load(m.id, w, h, tier);
+    return held;
+  }
+
   private flatImage(): ImageValue {
     if (!this.flat) {
       this.flat = this.gpu.alloc(FLAT_SIDE, FLAT_SIDE, 1, 'rgba8unorm');
@@ -271,7 +302,7 @@ export class LiveHost implements Host {
     const { w, h } = this.size(m, maxSide);
     const key = `${id}|${w}x${h}`;
     const depth = this.depthIds.has(id);
-    let held = this.pictures.get(key) ?? null;
+    let held = this.pictures.get(key) ?? this.tinted(m, w, h);
     if (!held) {
       const tier = this.firstTier(m, depth);
       const wait = this.load(id, w, h, tier);
@@ -294,7 +325,7 @@ export class LiveHost implements Host {
     if (m?.kind !== 'image') return null;
     this.askedAt.set(id, ++this.tick);
     const { w, h } = this.size(m, maxSide);
-    const held = this.pictures.get(`${id}|${w}x${h}`);
+    const held = this.pictures.get(`${id}|${w}x${h}`) ?? this.tinted(m, w, h);
     if (!held) {
       const tier = this.firstTier(m, false);
       if (!this.failed.has(`${id}|${w}x${h}|${tier}`)) void this.load(id, w, h, tier).then((got) => got && this.upgraded(id));

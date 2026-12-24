@@ -456,11 +456,28 @@ export interface LiveDocument {
   words: LiveWords;
   /** The first picture, a data URL (shown until the live one runs, and when it cannot). */
   still: string;
+  /** The same picture drawn upright, shown instead on a tall window. */
+  tall?: string;
   /** The graph, media list and shader file name for src/live/main.ts. */
   data: unknown;
   /** Scripts: `module` for the app's chunks, `classic` for one bundled file. */
   script: { src: string; module: boolean };
   preload?: readonly string[];
+}
+
+const TALL = '(orientation: portrait)';
+
+/** The first picture, the upright one on a tall window. */
+export function stillHtml(still: string, tall?: string): string {
+  const img = `<img alt="" src="${escapeHtml(still)}">`;
+  return tall ? `<picture><source media="${TALL}" srcset="${escapeHtml(tall)}">${img}</picture>` : img;
+}
+
+/** Ask for the right one at once, ahead of the program. */
+export function stillPreload(still: string, tall?: string): string {
+  if (!tall || still.startsWith('data:')) return '';
+  const link = (href: string, media: string) => `<link rel="preload" as="image" href="${escapeHtml(href)}" media="${media}" fetchpriority="high">\n`;
+  return link(tall, TALL) + link(still, '(orientation: landscape)');
 }
 
 export function liveDocument(d: LiveDocument): string {
@@ -477,12 +494,12 @@ export function liveDocument(d: LiveDocument): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>${escapeHtml(page.title)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}<link rel="stylesheet" href="style.css">
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${stillPreload(d.still, d.tall)}<link rel="stylesheet" href="style.css">
 <link rel="preload" href="shaders.json" as="fetch" crossorigin>
 ${preload}
 </head>
 <body>
-<div id="live"><img alt="" src="${escapeHtml(d.still)}"><canvas aria-hidden="true"></canvas></div>
+<div id="live">${stillHtml(d.still, d.tall)}<canvas aria-hidden="true"></canvas></div>
 <div class="${liveClasses(page)}" id="page">
 ${liveBody(d.site, d.words)}
 </div>

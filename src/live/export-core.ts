@@ -13,7 +13,7 @@ import { groupData, GROUP_TYPE } from '../engine/group';
 import type { AssetInfo, GraphDoc, Host, ImageValue, NodeInstance } from '../engine/types';
 import { assetIdsOf } from '../io/asset-ids';
 import { buildSite, type Site, type SiteSource } from '../io/site/model';
-import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, titleFontIds, type FontFile } from '../io/site/live-page';
+import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, stillHtml, stillPreload, titleFontIds, type FontFile } from '../io/site/live-page';
 import { escapeHtml, type PageMedia } from '../io/site/html';
 import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
@@ -30,9 +30,13 @@ const SMALL_BUDGET = 60_000;
 const LARGE_SIDE = 2048;
 const MEDIUM_SIDE = 480;
 const STILL_SIDE = 1280;
-/** The first picture travels inside the page: this wide at most, and packed harder until it fits. */
-const FIRST_SIDE = 960;
-const FIRST_BUDGET = 40_000;
+/** The first picture, one wide and one upright: at most this long, and packed harder until it fits. */
+const FIRST_SIDE = 1280;
+const FIRST_BUDGET = 45_000;
+/** Upright, a phone's shape (390 x 844 points, one and a half texels each). */
+const TALL = { width: 586, height: 1266 };
+/** The longest side of a picture's colours that travel inside the page (a few hundred bytes). */
+const TINT_SIDE = 12;
 const MEDIA_PICKERS = new Set(['media-pick', 'media-in']);
 
 export interface Baked {
@@ -246,7 +250,19 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     return data;
   };
   setLivePage(env.device, true); // drawn as the page will draw it
-  const still = dataUrl(await draw(graph, output.node, output.port, 0.72, { side: FIRST_SIDE, bytes: FIRST_BUDGET }).finally(() => setLivePage(env.device, false)));
+  const still = 'poster-desk.webp';
+  const tall = 'poster-phone.webp';
+  try {
+    const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
+    files[still] = await draw(graph, output.node, output.port, 0.72, fit);
+    first.aspect = TALL.width / TALL.height;
+    engine.clear();
+    files[tall] = await draw({ ...graph, project: { ...graph.project, ...TALL } }, output.node, output.port, 0.72, fit);
+    first.aspect = width / height;
+    engine.clear();
+  } finally {
+    setLivePage(env.device, false);
+  }
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
@@ -306,6 +322,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
         inlined += url.length;
         entry.small = url;
       } else smalls[id] = url.slice(url.indexOf(',') + 1);
+      // its colours are there from the start: a picture that has not arrived is never a black hole
+      if (!entry.small) entry.tint = dataUrl((await env.picture(asset, TINT_SIDE, 0.4)).data);
       // the middle one: what a page shows while the full file is on its way, and good enough for a depth map
       if (Math.max(entry.width, entry.height) > MEDIUM_SIDE) {
         entry.medium = `media/${id}-medium.webp`;
@@ -427,6 +445,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
       words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
       still,
+      tall,
       data,
       script: program,
       preload: program.preload,
@@ -439,10 +458,10 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escapeHtml(title)}</title>
-<link rel="stylesheet" href="style.css">
+${stillPreload(still, tall)}<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="live"><img alt="" src="${still}"><canvas aria-hidden="true"></canvas></div>
+<div id="live">${stillHtml(still, tall)}<canvas aria-hidden="true"></canvas></div>
 <main id="words">${opts.words ?? ''}</main>
 <script type="application/json" id="live-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 <script ${program.module ? 'type="module"' : 'defer'} src="${program.src}"></script>
