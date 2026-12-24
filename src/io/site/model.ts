@@ -132,6 +132,13 @@ export interface WordStyle {
   facts?: boolean;
   /** A named look of the index. */
   index?: IndexLook;
+  /** The list of all projects: numbers (from 1, as on the page) in the order shown, and those with a wide tile. */
+  indexOrder?: number[];
+  wideTiles?: number[];
+  /** Which still (from 1) stands on each project's tile. */
+  tileStills?: number[];
+  /** Where the subject of each project's tile still is (0..1 across and down), for where it is cropped. */
+  focus?: ([number, number] | null)[];
   /** A click on the name in the corner. */
   nameLink?: 'home' | 'about';
   /** The hint of a touch screen, when it differs. */
@@ -201,6 +208,14 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   };
   const watch = words(p.watchText, MAX_BUTTON);
   const stillCounts = words(p.stillCounts, 1000).split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => Math.min(48, Math.max(0, Math.round(Number(x)) || 0)));
+  const numbers = (v: unknown): number[] => [...new Set(words(v, 1000).split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 1000))];
+  const indexOrder = numbers(p.indexOrder);
+  const wideTiles = numbers(p.wideTiles);
+  const tileStills = words(p.tileStills, 1000).split(/[\s,;]+/).filter(Boolean).slice(0, 100).map((n) => Math.min(48, Math.max(1, Math.round(Number(n)) || 1)));
+  const focus = words(p.pictureFocus, 4000).split(/[,;\n]/).slice(0, 100).map((pair): [number, number] | null => {
+    const [x, y] = pair.trim().split(/\s+/).map((n) => (n === '' ? NaN : Number(n)));
+    return Number.isFinite(x) && Number.isFinite(y) ? [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))] : null;
+  });
   const menuLooks = words(p.menuLooks, 1000).toLowerCase().split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => (MENU_LOOKS.includes(x) ? x : 'glow'));
   const nextPicture = number(p.nextPicture, 0.2, 60, 0);
   const panelWidth = number(p.panelWidth, 20, 65, 41);
@@ -252,6 +267,10 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(BUTTON_LOOKS.includes(p.buttons as ButtonLook) ? { buttons: p.buttons as ButtonLook } : {}),
     ...(p.opening === 'sign' ? { signpost: true } : {}),
     ...(INDEX_LOOKS.includes(p.indexLook as IndexLook) ? { index: p.indexLook as IndexLook } : {}),
+    ...(indexOrder.length ? { indexOrder } : {}),
+    ...(wideTiles.length ? { wideTiles } : {}),
+    ...(tileStills.some((n) => n > 1) ? { tileStills } : {}),
+    ...(focus.some(Boolean) ? { focus } : {}),
     ...(p.nameLink === 'home' || p.nameLink === 'about' ? { nameLink: p.nameLink } : {}),
     ...(touchHint ? { touchHint } : {}),
     ...(p.hintMoves === true ? { hintMoves: true } : {}),
