@@ -6,7 +6,7 @@ import type { Gpu } from '../../gpu/gpu';
 import { balloonAdvance, arrange, arrangeWord, bitmapField, strokeField, MAX_LETTERS, TILE, TILE_RES, TILE_Y, type Field, type LetterSpec } from '../../lib/inflate';
 import {
   BLUR_WGSL, DATA_ROWS, DISTANCE_WGSL, FADE_WGSL, FLOOD_WGSL, INFLATE_WGSL, MAX_DENTS, MAX_DROPS, PYRAMID_W, PYRAMID_WGSL, ROW_DENTS, ROW_DROPS,
-  SEED_WGSL, SOFTEN_WGSL, STILLS, STILL_H, STILL_W, stillsWgsl,
+  SEED_WGSL, SOFTEN_WGSL, MAX_STILLS, STILL_H, STILL_W, stillCells, stillsWgsl,
 } from '../../lib/inflate-wgsl';
 import { symbolField, symbolName, SYMBOL_NAMES } from '../../lib/inflate-symbols';
 import { lightDevice } from '../../lib/device-class';
@@ -314,10 +314,10 @@ export default defineNode({
   description: 'Soft balloon letters of liquid chrome that mirror a photo studio hung with your pictures. Melt them into drops, poke them with the pointer.',
   keywords: ['chrome', 'balloon', 'foil', '3d text', 'mirror', 'metal', 'liquid', 'bubble letters', 'inflate', 'title', 'melt', 'silver', 'headline'],
   guide: {
-    does: 'Blows words up into shiny chrome balloons. The colours you see are reflections: up to eight pictures hang around the letters like screens in a studio.',
+    does: 'Blows words up into shiny chrome balloons. The colours you see are reflections: up to sixteen pictures hang around the letters like screens in a studio.',
     steps: [
       'It works as added: type your word into Text. An empty Text shows nothing.',
-      'Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.',
+      'Wire pictures or videos into Reflections (up to 16). Without any, made-up colour panels are used.',
       'For several words or symbols, tick One word per line and wire a number into Word number.',
       'To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.',
     ],
@@ -745,24 +745,26 @@ export default defineNode({
     });
 
     // ---- the stills around the studio
-    const wiredPictures = (list: unknown) => ((list ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, STILLS);
+    const wiredPictures = (list: unknown) => ((list ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, MAX_STILLS);
+    const pictures = wiredPictures(ctx.in.reflections);
+    const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
+    // one height for both ends of a change, so they can be faded into each other
+    const tall = STILL_H * stillCells(Math.max(pictures.length, coming.length));
     const stillsBase = (pictures: ImageValue[]) => {
       const sources: Record<string, ImageValue> = {};
       pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
-      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
+      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: tall, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
     };
-    const pictures = wiredPictures(ctx.in.reflections);
-    const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
     const fade = swap && coming.length ? swap.mix : 0;
     let base = stillsBase(fade >= 1 ? coming : pictures);
     if (fade > 0 && fade < 1) {
       const a = base;
       const b = stillsBase(coming);
-      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
+      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: tall, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
       gpu.recycle(a);
       gpu.recycle(b);
     }
-    const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: STILL_H * STILLS, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
+    const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
     gpu.recycle(base);
 
     // ---- the picture
