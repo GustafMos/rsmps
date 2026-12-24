@@ -343,6 +343,7 @@ describe('Rain through a camera: behind near things and past the frame', () => {
     expect(after.liveTextures - before.liveTextures).toBeLessThanOrEqual(0);
     expect(after.liveBuffers - before.liveBuffers).toBeLessThanOrEqual(0);
     clearRainRuns(t.gpu.device);
-    expect(t.gpu.stats().objects.liveTextures).toBe(after.liveTextures - 3);
+    // (the backdrop's three and the edges' one)
+    expect(t.gpu.stats().objects.liveTextures).toBe(after.liveTextures - 4);
   });
 });
