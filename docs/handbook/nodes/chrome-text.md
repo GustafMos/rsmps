@@ -2,12 +2,12 @@
 
 _Generate_
 
-Blows words up into shiny chrome balloons. The colours you see are reflections: up to eight pictures hang around the letters like screens in a studio.
+Blows words up into shiny chrome balloons. The colours you see are reflections: up to sixteen pictures hang around the letters like screens in a studio.
 
 ## How to use
 
 1. It works as added: type your word into Text. An empty Text shows nothing.
-2. Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.
+2. Wire pictures or videos into Reflections (up to 16). Without any, made-up colour panels are used.
 3. For several words or symbols, tick One word per line and wire a number into Word number.
 4. To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.
 
