@@ -47,6 +47,7 @@ A low poly road without end with a car on it, past billboards with your pictures
 - **Open: size** _(advanced)_: Two numbers, starting at 0.5 and 0.64 of the picture size (0 to 1). Each goes from 0.1 to 1.
 - **Tall: open place** _(advanced)_: On a tall picture, such as a phone. Two numbers, starting at 0.5 and 0.24 of the picture size (0 to 1). Each goes from 0 to 1.
 - **Tall: open size** _(advanced)_: Two numbers, starting at 0.93 and 0.36 of the picture size (0 to 1). Each goes from 0.1 to 1.
+- **Signs wait** _(advanced)_: On a live page the overhead signs stay away until the visitor first drives, or nine seconds pass, and a little beyond. A switch, off to start with.
 - **Sign font** _(advanced)_: For signs and the plate (.woff2 or .ttf). Your own files: drop them on the node or choose them here.
 
 ## Wires in
