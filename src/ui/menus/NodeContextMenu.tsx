@@ -39,6 +39,7 @@ import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraT
 import { openHelp } from '../help/openHelp';
 import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
+import { canTurnByScrolling } from '../../engine/lib/turn-setup';
 import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { canRainInScene } from '../../engine/lib/rain-depth-setup';
 import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
@@ -140,6 +141,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canFormFromParticles(node, ed.registry) ? [{ label: 'Form from particles', onClick: () => { if (ed.formFromParticles(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRelight(node, ed.registry) ? [{ label: 'Relight this', onClick: () => { if (ed.relightThis(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canTurnByScrolling(ed.level, node, ed.registry) ? [{ label: 'Turn by scrolling', onClick: () => { if (ed.turnByScrolling(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canMakeCoverKit(node, ed.registry) ? [{ label: 'Make a cover kit', onClick: () => { if (ed.makeCoverKit(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),

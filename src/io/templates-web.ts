@@ -1,5 +1,6 @@
 /** "Fall through pictures": a web page you fall through, with made-up pictures, built only from nodes. */
 import { build } from './templates-build';
+import { REST_THEN_TURN } from '../engine/lib/turn-setup';
 import type { GraphDoc } from '../engine/types';
 
 const smoothCurve = (keys: [number, number][]) => ({ keys: keys.map(([t, v]) => ({ t, v, interp: 'smooth' })) });
@@ -113,5 +114,27 @@ export function chromeWordsGraph(): GraphDoc {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
     frames: [{ id: 'steps', label: '1 Press play: one word melts into the next.  2 Type your own words into Your words, one per line, and set Sections on Scroll to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
+/** "Two faces": a cloud of discs that turns from one made-up picture into the next, as a web page you scroll. */
+export function twoFacesGraph(): GraphDoc {
+  const g = build(
+    'Two faces',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll', params: { sections: 4, start: 0.3, restAt: 0.25 } },
+      { id: 'pics', type: 'media-pick', label: 'Your pictures' },
+      { id: 'turn', type: 'curve-remap', label: 'Rest, then turn', params: { curve: REST_THEN_TURN } },
+      { id: 'discs', type: 'turning-discs' },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.section>pics.index', 'pics>discs.image', 'pics.next>discs.next', 'page.progress>turn.value', 'turn.value>discs.progress', 'discs>site.media1', 'discs>out'],
+    { duration: 12, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the cloud turns from one picture to the next.  2 Add your own to Your pictures and set Sections on Scroll to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }

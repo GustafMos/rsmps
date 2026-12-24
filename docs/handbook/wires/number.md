@@ -74,8 +74,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Region Info](../nodes/region-info.md)
 - [Page Input](../nodes/page-input.md)
 
-## Nodes that take number (20)
+## Nodes that take number (21)
 
+- [Turning Discs](../nodes/turning-discs.md)
 - [Draw Arena](../nodes/arena-view.md)
 - [Arena Walker](../nodes/arena-walker.md)
 - [Auto Attack](../nodes/auto-attack.md)

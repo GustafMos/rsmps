@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (344)
+## Nodes that make picture (345)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -116,6 +116,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [AI Style Transfer](../nodes/style-transfer-ai.md)
 - [Morph / Transition (timed)](../nodes/transition-auto.md)
 - [Morph / Transition](../nodes/transition.md)
+- [Turning Discs](../nodes/turning-discs.md)
 - [Smart Upscale](../nodes/upscale-smart.md)
 - [Wave Lines](../nodes/wave-lines.md)
 - [Wave Warp](../nodes/wave-warp.md)
@@ -361,7 +362,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (306)
+## Nodes that take picture (307)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -465,6 +466,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [AI Style Transfer](../nodes/style-transfer-ai.md)
 - [Morph / Transition (timed)](../nodes/transition-auto.md)
 - [Morph / Transition](../nodes/transition.md)
+- [Turning Discs](../nodes/turning-discs.md)
 - [Smart Upscale](../nodes/upscale-smart.md)
 - [Wave Lines](../nodes/wave-lines.md)
 - [Wave Warp](../nodes/wave-warp.md)
