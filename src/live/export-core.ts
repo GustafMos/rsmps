@@ -237,7 +237,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const files: Record<string, Uint8Array | string> = {};
   const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
     let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
-    for (let round = 0; round < 8 && (await env.textPending?.()); round++) {
+    for (let round = 0; round < 16 && (await env.textPending?.()); round++) {
       engine.clear();
       res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     }

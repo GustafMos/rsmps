@@ -76,7 +76,7 @@ const stand = (spec: TextSpec): Bitmap => {
   missing.set(JSON.stringify(spec), spec);
   const width = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 0.6 * spec.text.length)));
   const height = Math.max(1, Math.min(2048, Math.round(spec.sizePx * 1.2)));
-  return { data: new Uint8ClampedArray(width * height * 4).fill(255), width, height };
+  return { data: new Uint8ClampedArray(width * height * 4).fill(255), width, height, pending: true };
 };
 let text: { page: any; close(): Promise<void> } | null | undefined;
 async function textPage() {

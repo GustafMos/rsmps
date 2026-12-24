@@ -87,7 +87,8 @@ function bitmapOf(ctx: RenderCtx<any, any>, p: TitleParams, face: string, text: 
   const texture = ctx.gpu.createTexture({ label: 'text-title word', size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'texture');
   ctx.gpu.device.queue.writeTexture({ texture }, data, { bytesPerRow: w * 4 }, [w, h]);
   const made: Kept = { image: { kind: 'image', texture, width: w, height: h, unit: size.unit ?? 1 }, w, h, pad: pad + rasterPad(px) };
-  cache.set(key, made);
+  // (the export's stand-in, shown until the words can be drawn, is not kept)
+  if (!(bmp as { pending?: boolean }).pending) cache.set(key, made);
   if (cache.size > KEEP) {
     const oldest = cache.keys().next().value as string;
     ctx.gpu.destroyTexture(cache.get(oldest)!.image.texture);
