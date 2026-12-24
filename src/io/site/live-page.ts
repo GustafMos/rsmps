@@ -329,6 +329,13 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl:not(.ui) { background: rgb(var(--pl-fog) / 0.82); padding: 24px 20px 60px; }
 .pl:not(.ui) .pl-page { max-width: 720px; margin: 56px auto 0; }
 .pl:not(.ui) .pl-nav, .pl:not(.ui) .pl-me { max-width: 720px; margin: 0 auto; }
+/* while the program is on its way the first picture stays clear of the long text; if it never comes, the text does */
+@media (scripting: enabled) {
+  .pl:not(.ui) { background: none; animation: pl-fog 0s 12s forwards; }
+  .pl:not(.ui) .pl-sheet { visibility: hidden; animation: pl-late 0s 12s forwards; }
+}
+@keyframes pl-late { to { visibility: visible; } }
+@keyframes pl-fog { to { background: rgb(var(--pl-fog) / 0.82); } }
 
 .pl-me h1 { font-size: calc(clamp(30px, 8.4cqi, 132px) * var(--pl-size)); line-height: 1.02; }
 .pl-me h1 span { display: inline-block; }
@@ -495,7 +502,7 @@ export function liveDocument(d: LiveDocument): string {
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>${escapeHtml(page.title)}</title>
 ${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${stillPreload(d.still, d.tall)}<link rel="stylesheet" href="style.css">
-<link rel="preload" href="shaders.json" as="fetch" crossorigin>
+<link rel="preload" href="shaders.json" as="fetch" crossorigin fetchpriority="low">
 ${preload}
 </head>
 <body>
@@ -504,7 +511,7 @@ ${preload}
 ${liveBody(d.site, d.words)}
 </div>
 <script type="application/json" id="live-data">${json}</script>
-<script ${d.script.module ? 'type="module"' : 'defer'} src="${escapeHtml(d.script.src)}"></script>
+<script ${d.script.module ? 'type="module"' : 'defer'} fetchpriority="low" src="${escapeHtml(d.script.src)}"></script>
 </body>
 </html>
 `;
