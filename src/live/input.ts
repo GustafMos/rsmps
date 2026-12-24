@@ -166,6 +166,7 @@ export class Visitor {
   /** A project is open beside the picture: nothing falls, the camera still tilts. */
   private sitting: { goal: number; v: number } | null = null;
   private opened = 0;
+  private covered = false;
   private openVel = 0;
   private item = 0;
   private clock = 0;
@@ -859,6 +860,11 @@ export class Visitor {
     this.acted = true;
   }
 
+  /** A page that is no project lies over the picture and the picture is told: Open goes to 1, nothing moves to it. */
+  cover(on: boolean): void {
+    this.covered = on;
+  }
+
   /** Show this picture of the open project and keep it a while (a click on a small picture). */
   picture(n: number): void {
     this.count = n;
@@ -867,7 +873,7 @@ export class Visitor {
 
   /** The spring of a project opening and closing, and its pictures going round. */
   private stepSide(dt: number): void {
-    const want = this.sitting ? 1 : 0;
+    const want = this.sitting || this.covered ? 1 : 0;
     if (this.opts.still) {
       this.opened = want;
       this.openVel = 0;

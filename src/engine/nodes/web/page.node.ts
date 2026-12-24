@@ -140,7 +140,7 @@ export default defineNode({
       label: 'Index look',
       hint: 'How the list of all projects looks. The colours come from the projects.',
       visibleIf: live,
-      options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }, { value: 'exits', label: 'Exit signs' }, { value: 'rows', label: 'Rows' }, { value: 'pop', label: 'Popping screens' }, { value: 'cards', label: 'Cards' }, { value: 'dream', label: 'Drifting mist' }],
+      options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }, { value: 'exits', label: 'Exit signs' }, { value: 'rows', label: 'Rows' }, { value: 'pop', label: 'Popping screens' }, { value: 'cards', label: 'Cards' }, { value: 'dream', label: 'Drifting mist' }, { value: 'list', label: 'Round pictures' }],
       optionHints: { rows: 'A list with small pictures. With Keep picture live, the row under the mouse shows in the picture.', dream: 'Soft tiles in drifting mist; their Stills flicker under the mouse.' },
     },
     opening: {
@@ -201,6 +201,9 @@ export default defineNode({
     hintMoves: { advanced: true, type: 'bool', default: false, label: 'Hint bobs', hint: 'The hint bobs, and leaves by itself after 14 seconds.', visibleIf: live },
     farFlash: { advanced: true, type: 'bool', default: false, label: 'Flash when far', hint: 'A flash of light when a project far from the one in sight opens.', visibleIf: live },
     tapRing: { advanced: true, type: 'bool', default: false, label: 'Tap ring', hint: 'A ring opens where a tap landed.', visibleIf: live },
+    wordsStyle: { advanced: true, type: 'enum', default: 'plain', label: 'Words style', visibleIf: live, options: [{ value: 'plain', label: 'Plain' }, { value: 'bold', label: 'Upright bold' }], optionHints: { bold: 'The name small on one line, an upright bold menu and a large Open button, like a printed poster.' } },
+    openPages: { advanced: true, type: 'enum', default: 'veil', label: 'Open pages', visibleIf: live, options: [{ value: 'veil', label: 'Tinted veil' }, { value: 'paper', label: 'Plain paper' }], optionHints: { paper: 'A solid page that drops in, Close at the top left. With Keep picture live, a strip of the picture stays at the bottom and Open is told to it for every page.' } },
+    workLayout: { advanced: true, type: 'enum', default: 'stack', label: 'Project layout', visibleIf: live, options: [{ value: 'stack', label: 'One column' }, { value: 'facts', label: 'Facts and grid' }], optionHints: { facts: 'A large title, the first paragraph beside the rest of the words, then all stills in a grid.' } },
     wordFill: { advanced: true, type: 'enum', default: 'plain', label: 'Button words', hint: 'Liquid chrome: the large Open, Play and Close words are filled with moving bands of colour.', visibleIf: live, options: [{ value: 'plain', label: 'Plain' }, { value: 'liquid', label: 'Liquid chrome' }] },
     lens: { advanced: true, type: 'bool', default: false, label: 'Lens on pictures', hint: 'A drop of mercury follows the mouse or a finger over the small pictures and magnifies them.', visibleIf: live },
     flyIn: { advanced: true, type: 'bool', default: false, label: 'Fly into video', hint: 'The Open button of a project with a video flies into the picture: it breaks into discs that open like curtains on the film.', visibleIf: live },

@@ -116,6 +116,12 @@ export interface WordStyle {
   buttons?: ButtonLook;
   /** The opening words stand on a sign on two posts that the picture passes under. */
   signpost?: boolean;
+  /** The name on one line, an upright bold menu and a large Open button. */
+  boldWords?: boolean;
+  /** Open pages are solid sheets with a strip of the live picture under them. */
+  paper?: boolean;
+  /** A project page: facts beside the words, then every still in a grid. */
+  facts?: boolean;
   /** A named look of the index. */
   index?: IndexLook;
   /** A click on the name in the corner. */
@@ -133,7 +139,7 @@ export interface WordStyle {
 
 export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
 export type ButtonLook = (typeof BUTTON_LOOKS)[number];
-export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream'] as const;
+export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream', 'list'] as const;
 export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {
@@ -236,6 +242,9 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.hintMoves === true ? { hintMoves: true } : {}),
     ...(p.tapRing === true ? { tapRing: true } : {}),
     ...(p.farFlash === true ? { farFlash: true } : {}),
+    ...(p.wordsStyle === 'bold' ? { boldWords: true } : {}),
+    ...(p.openPages === 'paper' ? { paper: true } : {}),
+    ...(p.workLayout === 'facts' ? { facts: true } : {}),
   };
 }
 

@@ -299,3 +299,29 @@ describe('how a project opens', () => {
     expect(off.html).not.toMatch(/pl-liquid|pl-lensed|pl-fly/);
   });
 });
+
+describe('a printed look: bold words, plain paper pages, facts and a list', () => {
+  const items = [
+    { title: 'Door', line: 'Words', text: '', links: [{ label: 'About', link: '#about' }] },
+    { title: 'One', line: 'By Someone, 2024', text: 'Roles\n\nWhat was done.', links: [{ label: 'Watch', link: 'https://example.com/film' }] },
+  ];
+  const out = (params: Record<string, unknown>) => {
+    const g = withBlocks([{ type: 'heading', text: 'A Name' }, { type: 'media', slot: 1 }, { type: 'sections', items }], { layout: 'live', ...params });
+    const site = buildSite(g, 'site')!;
+    return { html: doc(g), css: liveCss(site.pages[0], [], site) };
+  };
+  it('writes nothing of it unasked', () => {
+    const { html, css } = out({});
+    for (const word of ['pl-paper', 'pl-words-bold', 'pl-factual', 'pl-ix-list', 'data-cover']) expect(html + css, word).not.toContain(word);
+  });
+  it('sets out the project as facts and the index as a list of the works', () => {
+    const { html, css } = out({ wordsStyle: 'bold', openPages: 'paper', workLayout: 'facts', indexLook: 'list', keepLive: true, watchText: 'Watch' });
+    expect(html).toContain('<div class="pl-cols"><div class="pl-lead"><p>Roles</p></div>');
+    expect(html).toContain('<span>By Someone</span><i>2024</i>');
+    expect(html).not.toContain('data-item="0"');
+    expect(html).toContain('data-item="1"');
+    expect(html).toContain('pl-play" data-tab href="https://example.com/film"');
+    expect(html).toContain('data-cover');
+    expect(css).toContain('.pl-paper');
+  });
+});

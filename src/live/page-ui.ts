@@ -17,6 +17,8 @@ export interface PageUiOptions {
   turn?(dir: number): void;
   /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
   project?(item: number | null): void;
+  /** A page that is no project opens over the live picture (or leaves): the picture hears Open all the same. */
+  cover?(on: boolean): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
   /** A project flies the picture first: a disc menu's words wait for `live` to say it has nearly arrived. */
@@ -395,6 +397,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (name === shownRoute) return;
     const was = shownRoute;
     shownRoute = name;
+    if (cfg.cover !== undefined) o.cover?.(!!name && !works.some((p) => p.dataset.route === name));
     const item = works.findIndex((p) => p.dataset.route === name);
     const work = item >= 0;
     const side = flying && work;
@@ -1006,6 +1009,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       unflicker?.();
       unring?.();
       if (shownRoute) o.hold?.(false);
+      o.cover?.(false);
       if (flying) o.project?.(null);
       view.clearTimeout(later);
       for (const type of ['pointerover', 'focusin']) root.removeEventListener(type, hoverItem);
@@ -1030,7 +1034,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void };
+  visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -1048,6 +1052,7 @@ export function startPageUi(doc: Document = document): void {
   /** A page can be open before the picture runs (a link straight to a project). */
   let held = false;
   let item: number | null = null;
+  let covered = false;
   let shownPicture = 0;
   let every: number | undefined;
   const ui = mountPageUi(root, {
@@ -1067,6 +1072,10 @@ export function startPageUi(doc: Document = document): void {
       run?.visitor?.project(i);
     },
     picture: (n) => run?.visitor?.picture(n),
+    cover: (on) => {
+      covered = on;
+      run?.visitor?.cover?.(on);
+    },
     hold: (on) => {
       held = on;
       run?.pause(on);
@@ -1083,6 +1092,7 @@ export function startPageUi(doc: Document = document): void {
         run.visitor.onClose = ui.close;
       }
       if (item !== null) run?.visitor?.project(item);
+      if (covered) run?.visitor?.cover?.(true);
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
