@@ -290,7 +290,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export interface Backdrop {
   /** rgb = colour behind, a = nearness behind. */
-  est: { texture: GPUTexture };
+  est: ImageValue;
   /** The same, blurred (64 and 16 texels): for the reach past the picture. */
   soft: { texture: GPUTexture };
   softer: { texture: GPUTexture };

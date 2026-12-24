@@ -60,7 +60,12 @@ interface Part {
   arm?: boolean;
   /** For a round limb: how far behind its ridge this place is. */
   dip?: number;
+  /** The forearm held in front of the chest (the arms person only). */
+  forearm?: boolean;
 }
+
+/** Leaves the forearm in front of the chest out of the arms person, to ask what is behind it. */
+let bare = false;
 
 /** Nearness of the wall behind the arms person. */
 let wallAt = 0.1;
@@ -101,7 +106,7 @@ function armsAt(n: number, u: number, v: number): Part {
   {
     const [s, d] = along(x, v - 0.01 * sway, 0.1, 0.74, -0.62, 0.9);
     const w = s < 0.62 ? 0.034 + 0.02 * s : 0.062;
-    if (d < w) return s < 0.62 ? { kind: 1, z: at(0.82 - 0.28 * s - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true } : { kind: 2, z: at(0.57 - 0.22 * (s - 0.62) - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true };
+    if (d < w && !bare) return s < 0.62 ? { forearm: true, kind: 1, z: at(0.82 - 0.28 * s - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true } : { forearm: true, kind: 2, z: at(0.57 - 0.22 * (s - 0.62) - round(d, w)), dip: round(d, w), local: [x, v - 0.01 * sway], arm: true };
   }
   const fx = (u - 0.5 - headShift(n)) * A;
   const r = Math.hypot(fx / 0.14, (v - 0.34) / 0.19);
@@ -182,7 +187,7 @@ function modelMap(n: number): Uint8Array<ArrayBuffer> {
 }
 
 /** Where the person would be in the turned view, every part of them joined to the next (from the shapes, not from what is drawn). */
-function trueMask(n: number, cam: CameraValue, W: number, H: number, opts: { seen?: number; armsOnly?: boolean; apart?: boolean; ridge?: boolean } = {}): Uint8Array {
+function trueMask(n: number, cam: CameraValue, W: number, H: number, opts: { seen?: number; armsOnly?: boolean; forearmOnly?: boolean; noArms?: boolean; apart?: boolean; ridge?: boolean } = {}): Uint8Array {
   const seen = opts.seen ?? n;
   const nx = Math.min(W, 960);
   const ny = Math.round(nx / A);
@@ -199,7 +204,7 @@ function trueMask(n: number, cam: CameraValue, W: number, H: number, opts: { see
       const u = i / nx;
       const v = j / ny;
       const p = partAt(n, u, v);
-      if (!p.kind || (opts.armsOnly && !p.arm)) continue;
+      if (!p.kind || (opts.armsOnly && !p.arm) || (opts.forearmOnly && !p.forearm) || (opts.noArms && p.arm)) continue;
       const k = j * (nx + 1) + i;
       inside[k] = 1;
       const zp = p.z + (opts.ridge ? (p.dip ?? 0) : 0);
@@ -423,6 +428,51 @@ async function arms(degrees: number, frames: number, lag: number, wall = 0.1, na
   process.stdout.write(`\n${name} ${degrees} degrees, lag ${lag}, wall ${wall}: slits per picture ${slits.join(' ')} (total ${sum(slits)}) | short (total ${sum(short)}) | loose ${loose.join(' ')} (total ${sum(loose)})\n`);
   return { slits: sum(slits) / frames, loose: sum(loose) / frames };
 }
+
+/**
+ * The arms person's forearm held in front of the chest, a large step nearer than it: per picture, the pixels of wall or fill inside the true
+ * turned body (head and torso, as they are behind that forearm; 12 pixels from its outline, where a drawn rim may run short) within 60 pixels of the turned forearm. A window through the shirt.
+ */
+async function behindForearm(degrees: number, frames: number) {
+  const W = 640;
+  person = armsAt;
+  wallAt = 0.1;
+  const s = await rig(W);
+  const cam = orbitBy(s.start, degrees, 0);
+  const through: number[] = [];
+  for (let n = 0; n < frames; n++) {
+    const p = await s.show(n, cam);
+    bare = true;
+    const body = shrink(trueMask(n, cam, s.W, s.H, { noArms: true }), s.W, s.H, 12);
+    bare = false;
+    const fore = trueMask(n, cam, s.W, s.H, { forearmOnly: true });
+    const away = shrink(fore.map((v) => 1 - v), s.W, s.H, 60);
+    const marked = Uint8ClampedArray.from(p.data);
+    let count = 0;
+    for (let i = 0; i < s.W * s.H; i++) {
+      if (!body[i] || away[i] || p.data[i * 4] > p.data[i * 4 + 2] + 30) continue;
+      count++;
+      marked.set([0, 255, 0, 255], i * 4);
+    }
+    through.push(count);
+    if (SHOTS) {
+      mkdirSync(SHOTS, { recursive: true });
+      png(p, `${SHOTS}/chest-${degrees}-${n}.png`);
+      png({ ...p, data: marked } as Pixels, `${SHOTS}/chest-marked-${degrees}-${n}.png`);
+    }
+  }
+  process.stdout.write(`\nchest ${degrees} degrees: wall pixels in the body behind the forearm per picture ${through.join(' ')} (total ${through.reduce((a, b) => a + b, 0)})\n`);
+  return Math.max(...through);
+}
+
+describe('Rain through a camera: an arm held in front of the chest is not cut from it', () => {
+  const FRAMES = Number(process.env.RAIN_FRAMES ?? 12);
+  it('no wall shows through the shirt behind the forearm', { timeout: 600_000 }, async () => {
+    const worst = [];
+    for (const degrees of [25, 45]) worst.push(await behindForearm(degrees, FRAMES));
+    for (const count of worst) expect(count).toBeLessThan(10);
+  });
+});
 
 describe('Rain through a camera: arms that slope in depth stay whole', () => {
   const FRAMES = Number(process.env.RAIN_FRAMES ?? 12);

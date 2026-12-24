@@ -570,7 +570,7 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
     run.edges.dispose();
     run.edges = null;
   }
-  const relief = turned > 0 ? cleanedDepth(gpu, depth, o.pic, turned, edges, o.live?.key ?? '') : depth;
+  const relief = turned > 0 ? cleanedDepth(gpu, depth, o.pic, behind.est, turned, edges, o.live?.key ?? '') : depth;
   const corners = gpu.pass({ label: 'rain-relief-points', size: { width: cols + 1, height: rows + 1, unit: 1 }, format: 'rgba16float', textures: { depthMap: relief }, wgsl: CORNERS(cols, rows), uniforms: { cleaned: turned > 0 ? 1 : 0 } });
   const cam = uniforms(o, width, height, cols, rows);
   const camBuf = gpu.scratch(cam.data.byteLength, GPUBufferUsage.UNIFORM, 'rain camera');
