@@ -178,6 +178,37 @@ function fontLetters(host: Host, text: string, font: string, weight: number, ita
   return { lines, skipped, cut };
 }
 
+// ---------- the two droplets ----------
+/** Distance of the camera from the plane of the letters (as in the shader). */
+const CAMERA = 9;
+/** One beside each end (two at one end would read as a colon): `y` and `r` are height and size, `spin` the way round, `from` the start. */
+const MOONS = [
+  { side: -1, y: 0.28, r: 0.115, spin: 1, from: 0.6 },
+  { side: 1, y: -0.22, r: 0.082, spin: -1, from: 2.4 },
+];
+
+/**
+ * The droplets circle beside the two ends of the word: never above or below a letter, where one would read as an accent or a dot.
+ * All lengths are as seen on screen, in world units at the plane of the letters; `halfWidth` and `textHalf` are the half size of the
+ * words, `frameHalf` half the width of the picture. Where the frame leaves little room they shrink.
+ */
+export function sideDroplets(turn: number, halfWidth: number, textHalf: number, frameHalf: number, scale: number): { x: number; y: number; z: number; r: number }[] {
+  // clear of the letters' sway, and far enough that the shader does not melt a droplet onto the end letter
+  const gap = 0.16;
+  const room = frameHalf - halfWidth - gap;
+  return MOONS.map((o) => {
+    const a = o.from + turn * o.spin;
+    const z = Math.sin(a) * 0.45;
+    // nearer looks bigger: keep room for that
+    const near = CAMERA / (CAMERA - 0.45);
+    const r = Math.max(0, Math.min(o.r * scale, room / (2 * near)));
+    const orbit = Math.max(0, Math.min(0.09, room / 2 - r * near));
+    const x = o.side * (halfWidth + gap + r * near + orbit * (1 + Math.cos(a)));
+    const y = textHalf * o.y + Math.sin(a) * Math.min(0.14, textHalf * 0.22);
+    return { x, y, z, r: (r * CAMERA) / (CAMERA - z) };
+  });
+}
+
 // ---------- dents ----------
 interface Dent {
   x: number;
@@ -444,20 +475,19 @@ export default defineNode({
       put(i, 4, ...b.half, Math.hypot(...b.half));
     });
 
-    // drops: three small satellites that never quite leave, and while melting the drips
+    // drops: two small satellites that never quite leave, and while melting the drips
     let drops = 0;
     const drop = (x: number, y: number, z: number, r: number) => {
       if (drops < MAX_DROPS && r > 0.012) put(ROW_DROPS + drops++, 0, x, y, z, r);
     };
     const textHalf = Math.max(0.5, -floorY - 0.3);
     if (p.droplets && pool < 0.05) {
-      // beyond the ends of the word, so a still one never looks like an accent
-      const moons = [{ a: 0.55, rx: 1.17, ry: 1.3, k: 1, r: 0.085 }, { a: 3.6, rx: 1.15, ry: 1.0, k: -1, r: 0.055 }, { a: 5.75, rx: 1.14, ry: 1.25, k: 1, r: 0.038 }];
       const scale = Math.min(1.2, Math.max(0.5, unit / 0.0134));
-      moons.forEach((o, k) => {
-        const a = o.a + turn * o.k;
-        drop(Math.cos(a) * halfWidth * o.rx, Math.sin(a) * textHalf * o.ry, Math.sin(a * 2 + k) * 0.4, o.r * scale);
-      });
+      for (const d of sideDroplets(turn, halfWidth, textHalf, W / 2 / ppu, scale)) {
+        // placed as seen on screen: undo the perspective, so depth never carries one in over the letters
+        const persp = (CAMERA - d.z) / CAMERA;
+        drop(d.x * persp, d.y * persp, d.z, d.r * persp);
+      }
     }
     if (m > 0.02 && m < 0.999) {
       const swell = Math.sin(Math.PI * Math.min(1, m * 1.05));
