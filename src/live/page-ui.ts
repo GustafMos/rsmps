@@ -201,8 +201,32 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   let lastFocus: Element | null = null;
   let masked = false;
 
+  /** A corner name never runs under the menu: it breaks into the room left of the buttons, smaller if one word needs it. */
+  function clear(): void {
+    if (!nav || !me) return;
+    const name = me.querySelector('h1');
+    me.style.maxWidth = '';
+    if (!name) return;
+    name.style.fontSize = name.style.lineHeight = '';
+    if (!root.classList.contains('pl-small')) return;
+    const at = me.getBoundingClientRect();
+    const links = [...nav.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width && r.bottom > at.top && r.top < at.bottom && r.right > at.left);
+    if (!links.length) return;
+    const space = Math.min(...links.map((r) => r.left)) - at.left - 10;
+    if (space <= 0 || at.width <= space) return;
+    me.style.maxWidth = `${space}px`;
+    const widest = Math.max(...[...name.children].map((c) => (c as HTMLElement).offsetWidth), 0);
+    const size = parseFloat(view.getComputedStyle(name).fontSize) || 17;
+    if (widest > space) name.style.fontSize = `${Math.floor((size * space * 10) / widest) / 10}px`;
+    name.style.lineHeight = '1.15';
+  }
+
   /** On a narrow window the menu stands beside the name when both fit on one line, else under it. */
   function fit(): void {
+    place();
+    clear();
+  }
+  function place(): void {
     if (!nav || !me) return;
     nav.style.cssText = '';
     const name = me.querySelector('h1');
