@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
 import { drawFlight, drawNothing, moment } from '../../lib/fall/flight';
+import { markBlank } from '../../lib/fall/quiet';
 import { prepare } from '../../lib/fall/prepare';
 import { clamp01 } from '../../lib/fall/gpu';
 import type { ImageValue } from '../../types';
@@ -65,6 +66,8 @@ export default defineNode({
       optionHints: { progress: 'Melts in just after the sharp moment.', mix: 'Melts in as far as Second mix says, for example after a long rest.' },
     },
     secondMix: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Second mix', hint: 'How much of the second picture has melted in.', visibleIf: (p) => p.secondBy === 'mix' },
+    restLife: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Alive at rest', hint: '0 = the sharp picture holds still. 1 = the camera keeps swaying and loose dust stays.' },
+    open: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: 'Wire Page Input Open: the world flattens, curves and moves aside while a project is open.' },
     focus: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Tall screen focus', hint: 'On a tall screen: which column of a wide picture stays in view.' },
     whole: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Tall: show whole', hint: 'On a tall screen: 1 makes a wide picture smaller until all of it shows, for lettering and screenshots.' },
   },
@@ -82,8 +85,11 @@ export default defineNode({
     // nothing of it shows (the picture waiting behind the one on screen): nothing is prepared for it
     const seen = moment(progress, times);
     const behind = ctx.in.behind ?? null;
-    if (seen.form <= 0 || seen.alpha <= 0) {
+    const open = clamp01(num(p.open, 0));
+    // (the picture waiting behind the one on screen leaves as a project opens)
+    if (seen.form <= 0 || seen.alpha <= 0 || (progress < 0 && open >= 0.5)) {
       const empty = drawNothing(ctx.gpu, size, ctx.wants('depth'));
+      markBlank(empty.image);
       return behind ? { image: behind, depth: empty.depth } : empty;
     }
     const first = made(picture, depth, key('image'), key('depth'));
@@ -116,6 +122,9 @@ export default defineNode({
         sway,
         light: lightDevice(),
         gathered: clamp01(num(p.gathered, 1)),
+        open,
+        restLife: clamp01(num(p.restLife, 0)),
+        share: ctx.host.lightness?.() ?? 1,
       },
       ctx.wants('depth'),
     );

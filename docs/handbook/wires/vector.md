@@ -12,10 +12,11 @@ Three numbers (x, y, z), such as a position or a direction in 3D.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make position (three numbers) (17)
+## Nodes that make position (three numbers) (18)
 
 - [Follow Path](../nodes/follow-path.md)
 - [Arena Walker](../nodes/arena-walker.md)
+- [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Physics](../nodes/physics.md)
 - [Drive](../nodes/drive.md)
 - [Gamepad](../nodes/game-controller.md)

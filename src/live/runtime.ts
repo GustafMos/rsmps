@@ -262,6 +262,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     visitor.hold(position);
     run.state.settled = 0;
     pace.reset();
+    host.quality = 1;
     resize();
     dirty = true;
   }
@@ -278,7 +279,13 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     if (!shown || pinned) return;
     const floor = Math.min(1, (phone ? GOOD_RATIO.phone : GOOD_RATIO.computer) / fullRatio);
     const bottom = Math.min(floor, (phone ? LEAST_RATIO.phone : LEAST_RATIO.computer) / fullRatio);
-    if (pace.sample(ms, rate, steady, floor, bottom)) resize();
+    if (pace.sample(ms, rate, steady, floor, bottom)) {
+      resize();
+      if (host.quality !== pace.lightness) {
+        host.quality = pace.lightness;
+        dirty = true;
+      }
+    }
   }
 
   /** Has the graphics card room for another picture? Asked, never waited for. */
