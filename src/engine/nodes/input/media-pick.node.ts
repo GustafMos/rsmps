@@ -57,6 +57,12 @@ export default defineNode({
     index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 1, label: 'Index', hint: 'Which one: 0 is the first. It wraps around, and parts of a number are dropped.' },
     fullRes: { type: 'bool', default: false, label: 'Full resolution', group: 'Advanced', hint: 'Off: files larger than the project frame are read at project size.' },
   },
+  shownAssets: (p, wants) => {
+    const assets = (p.assets as string[] | undefined) ?? [];
+    if (!assets.length) return [];
+    const i = wrapIndex(Number(p.index), assets.length);
+    return wants('next') ? [assets[i], assets[wrapIndex(i + 1, assets.length)]] : [assets[i]];
+  },
   summary: (p) => (p.assets.length === 0 ? 'made-up pictures' : `${p.assets.length} files`),
   async render(ctx) {
     const { assets, index } = ctx.params;

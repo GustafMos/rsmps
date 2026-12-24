@@ -9,8 +9,10 @@ export interface MediaEntry {
   kind: AssetInfo['kind'];
   width: number;
   height: number;
-  /** A small version shown first (URL or data URL). */
+  /** A tiny version (about 96 px) shown first: a data URL inside the page, or a file. */
   small?: string;
+  /** A middle version (about 480 px on the long side): shown when the tiny one is not inside the page, and good enough as a depth map. */
+  medium?: string;
   /** The full version. */
   large: string;
   /** Video only, seconds. */

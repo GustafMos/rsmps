@@ -8,9 +8,11 @@ import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
 import { setLightDevice } from '../engine/lib/device-class';
+import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
+import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
@@ -52,6 +54,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   gpu.limits.idleBytes = (phone ? 64 : 192) * 1024 * 1024;
   gpu.limits.scratchBytes = (phone ? 48 : 128) * 1024 * 1024;
   const host = new LiveHost(gpu, data.media);
+  host.budget = (phone ? 128 : 384) * 1024 * 1024;
+  const lists = mediaLists(data.graph);
+  for (const list of lists) if (list.depth) for (const id of list.assets) host.depthIds.add(id);
   const engine = new Engine(gpu, registry, host);
   engine.cacheBudget = (phone ? 96 : 256) * 1024 * 1024;
   const visitor = new Visitor({ sections: Math.max(1, data.sections), autoFall: data.autoFall ?? 0.05, still });
@@ -74,7 +79,6 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let graph = data.graph;
   host.onUpgrade = () => (upgraded = true);
   const cap = phone ? (data.phoneSide ?? 1100) : (data.maxSide ?? 1600);
-  const pictures = data.media.filter((m) => m.kind === 'image').map((m) => m.id);
 
   /**
    * The project takes the canvas's shape. Only noted here and applied at the start of the next picture: the engine must not be
@@ -104,13 +108,16 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     busy = true;
     const from = performance.now();
     try {
-      if (resized || upgraded) {
-        if (resized) {
-          graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
-          engine.clear();
-          gpu.trim();
-        } else engine.clear();
-        resized = upgraded = false;
+      if (resized) {
+        graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
+        engine.clear();
+        gpu.trim();
+        resized = false;
+      }
+      // a better picture arrived: only what shows it, and what hangs below that, is made again (its version is in the key)
+      if (upgraded) {
+        engine.assetsChanged();
+        upgraded = false;
       }
       const { width, height } = graph.project;
       const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
@@ -134,6 +141,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       if (!shown) {
         shown = true;
         run.state.firstFrameMs = performance.now();
+        host.blocking = false;
         onShown();
       }
     } catch (e) {
@@ -165,6 +173,27 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     }
   }
 
+  /** The last item asked of each list whose number no plan can work out. */
+  function lastAsked(list: MediaList): number {
+    let best = 0;
+    let at = -1;
+    list.assets.forEach((id, i) => {
+      const n = host.askedAt.get(id) ?? -1;
+      if (n > at) [at, best] = [n, i];
+    });
+    return best;
+  }
+
+  /** The current and the next two items of every list, a few at a time, at the size their node will ask for. */
+  function fetchAhead(): void {
+    const { width, height } = run.state;
+    for (const { id, list } of preloadPlan(lists, Math.floor(host.input.position), host.input.speed, lastAsked)) {
+      if (host.busyLoads >= (phone ? 2 : 4)) return;
+      const info = host.assetInfo(id);
+      if (info) host.preload(id, mediaMaxSide(info, list.fullRes, 1, { width, height }));
+    }
+  }
+
   let frame = 0;
   function loop(now: number): void {
     if (stopped) return;
@@ -175,8 +204,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     if (!still) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
-    const section = Math.floor(host.input.position);
-    host.preload(pictures.slice(section, section + 3), Math.max(run.state.width, run.state.height));
+    fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
     if (busy || (still && shown && !dirty && !upgraded)) return;
     dirty = false;

@@ -1358,6 +1358,31 @@ export class Engine {
     clearPointsRuns(this.gpu.device);
   }
 
+  /** `Host.assetVersion` of what a node shows, as part of its cache key. Empty while nothing was ever replaced. */
+  private assetVersions(def: AnyNodeDef, params: Record<string, unknown>, wants: (output: string) => boolean): string {
+    if (!this.host.assetVersion) return '';
+    let ids = def.shownAssets?.(params, wants);
+    if (!ids) {
+      ids = [];
+      for (const [key, pd] of Object.entries(def.params as Record<string, ParamDef>)) {
+        const v = params[key];
+        if (pd.type === 'assets' && Array.isArray(v)) ids.push(...(v as string[]));
+      }
+    }
+    const versions = ids.map((id) => this.host.assetVersion!(id));
+    return versions.some((v) => v > 0) ? `|av${versions.join('.')}` : '';
+  }
+
+  /**
+   * Some `Host.assetVersion` went up: forget which results stand for a whole still branch, so the next evaluation walks it again.
+   * Nothing is thrown away; only the nodes showing a changed asset, and what hangs below them, get a new key.
+   */
+  assetsChanged(): void {
+    this.staticRoot = null;
+    this.staticNodes = new WeakMap();
+    this.staticByStruct.clear();
+  }
+
   /** Drop every cached result (e.g. after assets changed on disk). */
   clear(opts: { demote?: boolean } = {}): void {
     this.staticRoot = null;
@@ -1921,8 +1946,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
       // `liveSlot`: the live tick belongs to the early part only (it is not a declared param, so `raw` and the main part's key never have it)
       const slotTick = part && def.liveSlot ? `|t${String(node.params.liveTick ?? '')}` : '';
+      const versions = this.assetVersions(def, raw, (o) => wantedSet.has(o));
       const staticSig = hash(
-        `${def.id}${slotTick}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
+        `${def.id}${versions}${slotTick}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
       ) + (part ? '|slot' : '');
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);

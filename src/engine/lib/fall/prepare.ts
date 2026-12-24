@@ -147,6 +147,8 @@ const JOIN = `${HEAD}
 }
 `;
 
+const FLAT_DEPTH = 0.55;
+
 export interface Prepared {
   color: Tex;
   depth: Tex;
@@ -175,6 +177,8 @@ export function prepare(gpu: NodeGpu, key: string, picture: ImageValue, depthMap
     blit(gpu, frame, picture.texture, color);
     buildMips(gpu, frame, color);
 
+    // a map of a few pixels is no map (a live page still waiting for it): the relief stays flat at one middle depth
+    const flat = !!depthMap && Math.max(depthMap.width, depthMap.height) <= 4;
     const [w, h] = longSide(W, H, 320);
     const scratch: Tex[] = [];
     const temp = (tw: number, th: number, format: GPUTextureFormat = 'rgba8unorm') => {
@@ -194,13 +198,15 @@ export function prepare(gpu: NodeGpu, key: string, picture: ImageValue, depthMap
     run(gpu, frame, 'flight range', RANGE, range, [soft]);
     const depth = own(keptTexture(gpu, w, h));
     // the bowl keeps its own shape; only a wired map is stretched to use the whole depth
-    run(gpu, frame, 'flight stretch', STRETCH, depth, [soft, range], [1 / w, 1 / h]);
+    if (flat) frame.pass({ texture: depth }, [], { value: FLAT_DEPTH });
+    else run(gpu, frame, 'flight stretch', STRETCH, depth, [soft, range], [1 / w, 1 / h]);
 
     // the layer behind: lowest depth around each place, then everything well above it is cut out and filled
     const bw = 128;
     const bh = Math.max(24, Math.round((128 * h) / w));
     const small = temp(bw, bh);
-    run(gpu, frame, 'flight stretch small', STRETCH, small, [soft, range], [1 / bw, 1 / bh]);
+    if (flat) frame.pass({ texture: small }, [], { value: FLAT_DEPTH });
+    else run(gpu, frame, 'flight stretch small', STRETCH, small, [soft, range], [1 / bw, 1 / bh]);
     const minX = temp(bw, bh);
     run(gpu, frame, 'flight line', LINE, minX, [small], [1 / bw, 0, 14, 1]);
     const low = temp(bw, bh);

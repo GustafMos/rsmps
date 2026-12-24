@@ -117,9 +117,9 @@ export class Frame {
   }
 
   /** One render pass: `clear` (default) starts from transparent black; `depth` attaches (and clears) a depth buffer. */
-  pass(target: Target, draws: Draw[], opts: { clear?: boolean; depth?: Tex | null } = {}): void {
+  pass(target: Target, draws: Draw[], opts: { clear?: boolean; depth?: Tex | null; value?: number } = {}): void {
     const rp = this.enc.beginRenderPass({
-      colorAttachments: [{ view: target.view ?? this.gpu.view(target.texture), loadOp: opts.clear === false ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+      colorAttachments: [{ view: target.view ?? this.gpu.view(target.texture), loadOp: opts.clear === false ? 'load' : 'clear', storeOp: 'store', clearValue: opts.value === undefined ? [0, 0, 0, 0] : [opts.value, opts.value, opts.value, 1] }],
       ...(opts.depth ? { depthStencilAttachment: { view: this.gpu.view(opts.depth), depthClearValue: 1, depthLoadOp: 'clear' as const, depthStoreOp: 'store' as const } } : {}),
     });
     const device = this.gpu.device;
