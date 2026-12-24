@@ -46,6 +46,9 @@ export interface WordStyle {
   openAs?: 'picture' | 'disc';
   /** The disc menu's words: play, scenes, credits, next, close, back. */
   menu?: string[];
+  /** A disc menu's own layout for each project (list, stair, glow, pop, strip, studio), and the word that bounces when it is left alone. */
+  menuLooks?: string[];
+  saver?: string;
   /** Asset ids of the title fonts, one per project. */
   titleFonts?: string[];
   /** A very large name over the picture: the page's, or the one of the project in the middle. */
@@ -133,7 +136,7 @@ export interface WordStyle {
 
 export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
 export type ButtonLook = (typeof BUTTON_LOOKS)[number];
-export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream'] as const;
+export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream', 'teletext'] as const;
 export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {
@@ -167,6 +170,7 @@ const MAX_PAGES = 40;
 const MAX_BUTTON = 24;
 const MAX_HINT = 80;
 
+export const MENU_LOOKS = ['list', 'stair', 'glow', 'pop', 'strip', 'studio'];
 export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back'];
 
 const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
@@ -186,6 +190,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   };
   const watch = words(p.watchText, MAX_BUTTON);
   const stillCounts = words(p.stillCounts, 1000).split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => Math.min(48, Math.max(0, Math.round(Number(x)) || 0)));
+  const menuLooks = words(p.menuLooks, 1000).toLowerCase().split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => (MENU_LOOKS.includes(x) ? x : 'glow'));
   const nextPicture = number(p.nextPicture, 0.2, 60, 0);
   const panelWidth = number(p.panelWidth, 20, 65, 41);
   const panelHeight = number(p.panelHeight, 30, 80, 56);
@@ -197,6 +202,8 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.projects === 'on' ? { openAs: 'picture' as const } : {}),
     ...(p.projects === 'disc' ? { openAs: 'disc' as const, menu: MENU_WORDS.map((w, i) => given[i] || w) } : {}),
     ...(p.projects === 'disc' && titleFonts.length ? { titleFonts } : {}),
+    ...(p.projects === 'disc' && menuLooks.length ? { menuLooks } : {}),
+    ...(p.projects === 'disc' && words(p.saverText, MAX_BUTTON) ? { saver: words(p.saverText, MAX_BUTTON) } : {}),
     ...(p.bigTitle === 'name' || p.bigTitle === 'picture' ? { bigTitle: p.bigTitle } : {}),
     ...(p.nameTag === true ? { tag: true } : {}),
     ...(p.haloShape === 'letters' ? { tight: true } : {}),

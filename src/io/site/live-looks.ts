@@ -218,6 +218,51 @@ const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-
 }
 `;
 
+/** Disc menus with a layout of their own for each project, a disc that spins before the menu pops in, and faint scan lines. */
+const M = '.pl.ui .pl-discwork';
+const MENUS = `${M} .pl-view:not(.pl-view-play)::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0000002e 2px 3px); }
+.pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main > * { animation: pl-menuin 0.45s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+.pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main::before { content: ''; position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(#000 0 12px, #ddd 13px 22px, #0000 23px), conic-gradient(#7df, #f7d, #fd7, #7fa, #7df); opacity: 0; animation: pl-discspin 0.62s linear; }
+@keyframes pl-discspin { 0%, 90% { opacity: 1; } to { opacity: 0; rotate: 720deg; } }
+@keyframes pl-menuin { from { opacity: 0; scale: 1.04 0.96; } }
+@media (prefers-reduced-motion: reduce) { .pl.ui.pl-disc.pl-arrived .pl-discwork * { animation: none !important; } }
+${M}.pl-m-list .pl-view-main, ${M}.pl-m-stair .pl-view-main, ${M}.pl-m-studio .pl-view-main { align-items: flex-start; text-align: left; }
+.pl.ui .pl-discwork:is(.pl-m-list, .pl-m-stair, .pl-m-studio) .pl-by { margin-left: 0; }
+${M}:is(.pl-m-list, .pl-m-stair) .pl-main-menu { align-items: flex-start; }
+${M}:is(.pl-m-list, .pl-m-stair) .pl-main-menu .pl-item { min-width: 0; justify-content: flex-start; padding-left: 32px; text-align: left; }
+${M}:is(.pl-m-list, .pl-m-stair) .pl-main-menu .pl-item.on::after { display: none; }
+${M}.pl-m-stair .pl-main-menu li:nth-child(2) { margin-left: 5cqi; }
+${M}.pl-m-stair .pl-main-menu li:nth-child(3) { margin-left: 10cqi; }
+${M}.pl-m-stair .pl-main-menu li:nth-child(4) { margin-left: 15cqi; }
+${M}.pl-m-stair .pl-main-menu li:nth-child(5) { margin-left: 20cqi; }
+${M}.pl-m-stair .pl-main-menu .pl-item.on { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 7px; }
+${M}.pl-m-stair .pl-main-menu .pl-item.on::before { display: none; }
+${M}.pl-m-pop .pl-head { rotate: -3deg; }
+${M}.pl-m-pop h2 { color: #ffd814; text-shadow: 0.05em 0.06em 0 #b3101c, 0 0.1em 0.25em #000; }
+${M}.pl-m-pop .pl-main-menu { gap: 11px; }
+${M}.pl-m-pop .pl-main-menu li:nth-child(odd) { rotate: -2deg; }
+${M}.pl-m-pop .pl-main-menu li:nth-child(even) { rotate: 1.5deg; margin-left: 22px; }
+${M}.pl-m-pop .pl-main-menu .pl-item { min-width: 0; padding: 2px 10px; text-shadow: 0.07em 0.08em 0 #160503, 0 0 16px #000; }
+${M}.pl-m-pop .pl-main-menu .pl-item.on { color: #ffd814; transform: rotate(-4deg) scale(1.1); text-shadow: 0.07em 0.08em 0 #b3101c, 0 0 16px #000; }
+${M}.pl-m-pop .pl-main-menu .pl-item.on::before, ${M}.pl-m-pop .pl-main-menu .pl-item.on::after { display: none; }
+${M}.pl-m-strip h2 { color: var(--pl-bg, var(--pl-accent)); }
+.pl-discwork .pl-reel { list-style: none; display: flex; justify-content: center; gap: 10px; align-self: stretch; margin: auto -6cqi 0; padding: 16px 8px; background: radial-gradient(circle, #d8d2c4 2.5px, #0000 3.5px) 0 1px / 16px 12px repeat-x, radial-gradient(circle, #d8d2c4 2.5px, #0000 3.5px) 0 100% / 16px 12px repeat-x, #0a0806; rotate: -2deg; }
+.pl-discwork .pl-reel li { flex: 0 1 210px; min-width: 0; }
+.pl-discwork .pl-frame { display: block; width: 100%; min-height: 44px; aspect-ratio: 4 / 3; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.25s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.pl-discwork .pl-frame:is(:hover, :focus-visible) { transform: scale(1.12); }
+.pl-discwork .pl-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+${M}.pl-m-strip .pl-main-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 2cqi; margin-top: 3cqh; }
+${M}.pl-m-strip .pl-main-menu .pl-item { min-width: 0; padding: 8px 14px; font-size: clamp(21px, 4cqh, 30px); }
+${M}.pl-m-strip .pl-main-menu .pl-item.on::before { left: 50%; top: -4px; margin: 0 0 0 -8px; border: 8px solid transparent; border-top: 12px solid currentColor; }
+${M}.pl-m-strip .pl-main-menu .pl-item.on::after { display: none; }
+${M}.pl-m-studio .pl-main-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 4px 18px; align-items: center; align-self: stretch; }
+${M}.pl-m-studio .pl-main-menu li:first-child { grid-column: 1 / -1; }
+${M}.pl-m-studio .pl-main-menu .pl-item { min-width: 0; justify-content: flex-start; padding: 4px 4px 4px 28px; font-size: clamp(22px, 4cqh, 30px); }
+${M}.pl-m-studio .pl-main-menu .pl-item::before { content: ''; position: absolute; left: 4px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff5; box-shadow: 0 0 0 2px #000; }
+${M}.pl-m-studio .pl-main-menu .pl-item.on::before { background: currentColor; box-shadow: 0 0 0 2px #000, 0 0 10px currentColor; }
+${M}.pl-m-studio .pl-main-menu .pl-item.on::after { display: none; }
+`;
+
 /** A very large name over the picture; page-ui.ts sizes and places it. */
 const BIG = `.pl.ui .pl-big { z-index: 1; margin: 0; left: 0; top: 0; width: max-content; pointer-events: none; text-align: center; font-weight: 700; font-synthesis-weight: none; line-height: 0.92; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: break-word; text-shadow: 0 0 0.05em rgb(var(--pl-halo) / calc(var(--pl-halo-on) * 0.75)), 0 0 0.16em rgb(var(--pl-halo) / calc(var(--pl-halo-on) * 0.6)), 0 0.03em 0.5em rgb(var(--pl-halo) / calc(var(--pl-halo-on) * 0.5)); transition: opacity 0.35s; }
 .pl:not(.ui) .pl-big { display: none; }
@@ -266,4 +311,4 @@ const TIGHT = `.pl.ui.pl-tight .pl-me::before, .pl.ui.pl-tight .pl-cap::before, 
 /** The title fonts: `.pl-tn` on a project's article. */
 export const titleFontCss = (count: number): string => Array.from({ length: count }, (_, n) => `.pl .pl-t${n} :is(h2, h3) { font-family: PageTitle${n}, var(--pl-font); }\n`).join('');
 
-export const LIVE_LOOK_CSS = { beside: BESIDE, front: FRONT, screens: SCREENS, top: TOP, keys: KEYS, poster: POSTER, onPicture: ON_PICTURE, disc: DISC, big: BIG, tag: TAG, noCaption: NO_CAPTION, noName: NO_NAME, middle: MIDDLE, tight: TIGHT } as const;
+export const LIVE_LOOK_CSS = { beside: BESIDE, front: FRONT, screens: SCREENS, top: TOP, keys: KEYS, poster: POSTER, onPicture: ON_PICTURE, disc: DISC, menus: MENUS, big: BIG, tag: TAG, noCaption: NO_CAPTION, noName: NO_NAME, middle: MIDDLE, tight: TIGHT } as const;

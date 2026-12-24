@@ -19,6 +19,8 @@ export interface PageUiOptions {
   project?(item: number | null): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
+  /** The view a disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing. */
+  view?(n: number): void;
   /** A project flies the picture first: a disc menu's words wait for `live` to say it has nearly arrived. */
   flies?: boolean;
   /** Seconds a project's picture shows before the next one (Infinity: it stays). */
@@ -156,6 +158,59 @@ function cloudMasks(doc: Document): string[] {
     x.putImageData(d, 0, 0);
     return `url(${c.toDataURL()})`;
   });
+}
+
+/** After 20 s with a disc menu untouched a word bounces over it, another colour at each edge; any input wakes. Returns "stop". */
+function idleSaver(root: HTMLElement, word: string, menu: () => boolean): () => void {
+  const doc = root.ownerDocument;
+  const view = doc.defaultView!;
+  const ink = ['#ff3b3b', '#ffd21e', '#35e06a', '#2fd6ff', '#7d6bff', '#ff5fc4', '#ffffff'];
+  let box: HTMLElement | null = null;
+  let timer = 0;
+  let frame = 0;
+  const wake = (e?: Event) => {
+    view.clearTimeout(timer);
+    view.cancelAnimationFrame(frame);
+    // (the tap that wakes it does nothing else)
+    if (box && e?.type === 'pointerdown') view.addEventListener('click', (c) => (c.stopPropagation(), c.preventDefault()), { capture: true, once: true });
+    box?.remove();
+    box = null;
+    timer = view.setTimeout(start, 20000);
+  };
+  const start = () => {
+    if (!menu()) return void wake();
+    box = doc.createElement('div');
+    box.className = 'pl-saver';
+    const b = box.appendChild(doc.createElement('b'));
+    b.textContent = word;
+    root.append(box);
+    const still = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const speed = Math.max(70, Math.min(150, root.clientWidth * 0.16));
+    let [x, y, vx, vy, n, last] = [root.clientWidth * 0.2, root.clientHeight * 0.3, speed, speed * 0.78, 3, 0];
+    const move = (t: number) => {
+      const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
+      last = t;
+      const w = Math.max(0, root.clientWidth - b.offsetWidth);
+      const h = Math.max(0, root.clientHeight - b.offsetHeight);
+      x += still ? 0 : vx * dt;
+      y += still ? 0 : vy * dt;
+      if (x < 0 || x > w) [vx, x, n] = [-vx, Math.min(w, Math.max(0, x)), n + 1];
+      if (y < 0 || y > h) [vy, y, n] = [-vy, Math.min(h, Math.max(0, y)), n + 1];
+      b.style.transform = `translate(${x}px, ${y}px)`;
+      b.style.color = ink[n % ink.length];
+      frame = view.requestAnimationFrame(move);
+    };
+    frame = view.requestAnimationFrame(move);
+  };
+  const kinds = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+  for (const k of kinds) view.addEventListener(k, wake, { capture: true, passive: true });
+  wake();
+  return () => {
+    for (const k of kinds) view.removeEventListener(k, wake, { capture: true });
+    view.clearTimeout(timer);
+    view.cancelAnimationFrame(frame);
+    box?.remove();
+  };
 }
 
 /** Give the pictures under `scope` their address (io/site/live-page.ts keeps it aside until the page is looked at). */
@@ -567,6 +622,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
   function view_(work: HTMLElement, name: string, from?: string): void {
     work.dataset.view = name;
+    o.view?.(Math.max(0, ['main', 'scenes', 'shot', 'credits', 'play'].indexOf(name)));
     const items = itemsOf(work);
     // going back, the line that led here is chosen again
     choose(work, (from ? items.find((b) => b.dataset.go === from) : undefined) ?? items.find((b) => b.getAttribute('aria-pressed') === 'true') ?? items[0], true);
@@ -589,8 +645,19 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       case 'close':
         return shut();
       case 'play': {
+        stopVideos();
         const a = work.querySelector<HTMLAnchorElement>('.pl-view-play .pl-play');
         view_(work, 'play');
+        // (several videos: the line says which, and the next one is offered)
+        const list = [...work.querySelectorAll<HTMLElement>('.pl-vid')];
+        if (a && list.length) {
+          const n = Number(b.dataset.video) || 0;
+          if (a.dataset.youtube !== undefined) a.dataset.youtube = list[n].dataset.youtube ?? '';
+          a.href = list[n].dataset.href ?? a.href;
+          const yt = work.querySelector<HTMLAnchorElement>('.pl-yt');
+          if (yt) yt.href = a.href;
+          list.forEach((v, i) => (v.parentElement!.hidden = i !== (n + 1) % list.length));
+        }
         if (a && o.routing) play(a);
         return;
       }
@@ -612,6 +679,12 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         return showShot(work, shot + 1);
     }
   }
+  /* ---- a disc menu left alone for 20 s: a word bounces about ---- */
+  const saver = disc && cfg.saver ? idleSaver(root, cfg.saver, () => {
+    const work = shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
+    return !!work && work.dataset.view !== 'play' && work.dataset.view !== 'shot';
+  }) : null;
+
   /** Arrow keys move the little arrows, Escape goes back a view. True when the key was the menu's. */
   function discKey(e: KeyboardEvent): boolean {
     const work = disc && shownRoute ? works.find((p) => p.dataset.route === shownRoute) : undefined;
@@ -733,6 +806,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
 
   /* ---- into the video ---- */
+
   /** Fly into the video of this project. False when it has none to fly into. */
   function fly(n: number, chosen?: HTMLAnchorElement): boolean {
     const work = works[n];
@@ -878,7 +952,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       f.title = 'Video player';
-      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
+      f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
       p.replaceChildren(f);
     } else {
       const v = doc.createElement('video');
@@ -915,7 +989,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       void view.navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Copied'));
       return;
     }
-    const choice = (e.target as Element).closest?.<HTMLElement>('.pl-discwork button.pl-item');
+    const choice = (e.target as Element).closest?.<HTMLElement>('.pl-discwork button.pl-item, .pl-discwork button.pl-frame');
     if (choice) return go_(choice.closest<HTMLElement>('.pl-discwork')!, choice);
     const thumb = (e.target as Element).closest?.('.pl-thumb');
     if (thumb) {
@@ -960,7 +1034,21 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (shownRoute) e.stopPropagation();
   };
   for (const type of ['wheel', 'touchmove', 'keydown'] as const) root.addEventListener(type, keep);
+  /* ---- a numbered index: typing a page number opens it ---- */
+  let typed = '';
+  let typedAt = 0;
+  function dial(e: KeyboardEvent): boolean {
+    if (shownRoute !== 'index' || !root.classList.contains('pl-ix-teletext') || !/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return false;
+    typed = (e.timeStamp - typedAt > 2000 ? '' : typed) + e.key;
+    typedAt = e.timeStamp;
+    if (typed.length < 3) return true;
+    const tile = root.querySelectorAll<HTMLAnchorElement>('.pl-index a.pl-tile')[Number(typed) - 101];
+    typed = '';
+    tile?.click();
+    return true;
+  }
   const key = (e: KeyboardEvent) => {
+    if (dial(e)) return;
     if (turnPanel(e) || discKey(e) || stillKey(e)) return;
     if (e.key === 'Escape' && shownRoute) shut();
     else if (e.key === 'Enter' && !shownRoute && cap.classList.contains('on') && current && !(e.target as Element).closest?.('a, button, input, textarea, select')) {
@@ -987,7 +1075,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     open: go,
     pick(item) {
       const work = works[item];
-      if (work) go(work.dataset.route!);
+      // a section that only leads to a page of this site opens that page
+      const door = work?.dataset.door;
+      if (work) go(door && routes.has(door) ? door : work.dataset.route!);
     },
     picture,
     close() {
@@ -1004,6 +1094,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       name?.removeEventListener('click', nameGo);
       name?.removeEventListener('keydown', nameKey);
       unflicker?.();
+      saver?.();
       unring?.();
       if (shownRoute) o.hold?.(false);
       if (flying) o.project?.(null);
@@ -1030,7 +1121,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void };
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; goTo?(position: number): void; menuView?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -1067,6 +1158,9 @@ export function startPageUi(doc: Document = document): void {
       run?.visitor?.project(i);
     },
     picture: (n) => run?.visitor?.picture(n),
+    view: (n) => {
+      if (run?.visitor) run.visitor.menuView = n;
+    },
     hold: (on) => {
       held = on;
       run?.pause(on);
