@@ -9,7 +9,7 @@ export const AUDIO_EXT = new Set(['.wav', '.mp3', '.flac', '.ogg', '.oga', '.m4a
 export const MIDI_EXT = new Set(['.mid', '.midi']);
 
 /** Files that nodes read as they are, such as a 3D Character's .glb. */
-export const DATA_EXT: Record<string, 'model' | 'lut' | 'splat' | 'subtitles'> = {
+export const DATA_EXT: Record<string, 'model' | 'lut' | 'splat' | 'subtitles' | 'font'> = {
   '.glb': 'model',
   '.gltf': 'model',
   '.vrm': 'model',
@@ -18,10 +18,14 @@ export const DATA_EXT: Record<string, 'model' | 'lut' | 'splat' | 'subtitles'> =
   '.ply': 'splat',
   '.splat': 'splat',
   '.srt': 'subtitles',
+  '.woff2': 'font',
+  '.woff': 'font',
+  '.ttf': 'font',
+  '.otf': 'font',
   '.vtt': 'subtitles',
 };
 
-export type MediaKind = 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles';
+export type MediaKind = 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'font';
 
 export function kindByExtension(file: string): MediaKind | null {
   const e = extname(file).toLowerCase();
@@ -36,7 +40,7 @@ export function kindByExtension(file: string): MediaKind | null {
 export function isSupportedMedia(file: string, accept?: AssetsParam['accept']): boolean {
   const kind = kindByExtension(file);
   if (!kind) return false;
-  if (accept === 'model' || accept === 'lut' || accept === 'splat' || accept === 'subtitles') return kind === accept;
+  if (accept === 'model' || accept === 'lut' || accept === 'splat' || accept === 'subtitles' || accept === 'font') return kind === accept;
   return accept === 'any' || kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'midi';
 }
 

@@ -4,6 +4,7 @@
  */
 import { PAGE_TYPE, addBlocksForNewWires, mediaPort } from '../../engine/lib/page-blocks';
 import { buildWebsiteZip, ioBakeDeps, type BakeDeps } from '../../io/site/bake';
+import { buildLiveZip } from '../../io/site/live-export-app';
 import { persistPatches, withPersisted } from '../../engine/lib/persist-state';
 import { statefulNow } from '../../engine/engine';
 import { storedFloatViewer } from '../graph/floatViewer';
@@ -4783,6 +4784,24 @@ export class Editor {
           });
         },
       };
+      if (graph.nodes.find((n) => n.id === nodeId)?.params.layout === 'live') {
+        const live = await buildLiveZip(this.io, deps, graph, nodeId, {
+          item: this.state.item,
+          signal: ac.signal,
+          renderQuality: this.exportPrefs(this.state.activeProject).renderQuality,
+          onProgress: (p) => this.patch({ exportJob: p }),
+        });
+        if (ac.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        download(live.fileName, live.zip, 'application/zip');
+        const said = [
+          `Website saved: ${Math.round(live.programBytes / 1024)} KB before media, ${(live.zip.size / 1048576).toFixed(1)} MB in total. Put the unzipped folder on a web host.`,
+          ...(live.baked.length ? [`Turned into video or picture, because they cannot run live: ${live.baked.join(', ')}.`] : []),
+          ...live.notes,
+        ];
+        this.toast(said.join(' '), live.notes.length || live.baked.length ? 'info' : 'ok');
+        setTimeout(() => this.maybeSupport('export'), 1200);
+        return true;
+      }
       const { zip, fileName, loopSeconds } = await buildWebsiteZip(deps, graph, nodeId, {
         item: this.state.item,
         signal: ac.signal,

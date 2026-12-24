@@ -2,7 +2,7 @@
  * Graph -> the pages of a website. Follows wires only: a picture appears on a page only when it is wired into that Page node, and a
  * page is part of the site only when it is wired (directly or through other pages) into the root page. Pure: no DOM, no GPU.
  */
-import { MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, mediaPort, parseBlocks, safeColor, safeHref, subPagePort } from '../../engine/lib/page-blocks';
+import { MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, STILLS_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, safeColor, safeHref, subPagePort, videoOf, type SectionItem, type Video } from '../../engine/lib/page-blocks';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
 
 export interface SiteSource {
@@ -13,14 +13,41 @@ export type SiteBlock =
   | { id: string; type: 'heading' | 'text'; text: string }
   | { id: string; type: 'media'; slot: number; source: SiteSource | null }
   | { id: string; type: 'music'; source: SiteSource | null }
+  | { id: string; type: 'sections'; items: SiteSection[] }
   /** `page` = index of the target page in the site; `href` = a safe outside address. Both null: shown as plain text. */
   | { id: string; type: 'button'; label: string; href: string | null; page: number | null };
+
+export interface SiteSection {
+  /** The project's own address part (#slug), unique in the site. */
+  slug: string;
+  title: string;
+  line: string;
+  text: string;
+  /** Unsafe addresses are dropped here. */
+  links: { label: string; href: string }[];
+  video: Video | null;
+  /** Which item of the Stills wires (0 = the first). */
+  still: number;
+}
+
+/** How a live page sets its words. */
+export interface WordStyle {
+  font: 'serif' | 'sans' | 'file';
+  /** Asset ids of the font files (only with font = 'file'). */
+  fontFiles: string[];
+  textSize: number;
+  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left';
+  halo: number;
+}
 
 export interface SitePage {
   nodeId: string;
   title: string;
   look: 'dark' | 'light';
-  layout: 'column' | 'cover';
+  layout: 'column' | 'cover' | 'live';
+  words: WordStyle;
+  /** Pictures wired into Stills, in wire order. */
+  stills: SiteSource[];
   accent: string;
   mediaSize: number;
   blocks: SiteBlock[];
@@ -49,8 +76,46 @@ export function buildSite(graph: GraphDoc, rootId: string): Site | null {
       if (src && isPage(src.node) && !ids.includes(src.node)) ids.push(src.node);
     }
   }
-  return { pages: ids.map((id) => readPage(graph, byId.get(id)!, ids)) };
+  return { pages: uniqueSlugs(ids.map((id) => readPage(graph, byId.get(id)!, ids))) };
 }
+
+/** An address part from a title: accents dropped ("Säbel" -> "sabel"), everything else not a letter or digit becomes "-". */
+export const routeSlug = (s: string): string =>
+  s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+/** One address each for projects and sub pages; "index" is the wall of pictures. */
+function uniqueSlugs(pages: SitePage[]): SitePage[] {
+  const used = new Set(['index', 'live', 'live-data', 'sheet', 'page', 'me', 'cap']);
+  for (const p of pages) {
+    for (const b of p.blocks) {
+      if (b.type !== 'sections') continue;
+      for (const s of b.items) {
+        const base = s.slug || 'project';
+        let name = base;
+        for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
+        used.add(name);
+        s.slug = name;
+      }
+    }
+  }
+  return pages;
+}
+
+const readSection = (s: SectionItem, i: number): SiteSection => ({
+  slug: routeSlug(s.title),
+  title: s.title.trim() || `Project ${i + 1}`,
+  line: s.line.trim(),
+  text: s.text.trim(),
+  links: s.links.flatMap((l) => {
+    const href = safeHref(l.link);
+    return href ? [{ label: l.label.trim() || href, href }] : [];
+  }),
+  video: videoOf(s.video),
+  still: s.still > 0 ? s.still - 1 : i,
+});
+
+const stillsOf = (graph: GraphDoc, node: string): SiteSource[] =>
+  graph.edges.filter((e) => e.to.node === node && e.to.port === STILLS_PORT && graph.nodes.some((n) => n.id === e.from.node)).map((e) => ({ node: e.from.node, port: e.from.port }));
 
 function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): SitePage {
   const p = node.params;
@@ -61,7 +126,15 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     nodeId: node.id,
     title,
     look: p.look === 'light' ? 'light' : 'dark',
-    layout: p.layout === 'cover' ? 'cover' : 'column',
+    layout: p.layout === 'cover' || p.layout === 'live' ? p.layout : 'column',
+    words: {
+      font: p.font === 'sans' || p.font === 'file' ? p.font : 'serif',
+      fontFiles: p.font === 'file' && Array.isArray(p.fontFile) ? p.fontFile.filter((x): x is string => typeof x === 'string').slice(0, 4) : [],
+      textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
+      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' ? p.wordsAt : 'bottom-left',
+      halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
+    },
+    stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,
     blocks: parseBlocks(p.blocks).map((b): SiteBlock => {
@@ -74,6 +147,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
         }
         return { id: b.id, type: 'button', label: b.label, href: safeHref(b.link), page: null };
       }
+      if (b.type === 'sections') return { id: b.id, type: 'sections', items: b.items.map(readSection) };
       return { ...b, text: b.type === 'heading' && !b.text.trim() ? title : b.text };
     }),
   };

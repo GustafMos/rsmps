@@ -64,3 +64,32 @@ export function fallThroughGraph(): GraphDoc {
     frames: [{ id: 'steps', label: '1 Press play: you fall through three pictures.  2 Add your own to Your pictures and set Sections on Scroll and pointer.  3 Wire a depth map into a Depth map for more depth.', color: '#8ab4ff' }],
   };
 }
+
+/** Three made-up projects for "Live portfolio page". */
+const SAMPLE_PROJECTS = [
+  { title: 'Paper Lanterns', line: 'Music video, 2025', text: 'A made-up project to show the shape of a page. Write what it is, what you did and who you did it with.', links: [{ label: 'Website', link: 'https://example.com' }], video: '', still: 0 },
+  { title: 'Slow Tide', line: 'Short film, 2024', text: 'Put your own words here. Paste a YouTube address into Video and a Play button appears.', links: [], video: '', still: 0 },
+  { title: 'Night Market', line: 'Installation, 2023', text: 'Add as many projects as you like, and set Sections on Scroll and pointer to the same number.', links: [], video: '', still: 0 },
+];
+
+/** "Live portfolio page": the fall through pictures with a Page node on it, ready for Export website. */
+export function livePortfolioGraph(): GraphDoc {
+  const g = fallThroughGraph();
+  const blocks = [
+    { id: 'b1', type: 'heading', text: 'Your Name' },
+    { id: 'b2', type: 'text', text: 'What you make, and where you are.' },
+    { id: 'b3', type: 'media', slot: 1 },
+    { id: 'b4', type: 'sections', items: SAMPLE_PROJECTS },
+  ];
+  return {
+    ...g,
+    name: 'Live portfolio page',
+    nodes: [...g.nodes, { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', blocks }, frame: 'steps' }],
+    edges: [
+      ...g.edges,
+      { id: 'p1', from: { node: 'grain', port: 'image' }, to: { node: 'site', port: 'media1' } },
+      { id: 'p2', from: { node: 'pics', port: 'image' }, to: { node: 'site', port: 'stills' } },
+    ],
+    frames: [{ id: 'steps', label: '1 Press Export website on the Page node and put the unzipped folder on a web host.  2 Add your own pictures to Your pictures.  3 Change the words in the Page panel and set Sections to the number of projects.', color: '#8ab4ff' }],
+  };
+}

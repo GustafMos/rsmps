@@ -3,3 +3,5 @@
 .rs-pageview__host { display: block; min-height: 100%; }
 .rs-pageview__edit { min-height: var(--touch); }
 .rs-pageview__bar { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; padding: var(--s-1); }
+.rs-pageview--live .rs-pageview__host { height: 100%; }
+.rs-pageview--live .rs-pageview__scroll { overflow: hidden; }

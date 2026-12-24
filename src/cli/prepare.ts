@@ -132,6 +132,7 @@ const TAKES: Record<AssetsParam['accept'], string> = {
   lut: 'LUTs (.cube)',
   splat: 'splats (.ply, .splat)',
   subtitles: 'subtitles (.srt, .vtt)',
+  font: 'font files',
   any: 'media and data files',
 };
 

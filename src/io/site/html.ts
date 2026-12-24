@@ -51,6 +51,20 @@ function mediaHtml(b: Extract<SiteBlock, { type: 'media' }>, o: RenderOptions): 
   return `<video class="pg-media" autoplay muted loop playsinline${m.poster ? ` poster="${escapeHtml(m.poster)}"` : ''} src="${escapeHtml(m.src)}"></video>`;
 }
 
+/** The projects as plain text and links (a page without a live picture: no script, no pictures). */
+function sectionsHtml(b: Extract<SiteBlock, { type: 'sections' }>): string {
+  return b.items
+    .map((s) => {
+      const video = s.video ? (s.video.kind === 'youtube' ? `https://www.youtube.com/watch?v=${s.video.id}` : s.video.src) : null;
+      const links = [...(video ? [{ label: 'Watch', href: video }] : []), ...s.links];
+      return `<section class="pg-project" id="${escapeHtml(s.slug)}"><h2>${escapeHtml(s.title)}</h2>${s.line ? `<p>${lines(s.line)}</p>` : ''}${s.text ? `<p>${lines(s.text)}</p>` : ''}${links.length ? `<p>${links.map((l) => linkHtml(l.label, l.href)).join(' ')}</p>` : ''}</section>`;
+    })
+    .join('');
+}
+
+export const linkHtml = (label: string, href: string, cls = ''): string =>
+  `<a${cls ? ` class="${cls}"` : ''} href="${escapeHtml(href)}"${/^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(label)}</a>`;
+
 /** Never autoplays; the sound file is only fetched when the visitor presses play. */
 function musicHtml(b: Extract<SiteBlock, { type: 'music' }>, o: RenderOptions): string {
   const m = b.source ? o.media(b.source, 0) : null;
@@ -68,6 +82,8 @@ function blockHtml(b: SiteBlock, o: RenderOptions, files: string[]): string {
       return mediaHtml(b, o);
     case 'music':
       return musicHtml(b, o);
+    case 'sections':
+      return sectionsHtml(b);
     case 'button': {
       const label = escapeHtml(b.label.trim() || 'Button');
       if (b.page !== null) return `<div class="pg-row"><a class="pg-btn" href="${escapeHtml(files[b.page])}" data-page="${b.page}">${label}</a></div>`;

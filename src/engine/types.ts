@@ -1367,7 +1367,7 @@ export interface PaletteParam extends ParamBase {
 export interface AssetsParam extends ParamBase {
   type: 'assets';
   default: string[];
-  accept: 'image-video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'any';
+  accept: 'image-video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'font' | 'any';
   /** false = the node uses the whole list as ONE set (Splat from Video's photos), so it does not make the project a batch of that many items. */
   batch?: boolean;
 }
@@ -1836,7 +1836,7 @@ export type LiveSource =
 export interface AssetInfo {
   id: string;
   name: string;
-  kind: 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles';
+  kind: 'image' | 'video' | 'audio' | 'midi' | 'model' | 'lut' | 'splat' | 'subtitles' | 'font';
   width: number;
   height: number;
   duration: number;
