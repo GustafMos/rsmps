@@ -65,6 +65,8 @@ export interface FallInput {
   position: number;
   speed: number;
   pointerX: number;
+  /** 0..1: a tap or a held finger jolts him, and the things near him. */
+  kick: number;
   fall: boolean;
   open: number;
   openItem: number;
@@ -251,8 +253,10 @@ export function fallScene(o: FallInput): Fall {
   const nearJ = Math.round((D + 6 - FIRST) / SLOT);
   const nearSide = mod(itemOf(nearJ), 2) ? -1 : 1;
   const wander = (Math.sin(turns(0.53)) * 0.25 - nearSide * (portrait ? 0.35 : 0.9)) * (1 - Math.abs(o.pointerX));
-  const manX = o.pointerX * lim + wander;
-  const rot = Math.sin(turns(0.8)) * 0.13 + Math.sin(turns(1.9)) * 0.05 - o.pointerX * 0.12;
+  const kick = clamp(o.kick || 0, 0, 1) * (1 - open);
+  const kickSide = o.pointerX > 0 ? -1 : 1;
+  const manX = o.pointerX * lim + wander + kickSide * kick * 0.7;
+  const rot = Math.sin(turns(0.8)) * 0.13 + Math.sin(turns(1.9)) * 0.05 - o.pointerX * 0.12 + kickSide * kick * (0.45 + Math.sin(turns(11)) * 0.15);
 
   /* camera: slow sway, leaning with the figure; an opened project swings it round to the picture */
   const home: V3 = [0, Math.sin(PITCH) * DIST, Math.cos(PITCH) * DIST];
@@ -297,6 +301,10 @@ export function fallScene(o: FallInput): Fall {
   }
   screens.sort((p, q) => q.rel - p.rel);
 
+  // the camera shakes on a kick and as he smashes through a picture
+  const smash = screens.reduce((m, s) => (s.broken > 0 && s.broken < 0.6 ? Math.max(m, (1 - s.broken / 0.6) * 0.8) : m), 0);
+  const shake = Math.max(smash, kick * 0.7) * (1 - open);
+  if (shake > 0) eye = add(eye, [Math.sin(turns(57)) * shake * 0.16, Math.sin(turns(71)) * shake * 0.13, 0]);
   if (openScreen) {
     const e = smooth(0, 1, open);
     const th = Math.tan((fov * Math.PI) / 360);
@@ -341,6 +349,7 @@ export function fallScene(o: FallInput): Fall {
     return { m: rows([ax[0] * mw * k, ax[1] * mw * k, ax[2] * mw * k], [ay[0] * mh * size * stretch, ay[1] * mh * size * stretch, ay[2] * mh * size * stretch], [az[0] * mh, az[1] * mh, az[2] * mh], p), alpha, flail: Math.min(0.85 + fast * 0.09, 2.6), tint };
   };
   const figure = figureAt(manX, rot, 0, 0, 1, [0, 0, 0, 0]);
+  figure.flail = Math.min(2.6, figure.flail + kick * 1.6);
   const trail = clamp((fast - 2.5) / 12, 0, 1) * (1 - open);
   const ghosts: Figure[] = [];
   if (trail > 0.02) {
@@ -451,6 +460,12 @@ export function fallScene(o: FallInput): Fall {
       x += s * k * 1.6;
       lift = k * 0.5;
       spin -= s * k * 0.8;
+    }
+    // swatted by a kick
+    if (kick > 0 && Math.abs(r - 6) < 9) {
+      const s = x > manX ? 1 : -1;
+      x += s * kick * 1.4;
+      spin -= s * kick * 0.7;
     }
     const c = Math.cos(spin);
     const s = Math.sin(spin);
