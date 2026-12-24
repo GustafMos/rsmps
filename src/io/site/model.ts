@@ -39,7 +39,23 @@ export interface WordStyle {
   /** Asset ids of the font files (only with font = 'file'). */
   fontFiles: string[];
   textSize: number;
-  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low' | 'front';
+  wordsAt: 'bottom-left' | 'bottom-right' | 'top-left' | 'low' | 'front' | 'none';
+  /** A project opens with its words on the live picture, or as a disc menu. */
+  openAs?: 'picture' | 'disc';
+  /** The disc menu's words: play, scenes, credits, next, close, back. */
+  menu?: string[];
+  /** Asset ids of the title fonts, one per project. */
+  titleFonts?: string[];
+  /** A very large name over the picture: the page's, or the one of the project in the middle. */
+  bigTitle?: 'name' | 'picture';
+  /** A name label on the thing under the mouse. */
+  tag?: boolean;
+  /** No opening words in the corner. */
+  noName?: boolean;
+  /** The low caption stands in the middle. */
+  middle?: boolean;
+  /** The halo is a tight shadow round the letters, not a cloud. */
+  tight?: boolean;
   /** A project opens as a panel beside the picture, which stays live. */
   beside?: boolean;
   /** Buttons look like the keys of an old set. */
@@ -93,6 +109,8 @@ const MAX_PAGES = 40;
 const MAX_BUTTON = 24;
 const MAX_HINT = 80;
 
+export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back'];
+
 const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
 
 /** Settings of the live words that are only there when they differ from their default. */
@@ -103,8 +121,16 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   const lineSize = size(p.lineSize, 0.6, 1.6);
   const open = words(p.openText, MAX_BUTTON);
   const hint = words(p.hint, MAX_HINT);
+  const given = words(p.menuWords, 200).split(',').map((s) => s.trim().slice(0, MAX_BUTTON));
+  const titleFonts = Array.isArray(p.titleFonts) ? p.titleFonts.filter((x): x is string => typeof x === 'string').slice(0, 60) : [];
   return {
     ...(p.projects === 'beside' ? { beside: true } : {}),
+    ...(p.projects === 'on' ? { openAs: 'picture' as const } : {}),
+    ...(p.projects === 'disc' ? { openAs: 'disc' as const, menu: MENU_WORDS.map((w, i) => given[i] || w) } : {}),
+    ...(p.projects === 'disc' && titleFonts.length ? { titleFonts } : {}),
+    ...(p.bigTitle === 'name' || p.bigTitle === 'picture' ? { bigTitle: p.bigTitle } : {}),
+    ...(p.nameTag === true ? { tag: true } : {}),
+    ...(p.haloShape === 'letters' ? { tight: true } : {}),
     ...(p.buttons === 'keys' ? { keys: true } : {}),
     ...(p.indexLook === 'wall' ? { wall: true } : {}),
     ...(titleSize !== 1 ? { titleSize } : {}),
@@ -191,9 +217,11 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       font: p.font === 'sans' || p.font === 'file' ? p.font : 'serif',
       fontFiles: p.font === 'file' ? fontIds(p.fontFile) : [],
       textSize: Math.min(1.6, Math.max(0.6, Number(p.textSize ?? 1) || 1)),
-      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' ? p.wordsAt : 'bottom-left',
+      wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' || p.wordsAt === 'none' ? p.wordsAt : p.wordsAt === 'low-centre' ? 'low' : 'bottom-left',
+      ...(p.wordsAt === 'low-centre' ? { middle: true } : {}),
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
-      ...(p.opening === 'corner' ? { corner: true } : {}),
+      ...(p.opening === 'corner' || p.opening === 'none' ? { corner: true } : {}),
+      ...(p.opening === 'none' ? { noName: true } : {}),
       ...(p.opening === 'top' ? { top: true } : {}),
       ...liveExtras(p),
     },

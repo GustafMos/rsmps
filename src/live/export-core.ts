@@ -13,7 +13,7 @@ import { groupData, GROUP_TYPE } from '../engine/group';
 import type { AssetInfo, GraphDoc, Host, ImageValue, NodeInstance } from '../engine/types';
 import { assetIdsOf } from '../io/asset-ids';
 import { buildSite, type Site, type SiteSource } from '../io/site/model';
-import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, type FontFile } from '../io/site/live-page';
+import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, titleFontIds, type FontFile } from '../io/site/live-page';
 import { escapeHtml, type PageMedia } from '../io/site/html';
 import type { MediaEntry } from './media';
 import type { LiveData } from './runtime';
@@ -382,8 +382,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
 
   // the project's own font files
   const fonts: FontFile[] = [];
-  const wanted = [...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true }))];
-  for (const { id, body } of wanted) {
+  const wanted: { id: string; body: boolean; title?: number }[] = [...(page?.words.fontFiles ?? []).map((id) => ({ id, body: false })), ...(page?.words.body?.files ?? []).map((id) => ({ id, body: true })), ...(page ? titleFontIds(page).map((id, title) => ({ id, body: false, title })) : [])];
+  for (const { id, body, title } of wanted) {
     const info = env.info(id);
     const ext = info ? (FONT_FORMAT[extOf(info.name)] ? extOf(info.name) : extOf(id)) : '';
     if (!info || !FONT_FORMAT[ext]) {
@@ -393,7 +393,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     const path = `fonts/f${fonts.length + 1}.${ext}`;
     const bytes = await env.bytes(id);
     files[path] = bytes;
-    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}) });
+    fonts.push({ url: path, format: FONT_FORMAT[ext], ...(isItalic(info.name, bytes) ? { italic: true } : {}), ...(body ? { body: true } : {}), ...(title !== undefined ? { title } : {}) });
   }
 
   say('Writing the page…', 0.85);

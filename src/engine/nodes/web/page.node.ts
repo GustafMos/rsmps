@@ -39,6 +39,7 @@ const stills: InputDef = {
 };
 
 const live = (p: Record<string, unknown>): boolean => p.layout === 'live';
+const disc = (p: Record<string, unknown>): boolean => live(p) && p.projects === 'disc';
 
 export default defineNode({
   id: 'page',
@@ -98,17 +99,30 @@ export default defineNode({
       label: 'Words position',
       hint: 'On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button.',
       visibleIf: live,
-      options: [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'low', label: 'Low left, small' }, { value: 'front', label: 'Front panel' }],
-      optionHints: { front: 'A dark strip along the bottom with the title, its line and an Open button, like the front of an old set.' },
+      options: [{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'low', label: 'Low left, small' }, { value: 'low-centre', label: 'Low centre, small' }, { value: 'front', label: 'Front panel' }, { value: 'none', label: 'No caption' }],
+      optionHints: { front: 'A dark strip along the bottom with the title, its line and an Open button, like the front of an old set.', none: 'No words under the picture: only the hint and the menu.' },
     },
     projects: {
       type: 'enum',
       default: 'over',
       label: 'Projects open',
-      hint: 'Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it.',
+      hint: 'Beside: a coloured panel slides in at the side (at the bottom on a phone) and the picture stays live next to it. On the picture: the words stand straight on the live picture. Disc menu: a big title and a list to choose from, like a film disc.',
       visibleIf: live,
-      options: [{ value: 'over', label: 'Over the picture' }, { value: 'beside', label: 'Beside the picture' }],
+      options: [{ value: 'over', label: 'Over the picture' }, { value: 'beside', label: 'Beside the picture' }, { value: 'on', label: 'On the picture' }, { value: 'disc', label: 'Disc menu' }],
     },
+    menuWords: { advanced: true, type: 'string', default: '', label: 'Menu words', hint: 'The words of the disc menu, with commas between: Play, Scenes, Credits, Next, Close, Back.', visibleIf: disc },
+    titleFonts: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', label: 'Title fonts', hint: 'A font for the big title of each project, in the order of the projects. Missing ones use the text font.', visibleIf: disc, batch: false },
+    bigTitle: {
+      advanced: true,
+      type: 'enum',
+      default: 'off',
+      label: 'Big title',
+      hint: 'A very large name over the picture. It fades while the picture moves fast.',
+      visibleIf: live,
+      options: [{ value: 'off', label: 'Off' }, { value: 'name', label: 'Page name, centre' }, { value: 'picture', label: 'On middle picture' }],
+      optionHints: { picture: 'Names the project in the middle and sits on its top edge. Works with pictures that can be clicked, like Disc Gallery.' },
+    },
+    nameTag: { advanced: true, type: 'bool', default: false, label: 'Name on hover', hint: 'A small name label on the thing in the picture the mouse is over.', visibleIf: live },
     buttons: { advanced: true, type: 'enum', default: 'plain', label: 'Buttons', hint: 'Keys: ivory keys like on an old television.', visibleIf: live, options: [{ value: 'plain', label: 'Plain' }, { value: 'keys', label: 'Keys' }] },
     indexLook: { advanced: true, type: 'enum', default: 'tiles', label: 'Index look', hint: 'How the list of all projects looks. The colours come from the projects.', visibleIf: live, options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }] },
     opening: {
@@ -117,7 +131,7 @@ export default defineNode({
       label: 'Opening words',
       hint: 'Big fills the start of the page and then shrinks into the corner. Big, at the top stands centred with a glow in the accent colour until the first move. In the corner leaves the picture free from the start.',
       visibleIf: live,
-      options: [{ value: 'big', label: 'Big' }, { value: 'top', label: 'Big, at the top' }, { value: 'corner', label: 'In the corner' }],
+      options: [{ value: 'big', label: 'Big' }, { value: 'top', label: 'Big, at the top' }, { value: 'corner', label: 'In the corner' }, { value: 'none', label: 'Not shown' }],
     },
     titleSize: { type: 'number', default: 1, min: 0.4, max: 1.5, step: 0.05, label: 'Title size', hint: 'How large the words of the current project are.', visibleIf: live },
     lineSize: { advanced: true, type: 'number', default: 1, min: 0.6, max: 1.6, step: 0.05, label: 'Line size', hint: 'The small line under each title.', visibleIf: live },
@@ -150,6 +164,7 @@ export default defineNode({
       options: [{ value: 'plain', label: 'Plain' }, { value: 'poster', label: 'Poster' }],
     },
     halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
+    haloShape: { advanced: true, type: 'enum', default: 'soft', label: 'Halo shape', hint: 'Soft glow: a cloud behind the words. Around letters: a tight shadow, for words on a busy picture.', visibleIf: live, options: [{ value: 'soft', label: 'Soft glow' }, { value: 'letters', label: 'Around letters' }] },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {
       advanced: true,

@@ -26,6 +26,8 @@ export interface InputOptions {
   snap?: boolean;
   /** A project that opens beside the picture does not move the page to its section. */
   stay?: boolean;
+  /** A sideways stroke turns the picture (Drag) and does not move the page. */
+  turns?: boolean;
 }
 
 /** Snap to section: how quickly a throw slows, the fastest it goes, and how stiffly it lands. */
@@ -39,6 +41,15 @@ const WHEEL_LOCK = 700;
 export const PICTURE_SECONDS = 0.72;
 const CHOSEN_HOLD = 2.5;
 const TAPPED_HOLD = 1.5;
+/** Drag: a sideways stroke of half the window goes from middle to end; past the soft end it gives only a little. */
+const DRAG = { soft: 0.85, give: 0.3, drag: 3.2 };
+
+/** The dragged value after a pull of `d`: beyond the soft ends it resists, and it never passes -1..1. Pure. */
+export function pulled(value: number, d: number): number {
+  const out = Math.abs(value) >= DRAG.soft && value * d > 0;
+  return clamp(value + d * (out ? DRAG.give : 1), -1, 1);
+}
+
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** Where a falling page starts: a little inside the first section, where its picture is already gathering. */
@@ -61,6 +72,10 @@ interface Press {
   section: number;
   axis?: 'x' | 'y';
   lastX: number;
+  /** This stroke turns the picture. */
+  turning?: boolean;
+  turnX?: number;
+  turnAt?: number;
   id?: number;
   /** Momentum: speed of the drag, sections per second, and when it last moved. */
   v: number;
@@ -90,6 +105,9 @@ export class Visitor {
   private pointerSpeed = 0;
   private press = 0;
   private down: Press | null = null;
+  /** The sideways turn and its speed. */
+  private turned = 0;
+  private turnVel = 0;
   /** Step by step: the way being glided. */
   private way: { from: number; to: number; t: number } | null = null;
   private wheelSum = 0;
@@ -104,6 +122,8 @@ export class Visitor {
   private openVel = 0;
   private item = 0;
   private clock = 0;
+  /** Seconds a project's picture shows before the next (the page's words may slow it or stop it). */
+  every = PICTURE_SECONDS;
   /** Which picture of the open project shows: counts up. */
   count = 0;
   /** A second finger, and how far apart the two were. */
@@ -206,6 +226,7 @@ export class Visitor {
       }
       p.far = Math.max(p.far, Math.hypot(e.clientX - p.x, e.clientY - p.y));
       if (this.sitting) return;
+      if (this.opts.turns && this.turnStroke(p, e.clientX, e.clientY, e.timeStamp)) return;
       if (this.opts.step) return this.drag(p, e.clientX, e.clientY);
       if (this.opts.momentum) return this.swipe(p, e.clientX, e.clientY, e.timeStamp);
       const dy = (p.lastY - e.clientY) / view.innerHeight;
@@ -232,6 +253,11 @@ export class Visitor {
       if (item >= 0 && !(this.sitting && item === this.item)) {
         this.tapped = item;
         if (this.opts.step && !this.sitting) this.settle(this.sectionNow());
+        return;
+      }
+      if (p.turning) {
+        if (e.timeStamp - (p.turnAt ?? 0) > 90) this.turnVel = 0;
+        if (this.opts.step) this.settle(this.sectionNow());
         return;
       }
       if (this.sitting) {
@@ -268,6 +294,30 @@ export class Visitor {
       this.tx = clamp(e.gamma / 24, -1, 1);
       this.ty = clamp((45 - e.beta) / 30, -1, 1);
     });
+  }
+
+  /** A stroke that runs sideways pulls the picture round. True when it is one. */
+  private turnStroke(p: Press, x: number, y: number, at: number): boolean {
+    if (p.far < 10) return !p.axis;
+    p.axis ??= Math.abs(x - p.x) > Math.abs(y - p.y) ? 'x' : 'y';
+    if (p.axis !== 'x') return false;
+    // pulled to the left counts up, like pushing on to the next
+    const d = ((p.turnX ?? p.x) - x) / (this.view.innerWidth * 0.5);
+    this.turned = pulled(this.turned, d);
+    this.turnVel = this.opts.still ? 0 : clamp(d / (Math.max(8, at - (p.turnAt ?? p.at)) / 1000), -2.5, 2.5);
+    Object.assign(p, { turning: true, turnX: x, turnAt: at, lastX: x, lastY: y });
+    this.acted = true;
+    return true;
+  }
+
+  /** The turn coasts on a little, and springs back inside its ends. */
+  private stepTurn(dt: number): void {
+    if (this.down?.turning) return;
+    this.turned = clamp(this.turned + this.turnVel * dt, -1, 1);
+    this.turnVel *= Math.exp(-DRAG.drag * dt);
+    if (Math.abs(this.turnVel) < 0.001) this.turnVel = 0;
+    const end = clamp(this.turned, -DRAG.soft, DRAG.soft);
+    if (this.turned !== end) this.turned += (end - this.turned) * (this.opts.still ? 1 : 1 - Math.exp(-8 * dt));
   }
 
   private bound(s: number): number {
@@ -537,7 +587,7 @@ export class Visitor {
     }
     if (this.sitting) {
       this.clock += dt;
-      if (this.clock > (this.opts.still ? 3 : PICTURE_SECONDS)) {
+      if (this.clock > (this.opts.still ? Math.max(3, this.every) : this.every)) {
         this.clock = 0;
         this.count++;
       }
@@ -599,6 +649,7 @@ export class Visitor {
     if (this.frozen) {
       this.tx = this.ty = this.px = this.py = this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.hang = 0;
     } else if (!this.stopped) {
+      this.stepTurn(dt);
       this.stepSide(dt);
       if (this.sitting) {
         // the spring above holds the page on the project
@@ -670,6 +721,7 @@ export class Visitor {
       openItem: this.item,
       picture: this.count,
       hover: this.hovered(),
+      drag: Math.abs(this.turned) < 1e-3 ? 0 : this.turned,
     };
     let changed = false;
     for (const [k, v] of Object.entries(next) as [keyof typeof next, number][]) {

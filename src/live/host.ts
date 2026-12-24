@@ -30,9 +30,11 @@ export interface PageInput {
   picture: number;
   /** Which clickable thing of the picture is under the pointer (ImageValue.spots), or -1. */
   hover: number;
+  /** -1..1: how far the visitor has pulled the picture round sideways. */
+  drag: number;
 }
 
-export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1 });
+export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0 });
 
 /** How good a held picture is. */
 const TINY = 0;

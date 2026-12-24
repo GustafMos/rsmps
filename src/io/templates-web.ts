@@ -196,11 +196,11 @@ export function tvWallGraph(): GraphDoc {
     'TV wall',
     [
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: WALL_WORDS.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
-      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { names: WALL_WORDS.join('\n') } },
+      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { names: WALL_WORDS.join('\n'), shade: 'all' } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', opening: 'none', wordsAt: 'none', hint: 'Pick a set', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
     ],
-    ['page.position>wall.position', 'page.pointerX>wall.pointerX', 'page.pointerY>wall.pointerY', 'page.hover>wall.hover', 'page.open>wall.open', 'page.openItem>wall.openItem', 'page.picture>wall.picture', 'wall>out', 'wall>site.media1'],
+    ['page.drag>wall.turn', 'page.position>wall.position', 'page.pointerX>wall.pointerX', 'page.pointerY>wall.pointerY', 'page.hover>wall.hover', 'page.open>wall.open', 'page.openItem>wall.openItem', 'page.picture>wall.picture', 'wall>out', 'wall>site.media1'],
     { duration: 30, loop: true },
   );
   return {

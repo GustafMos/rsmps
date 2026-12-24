@@ -68,6 +68,7 @@ export default defineNode({
     openItem: { type: 'number', label: 'Open project', hint: 'Which project is open: 0, 1, 2.', visibleIf: advOut },
     hover: { type: 'number', label: 'Hover', hint: 'Which thing in the picture the mouse is over, or -1.', visibleIf: advOut },
     picture: { type: 'number', label: 'Picture number', hint: 'Counts up while a project is open; a click on a small picture sets it.', visibleIf: advOut },
+    drag: { type: 'number', label: 'Drag', hint: '-1 to 1: how far the visitor has pulled the picture sideways. Pulling left counts up. Wire it into a Turn.', visibleIf: advOut },
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
@@ -111,7 +112,7 @@ export default defineNode({
     rest: { visibleIf: falls, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     stay: { advanced: true, type: 'bool', default: false, label: 'Open: stay put', hint: 'A project opening beside the picture leaves the page where it is, instead of going to its section.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number and Hover.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Press, Rest time, Open, Open project, Picture number, Hover and Drag.' },
   },
   summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : 'preview by time'}`),
   render(ctx) {
@@ -120,6 +121,7 @@ export default defineNode({
     let s: PageState;
     let side: { open: number; openItem: number; picture: number } | undefined;
     let hover = -1;
+    let drag = 0;
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
@@ -128,9 +130,10 @@ export default defineNode({
       s = { position, speed: read('speed'), pointerX: read('pointerX'), pointerY: read('pointerY'), press: read('press'), rest: read('rest') };
       side = { open: read('open'), openItem: read('openItem'), picture: read('picture') };
       hover = read('hover');
+      drag = read('drag');
     } else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' ? 0.9 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
-    return { ...side, hover, section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
+    return { ...side, hover, drag, section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
   },
 });

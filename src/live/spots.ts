@@ -32,3 +32,25 @@ export function coverPoint(x: number, y: number, box: { left: number; top: numbe
 
 /** A short press that stayed put is a tap; anything else is a drag or a hold. `far` in CSS pixels, `ms` how long. */
 export const isTap = (far: number, ms: number, slack = 9): boolean => far < slack && ms < 450;
+
+export interface ItemBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  label?: string;
+}
+
+/** Where an item's picture stands in the window (the box round its topmost spot), for words that ride on it. */
+export function itemBox(spots: readonly Spot[] | undefined, item: number, box: { left: number; top: number; width: number; height: number }, width: number, height: number): ItemBox | null {
+  const spot = spots && [...spots].reverse().find((s) => s.item === item);
+  if (!spot) return null;
+  const k = Math.max(box.width / Math.max(1, width), box.height / Math.max(1, height));
+  const w = width * k;
+  const h = height * k;
+  const xs = [0, 2, 4, 6].map((i) => box.left + (box.width - w) / 2 + spot.quad[i] * w);
+  const ys = [1, 3, 5, 7].map((i) => box.top + (box.height - h) / 2 + spot.quad[i] * h);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top, ...(spot.label ? { label: spot.label } : {}) };
+}

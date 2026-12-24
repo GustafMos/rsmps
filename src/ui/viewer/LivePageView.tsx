@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { LIVE_WORDS_CSS, liveBody, liveClasses, liveVars } from '../../io/site/live-page';
+import { LIVE_WORDS_CSS, liveBody, liveClasses, liveVars, titleFontIds } from '../../io/site/live-page';
 import { isItalic } from '../../io/font-style';
 import { buildSite } from '../../io/site/model';
 import { mountPageUi } from '../../live/page-ui';
+import { itemBox } from '../../live/spots';
 import { previewState } from '../../engine/nodes/web/page-input.node';
 import { upstream } from '../../engine/graph';
 import type { GraphDoc, ImageValue } from '../../engine/types';
@@ -51,7 +52,7 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
   const ui = useRef<ReturnType<typeof mountPageUi> | null>(null);
 
   // the project's own font files, under the name the stylesheet asks for
-  const fonts = [...(page?.words.fontFiles ?? []).map((id) => `PageFont ${id}`), ...(page?.words.body?.files ?? []).map((id) => `PageBody ${id}`)].join('|');
+  const fonts = [...(page?.words.fontFiles ?? []).map((id) => `PageFont ${id}`), ...(page?.words.body?.files ?? []).map((id) => `PageBody ${id}`), ...(page ? titleFontIds(page).map((id, n) => `PageTitle${n} ${id}`) : [])].join('|');
   useEffect(() => {
     const made: FontFace[] = [];
     for (const entry of fonts ? fonts.split('|') : []) {
@@ -126,6 +127,9 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
             const data = new ImageData(image.width, image.height);
             data.data.set(px);
             canvas.getContext('2d')?.putImageData(data, 0, 0);
+            // the big title rides on the picture's own middle thing, as on the exported page
+            const view = canvas.getBoundingClientRect();
+            ui.current?.live({ open: 0, speed: 0, hover: -1, box: (item) => itemBox(image.spots, item, { left: 0, top: 0, width: view.width, height: view.height }, image.width, image.height) });
           },
         }).catch(() => undefined); // a source that fails shows its error on its own node
         canvas.dataset.drawn = '1';

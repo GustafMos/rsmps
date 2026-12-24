@@ -240,3 +240,33 @@ describe('a sub page as a poster', () => {
     expect(liveVars(off.pages[0], [], off)).not.toContain('poster');
   });
 });
+
+describe('how a project opens', () => {
+  const items = [{ title: 'One <b>', line: 'By\nRoles', text: 'About it', video: 'https://youtu.be/abcdefghijk', links: [] }, { title: 'Two' }];
+  const g = (params: Record<string, unknown>) => withBlocks([{ type: 'heading', text: 'A Name' }, { type: 'media', slot: 1 }, { type: 'sections', items }], params);
+  const out = (params: Record<string, unknown>) => {
+    const site = buildSite(g(params), 'site')!;
+    return { html: doc(g(params)), css: liveCss(site.pages[0], [], site), page: site.pages[0] };
+  };
+  it('writes nothing new for a page that asks for none of it', () => {
+    const { html, css } = out({ projects: 'beside' });
+    for (const word of ['pl-disc', 'pl-onpic', 'pl-big', 'pl-tag', 'pl-noname', 'pl-tight', 'pl-mid']) expect(html + css, word).not.toContain(word);
+  });
+  it('builds a disc menu, with its own words, escaped and with no video before a click', () => {
+    const { html, css } = out({ projects: 'disc', menuWords: 'Go, Pics', titleFonts: ['a.woff2'] });
+    expect(html).toContain('pl-discwork');
+    expect(html).toContain('>Go</button>');
+    expect(html).toContain('>Close</button>');
+    expect(html).not.toContain('>Pics</button>'); // no stills, no Scenes
+    expect(html).toContain('One &lt;b&gt;');
+    expect(html).not.toContain('<iframe');
+    expect(html).toContain('pl-t0');
+    expect(css).toContain('PageTitle0');
+  });
+  it('puts the words on the picture, and the big title, tag and quiet start only when asked', () => {
+    const { html, page } = out({ projects: 'on', bigTitle: 'picture', nameTag: true, opening: 'none', wordsAt: 'none', haloShape: 'letters' });
+    for (const word of ['pl-onpic', 'pl-onwork', 'pl-big-picture', 'pl-tag', 'pl-noname', 'pl-at-none', 'pl-tight']) expect(html, word).toContain(word);
+    expect(page.words.corner).toBe(true);
+    expect(out({ wordsAt: 'low-centre' }).page.words).toMatchObject({ wordsAt: 'low', middle: true });
+  });
+});

@@ -15,7 +15,7 @@ import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
 import { Pace } from './pace';
-import { coverPoint, hitSpot, type Spot } from './spots';
+import { coverPoint, hitSpot, itemBox, type ItemBox, type Spot } from './spots';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -44,6 +44,10 @@ export interface LiveRun {
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
+  /** Where the picture's item stands in the window, for the words that ride on it. */
+  box(item: number): ItemBox | null;
+  /** What the picture is doing: how far a project is open, sections per second, and the thing under the mouse. */
+  input: { open: number; speed: number; hover: number };
   /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
   pause(on: boolean): void;
   /** Numbers for tests and for a look in the console. */
@@ -99,6 +103,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     momentum: setting<string>('feel', 'gentle') === 'momentum',
     snap: setting('snap', false),
     stay: setting('stay', false),
+    // a wired Drag: a sideways stroke turns the picture instead of moving the page
+    turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
@@ -113,7 +119,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   };
   let hand = false;
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
