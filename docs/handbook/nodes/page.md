@@ -77,4 +77,4 @@ These templates use it. Open one and press play.
 
 - **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
 - **Two faces** (template): A website where a cloud of soft discs turns from one of your pictures into the next as you scroll. Press Export website.
-- **Endless rooms** (template): A website where you scroll into the screen of one little room and arrive in the next, for ever. Three made-up rooms; press Export website.
+- **Picture river** (template): A website where all your pictures flow past like a river: fast, they melt into colour; a click opens one. Press Export website.

@@ -38,6 +38,8 @@ export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0
 const TINY = 0;
 const MEDIUM = 1;
 const LARGE = 2;
+/** The longest side of the middle file the export writes (export-core.ts). */
+const MEDIUM_SIDE = 480;
 
 interface Held {
   image: ImageValue;
@@ -184,7 +186,8 @@ export class LiveHost implements Host {
     const running = `${key}|${tier}`;
     let p = this.loading.get(running);
     if (!p) {
-      const url = tier === TINY ? m.small! : tier === MEDIUM ? m.medium! : m.large;
+      // asked at no more than the middle file's size, that file is all there is to show: the large one is not fetched
+      const url = tier === TINY ? m.small! : tier === MEDIUM || (m.medium && Math.max(w, h) <= MEDIUM_SIDE) ? m.medium! : m.large;
       p = this.decode(url, w, h).then(
         (image) => {
           const old = this.pictures.get(key);

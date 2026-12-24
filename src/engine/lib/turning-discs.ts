@@ -362,7 +362,7 @@ function cells(gpu: NodeGpu, key: string, pic: ImageValue, cols: number, rows: n
   });
 }
 
-function cloudTextures(gpu: NodeGpu, cols: number, rows: number): { place: Tex; chance: Tex } {
+export function cloudTextures(gpu: NodeGpu, cols: number, rows: number): { place: Tex; chance: Tex } {
   return kept(gpu, `discs cloud|${cols}x${rows}`, (own) => {
     const c = makeCloud(cols, rows);
     const upload = (data: Uint8Array): Tex => {

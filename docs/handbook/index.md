@@ -58,6 +58,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Coating](nodes/coating.md): Covers the top of a 3D model with a thick soft layer that has a wavy edge and drips, like icing on a donut or…
 - [Color](nodes/color.md): Holds one color. Use it as a color setting, or as a flat picture the size of the frame.
 - [Decal](nodes/picture-on-surface.md): Puts a picture onto the surface of a 3D model: one sticker where you choose, or many small picture cards…
+- [Disc Gallery](nodes/disc-gallery.md): Shows all your pictures at once, ready to scroll through and open.
 - [Displace 3D](nodes/bumpy-3d.md): Roughens the surface of a 3D shape with bumps.
 - [Draw](nodes/draw.md): Draws your lines and shapes on a see-through background, sharp at any size. A new node shows a sample drawing.
 - [Drip Trail](nodes/drips.md): Drops fall from a point and stay where they land, as small stains or a growing pool.
