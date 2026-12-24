@@ -116,9 +116,10 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
       await gpu.checkErrors();
       const failed = [...res.errors.values()][0];
-      if (failed && !shown) {
+      if (failed) {
+        // a picture with a failed part is not shown: the still, or the last good picture, stays
+        if (run.state.error !== failed) console.warn(`Live picture: ${failed}`);
         run.state.error = failed;
-        console.warn(`Live picture: ${failed}`);
         return;
       }
       const v = res.value as ImageValue | null;

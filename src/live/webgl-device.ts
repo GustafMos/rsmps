@@ -57,6 +57,8 @@ function formatTable(gl: GL): Record<string, Format> {
     rg32uint: f(gl.RG32UI, gl.RG_INTEGER, gl.UNSIGNED_INT, 8, 'u'),
     rgba32uint: f(gl.RGBA32UI, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 16, 'u'),
     r32sint: f(gl.R32I, gl.RED_INTEGER, gl.INT, 4, 'i'),
+    // a stencil-only texture is kept as depth and stencil: GL has no stencil-only texture
+    stencil8: f(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL, gl.UNSIGNED_INT_24_8, 4, 'd'),
     depth16unorm: f(gl.DEPTH_COMPONENT16, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, 2, 'd'),
     depth24plus: f(gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, 4, 'd'),
     'depth24plus-stencil8': f(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL, gl.UNSIGNED_INT_24_8, 4, 'd'),

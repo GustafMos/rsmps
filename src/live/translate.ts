@@ -45,6 +45,7 @@ export async function loadTranslator(wasm: BufferSource): Promise<Translator> {
     x.rs_free(out, 4 + length);
     const res = JSON.parse(json) as Partial<Translation> & { error?: string };
     if (res.error) throw new Error(res.error);
+    if (res.glsl!.includes('gl_SampleMask')) throw new Error('uses a sample mask, which WebGL2 does not have');
     return { glsl: res.glsl!, uniforms: res.uniforms ?? [], textures: res.textures ?? [] };
   };
 }
