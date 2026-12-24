@@ -3,6 +3,7 @@
  * scripts/live-export. Traces the shaders the picture uses, bakes the branches that cannot run on a page, packs the media and
  * writes the HTML, CSS and shaders. What differs between the two (files, codecs, the program files) comes in as `ExportEnv`.
  */
+import { restingInput } from './host';
 import './gpu-constants';
 import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
@@ -232,7 +233,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const moves = pageInput?.params.moves ?? 'fall';
   const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
   const start = moves === 'step' ? restAt : autoFall > 0 ? START_POSITION : 0;
-  const first: Record<string, number> = { present: 1, aspect: width / height, position: start, scroll: start / sections };
+  const first: Record<string, number> = { ...restingInput(), present: 1, aspect: width / height, position: start, scroll: start / sections };
   host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);

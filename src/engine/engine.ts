@@ -55,8 +55,13 @@ export interface EvalRequest {
   /** Node whose output is wanted. `port` defaults to its first output (or first input for output-category nodes). */
   node: string;
   port?: string;
-  /** Seconds. Snapped to the project frame grid. */
+  /** Seconds. Snapped to the project frame grid, unless `smooth`. */
   seconds?: number;
+  /**
+   * A live page: time is not snapped to the project's frames, so the picture moves at the screen's own rate. What counts in
+   * frames (nodes that remember, frames of history) still counts whole ones.
+   */
+  smooth?: boolean;
   /** Batch item index. */
   item?: number;
   itemCount?: number;
@@ -774,11 +779,13 @@ export class Engine {
       for (const k of this.nodeStates.keys()) if (!here.has(k.split(PATH_SEP)[0])) this.nodeStates.delete(k);
     }
     const proxy = clampProxy(req.proxy ?? 1);
-    const frame = Math.max(0, Math.round((req.seconds ?? 0) * project.fps));
+    const exactFrame = (req.seconds ?? 0) * project.fps;
+    // (to a thousandth of a frame: the same moment keeps the same number)
+    const frame = Math.max(0, req.smooth ? Math.round(exactFrame * 1000) / 1000 : Math.round(exactFrame));
     const frame0 = req.canvas ?? project;
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
-    this.rootFrame = frame;
+    this.rootFrame = Math.round(frame);
     this.rootSeconds = req.seconds ?? 0;
     this.moments = this.host.signalMoments?.() ?? null;
     this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
@@ -2150,7 +2157,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // `at.proxy` = evaluate the input at another ABSOLUTE proxy factor (docs/ENGINE.md, Pending rules): same graph, canvas / unit / sources at that factor.
           const timed = at?.seconds !== undefined;
           const exact = (timed ? at!.seconds! : scope.seconds) * project.fps;
-          const frame = Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
+          // (no moment asked for = this one, also where it lies between two frames)
+          const frame = !timed || at!.seconds === scope.seconds ? scope.frame : Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
           let base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
           const ownClock = at?.duration !== undefined || at?.loop !== undefined;
           if (ownClock) {

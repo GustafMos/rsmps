@@ -830,6 +830,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     frame,
     live,
     open: go,
+    close: shut,
     pick(item) {
       const work = works[item];
       if (work) go(work.dataset.route!);
@@ -861,7 +862,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void };
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
 }
@@ -906,7 +907,7 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
-      if (run?.visitor) run.visitor.onPick = ui.pick;
+      if (run?.visitor) Object.assign(run.visitor, { onPick: ui.pick, onClose: ui.close });
       if (item !== null) run?.visitor?.project(item);
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
