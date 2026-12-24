@@ -323,6 +323,11 @@ struct Out { @location(0) col: vec4f, @builtin(frag_depth) z: f32 }
   let d = clamp((1.0 / w - 1.0 / ZF) / (1.0 / ZN - 1.0 / ZF), 0.0, 1.0);
   return vec4f(d, d, d, 1.0);
 }
+/** Nothing but the depth of the surface: laid over with nothing, it leaves the colours alone. */
+@fragment fn fsNone(i: V) -> @location(0) vec4f {
+  if (cover(i).alpha < 0.012) { discard; }
+  return vec4f(0.0);
+}
 `;
 
 const PARTICLE = /* wgsl */ `
@@ -660,7 +665,19 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const maxDiscs = light ? (live ? 9000 : 13000) : live ? 22000 : 34000;
   const discs = Math.floor(maxDiscs * share);
   const area = (((u1 - u0) * hx) / half) * W * (hy / TANH) * H;
-  if (s.cloud > 0.01) draws.push({ pipe: discPipe, uniforms: uni({ px: Math.sqrt(area / Math.max(1, discs)) * 2.1, count: discs, gx: nx, gy: ny }), textures, verts: 3, instances: discs });
+  // the puffs are soft and lie over each other many times: a phone's live page draws them at half size, behind the surface's depth
+  let puffs: ImageValue | null = null;
+  let zPuffs: Tex | null = null;
+  if (s.cloud > 0.01) {
+    const puff: Draw = { pipe: discPipe, uniforms: uni({ px: Math.sqrt(area / Math.max(1, discs)) * 2.1, count: discs, gx: nx, gy: ny }), textures, verts: 3, instances: discs };
+    if (live && s.light) {
+      puffs = gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2);
+      zPuffs = depthBuffer(gpu, puffs.width, puffs.height);
+      const surface = pipe(gpu, { key: 'flight surface', code: MESH, vs: 'vs', fs: 'fsNone', ...spec });
+      frame.pass(puffs, [{ pipe: surface, uniforms: uni({ gx: 128, gy: 72 }), textures, verts: backGrid.count, index: backGrid.buffer }, puff], { depth: zPuffs });
+      draws.push(under('flight puffs', puffs.texture, true));
+    } else draws.push(puff);
+  }
   const columns = Math.min(light ? (live ? 210 : 250) : live ? 400 : 560, Math.max(64, Math.round(W * 0.39)));
   const all = columns * Math.round(columns * 0.643);
   const count = Math.floor(all * share * Math.min(2, Math.max(0, s.dust)));
@@ -682,5 +699,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   gpu.releaseScratchTexture(zbuf);
   if (far) gpu.recycle(far);
   if (zFar) gpu.releaseScratchTexture(zFar);
+  if (puffs) gpu.recycle(puffs);
+  if (zPuffs) gpu.releaseScratchTexture(zPuffs);
   return { image, depth: depthImage };
 }
