@@ -140,6 +140,29 @@ export function twoFacesGraph(): GraphDoc {
   };
 }
 
+const RIVER_PROJECTS = ['Paper Lanterns', 'Slow Tide', 'Night Market', 'Salt and Wire', 'The Long Stair', 'Quiet Engines', 'Amber Road', 'Glass Orchard', 'North Window'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 4)}`, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+
+/** "Picture river": many pictures flow past on a web page; a wheel or swipe throws them on, a click opens one. */
+export function pictureRiverGraph(): GraphDoc {
+  const count = RIVER_PROJECTS.length;
+  const g = build(
+    'Picture river',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, advOut: true } },
+      { id: 'river', type: 'disc-gallery', label: 'Your pictures', params: { openAt: [0.72, 0.5], openSize: [0.5, 0.76], tallAt: [0.5, 0.235], tallSize: [0.92, 0.4] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', projects: 'beside', opening: 'corner', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: RIVER_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.position>river.position', 'page.speed>river.speed', 'page.pointerX>river.pointerX', 'page.pointerY>river.pointerY', 'page.hover>river.hover', 'page.open>river.open', 'page.openItem>river.openItem', 'river>site.media1', 'river>out'],
+    { duration: 18, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the pictures flow past.  2 Add your own to Your pictures, set Sections on Scroll and pointer to how many, and write their names in the Page panel.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
+
 /** "Endless rooms": scroll a web page and fly from one made-up room into the screen of the next. */
 export function endlessRoomsGraph(): GraphDoc {
   const room = (id: string, at: [number, number], look: number) => ({ id, type: 'room-set', at, label: LOOKS[look].label, params: lookParams(LOOKS[look]) });
