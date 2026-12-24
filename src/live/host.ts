@@ -42,6 +42,14 @@ interface Held {
 /** Not a picture yet: a flat grey the size of nothing, which Depth Flight reads as "hold the relief flat". */
 const FLAT_SIDE = 2;
 
+/** A picture that travels inside the page. Not through `fetch`: some hosts forbid that for data addresses. */
+export function blobOfDataUrl(url: string): Blob | null {
+  const m = /^data:([\w.+/-]+);base64,/.exec(url);
+  if (!m) return null;
+  const text = atob(url.slice(m[0].length));
+  return new Blob([Uint8Array.from(text, (c) => c.charCodeAt(0))], { type: m[1] });
+}
+
 export class LiveHost implements Host {
   readonly input: PageInput = restingInput();
   private entries = new Map<string, MediaEntry>();
@@ -107,12 +115,16 @@ export class LiveHost implements Host {
   private fetchBlob(url: string): Promise<Blob> {
     let p = this.blobs.get(url);
     if (!p) {
-      p = fetch(new URL(url, this.base || undefined)).then((r) => {
-        if (!r.ok) throw new Error(`${r.status} for a picture`);
-        return r.blob().then((b) => {
-          this.fetched.add(url);
-          return b;
-        });
+      const inline = blobOfDataUrl(url);
+      p = inline
+        ? Promise.resolve(inline)
+        : fetch(new URL(url, this.base || undefined)).then((r) => {
+            if (!r.ok) throw new Error(`${r.status} for a picture`);
+            return r.blob();
+          });
+      p = p.then((b) => {
+        this.fetched.add(url);
+        return b;
       });
       p.catch(() => this.blobs.delete(url));
       this.blobs.set(url, p);

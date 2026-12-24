@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Gpu } from '../engine/gpu/gpu';
 import type { GraphDoc } from '../engine/types';
-import { LiveHost } from './host';
+import { LiveHost, blobOfDataUrl } from './host';
 import type { MediaEntry } from './media';
 import { mediaLists, preloadPlan } from './media-plan';
 
@@ -120,5 +120,14 @@ describe('what is fetched ahead', () => {
 
   it('also takes the one before while going back up', () => {
     expect(preloadPlan(mediaLists(graph).slice(0, 1), 1, -0.4, () => 0).map((p) => p.id)).toEqual(['a1', 'a0', 'a2', 'a3']);
+  });
+});
+
+describe('pictures inside the page', () => {
+  it('reads them without fetch', async () => {
+    const b = blobOfDataUrl('data:image/webp;base64,AAEC/w==')!;
+    expect(b.type).toBe('image/webp');
+    expect([...new Uint8Array(await b.arrayBuffer())]).toEqual([0, 1, 2, 255]);
+    expect(blobOfDataUrl('media/a.webp')).toBeNull();
   });
 });
