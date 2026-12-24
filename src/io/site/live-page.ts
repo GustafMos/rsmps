@@ -128,7 +128,19 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // beside the picture the panel has its own bar at the top: close, previous, next
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
   const next = (!beside || w.turnTitles) && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${w.panelSoft ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text)}${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
+  // (the soft panel puts the video right under what was done, before the longer words)
+  let said = w.panelSoft ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  let watch = videoHtml(s, w.watch || onPicture || undefined, w.videoTab);
+  if (w.panelSoft && watch) {
+    const parts = said.split(/(?<=<\/p>)/);
+    const at = parts.findIndex((p, k) => k > 0 && !p.includes('pl-aside'));
+    if (at > 0) {
+      parts.splice(at + 1, 0, watch);
+      said = parts.join('');
+      watch = '';
+    }
+  }
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${said}${watch}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
 function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean): string {

@@ -838,6 +838,8 @@ export class Visitor {
       if (!this.sitting) return;
       this.sitting = null;
       this.vel = this.idleHold = this.wait = 0;
+      // (a page that falls by itself goes on with a small push as the project is left)
+      if (this.opts.autoFall > 0 && !this.opts.step && !this.opts.momentum && !this.mode && !this.opts.still) this.vel = 0.16;
       this.down = null;
       this.mode?.closed?.();
       // step by step: left standing at a rest point
