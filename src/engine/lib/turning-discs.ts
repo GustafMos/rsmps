@@ -245,7 +245,8 @@ fn face(q: f32, front: vec2i, side: vec2i) -> vec4f {
   let R = max(size * 0.5, 0.5);
   o.spin = vec4f(angle, squash, clamp(blur * 1.7, 0.0, 0.9), R);
   o.fade = vec2f(1.0 / (1.0 + blur * blur * 3.0), mess);
-  let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
+  // one triangle round the disc (circle of radius 1 inside it): three corners to work out, not four
+  let corner = vec2f(select(0.0, select(1.7320508, -1.7320508, vi == 1u), vi > 0u), select(-2.0, 1.0, vi > 0u));
   let half = R + 0.5;
   o.p = corner * (1.0 + 0.5 / R);
   let px = s + corner * half;
@@ -393,7 +394,8 @@ export function drawDiscs(
   const layout = layoutOf(W, H, a.width / a.height, picB.width / picB.height, s);
   const fly = clamp01(s.fly);
   const m = momentOf(s.progress, fly, s.mess);
-  const cols = Math.max(8, Math.min(400, Math.round(s.discs)));
+  // discs finer than the screen can show cost and add nothing: a small picture takes fewer
+  const cols = Math.max(8, Math.min(400, Math.round(s.discs), Math.ceil(Math.max(layout.sideA, layout.sideB) / 1.6)));
   const rows = Math.max(1, Math.ceil(cols * Math.max(layout.a[1], layout.b[1]) - 1e-6));
   const theta = (m.turn * Math.PI) / 2;
   const tip = -s.lookY * 0.22;
@@ -420,18 +422,32 @@ export function drawDiscs(
   const { place, chance } = cloudTextures(gpu, cols, rows);
 
   const image = gpu.alloc(W, H, size.unit);
-  const layer = gpu.scratchTexture({ width: W, height: H, format: image.texture.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'discs layer' });
   const frame = new Frame(gpu);
   // at an end the real picture covers everything: no need to draw the discs
   const covered = m.sharpA >= 1 || m.sharpB >= 1;
   const deep = m.mess >= 0.15 || fly >= 0.05;
-  const disc = pipe(gpu, { key: deep ? 'discs deep' : 'discs flat', code: DISC, vs: 'vs', fs: 'fs', format: image.texture.format, textures: 4, blend: true, depth: deep ? { write: true } : null, topology: 'triangle-strip' });
+  const disc = pipe(gpu, { key: deep ? 'discs deep' : 'discs flat', code: DISC, vs: 'vs', fs: 'fs', format: image.texture.format, textures: 4, blend: true, depth: deep ? { write: true } : null });
   const z = deep ? depthBuffer(gpu, W, H) : null;
-  frame.pass({ texture: layer }, covered ? [] : [{ pipe: disc, uniforms, textures: [place, chance, ca, cb], verts: 4, instances: cols * rows }], { depth: z });
+  const discs = covered ? [] : [{ pipe: disc, uniforms, textures: [place, chance, ca, cb], verts: 3, instances: cols * rows }];
   const compose = pipe(gpu, { key: 'discs compose', code: COMPOSE, vs: 'vs', fs: 'fs', format: image.texture.format, textures: 6 });
-  frame.pass({ texture: image.texture }, [{ pipe: compose, uniforms, textures: [layer, a.texture, picB.texture, sa, sb, behind?.texture ?? nothing(gpu)], verts: 3 }]);
+  const composing = (discLayer: Tex) => ({ pipe: compose, uniforms, textures: [discLayer, a.texture, picB.texture, sa, sb, behind?.texture ?? nothing(gpu)], verts: 3 });
+  let layer: Tex | null = null;
+  if (m.sharpA > 0 || m.sharpB > 0) {
+    // the real picture lies over the discs: they go on their own sheet first
+    layer = gpu.scratchTexture({ width: W, height: H, format: image.texture.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'discs layer' });
+    frame.pass({ texture: layer }, discs, { depth: z });
+    frame.pass({ texture: image.texture }, [composing(layer)]);
+  } else {
+    // no picture on top: what lies under the discs first, then the discs straight onto it. With nothing of its own under them
+    // (no background, shadow or soft copy) that is just what is behind, copied, which costs far less than a pass.
+    const soft = (1 - smooth(0.02, 0.35, m.mess)) * (1 - smooth(0, 0.15, fly)) > 0.001;
+    const plain = bgA === 0 && s.shadow <= 0.001 && !soft && behind !== null && behind.width === W && behind.height === H && behind.texture.format === image.texture.format;
+    if (plain) frame.copy(behind.texture, image.texture);
+    else frame.pass({ texture: image.texture }, [composing(nothing(gpu))]);
+    if (discs.length) frame.pass({ texture: image.texture }, discs, { clear: false, depth: z });
+  }
   frame.submit();
-  gpu.releaseScratchTexture(layer);
+  if (layer) gpu.releaseScratchTexture(layer);
   if (z) gpu.releaseScratchTexture(z);
   return image;
 }

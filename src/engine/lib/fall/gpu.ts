@@ -146,6 +146,11 @@ export class Frame {
     rp.end();
   }
 
+  /** A plain copy of a texture of the same size and format. */
+  copy(from: Tex, to: Tex): void {
+    this.enc.copyTextureToTexture({ texture: from }, { texture: to }, [to.width, to.height]);
+  }
+
   submit(): void {
     this.gpu.device.queue.submit([this.enc.finish()]);
     for (const b of this.ubos) this.gpu.releaseScratch(b);
@@ -205,7 +210,8 @@ export function once<T>(gpu: NodeGpu, key: string, make: () => T): T {
   return v;
 }
 
-const MAX_KEPT = 12;
+/** Enough for a few such nodes side by side: fewer, and they push each other out and everything is made again every frame. */
+const MAX_KEPT = 32;
 
 /** Something made from pictures (textures), kept under `key` while it keeps being asked for. An empty key means: never reuse. */
 export function kept<T>(gpu: NodeGpu, key: string, make: (own: (t: Tex) => Tex) => T): T {

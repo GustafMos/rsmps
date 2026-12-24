@@ -2,6 +2,7 @@
  * The engine's Host on a live page. Pictures come small first and large when they arrive, at the same size either way, so
  * nothing on the page moves when the sharp version lands. Videos play muted. `page.input` signals are what the visitor does.
  */
+import { markStill } from '../engine/lib/still-picture';
 import { loadFontFamily } from '../io/font-face';
 import { rasterText } from '../io/text';
 import type { Gpu } from '../engine/gpu/gpu';
@@ -165,6 +166,7 @@ export class LiveHost implements Host {
     this.gpu.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: image.texture }, [w, h]);
     bitmap.close();
     this.gpu.retain(image.texture);
+    markStill(image);
     return image;
   }
 

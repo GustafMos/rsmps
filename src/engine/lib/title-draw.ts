@@ -98,8 +98,8 @@ function bitmapOf(ctx: RenderCtx<any, any>, p: TitleParams, face: string, text: 
 
 /** The word that shows at a share `f` of the way to the next, and how strongly: it pales, the next one comes in its place. Never both at once. */
 export function fadeAt(f: number): { second: boolean; alpha: number } {
-  const t = Math.min(1, Math.max(0, Math.abs(f - 0.5) / 0.12));
-  return { second: f >= 0.5, alpha: f === 0 ? 1 : 0.35 + 0.65 * t * t * (3 - 2 * t) };
+  const t = Math.min(1, Math.max(0, Math.abs(f - 0.5) / 0.08));
+  return { second: f >= 0.5, alpha: f === 0 ? 1 : 0.6 + 0.4 * t * t * (3 - 2 * t) };
 }
 
 export function drawTitle(ctx: RenderCtx<any, any>, p: TitleParams, face: string, size: { width: number; height: number; unit?: number }): ImageValue {

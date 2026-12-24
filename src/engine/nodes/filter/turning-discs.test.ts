@@ -76,6 +76,24 @@ describe('Turning Discs', () => {
     expect(end.at(160, 100)[0]).toBeGreaterThan(150);
   });
 
+  it('drawn straight onto what is behind, it looks as the discs laid over it', async () => {
+    const { t, a, b } = await make();
+    const grey = t.solid(N, N, [120, 130, 140, 255]);
+    const p = { size: 0.6, tallSize: 0.6, discs: 80, transparent: true, progress: 0.5 };
+    const over = await t.pixels((await t.run('turning-discs', p, { image: a, next: b, behind: grey }, { project })).image as ImageValue);
+    const alone = await t.pixels((await t.run('turning-discs', p, { image: a, next: b }, { project })).image as ImageValue);
+    let worst = 0;
+    for (let i = 0; i < over.data.length; i += 4) {
+      // the picture read back has straight alpha
+      const al = alone.data[i + 3] / 255;
+      // a highlight can be brighter than its own cover: reading it back with straight alpha cuts it off
+      if (Math.max(alone.data[i], alone.data[i + 1], alone.data[i + 2]) > 250) continue;
+      for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(over.data[i + c] - (alone.data[i + c] * al + [120, 130, 140][c] * (1 - al))));
+    }
+    // blending disc by disc onto a picture rounds a little differently at soft edges and highlights than laying the finished sheet on it
+    expect(worst).toBeLessThanOrEqual(10);
+  });
+
   it('repeats exactly with the loop', async () => {
     const { t, a, b } = await make();
     const r = await t.loopCheck('turning-discs', { progress: 0.5, discs: 60 }, { image: a, next: b }, { frames: 24, size: { width: N, height: N }, exact: true });

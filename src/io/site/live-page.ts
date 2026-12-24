@@ -196,7 +196,7 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 .pl-at-low .pl-cap p { font-size: max(12px, calc(15px * var(--pl-size) * ${w.lineSize ?? 1})); margin-top: 2px; }
 .pl-at-low .pl-go { display: flex; width: fit-content; font: italic 400 calc(44px * var(--pl-size))/1.1 var(--pl-font); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 8px; }
 .pl.ui.pl-at-low.pl-same .pl-me { visibility: hidden; }
-.pl.ui.pl-at-low .pl-cap h2 a { display: inline-block; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.pl.ui.pl-at-low .pl-cap h2 a { display: inline-block; border-bottom: 1px solid; }
 .pl.ui.pl-at-low .pl-cap h2::after { content: ' \\2192'; color: var(--pl-accent); font-size: 0.6em; }
 .pl.ui.pl-at-low .pl-cap:not(.on) h2::after { visibility: hidden; }
 .pl.ui.pl-at-low .pl-nav a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }

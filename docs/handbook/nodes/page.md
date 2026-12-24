@@ -23,15 +23,18 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Layout**: Column keeps everything in a narrow middle column. Cover shows the first picture edge to edge at the top. Live draws the first picture live behind the words and reacts to the visitor. Choices: Column; Cover; Live, full screen. Starts as Column.
 - **Text font**: Choices: System serif; System sans; Font file. Starts as System serif.
 - **Font files**: Your own .woff2 or .ttf, up to 4 (for example one for other alphabets). Your own files: drop them on the node or choose them here.
+- **Body font** _(advanced)_: The font of running text: project pages, sub pages and the third line under a title. Choices: Same as title; System sans; System serif; Font file. Starts as Same as title.
+- **Body font files** _(advanced)_: Your own .woff2 or .ttf for running text, up to 4. Your own files: drop them on the node or choose them here.
 - **Text size**: Starts at 1. Goes from 0.6 to 1.6.
-- **Words position**: On a phone the words are always at the bottom. Choices: Bottom left; Bottom right; Top left. Starts as Bottom left.
+- **Words position**: On a phone the words are always at the bottom. Low left, small: a quiet caption low in the corner, with a large underlined Open button. Choices: Bottom left; Bottom right; Top left; Low left, small. Starts as Bottom left.
 - **Opening words**: Big fills the start of the page and then shrinks into the corner. In the corner leaves the picture free from the start. Choices: Big; In the corner. Starts as Big.
 - **Title size**: How large the words of the current project are. Starts at 1. Goes from 0.4 to 1.5.
 - **Line size** _(advanced)_: The small line under each title. Starts at 1. Goes from 0.6 to 1.6.
 - **Arrows**: Previous and next buttons at the bottom right. A switch, off to start with.
+- **Arrows place** _(advanced)_: Over the sides: no buttons to see, a click on the left or right of the picture goes back or on. Choices: Bottom right; Over the sides. Starts as Bottom right.
 - **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. Text.
 - **Hint** _(advanced)_: A few words that go away after the first touch, like Swipe it. Empty = none. Text.
-- **In top menu** _(advanced)_: For a sub page. Off: it is linked only at the end of the index and of the other sub pages. A switch, on to start with.
+- **Link shows in** _(advanced)_: For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages. Choices: Top menu; Bottom corner; Index only. Starts as Top menu.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
 - **Accent color**: Set it in the panel and watch what changes.
 - **Media size** _(advanced)_: The longest side of the pictures and videos in the exported website. Choices: 720; 1280; 1920. Starts as 1280.

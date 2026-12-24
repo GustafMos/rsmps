@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
+import { stillKey } from '../../lib/still-picture';
 import { drawDiscs } from '../../lib/turning-discs';
 
 const tilting = (p: Record<string, unknown>): boolean => p.tilt === true;
@@ -61,7 +62,7 @@ export default defineNode({
       { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit },
       ctx.in.image,
       ctx.in.next ?? null,
-      { a: ctx.inputKey?.('image') ?? '', b: ctx.inputKey?.('next') ?? '' },
+      { a: stillKey(ctx.in.image) ?? ctx.inputKey?.('image') ?? '', b: (ctx.in.next && stillKey(ctx.in.next)) ?? ctx.inputKey?.('next') ?? '' },
       {
         progress: num(p.progress, 0.15),
         discs: Math.min(num(p.discs, 230), lightDevice() ? 178 : 360),

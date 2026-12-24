@@ -24,7 +24,7 @@ What a visitor of your web page does, as numbers: how far they have scrolled, in
 - **Preview start** _(advanced)_: Starts at 0.1. Goes from 0 to 1000.
 - **Moves**: Choices: Fall (The live page drifts by itself and the visitor pushes it on); Step by step (The live page waits. One swipe, wheel notch, arrow key or button goes one section on). Starts as Fall.
 - **Auto fall**: On the live page: sections per second while nobody touches it. 0 = it waits. Starts at 0.1. Goes from 0 to 1.
-- **Rest at**: Progress at which the fall hangs: where your picture is sharp. Starts at 0.5. Goes from 0.1 to 0.9.
+- **Rest at**: Progress at which the fall hangs: where your picture is sharp. Starts at 0.5. Goes from 0 to 0.9.
 - **Rest**: How much the fall slows there. 0 = even speed. Starts at 0.72. Goes from 0 to 0.95.
 - **Loop round**: After the last section comes the first, so the page never ends. A switch, on to start with.
 - **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y, Press and Rest time. A switch, off to start with.

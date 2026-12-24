@@ -124,6 +124,24 @@ describe('the live page', () => {
     expect(out.split('href="#imprint"').length).toBe(3);
     expect(out).toContain('id="imprint"');
   });
+  it('sets a body font, a third caption line, small corner links, a low caption and side areas, only when asked', () => {
+    const plain = template();
+    const base = buildSite(plain, 'site')!;
+    for (const s of ['PageBody', 'pl-foot', 'pl-side', 'pl-at-low', 'pl-more']) expect(doc(plain) + liveCss(base.pages[0], [], base), s).not.toContain(s);
+    const items = [{ title: 'A', line: 'Band, 2026\nEditor' }, { title: 'B' }];
+    let g = withBlocks([{ type: 'sections', items }], { bodyFont: 'sans', arrows: true, arrowsAt: 'sides', wordsAt: 'low' });
+    g = { ...g, nodes: [...g.nodes, { id: 'i', type: 'page', x: 0, y: 0, params: { title: 'Imprint', menuLink: 'bottom' } }], edges: [...g.edges.filter((e) => !e.to.port.startsWith('pages')), { id: 'ei', from: { node: 'i', port: 'page' }, to: { node: 'site', port: 'pages1' } }] };
+    const site = buildSite(g, 'site')!;
+    const out = doc(g);
+    expect(out).toContain('<nav class="pl-foot" aria-label="More pages"><a href="#imprint">Imprint</a></nav>');
+    expect(/<nav class="pl-nav"[^>]*>(.*?)<\/nav>/.exec(out)![1]).not.toContain('#imprint');
+    expect(out).toContain('<p class="pl-by">Band, 2026</p><p class="pl-more">Editor</p>');
+    expect(out).toContain('pl-arrows pl-sides');
+    const css = liveCss(site.pages[0], [{ url: 'fonts/f1.woff2', format: 'woff2', italic: true }, { url: 'fonts/f2.woff2', format: 'woff2', body: true }], site);
+    expect(css).toContain('font-family: PageFont; font-style: italic; ');
+    expect(css).toContain('font-family: PageBody; src:');
+    for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
+  });
   it('gives the words to the nearest rest point when it moves step by step', () => {
     expect(wordsAt(0.32, 3, 0.32)).toEqual({ section: 0, intro: false, shown: true });
     expect(wordsAt(0.8, 3, 0.32)).toMatchObject({ shown: false });
