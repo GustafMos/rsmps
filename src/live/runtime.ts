@@ -145,6 +145,13 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
     return hitSpot(spots, at.x, at.y);
   };
+  visitor.things = () => {
+    const box = canvas.getBoundingClientRect();
+    return [...new Set((spots ?? []).map((s) => s.item))].flatMap((item) => {
+      const b = item < 0 ? null : itemBox(spots, item, box, canvas.width, canvas.height);
+      return b ? [{ item, x: b.left + b.width / 2, y: b.top + b.height / 2 }] : [];
+    });
+  };
   let cursor = '';
   const live = liveNodeIds(data.graph, registry);
   const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'step' || snap ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };

@@ -21,6 +21,7 @@ export function configHtml(w: WordStyle): string {
   if (w.buttons === 'signs') put('flat');
   if (w.hintMoves) put('bob');
   if (w.tapRing) put('ring');
+  if (w.saver) put('saver', w.saver);
   if (w.farFlash) put('flash');
   if (w.paper && w.keepLive) put('cover');
   return at.length ? `<div class="pl-cfg" hidden ${at.join(' ')}></div>` : '';
@@ -343,6 +344,23 @@ ${PHONE} { .pl.ui.pl-keep.pl-ix-rows.pl-open-index .pl-sheet { background: rgb(v
   .pl.pl-ix-list a.pl-tile:is(:hover, :focus-visible) { transform: none; }
 }
 `,
+  teletext: `.pl.ui.pl-ix-teletext.pl-open:has(:is(.pl-index, .pl-sub).pl-on) .pl-sheet { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.pl.ui.pl-ix-teletext .pl-sheet:has(:is(.pl-index, .pl-sub).pl-on)::before { display: none; }
+.pl.ui.pl-ix-teletext :is(.pl-index, .pl-sub) { max-width: 900px; margin: 0 auto; padding: 76px clamp(14px, 4cqi, 40px) 60px; color: #fff; font-family: ui-monospace, 'Courier New', monospace; text-shadow: 0 0 3px currentColor; }
+.pl.ui.pl-ix-teletext :is(.pl-index, .pl-sub) h2 { position: static; width: auto; height: auto; clip-path: none; margin: 0 0 12px; padding: 4px 14px; background: #1420d8; color: #ff0; font: 700 clamp(34px, 7cqi, 60px)/1.1 ui-monospace, monospace; }
+.pl.ui.pl-ix-teletext .pl-sub p { color: #fff; font-family: inherit; }
+.pl.ui.pl-ix-teletext .pl-sub .pl-word { color: #3ff; font-family: inherit; }
+.pl.pl-ix-teletext .pl-wall { display: block; columns: 2 260px; column-gap: 24px; counter-reset: pl-page 100; }
+.pl.pl-ix-teletext .pl-wall li { display: block; aspect-ratio: auto; break-inside: avoid; counter-increment: pl-page; }
+.pl.pl-ix-teletext a.pl-tile { position: static; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 4px 6px; color: #fff; }
+.pl.pl-ix-teletext a.pl-tile::after { content: counter(pl-page); color: #3f6; font-size: 20px; }
+.pl.pl-ix-teletext a.pl-tile:is(:hover, :focus-visible) { background: #1420d8; color: #ff0; }
+.pl.pl-ix-teletext .pl-cloud { display: none; }
+.pl.pl-ix-teletext .pl-name { position: static; text-shadow: inherit; text-align: left; }
+.pl.pl-ix-teletext .pl-name b { display: block; font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; }
+.pl.pl-ix-teletext .pl-name span { display: block; font-size: 14px; color: #3ff; }
+.pl.pl-ix-teletext .pl-wall:has(.pl-tile:hover) .pl-tile:not(:hover) { opacity: 1; }
+`,
   dream: `.pl.ui.pl-ix-dream .pl-index { padding-top: 70px; }
 .pl.pl-ix-dream .pl-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
 .pl.pl-ix-dream .pl-wall li:nth-child(7n+1) { grid-column: span 2; aspect-ratio: 2 / 1; }
@@ -472,6 +490,10 @@ const FLASH = `.pl-flash { position: absolute; z-index: 3; inset: 0; pointer-eve
 const NAME = `.pl.ui .pl-me h1.pl-namelink { pointer-events: auto; cursor: pointer; }
 `;
 
+const SAVER = `.pl-saver { position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #000; }
+.pl-saver b { position: absolute; left: 0; top: 0; font: 700 clamp(56px, 13cqi, 150px)/0.9 var(--pl-font); white-space: nowrap; }
+`;
+
 /** The rules for the settings `page` uses. `about`: some sub page is laid out as one; `several`: some project has more videos. */
 export function extraLookCss(w: SitePage['words'], about: boolean, several: boolean): string {
   let css = '';
@@ -482,6 +504,7 @@ export function extraLookCss(w: SitePage['words'], about: boolean, several: bool
   if (w.captionHide) css += `.pl.ui .pl-cap { transition: opacity 0.2s; }\n.pl.ui .pl-cap.pl-fast { opacity: 0; pointer-events: none; }\n.pl.ui .pl-cap.pl-fast * { pointer-events: none; }\n`;
   if (w.buttons) css += BUTTON_CSS[w.buttons];
   if (w.index) css += INDEX_CSS[w.index];
+  if (w.saver) css += SAVER;
   if (about) css += ABOUT;
   if (w.signpost) css += SIGN;
   if (w.hintMoves) css += HINT;

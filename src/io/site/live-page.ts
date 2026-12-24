@@ -5,7 +5,7 @@
  */
 import { inkOn } from '../../engine/lib/page-blocks';
 import { LIVE_LOOK_CSS, titleFontCss } from './live-looks';
-import { discHtml } from './live-disc';
+import { discHtml, doorOf } from './live-disc';
 import { configHtml, extraClasses, extraLookCss, signHtml } from './live-extras';
 import { EMPTY_MEDIA_TEXT, escapeHtml, linkHtml, type PageMedia } from './html';
 import { routeSlug, type Site, type SiteBlock, type SitePage, type SiteSection, type SiteSource } from './model';
@@ -154,7 +154,7 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
-function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false): string {
+function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false): string {
   /** The line under a title; in a list the year stands on its own at the right. */
   const said = (s: SiteSection): string => {
     const first = s.line ? splitLine(s.line)[0] : '';
@@ -165,6 +165,8 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: b
     .map((s, i) => {
       // (a list is of the works: a section that only leads to a page of this site is left out; the numbers stay)
       if (list && s.links[0]?.href.startsWith('#')) return '';
+      // (a numbered list leaves out the sections that only lead to a page)
+      if (numbered && doorOf(s)) return '';
       const src = words.stills.get(s.slug)?.[0];
       // (the drifting mist flicks through a project's pictures under the mouse)
       const more = flick ? (words.stills.get(s.slug) ?? []).slice(0, 8) : [];
@@ -277,9 +279,9 @@ export function liveBody(site: Site, words: LiveWords): string {
   const fonts = titleFontIds(root);
   const project = (s: SiteSection, i: number): string =>
     w.openAs === 'disc'
-      ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}`)
+      ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}${w.menuLooks ? ` pl-m-${w.menuLooks[i % w.menuLooks.length]}` : ''}`)
       : projectHtml(s, i, all, words, w).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w)}`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w)}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -430,7 +432,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body && !f.name && f.title === undefined) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
-  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.panelSoft && LIVE_LOOK_CSS.soft, w.hintTop && LIVE_LOOK_CSS.hintTop, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
+  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.panelSoft && LIVE_LOOK_CSS.soft, w.hintTop && LIVE_LOOK_CSS.hintTop, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.menuLooks && LIVE_LOOK_CSS.menus, w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
   const more = w.liquid || w.lens || w.fly || w.trailer || w.boldName || w.less ? moreCss(w) : '';
   return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}${extraLookCss(w, !!site && site.pages.some((p) => p.about), !!site && sectionsOf(site).some((s) => (s.videos?.length ?? 0) > 1))}`;
 }

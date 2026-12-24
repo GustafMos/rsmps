@@ -18,6 +18,8 @@ export interface Play {
   assets: number;
   counts: number[];
   items: number;
+  /** Seconds since the page started: the letters and the sign's lighting happen once, not every loop. */
+  age?: number;
 }
 
 export interface Showing {
@@ -58,7 +60,7 @@ export function lightColor(c: readonly number[], k = 1): [number, number, number
 export const signFlicker = (s: number): number => (s < 0 ? 0 : s < 0.08 ? 0.6 : s < 0.22 ? 0.05 : s < 0.3 ? 0.85 : s < 0.5 ? 0.25 : Math.min(1, 0.25 + (s - 0.5) * 3));
 
 export function plan(slots: readonly Slot[], p: Play) {
-  const t = p.phase * p.loopSeconds;
+  const t = p.age ?? p.phase * p.loopSeconds;
   const primary = new Map<number, number>();
   slots.forEach((s, i) => {
     if (!primary.has(s.item)) primary.set(s.item, i);
@@ -109,6 +111,7 @@ export function plan(slots: readonly Slot[], p: Play) {
     };
   });
   const allGone = lettered.length && p.letters > 0 ? switchAt(lettered.length - 1) : null;
-  const signLit = allGone === null ? (Math.sin(p.phase * Math.PI * 2 * Math.round(p.loopSeconds * 5.9)) > 0.995 ? 0.88 : 1) : signFlicker(t - allGone);
+  const dips = Math.sin(p.phase * Math.PI * 2 * Math.round(p.loopSeconds * 5.9)) > 0.995 ? 0.88 : 1;
+  const signLit = allGone === null ? dips : signFlicker(t - allGone) * (t - allGone > 1 ? dips : 1);
   return { sets, primary, signLit, of };
 }
