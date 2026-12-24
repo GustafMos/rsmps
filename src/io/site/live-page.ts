@@ -159,7 +159,9 @@ export function liveBody(site: Site, words: LiveWords): string {
   const foot = site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
   // pages left out of the menu are linked at the end of the index and of the other sub pages (About)
   const quiet = site.pages.slice(1).flatMap((p, i) => (p.unlisted && !p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('');
-  const extra = quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : '';
+  // with less on phones the corner links are also at the end of the index and the other sub pages, for phones only
+  const moved = root.words.less ? site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('') : '';
+  const extra = `${quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : ''}${moved ? `<p class="pl-links pl-onlyphone">${moved}</p>` : ''}`;
   const listed = site.pages.slice(1).some((p) => !p.unlisted);
   const subs = site.pages
     .slice(1)
@@ -200,8 +202,44 @@ export function liveBody(site: Site, words: LiveWords): string {
 /** The classes of the element around `liveBody` (and the preview's). */
 export const liveClasses = (page: SitePage): string => {
   const w = page.words;
-  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}`;
+  return `pl pl-${page.look} pl-at-${w.wordsAt}${w.corner ? ' pl-corner' : ''}${w.beside ? ' pl-beside' : ''}${w.keys ? ' pl-keys' : ''}${w.wall ? ' pl-screens' : ''}${w.top ? ' pl-top' : ''}${w.openAs === 'picture' ? ' pl-onpic' : ''}${w.openAs === 'disc' ? ' pl-disc' : ''}${w.noName ? ' pl-noname' : ''}${w.middle ? ' pl-mid' : ''}${w.tight ? ' pl-tight' : ''}${w.bigTitle ? ' pl-bigt' : ''}${w.liquid ? ' pl-liquid' : ''}${w.lens ? ' pl-lensed' : ''}${w.fly ? ' pl-fly' : ''}${w.trailer ? ' pl-trailing' : ''}${w.boldName ? ' pl-boldname' : ''}${w.less ? ' pl-less' : ''}`;
 };
+
+/** Rules of the extras a page asks for. */
+function moreCss(w: SitePage['words']): string {
+  let css = '';
+  if (w.liquid) css += `.pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a:hover, .pl-nav a:focus-visible) { color: transparent; background: var(--pl-chrome) 0 0 / 150px 150px; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1.2px #000; text-shadow: none; text-decoration: none; letter-spacing: -0.035em; transform-origin: 20% 70%; animation: pl-flow 5s linear infinite; transition: transform 0.2s cubic-bezier(0.3, 2, 0.4, 1); }
+.pl.pl-chromed :is(.pl-go, .pl-play):hover { animation-duration: 1.1s; transform: skewX(-9deg) scale(1.07, 1.12); }
+.pl.pl-chromed :is(.pl-go, .pl-play):active { transform: skewX(6deg) scale(0.96, 0.86); }
+@keyframes pl-flow { to { background-position: 150px 150px; } }
+@media (prefers-reduced-motion: reduce) { .pl.pl-chromed :is(.pl-go, .pl-play, .pl-close, .pl-shut, .pl-nav a) { animation: none; transition: none; } }
+`;
+  if (w.lens) css += `.pl-lens { position: absolute; inset: 0; z-index: 8; width: 100%; height: 100%; pointer-events: none; }
+@media (pointer: fine) { .pl-lensed .pl-page img, .pl-lensed .pl-tile { cursor: none; } }
+`;
+  if (w.fly) css += `.pl-cinema { position: absolute; inset: 0; z-index: 10; overflow: hidden; touch-action: none; color: #f4f2ed; }
+.pl-cinema > canvas { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pl-cinema.pl-clear > canvas { z-index: 1; }
+.pl-hall { position: absolute; inset: 0; opacity: 0; }
+.pl-screen { position: absolute; z-index: 2; opacity: 0; background: #0c0b0a; }
+.pl-screen > * { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; }
+.pl-under { position: absolute; z-index: 4; left: 0; right: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 0 30px; opacity: 0; pointer-events: none; transition: opacity 0.4s 0.3s; }
+.pl-under.on { opacity: 1; pointer-events: auto; }
+.pl-under .pl-word { text-shadow: 0 0 6px #0f0d0c, 0 0 12px #0f0d0c; }
+.pl-closing .pl-under { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+`;
+  if (w.trailer) css += `.pl-trail { position: absolute; z-index: 1; object-fit: cover; pointer-events: none; }
+`;
+  if (w.boldName) css += `.pl-boldname .pl-me h1 { font-weight: 800; }
+.pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 21px; line-height: 1.12; }
+@container (max-width: 700px) { .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me h1 { font-size: 18px; } .pl.ui.pl-boldname.pl-small.pl-boldname .pl-me { max-width: 40cqi; } }
+`;
+  css += `.pl-onlyphone { display: none; }
+`;
+  if (w.less) css += `@container (max-width: 700px) { .pl.ui.pl-less .pl-cap.pl-has-go p small, .pl.ui.pl-less .pl-foot { display: none; } .pl-less .pl-onlyphone { display: flex; margin-top: 28px; } }
+`;
+  return css;
+}
 
 /** Words over a picture that is dark at the moment. */
 const LIGHT_WORDS_CSS = `.pl.pl-deep:not(.pl-open) > :is(.pl-me, .pl-cap, .pl-nav, .pl-hint, .pl-foot) { --pl-ink: #f7f2f4; --pl-halo: 12 8 20; color: var(--pl-ink); }
@@ -271,10 +309,10 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 .pl.ui.pl-at-low .pl-hint.pl-gone, .pl.ui.pl-at-low.pl-open .pl-hint { opacity: 0; }
 @container (max-width: 700px) {
   .pl.ui.pl-at-low .pl-hint { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 21cqh); font-size: 19px; }
-  .pl.ui.pl-at-low .pl-cap { left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.hasFoot ? 38 : 16}px) !important; max-width: none; }
+  .pl.ui.pl-at-low .pl-cap { right: 16px; left: 16px !important; bottom: calc(env(safe-area-inset-bottom) + ${page.hasFoot ? 38 : 16}px) !important; max-width: none; }
   .pl-at-low .pl-cap h2 { font-size: max(15px, calc(26px * var(--pl-size) * ${w.titleSize ?? 1} / 0.9)); }
   .pl-at-low .pl-go { position: absolute; right: 0; bottom: 0; }
-  .pl-at-low .pl-cap p { max-width: 62cqi; }
+  .pl-at-low .pl-cap p { max-width: min(62cqi, calc(100% - 132px)); }
   .pl.ui.pl-at-low.pl-small .pl-me { max-width: 32cqi; }
   .pl.ui.pl-at-low.pl-small .pl-me h1 { font-size: 13px; line-height: 1.15; }
   .pl.ui.pl-at-low.pl-small:not(.pl-open) .pl-nav { top: calc(env(safe-area-inset-top) + 4px); left: auto; right: 14px; max-width: 62cqi; justify-content: flex-end; }
@@ -305,7 +343,8 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
   const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster, w.openAs === 'picture' && LIVE_LOOK_CSS.onPicture, w.openAs === 'disc' && LIVE_LOOK_CSS.disc + titleFontCss(titleFontIds(page).length), w.bigTitle && LIVE_LOOK_CSS.big, w.tag && LIVE_LOOK_CSS.tag, w.wordsAt === 'none' && LIVE_LOOK_CSS.noCaption, w.noName && LIVE_LOOK_CSS.noName, w.middle && LIVE_LOOK_CSS.middle, w.tight && LIVE_LOOK_CSS.tight].filter(Boolean).join('');
-  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}`;
+  const more = w.liquid || w.lens || w.fly || w.trailer || w.boldName || w.less ? moreCss(w) : '';
+  return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}${w.light ? LIGHT_WORDS_CSS : ''}${more}`;
 }
 
 /** Rules for the page around the words: the still, the canvas and the hand-over between them. */

@@ -80,6 +80,14 @@ export interface WordStyle {
   sides?: boolean;
   /** The part of every section (from, to) in which the words over the picture are light on dark. */
   light?: [number, number];
+  /** Button words filled with moving chrome, a lens over pictures, a flight into videos, stills on hover. */
+  liquid?: boolean;
+  lens?: boolean;
+  fly?: boolean;
+  trailer?: boolean;
+  /** A large bold name in the corner; less on a phone. */
+  boldName?: boolean;
+  less?: boolean;
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
@@ -141,6 +149,12 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.arrows === true ? { arrows: true } : {}),
     ...(p.arrows === true && p.arrowsAt === 'sides' ? { sides: true } : {}),
     ...(p.bodyFont === 'sans' || p.bodyFont === 'serif' || p.bodyFont === 'file' ? { body: { font: p.bodyFont, files: p.bodyFont === 'file' ? fontIds(p.bodyFile) : [] } } : {}),
+    ...(p.wordFill === 'liquid' ? { liquid: true } : {}),
+    ...(p.lens === true ? { lens: true } : {}),
+    ...(p.flyIn === true ? { fly: true } : {}),
+    ...(p.trailer === true ? { trailer: true } : {}),
+    ...(p.boldName === true ? { boldName: true } : {}),
+    ...(p.lessOnPhone === true ? { less: true } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
   };
