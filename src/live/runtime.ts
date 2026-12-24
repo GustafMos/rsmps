@@ -20,6 +20,7 @@ export interface LiveData {
   graph: GraphDoc;
   /** The node whose picture the page shows. */
   output: string;
+  port?: string;
   sections: number;
   media: MediaEntry[];
   /** Longest side of the picture in texels, on a computer and on a phone. */
@@ -107,7 +108,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         upgraded = false;
         engine.clear();
       }
-      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, seconds, quality: 'preview' });
+      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
       await gpu.checkErrors();
       const failed = [...res.errors.values()][0];
       if (failed && !shown) {

@@ -28,10 +28,24 @@ function loadPlaywright() {
 
 export function launch(name = 'chromium') {
   if (name === 'firefox') return firefox();
-  return loadPlaywright().chromium.launch({
+  return chromium();
+}
+
+async function chromium() {
+  const browser = await loadPlaywright().chromium.launch({
     headless: true,
     args: ['--disable-features=WebGPU', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (options) => {
+    const page = await newPage(options);
+    // the switch above does not take navigator.gpu away on a secure address (localhost): remove it, as on a browser without
+    await page.addInitScript(() => {
+      delete Navigator.prototype.gpu;
+    });
+    return page;
+  };
+  return browser;
 }
 
 async function firefox() {

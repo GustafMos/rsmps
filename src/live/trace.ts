@@ -34,6 +34,7 @@ export interface TraceRequest {
   graph: GraphDoc;
   /** The node whose picture the page shows. */
   output: string;
+  port?: string;
   translate: Translator;
   /** Sections of the page: `position` runs from 0 to this. */
   sections?: number;
@@ -192,7 +193,7 @@ export async function traceShaders(req: TraceRequest): Promise<TraceResult> {
       setLightDevice(s.light);
       const doc: GraphDoc = { ...graph, project: { ...graph.project, width: s.canvas.width, height: s.canvas.height } };
       engine.clear();
-      const res = await engine.evaluate({ graph: stampLive(doc, live, ++tick), node: req.output, seconds: s.seconds, quality: 'preview' });
+      const res = await engine.evaluate({ graph: stampLive(doc, live, ++tick), node: req.output, port: req.port, seconds: s.seconds, quality: 'preview' });
       await gpu.checkErrors();
       for (const [id, message] of res.errors) {
         // what a render threw is listed already, under the same title

@@ -25,8 +25,8 @@ export async function boot(modules: Record<string, unknown>[]): Promise<void> {
       data,
       book,
       registry,
-      () => root.classList.add('on'),
-      () => root.classList.remove('on'),
+      () => document.documentElement.classList.add('live-on'),
+      () => document.documentElement.classList.remove('live-on'),
     );
     if (run) (window as unknown as { rsmpsLive: unknown }).rsmpsLive = run;
   } catch (e) {

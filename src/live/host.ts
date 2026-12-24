@@ -32,6 +32,7 @@ export class LiveHost implements Host {
   private entries = new Map<string, MediaEntry>();
   private blobs = new Map<string, Promise<Blob>>();
   private pictures = new Map<string, Held>();
+  private fetched = new Set<string>();
   private loading = new Map<string, Promise<Held | null>>();
   private videos = new Map<string, HTMLVideoElement>();
   private videoFrames = new Map<string, ImageValue>();
@@ -52,6 +53,11 @@ export class LiveHost implements Host {
     return m ? { id, name: m.name, kind: m.kind, width: m.width, height: m.height, duration: m.duration ?? 0, fps: m.fps ?? (m.kind === 'video' ? 30 : 0), hasAudio: false } : null;
   }
 
+  async assetBytes(id: string): Promise<ArrayBuffer | null> {
+    const m = this.entries.get(id);
+    return m ? this.fetchBlob(m.large).then((b) => b.arrayBuffer(), () => null) : null;
+  }
+
   signal(node: string, name: string): number {
     return node === 'page.input' ? (this.input[name as keyof PageInput] ?? 0) : 0;
   }
@@ -61,7 +67,10 @@ export class LiveHost implements Host {
     if (!p) {
       p = fetch(new URL(url, this.base || undefined)).then((r) => {
         if (!r.ok) throw new Error(`${r.status} for a picture`);
-        return r.blob();
+        return r.blob().then((b) => {
+          this.fetched.add(url);
+          return b;
+        });
       });
       p.catch(() => this.blobs.delete(url));
       this.blobs.set(url, p);
@@ -106,6 +115,12 @@ export class LiveHost implements Host {
             this.onUpgrade?.();
             this.gpu.release(old.image.texture);
           }
+          // the page changes size now and then: two sizes of a picture are kept, older ones are given back
+          const sizes = [...this.pictures.keys()].filter((k) => k.startsWith(`${id}|`));
+          for (const k of sizes.slice(0, -2)) {
+            this.gpu.release(this.pictures.get(k)!.image.texture);
+            this.pictures.delete(k);
+          }
           return held;
         },
         () => null,
@@ -118,12 +133,13 @@ export class LiveHost implements Host {
 
   async assetFrame(id: string, seconds: number, maxSide: number): Promise<ImageValue | null> {
     const m = this.entries.get(id);
-    if (!m) return null;
+    if (!m || (m.kind !== 'image' && m.kind !== 'video')) return null;
     if (m.kind === 'video') return this.videoFrame(m, seconds, maxSide);
     const { w, h } = this.size(m, maxSide);
     const key = `${id}|${w}x${h}`;
     let held = this.pictures.get(key) ?? null;
-    if (!held) held = m.small ? await this.load(id, maxSide, false) : await this.load(id, maxSide, true);
+    // once the large file is here (another size was asked before), a new size is decoded from it straight away
+    if (!held) held = await this.load(id, maxSide, !m.small || this.fetched.has(m.large));
     if (held && !held.large) void this.load(id, maxSide, true);
     return held?.image ?? null;
   }
