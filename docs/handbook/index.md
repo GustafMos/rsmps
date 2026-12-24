@@ -152,11 +152,12 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Tint](nodes/tint.md): Washes the image toward a chosen color while keeping its detail, optionally keeping the original brightness…
 - [White Balance](nodes/white-balance.md): Corrects color cast in linear light with a real chromatic adaptation (Bradford or CAT16).
 
-## Filter (42)
+## Filter (43)
 
 - [AI Style Transfer](nodes/style-transfer-ai.md): A transition made by a real neural network that runs on your own computer, the "AI style transfer" look of…
 - [Bloom](nodes/bloom.md): Makes bright areas glow by blurring them and adding the light back on top.
 - [Blur](nodes/blur.md): Gaussian blur. The radius scales with the media, so batches of different resolutions match.
+- [Carrier Loss](nodes/carrier-loss.md): Shows the picture as a broken video signal: vertical streaks, leaking blue light and torn lines.
 - [Codec Datamosh](nodes/datamosh-real.md): A real datamosh: the picture is compressed with a real video codec, the compressed stream is damaged on…
 - [Compression Artifacts](nodes/compression-artifacts.md): Heavy JPEG-style damage: visible 8x8 blocks, ringing around edges and smeared color.
 - [Datamosh](nodes/datamosh.md): Datamosh over a chosen span: the look of a video that lost its key frames.

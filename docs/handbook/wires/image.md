@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (353)
+## Nodes that make picture (354)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -78,6 +78,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Analog Video](../nodes/analog-video.md)
 - [Bloom](../nodes/bloom.md)
 - [Blur](../nodes/blur.md)
+- [Carrier Loss](../nodes/carrier-loss.md)
 - [Compression Artifacts](../nodes/compression-artifacts.md)
 - [Codec Datamosh](../nodes/datamosh-real.md)
 - [Datamosh](../nodes/datamosh.md)
@@ -370,7 +371,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (309)
+## Nodes that take picture (310)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -436,6 +437,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Analog Video](../nodes/analog-video.md)
 - [Bloom](../nodes/bloom.md)
 - [Blur](../nodes/blur.md)
+- [Carrier Loss](../nodes/carrier-loss.md)
 - [Compression Artifacts](../nodes/compression-artifacts.md)
 - [Codec Datamosh](../nodes/datamosh-real.md)
 - [Datamosh](../nodes/datamosh.md)

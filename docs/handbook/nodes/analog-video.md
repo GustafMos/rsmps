@@ -96,6 +96,7 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 - [Dust & Scratches](specks.md)
 - [Chroma Smear](chroma-smear.md)
 - [Film Gauge](film-gauge.md)
+- [Carrier Loss](carrier-loss.md)
 
 ## See it working
 

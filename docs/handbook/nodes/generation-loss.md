@@ -50,6 +50,7 @@ Copies the picture through a worn medium again and again (a tape, a compressed v
 - [Compression Artifacts](compression-artifacts.md)
 - [Analog Video](analog-video.md)
 - [Chroma Smear](chroma-smear.md)
+- [Carrier Loss](carrier-loss.md)
 
 ## See it working
 
