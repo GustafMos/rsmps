@@ -533,13 +533,15 @@ void main() { gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0 - 1.0, floa
 const PRESENT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D src;
-uniform vec2 scale;
-uniform float height;
+uniform vec2 canvas;
 out vec4 color;
 void main() {
-  // the canvas has its first row at the bottom: turn the picture over
-  vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) * scale;
-  color = textureLod(src, at / vec2(textureSize(src, 0)), 0.0);
+  // the canvas has its first row at the bottom: turn the picture over. A picture of another shape covers it, centred
+  // (like object-fit: cover on the still underneath).
+  vec2 size = vec2(textureSize(src, 0));
+  float k = max(canvas.x / size.x, canvas.y / size.y);
+  vec2 at = vec2(gl_FragCoord.x, canvas.y - gl_FragCoord.y);
+  color = textureLod(src, (at - canvas * 0.5) / (size * k) + 0.5, 0.0);
 }`;
 
 export interface PipelineStage {
@@ -589,7 +591,7 @@ class Device {
   private enabled = 0;
   private nearest: Sampler;
   private smooth: Sampler | null = null;
-  private present_: { program: WebGLProgram; scale: WebGLUniformLocation; height: WebGLUniformLocation } | null = null;
+  private presenter: { program: WebGLProgram; canvas: WebGLUniformLocation } | null = null;
   private pass: { colors: (ColorTarget | null)[]; fb: WebGLFramebuffer } | null = null;
   stencilRef = 0;
   destroyed = false;
@@ -1275,11 +1277,11 @@ class Device {
 
   /* ------------------------------- canvas ------------------------------- */
 
-  /** Draw a picture (premultiplied) over the whole canvas. */
+  /** Draw a picture (premultiplied) over the whole canvas, covering it. */
   present(texture: GPUTexture): void {
     const gl = this.gl;
     const t = texture as unknown as Texture;
-    if (!this.present_) {
+    if (!this.presenter) {
       const program = gl.createProgram()!;
       for (const [type, source] of [
         [gl.VERTEX_SHADER, PRESENT_VS],
@@ -1291,15 +1293,14 @@ class Device {
         gl.attachShader(program, s);
       }
       gl.linkProgram(program);
-      this.present_ = { program, scale: gl.getUniformLocation(program, 'scale')!, height: gl.getUniformLocation(program, 'height')! };
+      this.presenter = { program, canvas: gl.getUniformLocation(program, 'canvas')! };
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.SCISSOR_TEST, gl.CULL_FACE]) gl.disable(c);
     gl.colorMask(true, true, true, true);
-    gl.useProgram(this.present_.program);
-    gl.uniform2f(this.present_.scale, t.width / gl.drawingBufferWidth, t.height / gl.drawingBufferHeight);
-    gl.uniform1f(this.present_.height, gl.drawingBufferHeight);
+    gl.useProgram(this.presenter.program);
+    gl.uniform2f(this.presenter.canvas, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(t.target, t.gl);
     this.levels(t, 0, t.mipLevelCount - 1);

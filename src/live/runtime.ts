@@ -61,6 +61,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   let stopped = false;
   let dirty = true;
   let upgraded = false;
+  let resized = false;
   let busy = false;
   let shown = false;
   let step = 0;
@@ -75,7 +76,10 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const cap = phone ? (data.phoneSide ?? 1100) : (data.maxSide ?? 1600);
   const pictures = data.media.filter((m) => m.kind === 'image').map((m) => m.id);
 
-  /** The project takes the canvas's shape. */
+  /**
+   * The project takes the canvas's shape. Only noted here and applied at the start of the next picture: the engine must not be
+   * cleared while it is drawing, and the canvas (which goes blank when its size changes) changes only as the picture lands.
+   */
   function resize(): void {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
@@ -88,11 +92,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     run.state.width = width;
     run.state.height = height;
     run.state.scale = SCALES[step];
-    canvas.width = width;
-    canvas.height = height;
-    graph = { ...data.graph, project: { ...data.graph.project, width, height } };
-    engine.clear();
-    gpu.trim();
+    resized = true;
     dirty = true;
   }
 
@@ -104,10 +104,15 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     busy = true;
     const from = performance.now();
     try {
-      if (upgraded) {
-        upgraded = false;
-        engine.clear();
+      if (resized || upgraded) {
+        if (resized) {
+          graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
+          engine.clear();
+          gpu.trim();
+        } else engine.clear();
+        resized = upgraded = false;
       }
+      const { width, height } = graph.project;
       const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
       await gpu.checkErrors();
       const failed = [...res.errors.values()][0];
@@ -118,6 +123,10 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       }
       const v = res.value as ImageValue | null;
       if (!v?.texture || stopped) return;
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
       device.present(v.texture);
       run.state.frames++;
       run.state.draws = device.draws;
