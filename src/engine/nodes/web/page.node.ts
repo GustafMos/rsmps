@@ -145,6 +145,10 @@ export default defineNode({
       options: [{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }, { value: 'exits', label: 'Exit signs' }, { value: 'rows', label: 'Rows' }, { value: 'pop', label: 'Popping screens' }, { value: 'cards', label: 'Cards' }, { value: 'dream', label: 'Drifting mist' }, { value: 'list', label: 'Round pictures' }, { value: 'teletext', label: 'Teletext' }],
       optionHints: { rows: 'A list with small pictures. With Keep picture live, the row under the mouse shows in the picture.', dream: 'Soft tiles in drifting mist; their Stills flicker under the mouse.', teletext: 'A numbered list on black, like television text; typing a number opens it. Sub pages look the same.' },
     },
+    indexOrder: { advanced: true, type: 'string', default: '', label: 'Index order', hint: 'The order of the list of projects, as their numbers on the page, like 3 1 2. Projects left out follow. Empty = the order of the page.', visibleIf: live },
+    wideTiles: { advanced: true, type: 'string', default: '', label: 'Wide tiles', hint: 'Numbers of the projects, as on the page, whose tile is twice as wide in the Drifting mist list. Empty = every seventh tile.', visibleIf: (p) => live(p) && p.indexLook === 'dream' },
+    tileStills: { advanced: true, type: 'string', default: '', label: 'Tile stills', hint: 'Which of its Stills stands on each project\u2019s tile in the list, one number for each project, like 1 3 2. Empty = the first.', visibleIf: live },
+    pictureFocus: { advanced: true, type: 'string', default: '', label: 'Picture focus', hint: 'Where the subject is in the still on each project\u2019s tile, kept in view when it is cropped: across and down from 0 to 1, one pair for each project, like 0.5 0.3, 0.2 0.4. Missing = the middle.', visibleIf: live },
     opening: {
       type: 'enum',
       default: 'big',

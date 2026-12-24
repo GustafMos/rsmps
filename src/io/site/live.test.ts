@@ -344,3 +344,38 @@ describe('a printed look: bold words, plain paper pages, facts and a list', () =
     expect(css).toContain('.pl-paper');
   });
 });
+
+describe('the list of projects: its order, wide tiles, tile stills and subjects', () => {
+  const items = [{ title: 'One' }, { title: 'Two' }, { title: 'Three', text: 'Role\n\nDid.\n\nMore.' }];
+  const stills = new Map([['one', ['s/1a.webp', 's/1b.webp']], ['two', ['s/2a.webp']], ['three', ['s/3a.webp']]]);
+  const build = (params: Record<string, unknown>) => {
+    const site = buildSite(withBlocks([{ type: 'sections', items }], { layout: 'live', indexLook: 'dream', ...params }), 'site')!;
+    return { body: liveBody(site, { stills, media: () => null }), css: liveVars(site.pages[0], [], site) };
+  };
+  const order = (body: string) => [...body.split('pl-index')[1].matchAll(/class="pl-tile[^"]*" href="#([a-z]+)"/g)].map((m) => m[1]);
+
+  it('writes nothing of it unasked', () => {
+    const { body, css } = build({});
+    expect(order(body)).toEqual(['one', 'two', 'three']);
+    expect(body).not.toContain('pl-wide');
+    expect(body).not.toMatch(/pl-f\d/);
+    expect(css).not.toContain('img.pl-f');
+  });
+  it('follows the numbers given, the rest after them', () => {
+    const { body } = build({ indexOrder: '3 3 9 x 2', wideTiles: '2' });
+    expect(order(body)).toEqual(['three', 'two', 'one']);
+    expect(body).toContain('<ul class="pl-wall pl-own-wide">');
+    expect(body).toMatch(/<li class="pl-wide"><a class="pl-tile" href="#two"/);
+  });
+  it('shows the chosen still and keeps its subject in view', () => {
+    const { body, css } = build({ tileStills: '2 1 1', pictureFocus: '0.25 0.4, , 7 -1' });
+    expect(body.split('pl-index')[1]).toContain('data-src="s/1b.webp" class="pl-f0"');
+    expect(css).toContain('.pl img.pl-f0 { object-position: 25% 40%; }');
+    expect(css).toContain('.pl img.pl-f2 { object-position: 100% 0%; }');
+    expect(css).not.toContain('pl-f1 {');
+  });
+  it('in a soft panel marks what was done apart from the longer words', () => {
+    const { body } = build({ projects: 'beside', panelLook: 'soft' });
+    expect(body).toContain('<p class="pl-did">Did.</p><p class="pl-text">More.</p>');
+  });
+});

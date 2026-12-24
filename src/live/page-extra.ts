@@ -95,6 +95,7 @@ export function flicker(root: HTMLElement): () => void {
     img = null;
   };
   const over = (e: Event) => {
+    if ((e as PointerEvent).pointerType === 'touch') return;
     const tile = (e.target as Element).closest?.<HTMLElement>('.pl-tile[data-flick]');
     const next = tile?.querySelector('img') ?? null;
     if (next === img) return;
@@ -110,9 +111,11 @@ export function flicker(root: HTMLElement): () => void {
     }, 170);
   };
   root.addEventListener('pointerover', over);
+  root.addEventListener('focusin', over);
   return () => {
     stop();
     root.removeEventListener('pointerover', over);
+    root.removeEventListener('focusin', over);
   };
 }
 
@@ -140,4 +143,40 @@ export function tapRings(root: HTMLElement): () => void {
     view.removeEventListener('pointerdown', press);
     view.removeEventListener('pointerup', lift);
   };
+}
+
+/** Say which of `list` stand inside `box`, less `margin` at its edges, as they scroll. Returns "stop". */
+export function whileSeen(list: Element[], box: Element, margin: string, seen: (el: Element, inside: boolean) => void): () => void {
+  const view = box.ownerDocument.defaultView!;
+  if (!list.length || typeof view.IntersectionObserver !== 'function') return () => {};
+  const watcher = new view.IntersectionObserver((all) => all.forEach((e) => seen(e.target, e.isIntersecting)), { root: box, rootMargin: margin });
+  list.forEach((el) => watcher.observe(el));
+  return () => watcher.disconnect();
+}
+
+/** Say so on `list` when its first picture is upright, once that is known. */
+export function markUpright(list: HTMLElement): void {
+  const picture = list.querySelector<HTMLImageElement>('img:not(.pl-grey)');
+  if (!picture) return;
+  const mark = () => list.classList.toggle('pl-tall', picture.naturalHeight > picture.naturalWidth);
+  if (picture.naturalWidth) mark();
+  else picture.addEventListener('load', mark, { once: true });
+}
+
+/**
+ * Pictures that come into colour as they scroll in: a grey copy lies under each, and the picture itself grows out of a
+ * circle over it (the stylesheet). Without the watcher nothing is hidden.
+ */
+export function comeToColour(holders: HTMLElement[], box: Element): () => void {
+  if (typeof box.ownerDocument.defaultView!.IntersectionObserver !== 'function') return () => {};
+  for (const holder of holders) {
+    const picture = holder.querySelector<HTMLImageElement>(':scope > img:not(.pl-grey)');
+    if (!picture || holder.classList.contains('pl-veiled')) continue;
+    const grey = picture.cloneNode() as HTMLImageElement;
+    grey.classList.add('pl-grey');
+    grey.alt = '';
+    holder.prepend(grey);
+    holder.classList.add('pl-veiled');
+  }
+  return whileSeen(holders, box, '0px 0px -8% 0px', (el, inside) => inside && el.classList.add('pl-in'));
 }

@@ -8,7 +8,7 @@ import { cardPlayer, type CardPlayer } from './card-player';
 import { openCinema, type Cinema } from './cinema';
 import { mountLens } from './lens';
 import { liquidTile } from './liquid';
-import { farFrom, flash, flicker, lineStill, mailto, nearest, sectionPosition, signAt, swipeStep, tapRings, twoFaces } from './page-extra';
+import { comeToColour, farFrom, flash, flicker, lineStill, mailto, markUpright, nearest, sectionPosition, signAt, swipeStep, tapRings, twoFaces, whileSeen } from './page-extra';
 
 export interface PageUiOptions {
   /** Projects open at their own address (#slug) and Back works. Off in the editor's preview. */
@@ -494,6 +494,22 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     }
   }
 
+  /** What watches the open page scroll: the middle tile of a touch screen's list, pictures coming into colour. */
+  let unwatch = () => {};
+  function watchPage(name: string): void {
+    unwatch();
+    unwatch = () => {};
+    const page = pages.find((p) => p.dataset.route === name);
+    if (!page) return;
+    if (name === 'index') {
+      if (root.classList.contains('pl-ix-dream') && view.matchMedia?.('(hover: none)').matches) unwatch = whileSeen([...page.querySelectorAll('.pl-tile')], sheet, '-42% 0px -42% 0px', (el, inside) => el.classList.toggle('pl-awake', inside));
+    } else if (root.classList.contains('pl-soft')) {
+      const stills = page.querySelector<HTMLElement>('.pl-stills');
+      if (stills) markUpright(stills);
+      unwatch = comeToColour([...page.querySelectorAll<HTMLElement>('.pl-thumb, .pl-pic')], sheet);
+    }
+  }
+
   function show(route: string): void {
     const name = routes.has(route) ? route : '';
     if (name === shownRoute) return;
@@ -531,12 +547,17 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (top) setSmall(true);
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
+      watchPage(name);
       if (name === 'index' && !masked) {
         masked = true;
         const masks = cloudMasks(doc);
         root.querySelectorAll<HTMLElement>('.pl-cloud').forEach((c, i) => c.style.setProperty('--m', masks[(i * 7) % 4]));
       }
-      sheet.focus({ preventScroll: true });
+      // back from a project to the list, the keyboard stands on the tile it came from
+      const from = name === 'index' ? [...root.querySelectorAll<HTMLAnchorElement>('.pl-index a.pl-tile')].find((a) => a.getAttribute('href') === `#${was}`) : undefined;
+      (from ?? sheet).focus({ preventScroll: true });
+      // (going back to an address with #, the browser drops the focus after this: say it once more)
+      if (from) view.setTimeout(() => shownRoute === name && from.focus({ preventScroll: true }), 60);
       if (side) {
         if (cfg.flash !== undefined && farFrom(at[0], at[1] || works.length, item)) flash(root);
         o.hold?.(false);
@@ -1227,6 +1248,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       name?.removeEventListener('click', nameGo);
       name?.removeEventListener('keydown', nameKey);
       unflicker?.();
+      unwatch();
       saver?.stop();
       unring?.();
       if (shownRoute) o.hold?.(false);
