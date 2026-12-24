@@ -3,6 +3,8 @@
  * `LiveRun` (pause, sections, state.position) and works on the HTML that io/site/live-page.ts wrote; the viewer's
  * preview runs the very same code over the same HTML.
  */
+import { SCREEN_SPOT } from '../engine/lib/popup-book/spots';
+import { cardPlayer, type CardPlayer } from './card-player';
 import { openCinema, type Cinema } from './cinema';
 import { mountLens } from './lens';
 import { liquidTile } from './liquid';
@@ -18,6 +20,8 @@ export interface PageUiOptions {
   /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
   project?(item: number | null): void;
   /** A page that is no project opens over the live picture (or leaves): the picture hears Open all the same. */
+  /** Watch a project's video where the picture shows it (null stops). */
+  watch?(item: number | null): void;
   cover?(on: boolean): void;
   /** A small picture of the open project was clicked. */
   picture?(n: number): void;
@@ -32,6 +36,8 @@ export interface PageUiOptions {
 }
 
 export interface PageUi {
+  /** A tap on a moving picture: watch it there, or else open its project. */
+  watch(item: number): void;
   /** Call when the fall position changed: which words show. `sections`: how many the fall goes round, when known. */
   frame(position: number, sections?: number, stepAt?: number): void;
   /** What the running picture is doing: the big title, the name tag and a disc menu's words follow it. */
@@ -72,6 +78,9 @@ export interface LiveInfo {
   hover: number;
   /** Where the picture's item stands, in pixels of the page. */
   box(item: number): { left: number; top: number; width: number; height: number; label?: string } | null;
+  /** The corners of a thing of the picture, and which project is being watched where it is (-1 none). */
+  quad?(item: number): number[] | null;
+  watches?(): number;
 }
 
 /**
@@ -451,7 +460,16 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       const widest = Math.max(0, ...[...link.querySelectorAll<HTMLElement>('.pl-letters')].map((b) => b.offsetWidth));
       if (widest > room) link.style.fontSize = `${Math.floor((parseFloat(view.getComputedStyle(link).fontSize) * room) / widest)}px`;
     }
-    cap.classList.toggle('on', w.shown && !!work);
+    // a book shut at either end names nothing
+    const bookShut = stepAt === 0 && count > 0 && (position < -0.5 || position > count - 0.5);
+    root.classList.toggle('pl-shut-book', bookShut);
+    cap.classList.toggle('on', w.shown && !!work && !bookShut);
+    // (the paper look takes the project's two colours)
+    if (work && root.classList.contains('pl-btn-paper')) {
+      const style = view.getComputedStyle(work);
+      root.style.setProperty('--pl-tab', style.getPropertyValue('--pl-bg') || '#fff6e3');
+      root.style.setProperty('--pl-tabink', style.getPropertyValue('--pl-fg') || '#1a1550');
+    }
   }
 
   function show(route: string): void {
@@ -891,6 +909,36 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     Object.assign(trail.style, { left: `${box.left}px`, top: `${box.top + (box.height - h) / 2}px`, width: `${box.width}px`, height: `${h}px` });
   }
 
+  /* ---- watched where it is: the video on the moving picture ---- */
+  let onCard: CardPlayer | null = null;
+  let watched = -1;
+  function stopWatching(): void {
+    if (!onCard) return;
+    onCard.close();
+    onCard = null;
+    watched = -1;
+    root.classList.remove('pl-watching');
+    o.watch?.(null);
+  }
+  /** False when there is nothing to watch on the picture. */
+  function watchOnCard(n: number): boolean {
+    const a = works[n]?.querySelector<HTMLAnchorElement>('.pl-play');
+    if (!a || !o.watch || cfg.oncard === undefined || a.hasAttribute('data-tab')) return false;
+    const youtube = a.dataset.youtube;
+    if (youtube !== undefined ? !/^[A-Za-z0-9_-]{11}$/.test(youtube) : !a.dataset.video) return false;
+    stopWatching();
+    stopVideos();
+    watched = n;
+    root.classList.add('pl-watching');
+    o.watch(n);
+    onCard = cardPlayer(root, { title: works[n].querySelector('h2')?.textContent ?? '', youtube, file: a.dataset.video, onStop: stopWatching });
+    return true;
+  }
+  const stopKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') stopWatching();
+  };
+  view.addEventListener('keydown', stopKey);
+
   function live(info: LiveInfo): void {
     seen = info;
     showTrail(info);
@@ -898,6 +946,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     placeTitle(info);
     placeTag(info);
     const fast = Number(cfg.fast) || 0;
+    onCard?.place(info.quad?.(SCREEN_SPOT + watched) ?? null);
+    if (onCard && info.watches?.() !== watched) stopWatching();
     if (fast) cap.classList.toggle('pl-fast', Math.abs(info.speed) > fast);
     if (cfg.when === 'ahead') {
       const next = nearest(works.length, (i) => info.box(i), { width: root.clientWidth, height: root.clientHeight }, ahead);
@@ -1016,6 +1066,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (o.routing && a.hasAttribute('data-tab')) return;
       e.preventDefault();
       const n = works.findIndex((p) => p.contains(a));
+      if (o.routing && cfg.oncard !== undefined && works[n]?.querySelector('.pl-play') === a) {
+        if (shownRoute) shut();
+        if (watchOnCard(n)) return;
+      }
       if (o.routing && !fly(n, a as HTMLAnchorElement)) {
         stopVideos();
         play(a as HTMLAnchorElement);
@@ -1094,6 +1148,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
 
   return {
+    watch(item: number) {
+      if (!watchOnCard(item)) this.pick(item);
+    },
     openNamed: () => {
       const link = root.querySelector('.pl-cap.on h2 a')?.getAttribute('href');
       if (!shownRoute && link?.startsWith('#') && routes.has(link.slice(1))) go(link.slice(1));
@@ -1133,6 +1190,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       for (const type of inputs) view.removeEventListener(type, used);
       view.removeEventListener('keydown', key);
       view.removeEventListener('keydown', escapeCinema, true);
+      view.removeEventListener('keydown', stopKey);
+      onCard?.close();
       cinema?.close(true);
       lens?.destroy();
       view.removeEventListener('popstate', sync);
@@ -1150,9 +1209,10 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
+  visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
+  quad?: LiveInfo['quad'];
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -1188,6 +1248,7 @@ export function startPageUi(doc: Document = document): void {
       run?.visitor?.project(i);
     },
     picture: (n) => run?.visitor?.picture(n),
+    watch: (i) => run?.visitor?.watch?.(i),
     cover: (on) => {
       covered = on;
       run?.visitor?.cover?.(on);
@@ -1208,6 +1269,7 @@ export function startPageUi(doc: Document = document): void {
       run?.pause(held);
       if (run?.visitor) {
         run.visitor.onPick = ui.pick;
+        run.visitor.onWatch = (item) => ui.watch(item);
         run.visitor.onOpen = ui.openNamed;
         run.visitor.onClose = ui.close;
       }
@@ -1220,7 +1282,7 @@ export function startPageUi(doc: Document = document): void {
       last = run.state.position;
       ui.frame(last, run.sections, run.stepAt);
     }
-    if (run?.input && run.box) ui.live({ ...run.input, box: run.box });
+    if (run?.input && run.box) ui.live({ ...run.input, box: run.box, quad: run.quad, watches: () => run!.visitor?.watches ?? -1 });
     // a picture that never starts must not hide the words: back to the plain page
     if (!run && view.performance.now() - started > 15000) {
       ui.destroy();

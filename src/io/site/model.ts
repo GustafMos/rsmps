@@ -105,6 +105,7 @@ export interface WordStyle {
   nextPicture?: number;
   /** The picture stays live behind an open project, the index and sub pages. */
   keepLive?: boolean;
+  videoOnPicture?: boolean;
   /** The panel beside the picture: at the right, its width (% of the window) and on a phone its height. */
   panelRight?: boolean;
   panelWidth?: number;
@@ -235,6 +236,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(hint ? { hint } : {}),
     ...(watch ? { watch } : {}),
     ...(p.videoOpens === 'tab' ? { videoTab: true } : {}),
+    ...(p.videoOnPicture === true ? { videoOnPicture: true } : {}),
     ...(stillCounts.length ? { stillCounts } : {}),
     ...(nextPicture !== null && nextPicture > 0 ? { nextPicture } : {}),
     ...(p.keepLive === true ? { keepLive: true } : {}),

@@ -61,7 +61,7 @@ export default defineNode({
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
     pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The pictures of every spread, one spread after the other. See-through ones become stickers.' },
     spreads: { type: 'string', multiline: true, default: '', label: 'Spreads', hint: 'A line "spread Title | By | #paper #label #ink dots", then lines like "card picture 2 x=-1.2 z=.3 h=1". Parts: v-fold, card, rider, floating, arch, movie. Empty = made for you.' },
-    position: { type: 'number', default: 1, min: 0, max: 1000, softMax: 8, step: 0.01, label: 'Position', hint: '0 is the shut book, whole numbers are spreads.' },
+    position: { type: 'number', default: 1, min: -4, max: 1000, softMax: 8, step: 0.01, label: 'Position', hint: '0 is the shut book, whole numbers are spreads.' },
     title: { type: 'string', default: 'Pop-up Book', label: 'Cover title' },
     perItem: { advanced: true, type: 'string', default: '', label: 'Per item', hint: 'How many pictures each spread has: "3 2 4". One number means all have that many. Empty = shared out.' },
     startPage: { advanced: true, type: 'number', default: 0, min: -4, max: 4, step: 1, integer: true, label: 'Start page', hint: 'Added to Position. 1 makes a web page start on the first spread rather than on the cover.' },
