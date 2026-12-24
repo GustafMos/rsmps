@@ -7,6 +7,7 @@ import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
 import { driveMode } from './modes/drive';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
+import { steerMode } from './modes/steer';
 
 export interface InputOptions {
   sections: number;
@@ -62,7 +63,7 @@ export interface InputOptions {
   lookSwipe?: boolean;
 }
 
-const MODES: Record<string, ModeMaker> = { drive: driveMode };
+const MODES: Record<string, ModeMaker> = { drive: driveMode, steer: steerMode };
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
@@ -330,7 +331,10 @@ export class Visitor {
       const p = this.down;
       if (this.second === null && this.other(e) && this.single()) return;
       this.point(e.clientX, e.clientY, e.pointerType === 'touch');
-      if (!p) return;
+      if (!p) {
+        if (e.pointerType === 'mouse' && !this.sitting && !CONTROLS(e.target)) this.mode?.hover?.(e.clientX, e.clientY);
+        return;
+      }
       if (!p.touch && !this.other(e)) Object.assign(p, { cx: e.clientX, cy: e.clientY });
       if (p.touch && e.pointerId === p.id) {
         p.cx = e.clientX;
@@ -446,6 +450,10 @@ export class Visitor {
     });
     on('deviceorientation', (e: DeviceOrientationEvent) => {
       if (this.stopped || this.opts.tilt === false || this.mode?.noMenu || e.gamma == null || e.beta == null) return;
+      if (this.mode?.tilt) {
+        if (!this.down && !this.sitting) this.mode.tilt(e.gamma);
+        return;
+      }
       // tilting the phone looks around; however it is held, that is soon the middle again
       const t = (this.held ??= { g: e.gamma, b: e.beta, at: e.timeStamp });
       const k = 1 - Math.exp(-Math.min(1000, Math.max(0, e.timeStamp - t.at)) / 1500);
