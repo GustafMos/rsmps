@@ -102,6 +102,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   );
 }
 
+/** Two sets of stills cross-faded, for the change from one word to the next. */
+export const FADE_WGSL = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  return mix(textureLoad(a, vec2i(px), 0), textureLoad(b, vec2i(px), 0), u.t);
+}`;
+
 export const PYRAMID_WGSL = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var x0 = 0;

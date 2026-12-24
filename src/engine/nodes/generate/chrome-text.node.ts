@@ -1,11 +1,12 @@
 import { defineNode } from '../../define';
 import { balloonGlyph } from '../../lib/balloon-font';
 import type { Gpu } from '../../gpu/gpu';
-import { balloonAdvance, arrange, bitmapField, strokeField, MAX_LETTERS, TILE, TILE_RES, TILE_Y, type Field, type LetterSpec } from '../../lib/inflate';
+import { balloonAdvance, arrange, arrangeWord, bitmapField, strokeField, MAX_LETTERS, TILE, TILE_RES, TILE_Y, type Field, type LetterSpec } from '../../lib/inflate';
 import {
-  BLUR_WGSL, DATA_ROWS, DISTANCE_WGSL, FLOOD_WGSL, INFLATE_WGSL, MAX_DENTS, MAX_DROPS, PYRAMID_W, PYRAMID_WGSL, ROW_DENTS, ROW_DROPS,
+  BLUR_WGSL, DATA_ROWS, DISTANCE_WGSL, FADE_WGSL, FLOOD_WGSL, INFLATE_WGSL, MAX_DENTS, MAX_DROPS, PYRAMID_W, PYRAMID_WGSL, ROW_DENTS, ROW_DROPS,
   SEED_WGSL, SOFTEN_WGSL, STILLS, STILL_H, STILL_W, stillsWgsl,
 } from '../../lib/inflate-wgsl';
+import { symbolField, symbolName, SYMBOL_NAMES } from '../../lib/inflate-symbols';
 import { lightDevice } from '../../lib/device-class';
 import { rasterPad } from '../../lib/letters';
 import { rateClock } from '../../lib/rate-clock';
@@ -178,6 +179,58 @@ function fontLetters(host: Host, text: string, font: string, weight: number, ita
   return { lines, skipped, cut };
 }
 
+// ---------- one word per line ----------
+/**
+ * Where a fractional word number stands between two words: the first word's letters melt into one drop up to 0.5, the second forms
+ * out of it after. `melt` 0 is the plain word at both ends, `spin` is one full turn, `mix` blends colours, pictures and sizes.
+ */
+export function swapCurve(f: number): { second: boolean; melt: number; gather: number; spread: number; spin: number; mix: number } {
+  const half = f < 0.5 ? f * 2 : (1 - f) * 2;
+  return {
+    second: f >= 0.5,
+    melt: smoothstep(0, 0.9, half),
+    gather: smoothstep(0, 1, half),
+    spread: 4 * half * (1 - half),
+    spin: smoothstep(0, 1, f) * Math.PI * 2,
+    mix: smoothstep(0.2, 0.8, f),
+  };
+}
+
+/** The word number as whole word (wrapping) and the share of the way to the next. */
+export function wordAt(index: number, count: number): { word: number; next: number; f: number } {
+  const x = Number.isFinite(index) ? index : 0;
+  const whole = Math.floor(x + 1e-6);
+  const word = ((whole % count) + count) % count;
+  return { word, next: (word + 1) % count, f: Math.max(0, x - whole) };
+}
+
+/** The radius of each of `count` drops so that all of them in one place make one ball of radius `ball`. */
+export function ballRadius(count: number, ball: number, k = 0.465): number {
+  let grown = 0;
+  for (let i = 1; i < count; i++) grown += Math.max(0, 1 - grown / 4) ** 2;
+  return ball - (k / 4) * grown;
+}
+
+/** Colours of one line of "Colors per word": two panel colours and, after them, how much the walls take them. */
+export function wordColors(text: string, word: number): { a: number[]; b: number[]; wash: number | null } | null {
+  const m = /^\s*#([0-9a-f]{6})\s+#([0-9a-f]{6})(?:\s+([0-9.]+))?/i.exec(text.split('\n')[word] ?? '');
+  if (!m) return null;
+  const rgb = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const wash = m[3] === undefined ? NaN : Number(m[3]);
+  return { a: rgb(m[1]), b: rgb(m[2]), wash: Number.isFinite(wash) ? Math.min(1, Math.max(0, wash)) : null };
+}
+
+/** What stands in the middle for one word: the placed shapes, and the fields they use. */
+interface Scene {
+  letters: { x: number; y: number; size: number; rz: number; id: string; field: Field }[];
+  floor: number;
+  halfWidth: number;
+  unit: number;
+  chubby: number;
+  tileCentre: number;
+  symbol: boolean;
+}
+
 // ---------- the two droplets ----------
 /** Distance of the camera from the plane of the letters (as in the shader). */
 const CAMERA = 9;
@@ -251,7 +304,7 @@ export default defineNode({
   id: 'chrome-text',
   title: 'Inflated Text',
   category: 'generate',
-  defaultPins: ['text', 'melt', 'motion', 'tint', 'transparent'],
+  defaultPins: ['text', 'index', 'melt', 'motion', 'tint', 'transparent'],
   description: 'Soft balloon letters of liquid chrome that mirror a photo studio hung with your pictures. Melt them into drops, poke them with the pointer.',
   keywords: ['chrome', 'balloon', 'foil', '3d text', 'mirror', 'metal', 'liquid', 'bubble letters', 'inflate', 'title', 'melt', 'silver', 'headline'],
   guide: {
@@ -259,7 +312,7 @@ export default defineNode({
     steps: [
       'It works as added: type your word into Text. An empty Text shows nothing.',
       'Wire pictures or videos into Reflections (up to 8). Without any, made-up colour panels are used.',
-      'Wire Image into Bloom, then Grain, for a photographed look. Set Motion to 1 to make it sway.',
+      'For several words or symbols, tick One word per line and wire a number into Word number.',
       'To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.',
     ],
     seeAlso: ['text', 'bloom', 'grain'],
@@ -267,6 +320,7 @@ export default defineNode({
   inputs: {
     size: { type: 'image', label: 'Size from' },
     reflections: { type: 'image', multi: true, label: 'Reflections', addLabel: 'Add a picture' },
+    reflectionsNext: { type: 'image', multi: true, label: 'Next reflections', addLabel: 'Add a picture', visibleIf: (p) => p.perLine === true, hint: 'The pictures for the next word, such as the Next output of a Media Switcher. They fade in while the letters change.' },
     shape: { type: 'image', label: 'Shape picture', hint: 'A logo or drawing to inflate instead of the text: its transparency (or what differs from its corner) is the shape.' },
     pointerX: { type: 'number', label: 'Pointer X', lazy: true, visibleIf: (p) => p.poke === true, hint: '-1 left to 1 right.' },
     pointerY: { type: 'number', label: 'Pointer Y', lazy: true, visibleIf: (p) => p.poke === true, hint: '-1 bottom to 1 top.' },
@@ -275,6 +329,10 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     text: { type: 'string', multiline: true, default: 'HELLO', label: 'Text' },
+    perLine: { type: 'bool', default: false, label: 'One word per line', hint: `Each line of Text is shown on its own, chosen by Word number. A line such as :heart: is a symbol: ${SYMBOL_NAMES.join(', ')}.` },
+    index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 8, step: 0.01, label: 'Word number', visibleIf: (p) => p.perLine === true, hint: '0 is the first line. In between, the letters melt and come out as the next word.' },
+    stack: { type: 'bool', default: true, label: 'Stack when tall', visibleIf: (p) => p.perLine === true, hint: 'In an upright picture the letters stand under each other.' },
+    colors: { type: 'string', multiline: true, default: '', label: 'Colors per word', group: 'Scene', visibleIf: (p) => p.perLine === true, hint: 'One line per word: two colors such as #ff2a10 #1d5cff, then 0 to 1 for Color walls. A missing line uses the settings below.' },
     lettering: {
       type: 'enum',
       default: 'balloon',
@@ -320,6 +378,8 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (wired?.has('shape')) return wired.has('reflections') ? 'Picture inflated · your reflections' : 'Picture inflated · colour panels';
+    const lines = String(p.text).split('\n').filter((l) => l.trim());
+    if (p.perLine && lines.length) return `${lines.length} words · ${wired?.has('reflections') ? 'your reflections' : 'colour panels'}`;
     const first = String(p.text).split('\n')[0].trim();
     if (!String(p.text).trim()) return 'Type some text';
     return `${first.length > 20 ? `${first.slice(0, 20)}…` : first} · ${wired?.has('reflections') ? 'your reflections' : 'colour panels'}`;
@@ -329,7 +389,9 @@ export default defineNode({
     const gpu = ctx.gpu;
     const frame = ctx.in.size ?? ctx.canvas;
     const W = frame.width, H = frame.height;
-    const portrait = W / H < 0.8;
+    const perLine = p.perLine === true && !ctx.in.shape;
+    // one word per line can keep its row in an upright picture
+    const portrait = W / H < 0.8 && !(perLine && !p.stack);
     const thick = p.thickness;
     const shapePic = ctx.in.shape as ImageValue | null;
     const transparent = p.transparent;
@@ -338,23 +400,75 @@ export default defineNode({
     const blank = () => ({ image: gpu.pass({ label: 'inflate-blank', size: frame, uniforms: { back }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return u.back; }' }) });
 
     // ---- what is inflated
-    let letters: Lettered | null = null;
+    const words = perLine ? String(p.text).split('\n').map((l) => l.trim()).filter(Boolean) : [];
+    const at = wordAt(p.index, Math.max(1, words.length));
+    const swap = perLine && at.f > 0 ? swapCurve(at.f) : null;
+    const lettersOf = (text: string): Lettered => {
+      if (p.lettering === 'font') {
+        const made = fontLetters(ctx.host, text, p.font, p.weight, p.italic, thick);
+        if (made) return made;
+        ctx.note('Fonts need the app: showing the round balloon lettering');
+      }
+      return balloonLetters(text, thick);
+    };
+    const sceneOfLines = (made: Lettered, one: boolean): Scene => {
+      const flat = made.lines[0] ?? [];
+      const layout = one && flat.length && flat.every(Boolean) ? arrangeWord(flat as LetterSpec[], portrait) : arrange(made.lines, portrait);
+      return {
+        letters: layout.letters.map((l) => ({ x: l.x, y: l.y, size: l.size, rz: l.rz, id: l.letter.id, field: l.letter.field })),
+        floor: layout.floor,
+        halfWidth: layout.halfWidth,
+        unit: layout.unit,
+        chubby: layout.letters.length > 4 ? (one ? 1.08 : 1.06) : 1,
+        tileCentre: 0.5 + (50 - TILE_Y) / TILE,
+        symbol: false,
+      };
+    };
+    /** One line of the list as a scene, or null when nothing of it can be inflated. */
+    const sceneOfWord = (word: string): Scene | null => {
+      const name = symbolName(word);
+      if (name) {
+        const field = symbolField(name, thick)!;
+        const size = portrait ? 3.05 : 2.72;
+        return {
+          letters: [{ x: 0, y: portrait ? 0.05 : 0.02, size, rz: 0, id: `:${name}`, field }],
+          floor: portrait ? -1.7 : -1.3,
+          halfWidth: field.box[0] * size,
+          unit: 0.0134,
+          chubby: 1,
+          tileCentre: 0.5,
+          symbol: true,
+        };
+      }
+      const made = lettersOf(word);
+      if (!made.lines.some((l) => l.some(Boolean))) return null;
+      return sceneOfLines(made, true);
+    };
+
+    let scene: Scene | null = null;
+    /** The sizes of the other end of a change of words. */
+    let other: Scene | null = null;
     if (!shapePic) {
       if (!String(p.text).trim()) {
         ctx.note('Type some text, or wire a Shape picture');
         return blank();
       }
-      if (p.lettering === 'font') {
-        letters = fontLetters(ctx.host, p.text, p.font, p.weight, p.italic, thick);
-        if (!letters) ctx.note('Fonts need the app: showing the round balloon lettering');
+      if (perLine) {
+        const here = sceneOfWord(words[at.word]);
+        // the next word's fields are made ahead of time, so the change never waits for them
+        const there = sceneOfWord(words[at.next]);
+        scene = swap?.second ? there : here;
+        other = swap ? (swap.second ? here : there) : null;
+      } else {
+        const letters = lettersOf(p.text);
+        if (letters.lines.some((l) => l.some(Boolean))) scene = sceneOfLines(letters, false);
+        if (letters.cut) ctx.note(`Only the first ${MAX_LETTERS} letters are shown`);
+        else if (letters.skipped.length) ctx.note(`No balloon shape for: ${[...new Set(letters.skipped)].join(' ')}`);
       }
-      letters ??= balloonLetters(p.text, thick);
-      if (!letters.lines.some((l) => l.some(Boolean))) {
+      if (!scene) {
         ctx.note('None of these characters can be inflated: try letters or numbers');
         return blank();
       }
-      if (letters.cut) ctx.note(`Only the first ${MAX_LETTERS} letters are shown`);
-      else if (letters.skipped.length) ctx.note(`No balloon shape for: ${[...new Set(letters.skipped)].join(' ')}`);
     }
 
     // ---- time: everything that moves comes round with the loop
@@ -397,7 +511,8 @@ export default defineNode({
     }
 
     // ---- where everything stands
-    const ppu = (portrait ? Math.min(W / 2.75, (H * 0.8) / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
+    // words set one per line leave a little more room under them in an upright picture
+    const ppu = (portrait ? Math.min(W / 2.75, (H * (perLine ? 0.71 : 0.8)) / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
     const cy = H * (portrait ? 0.46 : 0.47);
 
     interface Body { x: number; y: number; size: number; rz: number; tile: number; R: number; half: [number, number, number] }
@@ -422,47 +537,70 @@ export default defineNode({
       floorY = -tall / 2 - 0.3;
       halfWidth = wide / 2;
     } else {
-      const lines = letters!.lines;
-      const layout = arrange(lines, portrait);
+      const shown = scene!;
       const unique = new Map<string, Field>();
-      for (const l of layout.letters) unique.set(l.letter.id, l.letter.field);
+      for (const l of shown.letters) unique.set(l.id, l.field);
       const ids = [...unique.keys()];
       const atlas = atlasOf(gpu, `${p.lettering}|${thick}|${ids.join(' ')}`, ids.map((id) => unique.get(id)!));
       atlasTex = atlas;
       cols = atlas.cols;
-      const chubby = layout.letters.length > 4 ? 1.06 : 1;
-      for (const l of layout.letters) {
-        const f = l.letter.field;
-        const R = f.r * l.size * chubby;
+      tileCentre = shown.tileCentre;
+      for (const l of shown.letters) {
+        const f = l.field;
+        const R = f.r * l.size * shown.chubby;
         bodies.push({
-          x: l.x, y: l.y, size: l.size, rz: l.rz, tile: ids.indexOf(l.letter.id), R,
-          half: [f.box[0] * l.size + 0.05, f.box[1] * l.size + 0.05, R * 1.12 + (p.lettering === 'font' ? 0.3 : 0.08)],
+          x: l.x, y: l.y, size: l.size, rz: l.rz, tile: ids.indexOf(l.id), R,
+          half: [f.box[0] * l.size + 0.05, f.box[1] * l.size + 0.05, R * 1.12 + (shown.symbol ? 0.46 : p.lettering === 'font' ? 0.3 : 0.08)],
         });
       }
-      floorY = layout.floor;
-      halfWidth = layout.halfWidth;
-      unit = layout.unit;
+      floorY = shown.floor;
+      halfWidth = shown.halfWidth;
+      unit = shown.unit;
+      if (swap && other) {
+        // floor, droplets and shadow glide from one word to the other
+        const t = swap.second ? 1 - swap.mix : swap.mix;
+        floorY += (other.floor - floorY) * t;
+        halfWidth += (other.halfWidth - halfWidth) * t;
+        unit += (other.unit - unit) * t;
+      }
     }
 
     // ---- melting: letters turn into drops, fall, and become a pool
     const m = Math.min(1, Math.max(0, p.melt));
-    const morph = smoothstep(0, 0.75, m);
+    let morph = smoothstep(0, 0.75, m);
     const fall = smoothstep(0.2, 1, m);
     const pool = smoothstep(0.4, 1, m);
-    const meltR = Math.min(0.62, Math.max(0.18, unit * 40)) * (1 - 0.4 * pool);
+    let meltR = Math.min(0.62, Math.max(0.18, unit * 40)) * (1 - 0.4 * pool);
+    const change = swap && m === 0 ? swap : null;
+    if (change) {
+      // all drops come together into one ball, the same size whatever the number of letters
+      meltR = ballRadius(bodies.length, portrait ? 0.8 : 0.82);
+      morph = change.melt;
+    }
 
     const data = new Float32Array(5 * DATA_ROWS * 4);
     const put = (row: number, col: number, ...v: number[]) => data.set(v, (row * 5 + col) * 4);
     bodies.forEach((b, i) => {
       const bob = moving;
-      const x = b.x * (1 + 0.04 * fall) + bob * Math.sin(turn + i * 1.9) * 0.025;
+      let x = b.x * (1 + 0.04 * fall) + bob * Math.sin(turn + i * 1.9) * 0.025;
       let y = b.y + bob * Math.sin(turn * 2 + i * 2.3) * 0.045;
       y += (floorY + meltR * (0.45 + 0.3 * hash(i + 3)) - y) * fall;
-      const z = bob * Math.sin(turn + i) * 0.04;
+      let z = bob * Math.sin(turn + i) * 0.04;
       // a fixed small turn per letter keeps the reflections from repeating even when nothing moves
       const rx = Math.sin(i * 1.7 + 0.4) * 0.05 + bob * Math.sin(turn + i) * 0.07 - py * 0.2;
-      const ry = Math.sin(i * 2.6 + 1.1) * 0.1 + bob * Math.sin(turn + i * 2.6) * 0.16 + px * 0.34;
-      const rz = b.rz + bob * Math.sin(turn * 2 + i * 3.1) * 0.03;
+      let ry = Math.sin(i * 2.6 + 1.1) * 0.1 + bob * Math.sin(turn + i * 2.6) * 0.16 + px * 0.34;
+      let rz = b.rz + bob * Math.sin(turn * 2 + i * 3.1) * 0.03;
+      let half = b.half;
+      if (change) {
+        const a = change.spin * 0.5 + (i * Math.PI * 2) / bodies.length;
+        const keep = 1 - change.gather;
+        x = x * keep + Math.cos(a) * 0.28 * change.spread;
+        y = y * keep + Math.sin(a * 1.3) * 0.2 * change.spread;
+        z = z * keep + Math.sin(a) * 0.18 * change.spread;
+        rz *= keep;
+        ry += change.spin;
+        half = half.map((h) => h + (meltR - h) * change.gather) as [number, number, number];
+      }
       const cx = Math.cos(rx), sx = Math.sin(rx), cyy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
       // body -> world = Ry * Rx * Rz; its columns are the body's axes
       const col0 = [cyy * cz + sy * sx * sz, cx * sz, -sy * cz + cyy * sx * sz];
@@ -472,7 +610,7 @@ export default defineNode({
       put(i, 1, ...col0, b.tile);
       put(i, 2, ...col1, b.R);
       put(i, 3, ...col2, b.R * 1.12);
-      put(i, 4, ...b.half, Math.hypot(...b.half));
+      put(i, 4, ...half, Math.hypot(...half));
     });
 
     // drops: two small satellites that never quite leave, and while melting the drips
@@ -514,10 +652,23 @@ export default defineNode({
     });
 
     // ---- the stills around the studio
-    const pictures = ((ctx.in.reflections ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, STILLS);
-    const sources: Record<string, ImageValue> = {};
-    pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
-    const base = gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
+    const wiredPictures = (list: unknown) => ((list ?? []) as (ImageValue | null)[]).filter((x): x is ImageValue => !!x).slice(0, STILLS);
+    const stillsBase = (pictures: ImageValue[]) => {
+      const sources: Record<string, ImageValue> = {};
+      pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
+      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
+    };
+    const pictures = wiredPictures(ctx.in.reflections);
+    const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
+    const fade = swap && coming.length ? swap.mix : 0;
+    let base = stillsBase(fade >= 1 ? coming : pictures);
+    if (fade > 0 && fade < 1) {
+      const a = base;
+      const b = stillsBase(coming);
+      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: STILL_H * STILLS, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
+      gpu.recycle(a);
+      gpu.recycle(b);
+    }
     const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: STILL_H * STILLS, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
     gpu.recycle(base);
 
@@ -529,6 +680,16 @@ export default defineNode({
     const tint = p.tint as ColorValue;
     const panelA = p.panelA as ColorValue;
     const panelB = p.panelB as ColorValue;
+    let gelA = [panelA[0], panelA[1], panelA[2]], gelB = [panelB[0], panelB[1], panelB[2]], wash = p.wash;
+    if (perLine && String(p.colors).trim()) {
+      const of = (word: number) => {
+        const c = wordColors(String(p.colors), word);
+        return { a: c?.a ?? gelA, b: c?.b ?? gelB, wash: c?.wash ?? p.wash };
+      };
+      const from = of(at.word), to = of(swap ? at.next : at.word), t = swap ? swap.mix : 0;
+      const blend = (x: number[], y: number[]) => x.map((v, i) => v + (y[i] - v) * t);
+      [gelA, gelB, wash] = [blend(from.a, to.a), blend(from.b, to.b), from.wash + (to.wash - from.wash) * t];
+    }
     const wave = turns ? turn : 0;
     let image = gpu.pass({
       label: 'inflate',
@@ -545,10 +706,10 @@ export default defineNode({
         seam: p.seam,
         rough: p.roughness,
         rainbow: p.rainbow,
-        wash: p.wash,
+        wash,
         tint: [tint[0], tint[1], tint[2]],
-        gelA: [panelA[0], panelA[1], panelA[2]],
-        gelB: [panelB[0], panelB[1], panelB[2]],
+        gelA,
+        gelB,
         drift: Math.sin(turn) * 0.05 * moving,
         pool: [floorY + 0.14, pool, halfWidth + 0.2],
         wave: [wave * 2, wave * 3],

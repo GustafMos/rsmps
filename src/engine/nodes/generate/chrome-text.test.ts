@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { balloonGlyph } from '../../lib/balloon-font';
-import { arrange, strokeField } from '../../lib/inflate';
+import { arrange, arrangeWord, strokeField, TILE_RES } from '../../lib/inflate';
+import { SYMBOL_NAMES, symbolField, symbolName } from '../../lib/inflate-symbols';
 import { defineNode } from '../../define';
 import { goldenHost } from '../../../golden/golden-lib';
 import { LOOP_SEAM_OK, harness, type Harness } from '../../testing';
-import { sideDroplets } from './chrome-text.node';
+import { ballRadius, sideDroplets, swapCurve, wordAt, wordColors } from './chrome-text.node';
 
 /** A finger that is down for the first half second of the project. */
 const tapper = defineNode({
@@ -184,5 +185,84 @@ describe('inflated text: droplets', () => {
         }
       }
     }
+  });
+});
+
+describe('inflated text: one word per line', () => {
+  it('draws every symbol inside its tile', () => {
+    expect(SYMBOL_NAMES.length).toBe(14);
+    for (const name of SYMBOL_NAMES) {
+      const f = symbolField(name, 1)!;
+      expect(f.sdf.every(Number.isFinite), name).toBe(true);
+      expect(Math.min(...f.sdf), name).toBeLessThan(-0.02);
+      expect(f.box[0], name).toBeLessThan(0.49);
+      expect(f.box[1], name).toBeLessThan(0.49);
+      // nothing touches the border of the tile
+      for (let i = 0; i < TILE_RES; i++) {
+        for (const k of [i, i * TILE_RES, (TILE_RES - 1) * TILE_RES + i, i * TILE_RES + TILE_RES - 1]) expect(f.sdf[k], name).toBeGreaterThan(0);
+      }
+    }
+    expect(symbolName(':Heart:')).toBe('heart');
+    expect(symbolName(':nothing:')).toBeNull();
+    expect(symbolName('heart')).toBeNull();
+  });
+
+  it('starts and ends a change of words on the plain word', () => {
+    expect(swapCurve(0)).toMatchObject({ second: false, melt: 0, gather: 0, spread: 0, spin: 0, mix: 0 });
+    const end = swapCurve(1);
+    expect(end.second).toBe(true);
+    expect(end.melt).toBe(0);
+    expect(end.spin).toBeCloseTo(Math.PI * 2, 10);
+    expect(end.mix).toBe(1);
+    expect(swapCurve(0.5).melt).toBe(1);
+  });
+
+  it('wraps the word number', () => {
+    expect(wordAt(0, 3)).toEqual({ word: 0, next: 1, f: 0 });
+    expect(wordAt(5, 3)).toEqual({ word: 2, next: 0, f: 0 });
+    expect(wordAt(-1, 3)).toEqual({ word: 2, next: 0, f: 0 });
+    expect(wordAt(2.25, 3)).toEqual({ word: 2, next: 0, f: 0.25 });
+    // one ball is as big from any number of drops
+    expect(ballRadius(1, 0.8)).toBe(0.8);
+    expect(ballRadius(6, 0.8)).toBeLessThan(ballRadius(3, 0.8));
+    expect(wordColors('#ff0000 #0000ff 1', 0)).toEqual({ a: [1, 0, 0], b: [0, 0, 1], wash: 1 });
+    expect(wordColors('#ff0000 #0000ff', 1)).toBeNull();
+  });
+
+  it('stacks a short word and pairs a long one when the picture is tall', () => {
+    const l = (ch: string) => ({ adv: 100, field: strokeField(ch, 1)!, id: ch });
+    const short = arrangeWord(['A', 'B', 'C'].map(l), true);
+    expect(short.letters.map((p) => p.row)).toEqual([0, 1, 2]);
+    expect(short.letters[0].y).toBeGreaterThan(short.letters[1].y);
+    expect(arrangeWord(['A', 'B', 'C', 'D', 'E', 'F'].map(l), true).letters.map((p) => p.row)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(new Set(arrangeWord(['A', 'B', 'C'].map(l), false).letters.map((p) => p.row)).size).toBe(1);
+  });
+
+  it('draws the chosen line, the same after going round, and the next word after a change', async () => {
+    const t = await harness();
+    const p = { perLine: true, text: 'OK\n:heart:', droplets: false };
+    const first = await shot(t, p);
+    expect(differ(first, await shot(t, { ...p, index: 2 }))).toBe(0);
+    const heart = await shot(t, { ...p, index: 1 });
+    expect(differ(first, heart)).toBeGreaterThan(3);
+    expect(differ(heart, await shot(t, { ...p, index: 1.999999 }))).toBeGreaterThan(3);
+    expect(differ(first, await shot(t, { ...p, index: 1.999999 }))).toBeLessThan(1);
+    // in the middle of a change it is one ball, neither word
+    const half = await shot(t, { ...p, index: 0.5 });
+    expect(differ(half, first)).toBeGreaterThan(3);
+    expect(differ(half, heart)).toBeGreaterThan(3);
+  });
+
+  it('takes colours per word and the pictures of the next word', async () => {
+    const t = await harness();
+    const p = { perLine: true, text: 'OK\nNO', droplets: false };
+    const plain = await shot(t, p);
+    expect(differ(plain, await shot(t, { ...p, colors: '#00ff00 #00ff00 1' }))).toBeGreaterThan(1);
+    const red = t.solid(64, 36, [230, 20, 20, 255]);
+    const blue = t.solid(64, 36, [20, 20, 230, 255]);
+    const inputs = { reflections: [red], reflectionsNext: [blue] };
+    expect(differ(await shot(t, p, inputs), await shot(t, p, { reflections: [red] }))).toBe(0);
+    // near the end of the change the next pictures are the ones mirrored
+    expect(differ(await shot(t, { ...p, index: 0.9 }, inputs), await shot(t, { ...p, index: 0.9 }, { reflections: [red] }))).toBeGreaterThan(1);
   });
 });

@@ -163,30 +163,54 @@ export function bitmapField(key: string, bmp: { data: Uint8ClampedArray; width: 
         gOut[j * big + i] = inside ? 0 : INF;
       }
     }
-    edt(gIn, big);
-    edt(gOut, big);
-    const sdf = new Float32Array(n * n);
+    const sdf = downDistances(gIn, gOut, n, grow / TILE);
     let deepest = 0;
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        let s = 0;
-        for (let j = 0; j < 2; j++) {
-          for (let i = 0; i < 2; i++) {
-            const k = (y * 2 + j) * big + x * 2 + i;
-            s += gOut[k] > 0 ? Math.min(big, Math.sqrt(gOut[k])) - 0.5 : 0.5 - Math.min(big, Math.sqrt(gIn[k]));
-          }
-        }
-        const v = s / 4 / big - grow / TILE;
-        sdf[y * n + x] = v;
-        deepest = Math.min(deepest, v);
-      }
-    }
+    for (const v of sdf) deepest = Math.min(deepest, v);
     // the tube radius is the half stroke width of the font, within what a balloon can be
     const r = Math.min(0.1, Math.max(0.025, -deepest * 0.85));
     const box = boxOf(sdf, n, n / 2, centreRow());
     soften(sdf, n, r);
     return { sdf, r, box };
   });
+}
+
+/** A shape given as inside/outside texels (twice the field's resolution), centred in the tile. `r` is the tube radius, tile units. */
+export function coverageField(key: string, draw: (n: number) => Uint8Array, r: number): Field {
+  return remember(key, () => {
+    const n = TILE_RES;
+    const big = n * 2;
+    const inside = draw(big);
+    const gIn = new Float64Array(big * big), gOut = new Float64Array(big * big);
+    for (let i = 0; i < inside.length; i++) {
+      gIn[i] = inside[i] ? INF : 0;
+      gOut[i] = inside[i] ? 0 : INF;
+    }
+    const sdf = downDistances(gIn, gOut, n, 0);
+    const box = boxOf(sdf, n, n / 2, n / 2);
+    soften(sdf, n, r);
+    return { sdf, r, box };
+  });
+}
+
+/** Distances in tile units at n x n from seed grids at 2n x 2n, `grow` fattening (tile units). */
+function downDistances(gIn: Float64Array, gOut: Float64Array, n: number, grow: number): Float32Array {
+  const big = n * 2;
+  edt(gIn, big);
+  edt(gOut, big);
+  const sdf = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let j = 0; j < 2; j++) {
+        for (let i = 0; i < 2; i++) {
+          const k = (y * 2 + j) * big + x * 2 + i;
+          s += gOut[k] > 0 ? Math.min(big, Math.sqrt(gOut[k])) - 0.5 : 0.5 - Math.min(big, Math.sqrt(gIn[k]));
+        }
+      }
+      sdf[y * n + x] = s / 4 / big - grow;
+    }
+  }
+  return sdf;
 }
 
 // ---------- layout ----------
@@ -289,3 +313,51 @@ export function arrange(lines: (LetterSpec | null)[][], portrait: boolean): Arra
 const letterCount = (rows: (LetterSpec | null)[][]): number => rows.reduce((s, r) => s + r.filter(Boolean).length, 0);
 
 export const balloonAdvance = (w: number, thick: number): number => w + BALLOON_STROKE * thick;
+
+/**
+ * One word the way a poster sets it: a row when the picture is wide; when it is tall, up to three letters stacked on a diagonal and
+ * more in rows of two. Words with spaces go to `arrange`.
+ */
+export function arrangeWord(letters: LetterSpec[], tall: boolean): Arrangement {
+  const n = letters.length;
+  const height = 100 + BALLOON_STROKE;
+  const adv = letters.map((l) => l.adv);
+  const out: Placed[] = [];
+  const put = (i: number, x: number, y: number, u: number, rz: number, row: number) => out.push({ letter: letters[i], x, y, size: TILE * u, rz, row });
+  let floor: number, unit: number;
+  if (!tall) {
+    const gap = n > 4 ? -3 : 3;
+    const total = adv.reduce((a, b) => a + b, 0) + gap * (n - 1);
+    unit = Math.min(5.15 / total, 1.66 / height);
+    let x = -total / 2;
+    for (let i = 0; i < n; i++) {
+      put(i, (x + adv[i] / 2) * unit, i % 2 ? -0.05 : 0.05, unit, (i % 2 ? -1 : 1) * 0.07 * (i === 1 && n === 3 ? 0.6 : 1), 0);
+      x += adv[i] + gap;
+    }
+    floor = -(height / 2) * unit - 0.3;
+  } else if (n <= 3) {
+    unit = 1.55 / height;
+    const xs = n === 3 ? [-0.47, 0.42, -0.3] : n === 2 ? [-0.4, 0.4] : [0];
+    const rz = [0.16, -0.11, 0.1];
+    for (let i = 0; i < n; i++) put(i, xs[i], ((n - 1) / 2 - i) * 1.47, unit, rz[i], i);
+    floor = (-(n - 1) / 2) * 1.47 - 0.94;
+  } else {
+    const rows = Math.ceil(n / 2);
+    unit = Math.min((rows > 2 ? 1.27 : 1.5) / height, 2.55 / 250, 4.1 / (rows * height * 1.04));
+    const rh = height * unit * 1.04;
+    for (let r = 0; r < rows; r++) {
+      const a = r * 2;
+      const pair = adv.slice(a, a + 2);
+      const wide = pair.reduce((s, v) => s + v, 0);
+      const shift = r % 2 ? 0.12 : -0.12;
+      let x = -wide / 2;
+      pair.forEach((w, j) => {
+        put(a + j, (x + w / 2) * unit + shift, ((rows - 1) / 2 - r) * rh, unit, (r + j) % 2 ? -0.09 : 0.09, r);
+        x += w;
+      });
+    }
+    floor = (-(rows - 1) / 2) * rh - rh / 2 - 0.2;
+  }
+  const halfWidth = Math.max(0.2, ...out.map((p) => Math.abs(p.x) + p.letter.field.box[0] * p.size));
+  return { letters: out, floor, halfWidth, unit };
+}
