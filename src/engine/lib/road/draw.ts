@@ -2,7 +2,7 @@
 import type { ImageValue, NodeGpu } from '../../types';
 import { Frame, buildMips, keptTexture, mipCount, once, pipe, type Tex } from '../fall/gpu';
 import { keep } from '../tvwall/render';
-import { carBody, carWheel, propMeshes, rgb, STRIDE } from './geo';
+import { carBody, carWheel, propMeshes, rgb, rows, STRIDE, times } from './geo';
 import { placeY, type Road, type Board, type V3 } from './scene';
 import { GLOBAL_FLOATS, GROUND, PAINT, PICTURE, SIGN, SKY, SOFT, SOLID } from './shaders';
 
@@ -160,7 +160,6 @@ export interface Look3d {
   plate: Tex | null;
   car: boolean;
   paint: string;
-  steer: number;
   phase: number;
   loopSeconds: number;
 }
@@ -174,24 +173,6 @@ export function cover(picture: number, shape: number): [number, number, number, 
 
 /** Rows of a placement: the unit quad (-0.5..0.5) made w by h, turned about the upright and moved. */
 const panel = (b: { x: number; y: number; d: number; rot: number; w: number; h: number }): number[] => placeY(b.x, b.y + b.h / 2, -b.d, b.rot, b.w, b.h, b.w);
-
-/** Two placements (three rows each), `b` applied first. */
-function times(a: number[], b: number[]): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) out.push(a[i * 4] * b[j] + a[i * 4 + 1] * b[4 + j] + a[i * 4 + 2] * b[8 + j] + (j === 3 ? a[i * 4 + 3] : 0));
-  return out;
-}
-
-/** Turn (x, y, z as matrices) and move, as three rows; `then` is applied first. */
-function rows(p: V3, r: V3, then?: number[]): number[] {
-  const [cx, sx, cy, sy, cz, sz] = [Math.cos(r[0]), Math.sin(r[0]), Math.cos(r[1]), Math.sin(r[1]), Math.cos(r[2]), Math.sin(r[2])];
-  const m = [
-    cy * cz, -cy * sz, sy, p[0],
-    cx * sz + sx * sy * cz, cx * cz - sx * sy * sz, -sx * cy, p[1],
-    sx * sz - cx * sy * cz, sx * cz + cx * sy * sz, cx * cy, p[2],
-  ];
-  return then ? times(m, then) : m;
-}
 
 function globals(o: Look3d): Float32Array {
   const { road: r, phase } = o;
@@ -234,24 +215,22 @@ function softThings(o: Look3d): number[] {
   const add = (p: V3, kind: number, w: number, h: number, col: number[]) => out.push(...p, kind, w, h, 0, 0, ...col);
   const night = r.air.night;
   if (o.car) {
-    const x = r.car.x;
-    add([x, 0.02, 0], 0, 3, 5.2, [0, 0, 0.03, 0.7]);
-    // tyre marks behind the back wheels on a hard swerve or at speed, curling back the way the car came
-    const skid = Math.max(Math.min(1, Math.max(0, (Math.abs(o.steer) - 0.3) / 0.35)), Math.min(1, r.fast * 2.5)) * (1 - r.park);
-    if (skid > 0.02) {
-      for (let i = 0; i < 16; i++) {
-        const back = 1.6 + i * 0.75;
-        const bendBack = o.steer * 0.035 * (back - 1.6) ** 2;
-        for (const wheel of [-0.72, 0.72]) add([x + wheel - bendBack, 0.03, back], 0, 0.5, 2.2, [0.01, 0, 0.03, 0.55 * skid * (1 - i / 16)]);
+    const { x, y } = r.car;
+    const low = y < 0.4;
+    const small = Math.max(0.4, Math.min(1, 1 - y * 0.06));
+    add([x, 0.02, 0], 0, 3 * small, 5.2 * small, [0, 0, 0.03, 0.7]);
+    // tyre marks stay where they were laid
+    for (const m of r.marks) out.push(m.x, 0.03, m.z, 5, 0.22, 1.1, m.a, 0, 0.02, 0, 0.05, 0.45);
+    if (night > 0.01 && low) add([x, 0.04, -12.8], 1, 9, 22, [1, 0.93, 0.7, 0.5 * night]);
+    if (low) add([x, 0.05, 2.8], 2, 3.4, 3, [1, 0.08, 0.04, 0.2 * night + 0.6 * r.car.brake]);
+    if (r.puffs) for (const p of r.puffs) add([p.x, p.y, p.z], 3, p.k * 2.4, p.k * 2.4, [0.9, 0.86, 0.96, 0.2]);
+    else {
+      const puffs = Math.max(1, Math.round(loopSeconds / 0.55));
+      for (let i = 0; i < 4; i++) {
+        const life = (phase * puffs + i / 4) % 1;
+        const k = Math.sin(life * Math.PI) * (0.05 + 0.09 * life) * (1 + r.fast * 2);
+        add([x - 0.52 + Math.sin(i * 7) * 0.04, 0.34 + y + life * 0.22, 2.1 + life * (1.6 + r.fast * 3)], 3, k * 1.6, k, [0.9, 0.86, 0.96, 0.16 * (1 - life * 0.6)]);
       }
-    }
-    if (night > 0.01) add([x, 0.04, -12.8], 1, 9, 22, [1, 0.93, 0.7, 0.5 * night]);
-    add([x, 0.05, 2.8], 2, 3.4, 3, [1, 0.08, 0.04, 0.2 * night + 0.6 * r.car.brake]);
-    const puffs = Math.max(1, Math.round(loopSeconds / 0.55));
-    for (let i = 0; i < 4; i++) {
-      const life = (phase * puffs + i / 4) % 1;
-      const k = Math.sin(life * Math.PI) * (0.05 + 0.09 * life) * (1 + r.fast * 2);
-      add([x - 0.52 + Math.sin(i * 7) * 0.04, 0.34 + life * 0.22, 2.1 + life * (1.6 + r.fast * 3)], 3, k * 1.6, k, [0.9, 0.86, 0.96, 0.16 * (1 - life * 0.6)]);
     }
   }
   if (r.fast > 0.02) {
@@ -329,8 +308,8 @@ export function drawRoad(gpu: NodeGpu, o: Look3d): ImageValue {
 
   if (o.car) {
     const c = road.car;
-    const root = rows([c.x, 0, 0], [0, c.yaw, 0]);
-    const rootShell = rows([c.x, 0, 0], [0, c.yaw, 0], rows([0, c.bob, 0], [c.pitch, 0, c.roll]));
+    const root = rows([c.x, c.y, 0], [c.nose, c.yaw, c.bank]);
+    const rootShell = times(root, rows([0, c.bob, 0], [c.pitch, 0, c.roll]));
     const painted = body(gpu, M, o.paint);
     rp.setBindGroup(0, plain);
     rp.setPipeline(P.pipes.paint);

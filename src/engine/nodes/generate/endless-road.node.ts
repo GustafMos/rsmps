@@ -1,7 +1,11 @@
 import { defineNode } from '../../define';
 import { demoPic, loadPic } from '../../lib/gallery/pictures';
+import { lightDevice } from '../../lib/device-class';
+import { pageSignal } from '../../lib/fall/page-signal';
 import type { Pic } from '../../lib/gallery/draw';
+import { stepPicture, stepTime, type DriveState } from '../../lib/road/drive';
 import { drawRoad, signTexture, type Screen, type Word } from '../../lib/road/draw';
+import { EVENT_WORDS, parseEvents, unknownWords } from '../../lib/road/events';
 import { lookList, ROAD_LOOKS } from '../../lib/road/looks';
 import { mod, roadScene, roadSpots, type Board } from '../../lib/road/scene';
 import { colorOf } from '../../lib/rooms/looks';
@@ -35,11 +39,14 @@ export default defineNode({
       'Add it: the car is already driving past made-up billboards. Add your own to Pictures and one line each to Names.',
       'For a web page wire Page Input Position into Position and turn Drive by itself off.',
       'Wire Page Input Open, Open project and Hover too: a click on a billboard pulls the car over.',
+      'Wire Lane, Gas, Brake and Taps to let visitors drive. Events adds cones, balloons and ramps.',
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery', 'tv-wall'],
   },
   inputs: {},
   outputs: { image: { type: 'image', label: 'Image' } },
+  keepsState: true,
+  keepsStateAcrossLoop: true,
   defaultPins: ['pictures', 'position', 'open'],
   params: {
     pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'One or more per project, one project after the other.' },
@@ -49,6 +56,11 @@ export default defineNode({
     drive: { type: 'bool', default: true, label: 'Drive by itself', hint: 'The car drives one project length in each loop. Turn off when Position moves it.' },
     speed: { type: 'number', default: 0, min: -60, max: 60, softMin: -3, softMax: 3, step: 0.05, label: 'Speed', hint: 'Projects per second: streaks and a wider view. Wire Page Input Scroll speed.' },
     steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Moves the car left and right. Wire Page Input Pointer X.' },
+    lane: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Lane', hint: 'Which side the car drives, -1 left to 1 right. Wire Page Input Lane.' },
+    gas: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Gas', hint: 'Engine hum and squat while held. Wire Page Input Gas.' },
+    brake: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Brake', hint: 'Lights the brake lamps. Wire Page Input Brake.' },
+    tap: { advanced: true, type: 'number', default: 0, min: 0, max: 1000000000, softMax: 100, step: 1, integer: true, label: 'Tap', hint: 'Each new count makes the car squat. Wire Page Input Taps.' },
+    events: { type: 'string', multiline: true, default: '', label: 'Events', hint: 'One line per project, words with commas: cones, balloons, ramps, fly, moon (long jumps).' },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 = the car has pulled over at a billboard.' },
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open pulls over at, 0 = the first.' },
@@ -61,6 +73,7 @@ export default defineNode({
     bend: { type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Road bend' },
     scenery: { type: 'number', default: 1, min: 0, max: 1, step: 0.05, label: 'Scenery' },
     stretch: { advanced: true, type: 'number', default: 240, min: 80, max: 800, step: 8, label: 'Stretch length', hint: 'Metres of road for each project.' },
+    lengths: { advanced: true, type: 'string', default: '', label: 'Lengths', hint: 'How long each project\'s road is compared with the others: "1.35 1 1". Empty = all the same.' },
     openAt: { advanced: true, type: 'vec2', default: [0.7, 0.5], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Open: place' },
     openSize: { advanced: true, type: 'vec2', default: [0.5, 0.64], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Open: size' },
     tallAt: { advanced: true, type: 'vec2', default: [0.5, 0.24], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open place', hint: 'On a tall picture, such as a phone.' },
@@ -96,6 +109,13 @@ export default defineNode({
 
     const tall = width < height;
     const open = clamp(p.open, 0, 1);
+    const events = parseEvents(String(p.events), n);
+    const unknown = unknownWords(parseEvents(String(p.events), 1000));
+    if (unknown.length) ctx.note(`Events does not know: ${unknown.join(', ')}. Words: ${EVENT_WORDS.join(', ')}`);
+    const lengths = String(p.lengths).split(/[\s,]+/).filter(Boolean).map((v) => (Number(v) > 0 ? clamp(Number(v), 0.25, 6, 1) : 1));
+    // the car has a memory only on a live page: in the editor the picture is the same at the same moment
+    const present = pageSignal(ctx.host, seconds)('present') > 0.5;
+    const last = present ? (ctx.lastState<DriveState>()?.state ?? null) : null;
     const road = roadScene({
       width,
       height,
@@ -113,7 +133,16 @@ export default defineNode({
       openSize: (tall ? p.tallSize : p.openSize) as [number, number],
       camera: num(p.camera, 1),
       bend: num(p.bend, 1),
-      amount: num(p.scenery, 1),
+      // (fewer things beside the road on a phone)
+      amount: num(p.scenery, 1) * (lightDevice() ? 0.55 : 1),
+      events,
+      lengths,
+      lane: clamp(p.lane, -1, 1, 0),
+      gas: clamp(p.gas, 0, 1, 0),
+      brake: clamp(p.brake, 0, 1, 0),
+      taps: clamp(p.tap, 0, 1e9, 0),
+      live: present ? { last, seconds } : undefined,
+      car: p.car,
       phase,
       loopSeconds,
     });
@@ -129,21 +158,32 @@ export default defineNode({
     // the nearest big billboard is sharp; a billboard with several pictures moves on to the next with a wipe
     const nearest = road.boards.reduce<Board | null>((best, b) => (b.hero && b.d > 4 && b.d < 90 && (!best || b.d < best.d) ? b : best), null);
     const screens: ({ a: Screen; b: Screen; wipe: number; bright: number } | null)[] = [];
+    const dt = stepTime(last, seconds);
+    const state = road.state;
+    if (state) state.screens = {};
     for (const b of road.boards) {
       const opened = open > 0.5 && b.hero && b.item === openItem && b.d < 80;
       const large = opened || b === nearest;
       const count = frames(b.item);
       let k = b.turn;
+      let to = k + 1;
       let wipe = 0;
-      if (opened) k = Math.round(clamp(p.picture, 0, 1e5, 0));
-      else if (b.hero && count > 1) {
+      const asked = opened ? Math.round(clamp(p.picture, 0, 1e5, 0)) : null;
+      const near = b.hero && b.d < 90;
+      if (state) {
+        const shown = stepPicture(last?.screens[b.key], count, asked, near, b.turn, dt);
+        state.screens[b.key] = shown;
+        [k, to, wipe] = [shown.cur, shown.next, shown.fade];
+      } else if (asked !== null) k = asked;
+      else if (near && count > 1) {
         const rounds = Math.max(1, Math.round(loopSeconds / (2.4 * count)));
         const t = ((phase * rounds) % 1) * count;
         k = Math.floor(t);
+        to = k + 1;
         wipe = Math.max(0, Math.min(1, (t - k - 0.82) / 0.18));
       }
       const a = await picture(b.item, k, large);
-      const next = wipe > 0 ? await picture(b.item, k + 1, large) : a;
+      const next = wipe > 0 ? await picture(b.item, to, large) : a;
       screens.push(a ? { a, b: next ?? a, wipe: next ? wipe : 0, bright: b.item === hover && b.hero && open < 0.5 ? 1.14 : 1 } : null);
     }
 
@@ -178,11 +218,10 @@ export default defineNode({
       plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
       car: p.car,
       paint,
-      steer: clamp(p.steer, -1, 1, 0),
       phase,
       loopSeconds,
     });
     if (open < 0.5) image.spots = roadSpots(road, (i) => signWords(lines[mod(i, lines.length || 1)] ?? '').title || `Item ${i + 1}`);
-    return { image };
+    return state ? { image, state } : { image };
   },
 });
