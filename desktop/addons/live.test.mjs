@@ -41,6 +41,7 @@ describe('FFmpeg arguments', () => {
     expect(a).toContain('scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720');
     expect(a).toContain('fps=30,format=yuv420p');
     expect(a).toContain('keyint=60:min-keyint=60:scenecut=0');
+    expect(a).not.toContain('zerolatency');
     expect(a).toContain('-b:v 4500k -maxrate 4500k -bufsize 9000k');
     expect(a).toContain('-c:a aac -b:a 160k -ar 48000 -ac 2');
     expect(a).toMatch(/-map 0:v:0 -map 0:a:0/);

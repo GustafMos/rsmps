@@ -6,6 +6,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Changed
 - Desktop app: an assistant's first raytraced picture after each start of the app comes sooner.
+- Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.
+
+### Fixed
+- Desktop app, Go live: a small viewer or a low Preview quality no longer makes the stream blurry.
 
 ## [0.90.0-beta.56] - 2026-12-24
 

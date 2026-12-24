@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROXY_LEVELS, ProxyController } from './clock';
+import { PROXY_LEVELS, ProxyController, proxyLevelAtLeast } from './clock';
 
 const BUDGET = 1000 / 30;
 const DT = BUDGET; // one frame per budget
@@ -237,5 +237,22 @@ describe('ProxyController with costs that do not follow the size', () => {
     expect(low).toBeLessThan(0.75);
     c.setCeiling(1);
     expect(c.proxy).toBe(low);
+  });
+});
+
+describe('what a stream asks of the preview size', () => {
+  it('proxyLevelAtLeast: the coarsest level that is still fine enough, 0 for nothing', () => {
+    expect([0, 0.1, 0.25, 0.3, 0.667, 0.75, 0.9, 1, 2].map(proxyLevelAtLeast)).toEqual([0, 0.25, 0.25, 0.35, 0.75, 0.75, 1, 1, 1]);
+  });
+  it('a floor keeps the speed governor from going below it; 0 lifts it', () => {
+    const c = new ProxyController();
+    c.setFloor(0.5);
+    simulate(c, 60, () => BUDGET * 5 * c.proxy);
+    expect(c.proxy).toBe(0.5);
+    c.setFloor(0);
+    simulate(c, 60, () => BUDGET * 5 * c.proxy, 60_000);
+    expect(c.proxy).toBeLessThan(0.5);
+    c.setFloor(0.75);
+    expect(c.proxy).toBe(0.75);
   });
 });
