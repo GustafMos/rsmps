@@ -45,7 +45,7 @@ it('pictures belong to items, cuts come round with the loop and letters tune in'
   expect(b.sets.map((s) => s.index)).toEqual(a.sets.map((s) => s.index));
   expect(a.sets[0].index).toBe(0);
   expect(plan(slots, { ...play, phase: 0.99999 }).sets.map((s) => s.tear > 0.5)).toEqual(a.sets.map((s) => s.tear > 0.5));
-  expect(a.sets[2].index).not.toBe(0); // a second set of a project shows another picture
+  expect(plan(placeSets(parseSets('trin 1\nwide 1')), { ...play, phase: 0 }).sets[1].index).not.toBe(0); // a second set of a project shows another picture
   const lettered = plan(slots, { ...play, phase: 0, letters: 0.1 });
   expect(lettered.sets.filter((s) => s.letter).length).toBe(2);
   expect(lettered.signLit).toBe(0);

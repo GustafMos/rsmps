@@ -80,7 +80,7 @@ export function plan(slots: readonly Slot[], p: Play) {
   const sets = slots.map((slot, i): Showing => {
     const { count } = picturesOf(slot.item, p);
     // a second set of the same project starts on another of its pictures
-    const base = primary.get(slot.item) === i ? 0 : count > 1 ? 1 + (i % (count - 1)) : 0;
+    const base = primary.get(slot.item) === i ? 0 : (1 + i) % count;
     let k = base + Math.floor(p.position);
     let tear = p.position > 0 && fract(p.position) < 0.04 ? 1 - fract(p.position) / 0.04 : 0;
     if (p.cut > 0 && count > 1) {
