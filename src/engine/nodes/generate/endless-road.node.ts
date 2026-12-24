@@ -1,0 +1,187 @@
+import { defineNode } from '../../define';
+import { demoPic, loadPic } from '../../lib/gallery/pictures';
+import type { Pic } from '../../lib/gallery/draw';
+import { drawRoad, signTexture, type Screen, type Word } from '../../lib/road/draw';
+import { lookList, ROAD_LOOKS } from '../../lib/road/looks';
+import { mod, roadScene, roadSpots, type Board } from '../../lib/road/scene';
+import { colorOf } from '../../lib/rooms/looks';
+import { painted } from '../../lib/tvwall/render';
+
+const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
+const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+/** Made-up projects while no pictures are added. */
+export const DEMO_ROAD = ['Night ferry|The Tin Owls, 2025', 'Salt flats|Mara Vell, 2024', 'Glass orchard|North Window, 2025', 'Low tide|June & Pilot, 2023', 'Signal fire|The Long Stair, 2024', 'Quiet engines|Amber Road, 2025'];
+
+/** "Title|Second line, 2026" as the three words of a sign: a year at the end stands in its own badge. */
+export function signWords(line: string): { title: string; sub: string; year: string } {
+  const [title = '', ...rest] = line.split('|');
+  let sub = rest.join(' ').trim();
+  const year = /(?:^|[,\s])((?:19|20)\d\d)$/.exec(sub)?.[1] ?? '';
+  if (year) sub = sub.slice(0, -4).replace(/[,\s]+$/, '');
+  return { title: title.trim(), sub, year };
+}
+
+export default defineNode({
+  id: 'endless-road',
+  title: 'Endless Road',
+  category: 'generate',
+  description:
+    'A low poly road without end with a car on it, past billboards with your pictures and road signs with your names. Each project drives through its own landscape. Made-up pictures show at once.',
+  keywords: ['highway', 'road trip', 'driving', 'car', 'billboard', 'synthwave', 'landscape', 'low poly', 'portfolio', 'endless', 'web', 'sunset', 'night drive'],
+  guide: {
+    does: 'Drives a car down an endless road past your pictures on billboards.',
+    steps: [
+      'Add it: the car is already driving past made-up billboards. Add your own to Pictures and one line each to Names.',
+      'For a web page wire Page Input Position into Position and turn Drive by itself off.',
+      'Wire Page Input Open, Open project and Hover too: a click on a billboard pulls the car over.',
+    ],
+    seeAlso: ['page-input', 'page', 'disc-gallery', 'tv-wall'],
+  },
+  inputs: {},
+  outputs: { image: { type: 'image', label: 'Image' } },
+  defaultPins: ['pictures', 'position', 'open'],
+  params: {
+    pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'One or more per project, one project after the other.' },
+    names: { type: 'string', multiline: true, default: '', label: 'Names', hint: 'One line per project, for the road signs: Title|Second line, 2026.' },
+    counts: { type: 'string', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = one each.' },
+    position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 6, step: 0.01, label: 'Position', wire: 'basic', hint: 'How many projects the car has passed. Wire Page Input Position.' },
+    drive: { type: 'bool', default: true, label: 'Drive by itself', hint: 'The car drives one project length in each loop. Turn off when Position moves it.' },
+    speed: { type: 'number', default: 0, min: -60, max: 60, softMin: -3, softMax: 3, step: 0.05, label: 'Speed', hint: 'Projects per second: streaks and a wider view. Wire Page Input Scroll speed.' },
+    steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Moves the car left and right. Wire Page Input Pointer X.' },
+    hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
+    open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 = the car has pulled over at a billboard.' },
+    openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open pulls over at, 0 = the first.' },
+    picture: { type: 'number', default: 0, min: 0, max: 100000, softMax: 8, step: 1, integer: true, label: 'Open picture', hint: 'Which picture of the open project is on its billboard.' },
+    looks: { type: 'string', multiline: true, default: '', label: 'Looks', hint: `Landscape of each project, one name per line, taken in turn. Empty = all. ${ROAD_LOOKS.map((l) => l.name).join(', ')}.` },
+    car: { type: 'bool', default: true, label: 'Car' },
+    paint: { type: 'color', default: colorOf('#e51f18'), label: 'Car colour', visibleIf: (p) => p.car !== false },
+    plate: { type: 'string', default: 'GO', label: 'Number plate', visibleIf: (p) => p.car !== false },
+    camera: { type: 'number', default: 1, min: 0.5, max: 2.5, step: 0.05, label: 'Camera height' },
+    bend: { type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Road bend' },
+    scenery: { type: 'number', default: 1, min: 0, max: 1, step: 0.05, label: 'Scenery' },
+    stretch: { advanced: true, type: 'number', default: 240, min: 80, max: 800, step: 8, label: 'Stretch length', hint: 'Metres of road for each project.' },
+    openAt: { advanced: true, type: 'vec2', default: [0.7, 0.5], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Open: place' },
+    openSize: { advanced: true, type: 'vec2', default: [0.5, 0.64], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Open: size' },
+    tallAt: { advanced: true, type: 'vec2', default: [0.5, 0.24], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open place', hint: 'On a tall picture, such as a phone.' },
+    tallSize: { advanced: true, type: 'vec2', default: [0.93, 0.36], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open size' },
+    font: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Sign font', hint: 'For signs and the plate (.woff2 or .ttf).' },
+  },
+  summary: (p) => {
+    const n = ((p as Record<string, unknown>).pictures as string[] | undefined)?.length ?? 0;
+    return n ? `${n} pictures` : 'made-up billboards: add your pictures';
+  },
+  async render(ctx) {
+    const p = ctx.params;
+    const { width, height, unit } = ctx.canvas;
+    const { phase, loopSeconds, seconds } = ctx.time;
+    const assets = (p.pictures as string[]).filter(Boolean);
+    const names = String(p.names).split('\n').map((s) => s.trim()).filter(Boolean);
+    const lines = names.length || assets.length ? names : DEMO_ROAD;
+    const counts = String(p.counts).split(/[\s,]+/).filter(Boolean).map((v) => clamp(Math.round(Number(v)), 0, 999, 1));
+    const each = counts.length === 1 && counts[0] > 0 ? counts[0] : 1;
+    const n = !assets.length ? Math.max(DEMO_ROAD.length, names.length) : counts.length > 1 ? counts.length : Math.ceil(assets.length / each);
+    const ofItem = (i: number) => (counts.length > 1 ? counts[i] : each) ?? 0;
+    const starts: number[] = [];
+    for (let i = 0, at = 0; i < n; i++) {
+      starts.push(at);
+      at += ofItem(i);
+    }
+    const frames = (i: number) => (assets.length ? Math.max(1, Math.min(ofItem(i), assets.length - starts[i])) : 1);
+    const assetOf = (i: number, k: number) => assets[Math.min(assets.length - 1, starts[i] + mod(k, frames(i)))];
+    const aspects = Array.from({ length: n }, (_, i) => {
+      const info = assets.length ? ctx.host.assetInfo(assetOf(i, 0)) : null;
+      return info?.width && info.height ? info.width / info.height : assets.length ? 1.5 : demoPic(ctx.gpu, i).aspect;
+    });
+
+    const tall = width < height;
+    const open = clamp(p.open, 0, 1);
+    const road = roadScene({
+      width,
+      height,
+      count: n,
+      looks: lookList(String(p.looks)),
+      aspects,
+      stretch: clamp(p.stretch, 80, 800, 240),
+      position: clamp(p.position, -1e5, 1e5, 0),
+      speed: clamp(p.speed, -60, 60, 0),
+      steer: clamp(p.steer, -1, 1, 0),
+      drive: p.drive,
+      open,
+      openItem: clamp(p.openItem, 0, 1000, 0),
+      openAt: (tall ? p.tallAt : p.openAt) as [number, number],
+      openSize: (tall ? p.tallSize : p.openSize) as [number, number],
+      camera: num(p.camera, 1),
+      bend: num(p.bend, 1),
+      amount: num(p.scenery, 1),
+      phase,
+      loopSeconds,
+    });
+
+    const openItem = mod(Math.round(clamp(p.openItem, 0, 1000, 0)), n);
+    const hover = Math.round(clamp(p.hover, -1, 1000, -1));
+    const at = () => seconds;
+    const picture = async (item: number, k: number, large: boolean): Promise<Pic | null> => {
+      if (!assets.length) return demoPic(ctx.gpu, item + k);
+      const id = assetOf(item, k);
+      return (await loadPic(ctx.gpu, ctx.host, id, large, at)) ?? (large ? loadPic(ctx.gpu, ctx.host, id, false, at) : null);
+    };
+    // the nearest big billboard is sharp; a billboard with several pictures moves on to the next with a wipe
+    const nearest = road.boards.reduce<Board | null>((best, b) => (b.hero && b.d > 4 && b.d < 90 && (!best || b.d < best.d) ? b : best), null);
+    const screens: ({ a: Screen; b: Screen; wipe: number; bright: number } | null)[] = [];
+    for (const b of road.boards) {
+      const opened = open > 0.5 && b.hero && b.item === openItem && b.d < 80;
+      const large = opened || b === nearest;
+      const count = frames(b.item);
+      let k = b.turn;
+      let wipe = 0;
+      if (opened) k = Math.round(clamp(p.picture, 0, 1e5, 0));
+      else if (b.hero && count > 1) {
+        const rounds = Math.max(1, Math.round(loopSeconds / (2.4 * count)));
+        const t = ((phase * rounds) % 1) * count;
+        k = Math.floor(t);
+        wipe = Math.max(0, Math.min(1, (t - k - 0.82) / 0.18));
+      }
+      const a = await picture(b.item, k, large);
+      const next = wipe > 0 ? await picture(b.item, k + 1, large) : a;
+      screens.push(a ? { a, b: next ?? a, wipe: next ? wipe : 0, bright: b.item === hover && b.hero && open < 0.5 ? 1.14 : 1 } : null);
+    }
+
+    /* words painted by the host (a browser); a run without one has blank signs */
+    const fonts = (p.font as string[]).filter(Boolean);
+    const own = fonts.length ? await ctx.host.fontFamily?.(fonts) : null;
+    const family = own ? `"${own}", sans-serif` : 'sans-serif';
+    const word = (text: string, sizePx: number, weight: number): Word | null => {
+      const raster = ctx.host.rasterizeText?.bind(ctx.host);
+      if (!raster || !text) return null;
+      let size = { width: 1, height: 1 };
+      const tex = painted(ctx.gpu, `road word ${text}|${family}|${sizePx}|${weight}`, () => raster({ text, font: family, sizePx, weight, italic: false, align: 'left', lineHeight: 1.2, maxWidthPx: 0 }));
+      if (tex) size = { width: tex.width, height: tex.height };
+      return tex ? { tex, ...size } : null;
+    };
+    const signs = road.signs.map((s) => {
+      const line = lines[mod(s.item, lines.length || 1)] ?? '';
+      if (!line) return null;
+      const w = signWords(line);
+      return signTexture(ctx.gpu, `${line}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(w.title, 124, 900), word(w.sub, 60, 600), word(w.year, 52, 900)], false);
+    });
+    const plateText = String(p.plate).trim().slice(0, 10);
+    const [pr, pg, pb] = p.paint;
+    const paint = `#${[pr, pg, pb].map((v) => Math.round(clamp(v, 0, 1, 0) * 255).toString(16).padStart(2, '0')).join('')}`;
+    const image = drawRoad(ctx.gpu, {
+      width,
+      height,
+      unit,
+      road,
+      screens,
+      signs,
+      plate: p.car ? signTexture(ctx.gpu, `${plateText}|${family}|${ctx.host.rasterizeText ? 1 : 0}`, [word(plateText, 80, 900)], true) : null,
+      car: p.car,
+      paint,
+      phase,
+      loopSeconds,
+    });
+    if (open < 0.5) image.spots = roadSpots(road, (i) => signWords(lines[mod(i, lines.length || 1)] ?? '').title || `Item ${i + 1}`);
+    return { image };
+  },
+});

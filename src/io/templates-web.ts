@@ -209,3 +209,26 @@ export function tvWallGraph(): GraphDoc {
     frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
   };
 }
+
+const ROAD_PROJECTS = ['Night ferry', 'Salt flats', 'Glass orchard', 'Low tide', 'Signal fire', 'Quiet engines'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 3)}`, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+
+/** "Road trip": a web page that drives past your pictures on billboards; scroll to drive, click one to pull over. */
+export function roadTripGraph(): GraphDoc {
+  const count = ROAD_PROJECTS.length;
+  const g = build(
+    'Road trip',
+    [
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, advOut: true } },
+      { id: 'road', type: 'endless-road', label: 'Your pictures', params: { drive: false, names: ROAD_PROJECTS.map((p) => `${p.title}|${p.line}`).join('\n') } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: ROAD_PROJECTS }] } },
+      { id: 'out', type: 'image-out' },
+    ],
+    ['page.position>road.position', 'page.speed>road.speed', 'page.pointerX>road.steer', 'page.hover>road.hover', 'page.open>road.open', 'page.openItem>road.openItem', 'page.picture>road.picture', 'road>site.media1', 'road>out'],
+    { duration: 30, loop: true },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: the car drives past the billboards.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+  };
+}
