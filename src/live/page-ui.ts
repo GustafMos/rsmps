@@ -636,7 +636,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       root.append(trail);
     }
     if (trail.getAttribute('src') !== src) trail.src = src;
-    Object.assign(trail.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    // as wide as the picture and in the still's own shape, round the same middle
+    const height = at.naturalWidth ? (box.width * at.naturalHeight) / at.naturalWidth : trail.naturalWidth ? (box.width * trail.naturalHeight) / trail.naturalWidth : box.height;
+    const h = Math.min(box.height, height);
+    Object.assign(trail.style, { left: `${box.left}px`, top: `${box.top + (box.height - h) / 2}px`, width: `${box.width}px`, height: `${h}px` });
   }
 
   function live(info: LiveInfo): void {
