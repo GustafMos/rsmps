@@ -5,6 +5,7 @@
  */
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
+import { isTap } from './spots';
 
 export interface InputOptions {
   sections: number;
@@ -98,6 +99,13 @@ export class Visitor {
   /** A second finger, and how far apart the two were. */
   private second: { id: number; x: number; y: number } | null = null;
   private pinch = 0;
+  /** Which clickable thing of the picture lies at this window point, or -1. Set by the page's runtime. */
+  hit?: (x: number, y: number) => number;
+  /** A tap or click on such a thing. Set by the page's words layer. */
+  onPick?: (item: number) => void;
+  /** Where a mouse or pen hovers (a finger does not). */
+  private over: { x: number; y: number; control: boolean } | null = null;
+  private tapped: number | null = null;
   /** The visitor has done something that moves the page (scrolled, swiped, tapped, pressed a key). */
   acted = false;
   private off: (() => void)[] = [];
@@ -152,6 +160,8 @@ export class Visitor {
       false,
     );
     on('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') this.over = null;
+      this.tapped = null;
       if (this.stopped) return;
       this.point(e.clientX, e.clientY);
       this.lastX = this.tx;
@@ -170,6 +180,7 @@ export class Visitor {
       }
     });
     on('pointermove', (e: PointerEvent) => {
+      this.over = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY, control: CONTROLS(e.target) };
       if (this.stopped) return;
       this.point(e.clientX, e.clientY);
       const p = this.down;
@@ -202,7 +213,14 @@ export class Visitor {
       const p = this.down;
       this.down = null;
       if (!p) return;
-      const tapped = p.far < (this.opts.momentum ? 12 : 9) && e.timeStamp - p.at < 450;
+      const tapped = isTap(p.far, e.timeStamp - p.at, this.opts.momentum ? 12 : 9);
+      // a tap on a thing in the picture opens it, and does not move the page
+      const item = tapped && this.onPick ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
+      if (item >= 0 && !(this.sitting && item === this.item)) {
+        this.tapped = item;
+        if (this.opts.step && !this.sitting) this.settle(this.sectionNow());
+        return;
+      }
       if (this.sitting) {
         // a tap on the picture shows the next one
         if (tapped) {
@@ -212,6 +230,15 @@ export class Visitor {
       } else if (this.opts.step) this.letGo(p, e.timeStamp);
       else if (tapped) this.tap();
       else if (this.opts.momentum && e.timeStamp - p.moved < 90) this.vel = clamp(p.v, -2.6, 2.6);
+    });
+    // (on the click, not on the lift: the page that opens must not be what a finger's click lands on)
+    on('click', () => {
+      const item = this.tapped;
+      this.tapped = null;
+      if (item !== null) this.onPick?.(item);
+    });
+    on('pointerout', (e: PointerEvent) => {
+      if (!e.relatedTarget) this.over = null;
     });
     const drop = () => {
       const p = this.down;
@@ -564,6 +591,7 @@ export class Visitor {
       open: Math.max(0, this.opened),
       openItem: this.item,
       picture: this.count,
+      hover: this.hovered(),
     };
     let changed = false;
     for (const [k, v] of Object.entries(next) as [keyof typeof next, number][]) {
@@ -572,6 +600,12 @@ export class Visitor {
     }
     out.present = 1;
     return changed;
+  }
+
+  /** The thing under a hovering pointer, or -1 (no mouse, over a button, or a page lies over the picture). */
+  private hovered(): number {
+    const o = this.over;
+    return o && !o.control && !this.stopped ? (this.hit?.(o.x, o.y) ?? -1) : -1;
   }
 
   dispose(): void {

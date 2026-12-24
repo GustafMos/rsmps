@@ -1425,7 +1425,7 @@ export class Engine {
     const slots: { width: number; height: number }[] = [];
     for (const v of Object.values(entry.outputs)) {
       if (v === null || !isTextured(v)) continue;
-      if ((v as ImageValue).layers) return null; // layers do not go to the RAM tier: the same graph must give the same pictures under any memory pressure
+      if ((v as ImageValue).layers || (v as ImageValue).spots) return null; // layers do not go to the RAM tier: the same graph must give the same pictures under any memory pressure
       if (v.texture.format !== 'rgba8unorm') return null; // intermediates in rgba16float are not worth the readback
       if (!textures.includes(v.texture)) {
         textures.push(v.texture);
@@ -2514,7 +2514,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /**
    * Layers travel on through a node that opted in (`layers: 'keep'`): when the main picture input has layers and the main picture output
    * has the same geometry and none of its own, the output becomes a NEW value with those layers. Never written onto what the node returned.
-   * Everywhere else layers are simply absent from the output.
+   * Everywhere else layers are simply absent from the output. Clickable spots (ImageValue.spots) travel the same way.
    */
   private carryLayers(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>): void {
     if (def.layers !== 'keep') return;
@@ -2523,10 +2523,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const src = inputs[ports.input];
     const out = outputs[ports.output];
     if (!src || Array.isArray(src) || (src as { kind?: string }).kind !== 'image' || !out || (out as { kind?: string }).kind !== 'image') return;
-    const layers = (src as ImageValue).layers;
-    if (!layers || (out as ImageValue).layers) return;
-    if (!sameGeometry(src as ImageValue, out as ImageValue)) return;
-    outputs[ports.output] = { ...(out as ImageValue), layers };
+    const { layers, spots } = src as ImageValue;
+    const addLayers = !!layers && !(out as ImageValue).layers;
+    const addSpots = !!spots && !(out as ImageValue).spots;
+    if ((!addLayers && !addSpots) || !sameGeometry(src as ImageValue, out as ImageValue)) return;
+    outputs[ports.output] = { ...(out as ImageValue), ...(addLayers ? { layers } : {}), ...(addSpots ? { spots } : {}) };
   }
 
   /**

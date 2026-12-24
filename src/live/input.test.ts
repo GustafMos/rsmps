@@ -258,3 +258,42 @@ describe('falling with momentum', () => {
     expect(b.run(1 / 60).position).toBeGreaterThan(0.5);
   });
 });
+
+describe('things in the picture', () => {
+  const things = () => {
+    const a = make({ autoFall: 0 });
+    const picked: number[] = [];
+    a.v.hit = (x) => (x < 500 ? 2 : -1);
+    a.v.onPick = (i) => picked.push(i);
+    return { ...a, picked };
+  };
+
+  it('a tap on one opens it and does not move the page', () => {
+    const a = things();
+    a.fire('pointerdown', { clientX: 100, clientY: 100 });
+    a.fire('pointerup', { clientX: 100, clientY: 100, timeStamp: 100 });
+    a.fire('click');
+    expect(a.picked).toEqual([2]);
+    expect(a.run(2).position).toBeCloseTo(0, 3);
+  });
+
+  it('a drag over one opens nothing', () => {
+    const a = things();
+    a.fire('pointerdown', { clientX: 100, clientY: 700 });
+    a.fire('pointermove', { clientX: 100, clientY: 300 });
+    a.fire('pointerup', { clientX: 100, clientY: 300, timeStamp: 100 });
+    a.fire('click');
+    expect(a.picked).toEqual([]);
+  });
+
+  it('a mouse hovers it, a finger does not', () => {
+    const a = things();
+    expect(a.run(0.1).hover).toBe(-1);
+    a.fire('pointermove', { clientX: 100, clientY: 100, pointerType: 'mouse' });
+    expect(a.run(0.1).hover).toBe(2);
+    a.fire('pointermove', { clientX: 900, clientY: 100, pointerType: 'mouse' });
+    expect(a.run(0.1).hover).toBe(-1);
+    a.fire('pointermove', { clientX: 100, clientY: 100, pointerType: 'touch' });
+    expect(a.run(0.1).hover).toBe(-1);
+  });
+});

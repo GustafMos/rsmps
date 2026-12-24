@@ -31,7 +31,7 @@ const layerSource: AnyNodeDef = {
     const side = ctx.params.side as number;
     const img = ctx.gpu.alloc(side, side, 1);
     const depth = ctx.gpu.alloc(side, side, 1, 'rgba16float');
-    const v = { ...img, layers: { depth: { texture: depth.texture, format: 'rgba16float' } } } as ImageValue;
+    const v = { ...img, layers: { depth: { texture: depth.texture, format: 'rgba16float' } }, spots: [{ item: 0, quad: [0, 0, 1, 0, 1, 1, 0, 1] }] } as ImageValue;
     produced.push(v);
     return { out: v };
   },
@@ -122,6 +122,13 @@ describe('carry', () => {
     expect(out).not.toBe(returned[0]);
     expect(returned[0].layers).toBeUndefined();
     expect(out.texture).toBe(returned[0].texture);
+  });
+
+  it('clickable spots travel like layers: through a keep node, not through one that drops them', async () => {
+    engine.clear();
+    expect((await run(chain([{ type: 'test-keep' }]))).spots).toHaveLength(1);
+    engine.clear();
+    expect((await run(chain([{ type: 'test-drop' }]))).spots).toBeUndefined();
   });
 
   it('a chain of keep nodes keeps the layer to the end, and a real colour node (Exposure) keeps it too', async () => {

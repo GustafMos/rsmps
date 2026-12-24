@@ -15,6 +15,7 @@ import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
 import { Pace } from './pace';
+import { coverPoint, hitSpot, type Spot } from './spots';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -101,6 +102,14 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     loop: setting('loop', false),
     still,
   });
+  // the clickable things of the last picture drawn; the pointer turns into a hand over one
+  let spots: Spot[] | undefined;
+  visitor.hit = (x, y) => {
+    if (!spots?.length) return -1;
+    const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
+    return hitSpot(spots, at.x, at.y);
+  };
+  let hand = false;
   const live = liveNodeIds(data.graph, registry);
   const run: LiveRun = { visitor, sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
@@ -182,6 +191,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         canvas.height = height;
       }
       device.present(v.texture);
+      spots = v.spots;
       run.state.settled = calm && host.idle && !upgraded ? run.state.settled + 1 : 0;
       run.state.frames++;
       run.state.draws = device.draws;
@@ -280,6 +290,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     else if (!visitor.paused && (!still || pinned)) seconds += dt;
     if (visitor.step(dt, host.input)) dirty = true;
     run.state.position = host.input.position;
+    const over = host.input.hover >= 0;
+    if (over !== hand) document.documentElement.style.cursor = (hand = over) ? 'pointer' : '';
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
     const idle = shown && !dirty && !upgraded && (visitor.paused || (still && !pinned));

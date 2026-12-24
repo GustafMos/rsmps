@@ -21,6 +21,8 @@ export interface PageUi {
   frame(position: number, sections?: number, stepAt?: number): void;
   /** Open a project, sub page or "index"; '' closes. */
   open(route: string): void;
+  /** Open the project with this number (a thing in the picture was clicked). */
+  pick(item: number): void;
   /** Mark which small picture of the open project shows (the number counts up and goes round). */
   picture(n: number): void;
   destroy(): void;
@@ -430,6 +432,10 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   return {
     frame,
     open: go,
+    pick(item) {
+      const work = works[item];
+      if (work) go(work.dataset.route!);
+    },
     picture,
     destroy() {
       if (shownRoute) o.hold?.(false);
@@ -453,7 +459,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
-  visitor?: { project(item: number | null): void; picture(n: number): void; count: number };
+  visitor?: { project(item: number | null): void; picture(n: number): void; count: number; onPick?: (item: number) => void };
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -490,6 +496,7 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
+      if (run?.visitor) run.visitor.onPick = ui.pick;
       if (item !== null) run?.visitor?.project(item);
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
