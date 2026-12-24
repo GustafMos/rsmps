@@ -13,6 +13,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
+import { fallThroughGraph } from './templates-web';
 import { VIDEO_LAMP } from '../engine/lib/relight';
 import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
@@ -2439,6 +2440,14 @@ export const TEMPLATES: Template[] = [
     graph: walkTerrainGraph(),
   },
   /* ------------------------------------------ Web pages ------------------------------------------ */
+  {
+    id: 'fall-through-pictures',
+    title: 'Fall through pictures',
+    group: 'Web pages',
+    description: 'Scroll down and fall through your pictures: cloud gathers, each turns sharp, and you fly through it into the next.',
+    requires: ['page-input', 'media-pick', 'depth-flight', 'cloud-tunnel', 'light-shafts', 'pointer-trail'],
+    graph: fallThroughGraph(),
+  },
   {
     id: 'one-page-site',
     title: 'One-page site',

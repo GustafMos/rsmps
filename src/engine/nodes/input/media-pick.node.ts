@@ -1,0 +1,72 @@
+import { defineNode } from '../../define';
+import { DEMO_PICTURES, demoPicture } from '../../lib/fall/demo';
+import { mediaMaxSide } from '../../lib/media-time';
+import type { AssetInfo, CanvasInfo, Host, ImageValue } from '../../types';
+
+/** `index` of `n`, wrapping both ways. Pure. */
+export function wrapIndex(index: number, n: number): number {
+  const i = Number.isFinite(index) ? Math.floor(index + 1e-6) : 0;
+  return ((i % n) + n) % n;
+}
+
+interface PickContext {
+  host: Host;
+  time: { readonly seconds: number };
+  params: { fullRes: boolean };
+  proxy: number;
+  canvas: CanvasInfo;
+  unitFor(width: number, height: number): number;
+}
+
+async function pick(ctx: PickContext, assetId: string): Promise<ImageValue> {
+  const info: AssetInfo | null = ctx.host.assetInfo(assetId);
+  if (!info) throw new Error('Media file is missing. Re-add it to this node.');
+  // only a video reads the clock, so stills stay cached
+  const seconds = info.kind === 'video' && info.duration > 0 ? ctx.time.seconds % info.duration : 0;
+  const frame = await ctx.host.assetFrame(assetId, seconds, mediaMaxSide(info, ctx.params.fullRes, ctx.proxy, ctx.canvas));
+  if (!frame) throw new Error(`Could not decode "${info.name}".`);
+  return { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) };
+}
+
+export default defineNode({
+  id: 'media-pick',
+  title: 'Media Switcher',
+  category: 'input',
+  description:
+    'Holds a list of pictures or videos and shows the one a number asks for. Next is the one after it, so a passage can prepare what comes. With no files it shows made-up pictures.',
+  keywords: ['list', 'gallery', 'pick', 'index', 'slideshow', 'playlist', 'switch', 'choose', 'media', 'projects', 'web'],
+  guide: {
+    does: 'Shows one picture out of many, chosen by a number.',
+    steps: [
+      'Add it. Without files it shows made-up pictures.',
+      'Add your pictures to Media, then drag Index to step through them.',
+      'Wire Page Input Section into Index, so every section of a page shows the next one.',
+    ],
+    seeAlso: ['page-input', 'depth-flight', 'media-in'],
+  },
+  inputs: {},
+  outputs: {
+    image: { type: 'image', label: 'Picture' },
+    next: { type: 'image', label: 'Next' },
+  },
+  optionalOutputs: ['next'],
+  defaultPins: ['index'],
+  params: {
+    // a list to choose from, not a batch: exporting does not run the graph once per file
+    assets: { type: 'assets', default: [], accept: 'image-video', label: 'Media', batch: false },
+    index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 1, label: 'Index', hint: 'Which one: 0 is the first. It wraps around, and parts of a number are dropped.' },
+    fullRes: { type: 'bool', default: false, label: 'Full resolution', group: 'Advanced', hint: 'Off: files larger than the project frame are read at project size.' },
+  },
+  summary: (p) => (p.assets.length === 0 ? 'made-up pictures' : `${p.assets.length} files`),
+  async render(ctx) {
+    const { assets, index } = ctx.params;
+    const want = ctx.wants('next');
+    if (assets.length === 0) {
+      const i = wrapIndex(index, DEMO_PICTURES);
+      return { image: demoPicture(ctx.gpu, ctx.canvas, i), next: want ? demoPicture(ctx.gpu, ctx.canvas, i + 1) : null };
+    }
+    const i = wrapIndex(index, assets.length);
+    const image = await pick(ctx, assets[i]);
+    return { image, next: want ? await pick(ctx, assets[wrapIndex(i + 1, assets.length)]) : null };
+  },
+});

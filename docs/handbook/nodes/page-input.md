@@ -1,0 +1,51 @@
+# Page Input
+
+_Web_
+
+Turns the scroll and pointer of a web page into numbers you can wire into anything.
+
+## How to use
+
+1. Add it. It plays a preview by itself: Position runs through the sections once per loop.
+2. Wire Progress into Depth Flight, and Section into Media Switcher Index.
+3. Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.
+
+## In more detail
+
+What a visitor of your web page does, as numbers: how far they have scrolled, in sections, and where the pointer is. In the editor it plays a preview, so the whole picture moves before the page exists.
+
+## Settings
+
+- **Live tick**: Text.
+- **Sections**: How many parts the page has: one per picture. Starts at 3. Goes from 1 to 1000, whole numbers only.
+- **Preview**: Choices: By time (Runs through all sections once per loop); By hand (Holds the Position you set). Starts as By time.
+- **Position**: Starts at 0.47. Goes from 0 to 1000.
+- **Preview start** _(advanced)_: Starts at 0.1. Goes from 0 to 1000.
+- **Advanced outputs**: Shows Scroll speed, Pointer X, Pointer Y and Press. A switch, off to start with.
+
+## Wires in
+
+Nothing goes in: this node makes its result by itself.
+
+## Wires out
+
+- [Section](../wires/number.md): A single number.
+- [Progress](../wires/number.md): A single number.
+- [Position](../wires/number.md): A single number.
+- [Scroll speed](../wires/number.md): A single number.
+- [Pointer X](../wires/number.md): A single number.
+- [Pointer Y](../wires/number.md): A single number.
+- [Press](../wires/number.md): A single number.
+
+## Connect next
+
+- [Media Switcher](media-pick.md)
+- [Depth Flight](depth-flight.md)
+- [Pointer Trail](pointer-trail.md)
+- [Page](page.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Fall through pictures** (template): Scroll down and fall through your pictures: cloud gathers, each turns sharp, and you fly through it into the next.

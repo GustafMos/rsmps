@@ -155,6 +155,11 @@ export const ROWS: Row[] = [
   // ---- picture effects with their own motion -----------------------------------------------------------------------
   { id: 'displace', note: 'evolution 0.37', params: { amount: 6, scale: 16, evolution: 0.37 }, input: 'img', exact: true },
   { id: 'particle-reveal', note: 'cloud, loose particles circle once', params: { amount: 0.4, size: 4, drift: 1 }, input: 'img', exact: true },
+  { id: 'depth-flight', note: 'camera sway, breathing and drifting cloud while forming', params: { progress: 0.2 }, input: 'img', exact: true },
+  { id: 'cloud-tunnel', note: 'cloud and smoke pass by, drift 2', params: { drift: 2 }, exact: true },
+  { id: 'light-shafts', note: 'shafts breathe 3 times', params: { shimmer: 3, amount: 1 }, input: 'img', exact: true },
+  { id: 'page-input', note: 'the preview pointer circles (Position wraps with the sections by design)', params: {}, port: 'pointerX', exact: true },
+  { id: 'pointer-trail', note: 'the made-up stroke', params: { size: 0.2 }, exact: true },
   { id: 'particle-reveal', note: 'discs, drift 3', params: { amount: 0.4, look: 'discs', size: 4, drift: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave X 3 alone', params: { waveX: 5, waveXLength: 24, waveXCycles: 3 }, input: 'img', exact: true },
   { id: 'wave-warp', note: 'wave Y -2 alone', params: { waveY: 4, waveYLength: 30, waveYCycles: -2 }, input: 'img', exact: true },
@@ -313,6 +318,7 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'media-pick': 'reads the clock only for a video file, which plays at its own length (like Media In); made-up and still pictures do not move: nodes/input/media-pick.test.ts',
   'snow-3d': 'flakes fall in open time, so the loop point shows a jump (a known limit); the same second gives the same picture: nodes/elements/snow-3d.test.ts',
   spirit: 'a one-off event that starts at Start and leaves: it does not repeat by itself; the same second gives the same picture: nodes/elements/spirit.test.ts',
   drips: 'drops and stains add up from Start on, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/drips.test.ts',
