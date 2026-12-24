@@ -51,8 +51,11 @@ export interface PageInput {
   lookY: number;
   panX: number;
   panY: number;
-  /** 0..1: pinched in. */
+  /** 0..1: pinched in (Roam: how much closer, -0.25..2). */
   zoom: number;
+  /** Roam: the thing being pulled or pressed (-1 none), and whether a mouse or finger is on the picture. */
+  grab: number;
+  pointing: number;
   /** Seconds since the page started; never wraps. */
   clock: number;
   /** The way the mouse or finger went, for a trail: how many places it has recorded so far, and the last MARKS of them as x, y, kind. */
@@ -60,7 +63,7 @@ export interface PageInput {
   path: number[];
 }
 
-export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, clock: 0 });
+export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;

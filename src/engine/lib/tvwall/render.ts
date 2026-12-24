@@ -62,7 +62,8 @@ export function painted(gpu: NodeGpu, key: string, make: () => { data: Uint8Clam
   if (old) return keep(gpu, key, () => old);
   const b = make();
   if (!b) return null;
-  return keep(gpu, key, () => {
+  // (words not drawn yet, in the export without a browser: never kept under the real name)
+  return keep(gpu, (b as { pending?: boolean }).pending ? `${key} pending` : key, () => {
     const t = keptTexture(gpu, b.width, b.height);
     gpu.device.queue.writeTexture({ texture: t }, b.data as unknown as BufferSource, { bytesPerRow: b.width * 4 }, [b.width, b.height]);
     return t;

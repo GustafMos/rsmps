@@ -3,7 +3,7 @@ import type { ImageValue, NodeGpu } from '../../types';
 import { Frame, buildMips, depthBuffer, gridIndex, keptTexture, mipCount, once, pipe, type Draw, type Tex } from '../fall/gpu';
 import { keep, have } from '../tvwall/render';
 import { CREAM, INK, PETALS, hex } from './graph';
-import { BALL, BG, CELL, CORD, CORD_SEG, LABEL, LABEL_SEG, MAX_BALLS, MAX_CORDS, PETAL, PETAL_NU, PETAL_NV, SCREEN } from './shaders';
+import { BALL, BG, CELL, CORD, CORD_SEG, LABEL, LABEL_SEG, MAX_BALLS, MAX_CORDS, PETAL, PETAL_NU, PETAL_NV, SCREEN, TITLE } from './shaders';
 import type { Scene, Word } from './scene';
 
 /** One cell of the picture sheet, and how many across. */
@@ -79,7 +79,7 @@ export interface DrawInput {
   colors: [number, number, number][];
   /** The framed picture of a project. */
   face: (film: number) => { tex: Tex; aspect: number };
-  word: (w: Word) => { tex: Tex; w: number; h: number } | null;
+  word: (w: Pick<Word, 'text' | 'size'>) => { tex: Tex; w: number; h: number } | null;
   phase: number;
   loopSeconds: number;
 }
@@ -106,6 +106,15 @@ export function drawNet(gpu: NodeGpu, d: DrawInput): ImageValue {
 
   frame.pass(target, [{ pipe: bg, uniforms: new Float32Array([...res, ...g.base, 1, ...g.wave, 1, g.x, g.y, g.radius, 0, loop * Math.max(1, Math.round((d.loopSeconds * 0.3) / (Math.PI * 2))), 0, 0, 0]), textures: [], verts: 3 }]);
 
+  // the big name lies on the ground, behind everything that moves
+  const named: Draw[] = [];
+  for (const t of scene.title ?? []) {
+    const w = d.word(t);
+    if (!w) continue;
+    const x = t.align === 'left' ? t.x : t.x - w.w;
+    named.push({ pipe: make('net title', TITLE, 1), uniforms: new Float32Array([...res, x, t.y - w.h / 2, w.w, w.h, ...hex(INK), t.alpha]), textures: [w.tex], verts: 4 });
+  }
+  if (named.length) frame.pass(target, named, { clear: false });
   const draws: Draw[] = [];
   const cu = new Float32Array(8 + MAX_CORDS * 4 * 5);
   cu.set([...res, ...mid, 1]);

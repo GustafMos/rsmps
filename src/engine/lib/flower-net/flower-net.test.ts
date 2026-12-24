@@ -9,6 +9,7 @@ import { addNode, createGraph } from '../../graph';
 import { registerBuiltins } from '../../nodes';
 import { harness } from '../../testing';
 import type { Host, ImageValue } from '../../types';
+import { liveScene, type LiveIn, type LiveState } from './live';
 import { DEMO_TEXT, between, choreograph, countsOf, flowerOf, focusOf, layoutOf, netOf, parseProjects, projectsOf, spring, type Seen } from './graph';
 
 const project = { width: 320, height: 200, fps: 25, duration: 4, loop: true };
@@ -56,6 +57,48 @@ describe('Flower Net numbers', () => {
   });
 });
 
+describe('Flower Net with its own springs', () => {
+  const net = netOf(parseProjects('One | Red, Blue | #112233 | 2020\nTwo | Blue | | 2020\nThree | Red'));
+  const base: LiveIn = { net, layout: layoutOf(net, false), W: 1440, H: 900, tall: false, focus: -1, open: 0, openItem: 0, aspects: [1.6, 1.6, 1.6], dt: 1 / 60, px: 0, py: 0, pointing: false, press: 0, grab: -1, panX: 0, panY: 0, yaw: 0, pitch: 0, zoom: 1, sway: 0, clear: [0.3, 0.1], ground: '#ff5a4e', name: ['A', 'B'], measure: (t, s) => t.length * s * 0.5 };
+  const go = (state: LiveState | null, seconds: number, more: Partial<LiveIn> = {}) => {
+    let out = liveScene(state, { ...base, ...more });
+    for (let t = 0; t < seconds; t += 1 / 60) out = liveScene(out.state, { ...base, ...more });
+    return out;
+  };
+
+  it('ties the same thread word with a thin cord', () => {
+    expect(net.edges.filter((e) => e.kind === 2)).toMatchObject([{ a: 0, b: 1, label: '2020' }]);
+    expect(net.relations[1].map((r) => r.label)).toContain('2020');
+  });
+
+  it('is closed with names on the knots, springs a flower open and shuts it, and shows a knot', () => {
+    const shut = go(null, 1);
+    expect(shut.scene.screens).toEqual([]);
+    expect(shut.scene.title!.map((t) => t.text)).toEqual(['A', 'B']);
+    expect(shut.scene.words.map((w) => w.text).sort()).toEqual(['Blue', 'Red']);
+    const open = go(shut.state, 1.5, { focus: 1 });
+    expect(open.state.bodies[1].o).toBeCloseTo(1, 1);
+    expect(open.scene.screens.map((s) => s.film)).toContain(1);
+    expect(open.scene.title).toEqual([]);
+    expect(open.scene.spots.at(-1)!.item).toBe(1);
+    const knot = go(open.state, 1.5, { focus: 3 });
+    expect(knot.scene.words.map((w) => w.text)).toContain(net.nodes[3].label);
+    expect(go(knot.state, 1.5).state.bodies[1].o).toBeCloseTo(0, 1);
+  });
+
+  it('a pointer that crosses a cord plucks it, and a held thing follows the finger', () => {
+    const rest = go(null, 1);
+    const [a, b] = [rest.scene.cords[0].a, rest.scene.cords[0].b];
+    const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.085];
+    const from = liveScene(rest.state, { ...base, pointing: true, px: mx, py: my - 60 });
+    const over = liveScene(from.state, { ...base, pointing: true, px: mx, py: my + 60 });
+    expect(Math.max(...over.state.ropes.map((r) => r.amp))).toBeGreaterThan(8);
+    const hold = liveScene(rest.state, { ...base, grab: 2, press: 1, pointing: true, px: 100, py: 100 });
+    const pulled = liveScene(hold.state, { ...base, grab: 2, press: 1, pointing: true, px: 220, py: 100 });
+    expect(pulled.state.bodies[2].sx - hold.state.bodies[2].sx).toBeGreaterThan(60);
+  });
+});
+
 describe('Flower Net drawn', () => {
   it('shows made-up projects at once, one spot each, the open one on top', async () => {
     const { out, px } = await run({ position: 2 });
@@ -63,6 +106,13 @@ describe('Flower Net drawn', () => {
     expect(out.spots!.at(-1)!.item).toBe(2);
     expect(new Set(px.data).size).toBeGreaterThan(80);
   }, 60000);
+
+  it('with its own springs it draws the closed net in the editor, the same every time', async () => {
+    const a = await run({ motion: 'own', position: -1, bigName: 'Some\nName' });
+    const b = await run({ motion: 'own', position: -1, bigName: 'Some\nName' });
+    expect(a.px.data).toEqual(b.px.data);
+    expect(a.out.spots!.length).toBeGreaterThan(12);
+  }, 90000);
 
   it('position, open and a tall picture change it; it repeats with the loop', async () => {
     const a = await run({ position: 0 });

@@ -380,6 +380,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
 
   function frame(position: number, sections?: number, stepAt?: number): void {
+    // nothing is open
+    if (Number.isNaN(position)) return void cap.classList.remove('on');
     at = [position, sections, stepAt];
     passSign(position);
     const w = wordsAt(position, sections || works.length, stepAt);
@@ -1150,6 +1152,7 @@ interface Run {
   state: { position: number; frames: number };
   turn?(dir: number): void;
   stepAt?: number;
+  free?: boolean;
   visitor?: { cover?(on: boolean): void; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
@@ -1218,7 +1221,10 @@ export function startPageUi(doc: Document = document): void {
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
     if (run && run.state.position !== last) {
       last = run.state.position;
-      ui.frame(last, run.sections, run.stepAt);
+      // (Roam: no words while nothing is open, or while a knot is)
+      const none = !!run.free && (last < -0.5 || last > run.sections - 0.5);
+      if (run.free) root.classList.toggle('pl-focus', !(last < -0.5));
+      ui.frame(none ? NaN : last, run.sections, run.stepAt);
     }
     if (run?.input && run.box) ui.live({ ...run.input, box: run.box });
     // a picture that never starts must not hide the words: back to the plain page

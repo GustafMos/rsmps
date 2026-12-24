@@ -43,6 +43,8 @@ export interface LiveRun {
   turn(dir: number): void;
   /** Set when the page moves step by step: the progress at which it rests. */
   stepAt?: number;
+  /** Moves Roam: the position says what is open, -1 nothing. */
+  free?: boolean;
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
@@ -129,6 +131,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     lookSwipe: setting('lookSwipe', false),
     stay: setting('stay', false),
     hold: setting('hold', 0),
+    tour: String(setting('tour', '')).split(/[\s,]+/).filter(Boolean).map(Number).filter((v) => v >= 0 && v < data.sections),
+    tourEvery: setting('tourEvery', 2.9),
     visit: setting('visit', false),
     // a wired Drag: a sideways stroke turns the picture instead of moving the page
     turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
@@ -154,7 +158,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   };
   let cursor = '';
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'step' || snap ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || snap ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
