@@ -5,6 +5,7 @@
  */
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
 import type { PageInput } from './host';
+import { MARKS, MARK_DOWN, MARK_DRAG, MARK_HOVER } from '../engine/lib/fall/trail';
 import { driveMode } from './modes/drive';
 import type { Mode, ModeHost, ModeMaker, ModePress } from './modes/mode';
 
@@ -302,6 +303,7 @@ export class Visitor {
       if (this.second === null && this.other(e) && this.single()) return;
       const touch = e.pointerType === 'touch';
       this.point(e.clientX, e.clientY, touch);
+      this.record(MARK_DOWN);
       this.lastX = this.tx;
       this.lastY = this.ty;
       const link = touch && LINKS(e.target);
@@ -330,6 +332,7 @@ export class Visitor {
       const p = this.down;
       if (this.second === null && this.other(e) && this.single()) return;
       this.point(e.clientX, e.clientY, e.pointerType === 'touch');
+      this.record(p ? MARK_DRAG : MARK_HOVER);
       if (!p) return;
       if (!p.touch && !this.other(e)) Object.assign(p, { cx: e.clientX, cy: e.clientY });
       if (p.touch && e.pointerId === p.id) {
@@ -900,6 +903,16 @@ export class Visitor {
   /** Where the last mouse or finger was: what a trail follows (it stays when the finger lifts). */
   private markX = 0;
   private markY = 0;
+  /** Every place it was, so that a trail draws the whole way however few pictures were made meanwhile (lib/fall/trail.ts). */
+  private path: number[] = [];
+  private marks = 0;
+
+  private record(kind: number): void {
+    const at = (this.marks++ % MARKS) * 3;
+    this.path[at] = this.markX;
+    this.path[at + 1] = this.markY;
+    this.path[at + 2] = kind;
+  }
 
   /** `finger`: the picture is not turned to it here (step() does that for one that rests or strokes sideways). */
   private point(cx: number, cy: number, finger = false): void {
@@ -1079,6 +1092,8 @@ export class Visitor {
     }
     // (on its own: a clock alone is no reason to draw again with less motion)
     out.clock = this.time;
+    out.marks = this.marks;
+    out.path = this.path;
     out.present = 1;
     return changed;
   }

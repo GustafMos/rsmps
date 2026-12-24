@@ -239,8 +239,8 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const moves = pageInput?.params.moves ?? 'fall';
   const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
   const start = moves === 'step' ? restAt : autoFall > 0 ? START_POSITION : 0;
-  const first: Record<string, number> = { ...restingInput(), present: 1, aspect: width / height, position: start, scroll: start / sections };
-  host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
+  const first: Record<string, unknown> = { ...restingInput(), present: 1, aspect: width / height, position: start, scroll: start / sections };
+  host.signal = (node, name) => (node === 'page.input' && typeof first[name] === 'number' ? (first[name] as number) : 0);
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};

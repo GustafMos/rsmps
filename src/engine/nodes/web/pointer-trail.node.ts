@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { pageSignal } from '../../lib/fall/page-signal';
-import { TRAIL_SIZE, copyTrail, emptyTrail, madeUpTrail, stamp, stroke, trailBytes, type Trail } from '../../lib/fall/trail';
+import { MARKS, MARK_DOWN, MARK_DRAG, TRAIL_SIZE, copyTrail, emptyTrail, fade, madeUpTrail, stamp, stroke, trace, trailBytes, type Trail } from '../../lib/fall/trail';
 import { markWake } from '../../lib/fall/quiet';
 
 interface State {
@@ -11,6 +11,8 @@ interface State {
   /** The press was still coming on: the same press is not stamped twice. */
   rising: boolean;
   taps: number;
+  /** How many places of the finger's path have been drawn. */
+  marks: number;
 }
 
 export default defineNode({
@@ -56,14 +58,33 @@ export default defineNode({
       // (a page's clock may wrap with the loop: then one frame's time passes)
       const dt = last ? (ctx.time.seconds > last.seconds ? Math.min(0.1, ctx.time.seconds - last.seconds) : 1 / 60) : 1 / 60;
       const press = read('press');
-      // a press that begins lays a mark where it lands, and draws no line from where the finger was before
-      const rising = !!last && press > last.press + 0.01;
-      const down = press > 0 && (!last || (rising && !last.rising));
-      stroke(trail, down ? at : (last?.at ?? at), at, dt, { ...o, press });
-      if (down) stamp(trail, at[0], at[1], 0, 0, p.size * (0.15 / 0.11), 0.7 * p.strength, o.aspect);
+      const marks = read('marks');
+      let rising = false;
+      let end = at;
+      if (marks > 0) {
+        // the whole way since the last picture, place by place
+        fade(trail, dt, p.fade);
+        let from = last?.at ?? null;
+        for (let i = Math.max(last?.marks ?? marks - 1, marks - MARKS); i < marks; i++) {
+          const k = (i % MARKS) * 3;
+          const to: [number, number] = [read(`mark:${k}`) * 0.5 + 0.5, read(`mark:${k + 1}`) * 0.5 + 0.5];
+          const kind = read(`mark:${k + 2}`);
+          // a press that begins lays a mark where it lands, and draws no line from where the finger was before
+          if (kind === MARK_DOWN) stamp(trail, to[0], to[1], 0, 0, p.size * (0.15 / 0.11), 0.7 * p.strength, o.aspect);
+          else if (from) trace(trail, from, to, { ...o, press: kind === MARK_DRAG ? 1 : 0 });
+          from = to;
+        }
+        end = from ?? at;
+      } else {
+        // a press that begins lays a mark where it lands, and draws no line from where the finger was before
+        rising = !!last && press > last.press + 0.01;
+        const down = press > 0 && (!last || (rising && !last.rising));
+        stroke(trail, down ? at : (last?.at ?? at), at, dt, { ...o, press });
+        if (down) stamp(trail, at[0], at[1], 0, 0, p.size * (0.15 / 0.11), 0.7 * p.strength, o.aspect);
+      }
       const taps = Number.isFinite(p.tap) ? p.tap : 0;
       if (last && taps > last.taps) stamp(trail, p.tapX * 0.5 + 0.5, p.tapY * 0.5 + 0.5, 0, 0, p.size * (0.34 / 0.11), 1.1 * p.strength, o.aspect);
-      state = { trail, at, seconds: ctx.time.seconds, press, rising, taps };
+      state = { trail, at: end, seconds: ctx.time.seconds, press, rising, taps, marks };
     } else trail = madeUpTrail(ctx.time.phase, ctx.time.loopSeconds, o);
     const map = ctx.gpu.upload(trailBytes(trail), TRAIL_SIZE, TRAIL_SIZE, ctx.unitFor(TRAIL_SIZE, TRAIL_SIZE), false);
     markWake(map, trail.wake.reduce((a, v) => Math.max(a, v), 0));

@@ -373,7 +373,9 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 `;
   }
   if (w.body) {
-    const family = w.body.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${w.body.font === 'file' ? 'PageBody, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
+    // (a file of one's own falls back to the system's plain letters, as running text on a web page does: many font files carry only some letters)
+    const sans = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    const family = w.body.font === 'serif' ? `'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif` : w.body.font === 'file' ? `PageBody, ${sans}` : sans;
     css += `.pl-me p, .pl-page p:not(.pl-by):not(.pl-links):not(.pl-video), .pl-cap p small { font-family: ${family}; }\n`;
     const small = [w.beside && '.pl-work .pl-by', w.wordsAt === 'front' && '.pl-station p', w.wall && '.pl-name span'].filter(Boolean);
     if (small.length) css += `${small.map((x) => `.pl ${x}`).join(', ')} { font-family: ${family}; }\n`;
