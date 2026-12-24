@@ -22,9 +22,13 @@ A sky you fall through: cloud streaming past a soft moon, your picture over it, 
 - **Shade color**: A color, starting at #8c85a4.
 - **Amount**: How much smoke is in front. Starts at 0.6. Goes from 0 to 1.5.
 - **Light position**: Where the soft moon stands (from the left, from the top). Two numbers, starting at 0.74 and 0.16. Each goes from 0 to 1.
+- **Tall: light place** _(advanced)_: On a tall picture, such as a phone. Left as it is, Light position counts there too. Two numbers, starting at 0.74 and 0.16. Each goes from 0 to 1.
+- **Light wander** _(advanced)_: 0 = it barely moves, 1 = it wanders slowly across the sky. Starts at 0. Goes from 0 to 1.
+- **Light softness** _(advanced)_: 0 = a clear disc, 1 = only a glow. Starts at 0. Goes from 0 to 1.
 - **Light**: Starts at 1. Goes from 0 to 1.5.
 - **Deep colors**: 0 = pale air, 1 = the deep colours of the picture. Starts at 0. Goes from 0 to 1.
 - **Blend to next** _(advanced)_: Starts at 0. Goes from 0 to 1.
+- **Sky drift** _(advanced)_: How fast the far cloud drifts, in pictures of cloud per second, apart from the smoke. 0 = with the smoke. Starts at 0. Goes from 0 to 0.1.
 - **Drift** _(advanced)_: How often the cloud passes by itself in one loop. Starts at 1 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Repeats after** _(advanced)_: Sections after which the sky is the same again. Set it to Page Input Sections and the preview loops without a jump. Starts at 3. Goes from 1 to 1000, whole numbers only.
 
@@ -39,6 +43,7 @@ A sky you fall through: cloud streaming past a soft moon, your picture over it, 
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [Light position](../wires/vector.md): Three numbers (x, y, z), such as a position or a direction in 3D.
 
 ## Connect next
 

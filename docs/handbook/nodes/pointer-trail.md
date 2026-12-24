@@ -19,6 +19,9 @@ The pointer of a web page as a small map: where it has been, fading, and which w
 - **Live tick**: Text.
 - **Size**: Part of the picture height. Starts at 0.11. Goes from 0.03 to 0.4.
 - **Strength**: Starts at 1. Goes from 0 to 3.
+- **Taps** _(advanced)_: Wire Page Input Taps: each time it counts up, a burst goes out at Tap X and Tap Y. Starts at 0. At least 0.
+- **Tap X** _(advanced)_: Wire Page Input Tap X. Starts at 0. Goes from -1 to 1.
+- **Tap Y** _(advanced)_: Wire Page Input Tap Y. Starts at 0. Goes from -1 to 1.
 - **Fade speed**: How fast the mark goes away. Starts at 0.3. Goes from 0.05 to 4.
 
 ## Wires in
