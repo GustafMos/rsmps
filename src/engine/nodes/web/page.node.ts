@@ -141,6 +141,14 @@ export default defineNode({
       hint: 'For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages.',
       options: [{ value: 'top', label: 'Top menu' }, { value: 'bottom', label: 'Bottom corner' }, { value: 'index', label: 'Index only' }],
     },
+    subLook: {
+      advanced: true,
+      type: 'enum',
+      default: 'plain',
+      label: 'Sub page look',
+      hint: 'For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words.',
+      options: [{ value: 'plain', label: 'Plain' }, { value: 'poster', label: 'Poster' }],
+    },
     halo: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.05, label: 'Halo behind words', hint: 'A soft glow of the background colour behind the words. 0 turns it off.', visibleIf: live },
     accent: { type: 'json', default: DEFAULT_ACCENT as unknown, label: 'Accent color' },
     mediaSize: {

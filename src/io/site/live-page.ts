@@ -154,7 +154,17 @@ export function liveBody(site: Site, words: LiveWords): string {
   const listed = site.pages.slice(1).some((p) => !p.unlisted);
   const subs = site.pages
     .slice(1)
-    .map((p: SitePage, i) => `<article class="pl-page pl-sub" id="${routes[i]}" data-route="${routes[i]}">${p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`}${p.blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('')}${p.unlisted ? '' : extra}</article>`)
+    .map((p: SitePage, i) => {
+      const html = (blocks: SiteBlock[]) => blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('');
+      const title = p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`;
+      const end = p.unlisted ? '' : extra;
+      const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}">`;
+      const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
+      if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;
+      const head = p.blocks[0]?.type === 'heading' ? p.blocks.slice(0, 1) : [];
+      const said = p.blocks.filter((b) => b !== pic && !head.includes(b));
+      return `${open(` pl-poster pl-p${i}`)}${title}${html(head)}<div class="pl-both">${pic ? `<div class="pl-pic">${html([pic])}</div>` : ''}<div class="pl-said">${html(said)}${end}</div></div></article>`;
+    })
     .join('');
   const w = root.words;
   const front = w.wordsAt === 'front';
@@ -178,7 +188,11 @@ export const liveClasses = (page: SitePage): string => {
 
 /** The colours of the projects that have their own. */
 function colorCss(site: Site): string {
-  return sectionsOf(site)
+  const posters = site.pages
+    .slice(1)
+    .map((p, i) => (p.poster ? `.pl .pl-p${i} { --pl-bg: ${p.accent}; --pl-fg: ${inkOn(p.accent)}; }\n` : ''))
+    .join('');
+  return posters + sectionsOf(site)
     .map((s, i) => {
       if (!s.color && !s.ink) return '';
       const ink = s.ink ?? inkOn(s.color!);
@@ -248,6 +262,8 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
   if (w.body) {
     const family = w.body.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${w.body.font === 'file' ? 'PageBody, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
     css += `.pl-me p, .pl-page p:not(.pl-by):not(.pl-links):not(.pl-video), .pl-cap p small { font-family: ${family}; }\n`;
+    const small = [w.beside && '.pl-work .pl-by', w.wordsAt === 'front' && '.pl-station p', w.wall && '.pl-name span'].filter(Boolean);
+    if (small.length) css += `${small.map((x) => `.pl ${x}`).join(', ')} { font-family: ${family}; }\n`;
   }
   if (page.hasMore) css += `.pl-cap p small { display: block; font-size: 0.82em; font-style: normal; }\n`;
   if (page.hasFoot) css += `.pl-foot { display: flex; gap: 0 16px; justify-content: flex-end; }
@@ -266,7 +282,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
-  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys].filter(Boolean).join('');
+  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys, site?.pages.slice(1).some((p) => p.poster) && LIVE_LOOK_CSS.poster].filter(Boolean).join('');
   return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}`;
 }
 

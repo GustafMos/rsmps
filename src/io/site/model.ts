@@ -79,6 +79,8 @@ export interface SitePage {
   blocks: SiteBlock[];
   /** A sub page left out of the top menu. */
   unlisted?: boolean;
+  /** A sub page on its accent colour, its picture beside the words. */
+  poster?: boolean;
   /** ... and linked small in the bottom corner instead. */
   foot?: boolean;
 }
@@ -197,6 +199,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     },
     ...(p.menuLink === 'bottom' || p.menuLink === 'index' ? { unlisted: true } : {}),
     ...(p.menuLink === 'bottom' ? { foot: true } : {}),
+    ...(p.subLook === 'poster' ? { poster: true } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

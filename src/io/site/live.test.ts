@@ -10,7 +10,7 @@ const { MAX_SECTIONS, MAX_SECTION_LINKS, addBlocksForNewWires, parseBlocks, pars
 const { templateGraph, TEMPLATES } = await import('../templates');
 const { bakeChoice, packedGraph, readsVisitor, replaceWithMedia } = await import('../../live/export-core');
 const { buildSite, routeSlug } = await import('./model');
-const { LIVE_CSP, liveCss, liveDocument, sectionsOf, subRoutes } = await import('./live-page');
+const { LIVE_CSP, liveBody, liveCss, liveDocument, liveVars, sectionsOf, subRoutes } = await import('./live-page');
 const { pageDocument } = await import('./html');
 const { programFiles } = await import('./live-export-app');
 const { wordsAt } = await import('../../live/page-ui');
@@ -219,5 +219,24 @@ describe('the Page node in the editor', () => {
     expect(blocks()).toHaveLength(1);
     ed.undo();
     expect(JSON.stringify(blocks())).toBe(before);
+  });
+});
+
+describe('a sub page as a poster', () => {
+  const site = (look: string) => {
+    const page = (id: string, params: Record<string, unknown>) => ({ id, type: 'page', x: 0, y: 0, params });
+    const graph = { schema: 'rsmps/graph', version: 2, name: 't', project: {}, nodes: [page('root', { title: 'Root', layout: 'live' }), page('about', { title: 'About', accent: '#f0a000', subLook: look, blocks: [{ id: 'a', type: 'heading', text: 'About' }, { id: 'b', type: 'text', text: '<b>words</b>' }] })], edges: [{ id: 'e', from: { node: 'about', port: 'page' }, to: { node: 'root', port: 'pages1' } }], frames: [] };
+    return buildSite(graph as never, 'root')!;
+  };
+  it('stands on its accent colour, its text escaped, and costs nothing when off', () => {
+    const on = site('poster');
+    const html = liveBody(on, { stills: new Map(), media: () => null });
+    expect(html).toContain('pl-poster pl-p0');
+    expect(html).toContain('&lt;b&gt;words&lt;/b&gt;');
+    expect(html).not.toContain('style=');
+    expect(liveVars(on.pages[0], [], on)).toContain('.pl .pl-p0 { --pl-bg: #f0a000; --pl-fg: #140c10; }');
+    expect(liveBody(site('plain'), { stills: new Map(), media: () => null })).not.toContain('pl-poster');
+    const off = site('plain');
+    expect(liveVars(off.pages[0], [], off)).not.toContain('poster');
   });
 });
