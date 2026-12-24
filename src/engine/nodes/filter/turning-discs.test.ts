@@ -100,4 +100,12 @@ describe('Turning Discs', () => {
     expect(r.motion, r.text).toBeGreaterThan(0.05);
     expect(r.exactDiff, r.text).toBe(0);
   });
+
+  it('the sharp picture can be clicked when Opens project is set, the cloud cannot', async () => {
+    const { t, a, b } = await make();
+    const spots = async (p: Record<string, unknown>) => ((await t.run('turning-discs', { ...full, ...p }, { image: a, next: b }, { project })).image as ImageValue).spots;
+    expect(await spots({ progress: 0 })).toBeUndefined();
+    expect(await spots({ progress: 0, opens: 3 })).toEqual([{ item: 3, quad: [0, 0, 1, 0, 1, 1, 0, 1] }]);
+    expect(await spots({ progress: 0.5, opens: 3 })).toBeUndefined();
+  });
 });

@@ -276,4 +276,18 @@ describe('how a project opens', () => {
     expect(page.words.corner).toBe(true);
     expect(out({ wordsAt: 'low-centre' }).page.words).toMatchObject({ wordsAt: 'low', middle: true });
   });
+  it('adds the chrome words, lens, flight, trailer, bold name and phone rules only when asked', () => {
+    const out = (params: Record<string, unknown>) => {
+      const blocks = JSON.stringify([{ id: 'h', type: 'heading', text: 'Name' }, { id: 'm', type: 'media', slot: 1 }]);
+      const site = buildSite(withBlocks(blocks, { layout: 'live', ...params }), 'site')!;
+      return { html: doc(withBlocks(blocks, { layout: 'live', ...params })), page: site.pages[0] };
+    };
+    const on = out({ wordFill: 'liquid', lens: true, flyIn: true, trailer: true, boldName: true, lessOnPhone: true });
+    const css = liveVars(on.page, []);
+    for (const word of ['pl-liquid', 'pl-lensed', 'pl-fly', 'pl-trailing', 'pl-boldname', 'pl-less']) expect(on.html, word).toContain(word);
+    for (const word of ['pl-chromed', 'pl-lens', 'pl-cinema', 'pl-trail', 'font-weight: 800', 'pl-has-go']) expect(css, word).toContain(word);
+    const off = out({});
+    expect(liveVars(off.page, [])).not.toMatch(/pl-chromed|pl-cinema|pl-lens|pl-onlyphone/);
+    expect(off.html).not.toMatch(/pl-liquid|pl-lensed|pl-fly/);
+  });
 });

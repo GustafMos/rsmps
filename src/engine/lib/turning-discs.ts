@@ -6,7 +6,7 @@
  *
  * Drawing uses render pipelines only, textureLoad in the vertex stage and no storage, so a live web page runs it (WebGL2).
  */
-import type { ImageValue, NodeGpu } from '../types';
+import type { ImageValue, NodeGpu, Spot } from '../types';
 import { Frame, depthBuffer, kept, keptTexture, pipe, type Tex } from './fall/gpu';
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -101,6 +101,16 @@ export interface Moment {
   sharpB: number;
 }
 
+/** Where the sharp picture stands, as a clickable thing; null while it is mostly discs. Pure. */
+export function spotOf(layout: Layout, m: Moment, W: number, H: number, item: number): Spot | null {
+  const front = m.sharpA >= 0.5 ? { side: layout.sideA, box: layout.a } : m.sharpB >= 0.5 ? { side: layout.sideB, box: layout.b } : null;
+  if (!front) return null;
+  const w = (front.side * front.box[0]) / 2;
+  const h = (front.side * front.box[1]) / 2;
+  const [x0, y0, x1, y1] = [(layout.cx - w) / W, (layout.cy - h) / H, (layout.cx + w) / W, (layout.cy + h) / H];
+  return { item, quad: [x0, y0, x1, y0, x1, y1, x0, y1] };
+}
+
 /** Everything that happens at progress `p`. Pure. */
 export function momentOf(p: number, fly: number, mess: number): Moment {
   const t = clamp01(p);
@@ -111,6 +121,8 @@ export function momentOf(p: number, fly: number, mess: number): Moment {
 }
 
 export interface DiscSettings extends Placing {
+  /** The item a click on the sharp picture opens; below 0 it cannot be clicked. */
+  opens?: number;
   progress: number;
   discs: number;
   discSize: number;
@@ -490,5 +502,7 @@ export function drawDiscs(
   frame.submit();
   if (layer) gpu.releaseScratchTexture(layer);
   if (z) gpu.releaseScratchTexture(z);
-  return image;
+  // the sharp picture can be clicked; a cloud of discs cannot
+  const spot = s.opens !== undefined && s.opens >= 0 ? spotOf(layout, m, W, H, s.opens) : null;
+  return spot ? { ...image, spots: [spot] } : image;
 }

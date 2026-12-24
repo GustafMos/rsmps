@@ -3,10 +3,14 @@
  * mirrored in a made-up studio hung with rings of stills, colour panels, softboxes, a black horizon and black flags.
  */
 
-/** The stills: 8 cells of 16:9, one under the other, with smaller copies side by side (the reflection blur). */
+/** The stills: 8 cells of 16:9 (16 when more than 8 pictures are wired), one under the other, with smaller copies side by side. */
 export const STILL_W = 384;
 export const STILL_H = 216;
 export const STILLS = 8;
+export const MAX_STILLS = 16;
+
+/** Cells of the stills atlas for this many wired pictures: 8, or 16 when there are more. Pure. */
+export const stillCells = (count: number): number => (count > STILLS ? MAX_STILLS : STILLS);
 export const STILL_LEVELS = 6;
 export const PYRAMID_W = 756;
 
@@ -371,7 +375,7 @@ fn stillAt(cell: i32, uv: vec2f, level: i32) -> vec3f {
   var x0 = 0; var lw = ${STILL_W};
   for (var i = 0; i < level; i++) { x0 += lw; lw /= 2; }
   let q = clamp(uv * vec2f(f32(w), f32(h)), vec2f(0.5), vec2f(f32(w) - 0.5, f32(h) - 0.5));
-  return textureSampleLevel(stills, smp, (vec2f(f32(x0), f32((cell % ${STILLS}) * ${STILL_H})) + q) / vec2f(textureDimensions(stills)), 0.0).rgb;
+  return textureSampleLevel(stills, smp, (vec2f(f32(x0), f32((cell % (i32(textureDimensions(stills).y) / ${STILL_H})) * ${STILL_H})) + q) / vec2f(textureDimensions(stills)), 0.0).rgb;
 }
 fn frameTex(cell: i32, uv: vec2f, lod: f32) -> vec3f {
   let l = clamp(lod, 0.0, ${STILL_LEVELS - 1}.0);

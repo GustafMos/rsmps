@@ -39,10 +39,17 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Line size** _(advanced)_: The small line under each title. Starts at 1. Goes from 0.6 to 1.6.
 - **Arrows**: Previous and next buttons at the bottom right. A switch, off to start with.
 - **Arrows place** _(advanced)_: Over the sides: no buttons to see, a click on the left or right of the picture goes back or on. Choices: Bottom right; Over the sides. Starts as Bottom right.
-- **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. Text.
+- **Open button**: Words of a button under the title that opens the project, like Open. Empty = no button. A project whose first link is a page of this site, like #about, shows that link instead. Text.
 - **Hint** _(advanced)_: A few words that go away after the first touch, like Swipe it. Empty = none. Text.
 - **Link shows in** _(advanced)_: For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages. Choices: Top menu; Bottom corner; Index only. Starts as Top menu.
 - **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster. Starts as Plain.
+- **Button words** _(advanced)_: Liquid chrome: the large Open, Play and Close words are filled with moving bands of colour. Choices: Plain; Liquid chrome. Starts as Plain.
+- **Lens on pictures** _(advanced)_: A drop of mercury follows the mouse or a finger over the small pictures and magnifies them. A switch, off to start with.
+- **Fly into video** _(advanced)_: The Open button of a project with a video flies into the picture: it breaks into discs that open like curtains on the film. A switch, off to start with.
+- **Hover plays stills** _(advanced)_: With the mouse resting on the clickable picture, the Stills of that project flick past. A switch, off to start with.
+- **Bold name** _(advanced)_: The small name in the corner is large and bold. A switch, off to start with.
+- **Name font** _(advanced)_: A font for the bold name in the corner, such as the upright one when the text font is italic. Your own files: drop them on the node or choose them here.
+- **Less on phones** _(advanced)_: On a phone the third caption line goes away where there is an Open button, and the corner links move to the end of the other pages. A switch, off to start with.
 - **Halo behind words** _(advanced)_: A soft glow of the background colour behind the words. 0 turns it off. Starts at 0.7. Goes from 0 to 1.
 - **Halo shape** _(advanced)_: Soft glow: a cloud behind the words. Around letters: a tight shadow, for words on a busy picture. Choices: Soft glow; Around letters. Starts as Soft glow.
 - **Light words from** _(advanced)_: For a picture that turns dark in part of every section: the words over it are light from here (0 to 1 through the section) until Light words until. Equal = never. Starts at 0. Goes from 0 to 1.

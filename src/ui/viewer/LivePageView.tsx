@@ -52,7 +52,7 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
   const ui = useRef<ReturnType<typeof mountPageUi> | null>(null);
 
   // the project's own font files, under the name the stylesheet asks for
-  const fonts = [...(page?.words.fontFiles ?? []).map((id) => `PageFont ${id}`), ...(page?.words.body?.files ?? []).map((id) => `PageBody ${id}`), ...(page ? titleFontIds(page).map((id, n) => `PageTitle${n} ${id}`) : [])].join('|');
+  const fonts = [...(page?.words.nameFont ?? []).map((id) => `PageName ${id}`), ...(page?.words.fontFiles ?? []).map((id) => `PageFont ${id}`), ...(page?.words.body?.files ?? []).map((id) => `PageBody ${id}`), ...(page ? titleFontIds(page).map((id, n) => `PageTitle${n} ${id}`) : [])].join('|');
   useEffect(() => {
     const made: FontFace[] = [];
     for (const entry of fonts ? fonts.split('|') : []) {
