@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 export default defineNode({
   id: 'light-shafts',
@@ -34,7 +35,7 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     if (p.amount <= 0) return { image: ctx.in.image };
-    const turn = p.shimmer > 0 ? ctx.time.phase * p.shimmer * Math.PI * 2 : 0;
+    const turn = p.shimmer > 0 ? rateTurns(rateClock(ctx.time, p, 'shimmer')) * Math.PI * 2 : 0;
     const image = ctx.gpu.pass({
       label: 'light-shafts',
       size: ctx.in.image,

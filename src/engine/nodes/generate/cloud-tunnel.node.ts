@@ -1,3 +1,4 @@
+import { isPerSecond } from '../../lib/rate-clock';
 import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
 import { drawTunnel } from '../../lib/fall/tunnel';
@@ -45,6 +46,8 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const num = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+    // per second: one passing cloud is one whole turn, whatever the Loop
+    const drift = isPerSecond(p, 'drift') ? { drift: 1, phase: (((ctx.time.seconds * p.drift) % 1) + 1) % 1 } : { drift: Math.round(p.drift), phase: ctx.time.phase };
     const image = drawTunnel(
       ctx.gpu,
       { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit },
@@ -67,8 +70,7 @@ export default defineNode({
         blend: clamp01(num(p.blend, 0)),
         fall: num(p.fall, 0),
         repeat: Math.max(1, Math.round(p.repeat)),
-        drift: Math.round(p.drift),
-        phase: ctx.time.phase,
+        ...drift,
         lightDevice: lightDevice(),
       },
     );
