@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { balloonGlyph } from '../../lib/balloon-font';
 import { arrange, strokeField } from '../../lib/inflate';
 import { defineNode } from '../../define';
+import { goldenHost } from '../../../golden/golden-lib';
 import { LOOP_SEAM_OK, harness, type Harness } from '../../testing';
 
 /** A finger that is down for the first half second of the project. */
@@ -147,6 +148,13 @@ describe('inflated text', () => {
     expect(covered(await shot(t, { quality: 'low', transparent: true }))).toBeGreaterThan(0.05);
     expect(covered(await shot(t, { transparent: true }, {}, { project: { width: 90, height: 190 } }))).toBeGreaterThan(0.05);
     expect(covered(await shot(t, { transparent: true, text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEF' }))).toBeGreaterThan(0.03);
+  });
+
+  it('takes the letters of a font (a stand-in one here: tests have no fonts)', async () => {
+    const t = await harness([], goldenHost);
+    const font = await shot(t, { lettering: 'font', text: 'AB', transparent: true, floor: false, droplets: false });
+    expect(covered(font)).toBeGreaterThan(0.05);
+    expect(differ(font, await shot(t, { text: 'AB', transparent: true, floor: false, droplets: false }))).toBeGreaterThan(1);
   });
 
   it('sways in a loop', async () => {
