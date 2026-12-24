@@ -120,12 +120,13 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w
   return o;
 }
 @fragment fn fs(i: V) -> @location(0) vec4f {
-  let t0 = textureSample(cloud, smp, i.uv);
-  let t1 = textureSample(treeA, smp, i.uv);
-  let t2 = textureSample(treeB, smp, i.uv);
-  let t3 = textureSample(thing, smp, i.uv);
+  // only the picture this one shows is read (the clouds cover much of the picture)
+  let step = max(length(dpdx(i.uv)), length(dpdy(i.uv)));
   var t = vec4f(1.0);
-  if (i.kind == 0.0) { t = t0; } else if (i.kind == 1.0) { t = t1; } else if (i.kind == 2.0) { t = t2; } else if (i.kind == 3.0) { t = t3; }
+  if (i.kind == 0.0) { t = textureSampleLevel(cloud, smp, i.uv, log2(step * f32(textureDimensions(cloud).x))); }
+  else if (i.kind == 1.0) { t = textureSampleLevel(treeA, smp, i.uv, log2(step * f32(textureDimensions(treeA).x))); }
+  else if (i.kind == 2.0) { t = textureSampleLevel(treeB, smp, i.uv, log2(step * f32(textureDimensions(treeB).x))); }
+  else if (i.kind == 3.0) { t = textureSampleLevel(thing, smp, i.uv, log2(step * f32(textureDimensions(thing).x))); }
   else if (i.kind == 5.0) { t = vec4f(sin(i.uv.x * 3.14159) * sin(i.uv.y * 3.14159)); }
   let alpha = t.a * i.col.a;
   if (alpha < 0.003) { discard; }
