@@ -409,3 +409,342 @@ describe('a phone', () => {
     expect(Math.abs(a.out.pointerX)).toBeLessThan(0.02);
   });
 });
+
+const at = (x: number, y: number, ms = 0, more: Record<string, unknown> = {}) => ({ clientX: x, clientY: y, timeStamp: ms, pointerId: 1, ...more });
+type Rig = ReturnType<typeof make>;
+const press = (a: Rig, x: number, y: number, more = {}) => a.fire('pointerdown', at(x, y, 0, more));
+const move = (a: Rig, x: number, y: number, ms = 16, more = {}) => a.fire('pointermove', at(x, y, ms, more));
+const lift = (a: Rig, x: number, y: number, ms = 100, more = {}) => a.fire('pointerup', at(x, y, ms, more));
+const tapAt = (a: Rig, x: number, y: number) => {
+  press(a, x, y);
+  lift(a, x, y, 80);
+};
+
+/** 17 metres a second is the cruise, so a metre is 1/100 of a section here. */
+const drive = (over: Partial<InputOptions> = {}) => make({ moves: 'drive', autoFall: 0.17, sections: 100, ...over });
+/** Metres a second, now. */
+const speed = (a: Rig) => {
+  const from = a.out.position;
+  return (a.run(0.5).position - from) / 0.5 / 0.01;
+};
+
+describe('drive', () => {
+  it('goes by itself: slower until it is touched or nine seconds have passed', () => {
+    const a = drive();
+    a.run(5);
+    expect(speed(a)).toBeCloseTo(11, 0);
+    a.run(12);
+    expect(speed(a)).toBeCloseTo(17, 0);
+  });
+
+  it('a press held in any direction is gas, and it never stops or goes back', () => {
+    for (const [dx, dy] of [[0, 0], [0, 300], [0, -300], [-300, 0]]) {
+      const a = drive();
+      a.run(10);
+      press(a, 500, 400);
+      move(a, 500 + dx, 400 + dy);
+      let last = a.out.position;
+      for (let i = 0; i < 40; i++) {
+        const now = a.run(0.1).position;
+        expect(now).toBeGreaterThan(last);
+        last = now;
+      }
+      expect(a.out.gas).toBe(1);
+      expect(speed(a)).toBeGreaterThan(50);
+      lift(a, 500 + dx, 400 + dy, 4000);
+      expect(a.run(0.1).gas).toBe(0);
+    }
+  });
+
+  it('a tap on nothing is a boost that runs out, and is counted', () => {
+    const a = drive();
+    a.run(10);
+    tapAt(a, 750, 200);
+    a.run(0.3);
+    expect(speed(a)).toBeGreaterThan(20);
+    expect([a.out.taps, a.out.tapX, a.out.tapY, a.out.tapItem]).toEqual([1, 0.5, 0.5, -1]);
+    a.run(5);
+    expect(speed(a)).toBeCloseTo(17, 0);
+  });
+
+  it('a drag sideways steers: the lane stays on lifting and drifts home slowly', () => {
+    const a = drive();
+    a.run(1);
+    press(a, 500, 400);
+    move(a, 600, 400);
+    const held = a.run(1).lane;
+    expect(held).toBeCloseTo(((100 / 900) * 24) / 11, 3);
+    lift(a, 600, 400, 1000);
+    expect(a.run(0.1).lane).toBeGreaterThan(held * 0.9);
+    expect(a.run(12).lane).toBeLessThan(held * 0.05);
+  });
+
+  it('the wheel boosts either way and steers sideways', () => {
+    for (const deltaY of [200, -200]) {
+      const a = drive();
+      a.run(20);
+      a.fire('wheel', { deltaY: deltaY * 3, deltaX: 60 });
+      expect(a.run(0.02).lane).toBeCloseTo(1 / 11, 2);
+      a.run(0.3);
+      expect(speed(a)).toBeGreaterThan(19);
+    }
+  });
+
+  it('Up and W are gas, Down and S brake, Left and Right change lane', () => {
+    for (const [up, down, right] of [['ArrowUp', 'ArrowDown', 'ArrowRight'], ['w', 's', 'd']]) {
+      const a = drive();
+      a.run(10);
+      a.fire('keydown', { key: up });
+      a.run(4);
+      expect(speed(a)).toBeGreaterThan(50);
+      a.fire('keyup', { key: up });
+      a.fire('keydown', { key: down });
+      expect(a.run(3).brake).toBe(1);
+      expect(speed(a)).toBeCloseTo(2, 0);
+      a.fire('keyup', { key: down });
+      a.fire('keydown', { key: right });
+      expect(a.run(0.5).lane).toBeCloseTo((0.5 * 11) / 11, 2);
+    }
+  });
+
+  it('a second finger is not there, tilt is off, and there is no long press menu', () => {
+    const a = drive();
+    press(a, 500, 400, { pointerType: 'touch' });
+    move(a, 600, 400, 16, { pointerType: 'touch' });
+    press(a, 100, 100, { pointerType: 'touch', pointerId: 2 });
+    move(a, 900, 700, 32, { pointerType: 'touch', pointerId: 2 });
+    lift(a, 900, 700, 50, { pointerType: 'touch', pointerId: 2 });
+    expect(a.run(0.5).lane).toBeCloseTo(((100 / 900) * 24) / 11, 3);
+    expect(a.out.gas).toBe(1);
+    a.fire('deviceorientation', { gamma: 0, beta: 80 });
+    lift(a, 600, 400, 600, { pointerType: 'touch' });
+    a.fire('deviceorientation', { gamma: 30, beta: 80, timeStamp: 16 });
+    expect(Math.abs(a.run(1).pointerX)).toBeLessThan(0.01);
+    let prevented = false;
+    a.fire('contextmenu', { preventDefault: () => (prevented = true) });
+    expect(prevented).toBe(true);
+  });
+
+  it('a longer section takes longer', () => {
+    const a = drive({ lengths: [{ len: 2, tail: 0 }], sections: 1 });
+    a.run(12);
+    expect(speed(a)).toBeCloseTo(8.5, 0);
+  });
+
+  it('parks on a project, stays there when it closes and drives on', () => {
+    const a = drive({ parkAt: 0.25, restAt: 0.5 });
+    a.run(1);
+    a.v.project(1);
+    a.run(4);
+    expect(a.out.position).toBeCloseTo(1.25, 3);
+    expect(a.out.gas).toBe(0);
+    let closes = 0;
+    a.v.onClose = () => closes++;
+    press(a, 500, 400);
+    move(a, 500, 430);
+    lift(a, 500, 430, 500);
+    a.fire('wheel', { deltaY: 20 });
+    expect(closes).toBe(0);
+    press(a, 500, 400);
+    move(a, 500, 460);
+    lift(a, 500, 460, 500);
+    a.fire('wheel', { deltaY: 100 });
+    expect(closes).toBe(1);
+    a.v.project(null);
+    expect(a.out.position).toBeCloseTo(1.25, 3);
+    a.run(0.1);
+    expect(speed(a)).toBeGreaterThan(8);
+    expect(speed(a)).toBeLessThan(13);
+  });
+
+  it('a page opened over it lets go of the gas', () => {
+    const a = drive();
+    a.fire('keydown', { key: 'ArrowUp' });
+    expect(a.run(1).gas).toBe(1);
+    a.v.pause(true);
+    expect(a.run(0.1).gas).toBe(0);
+  });
+
+  it('nothing moves while no time passes', () => {
+    const a = drive();
+    const from = a.run(1 / 60).position;
+    for (let i = 0; i < 100; i++) a.v.step(0, a.out);
+    expect([a.out.position, a.out.clock]).toEqual([from, 1 / 60]);
+  });
+});
+
+describe('shared by every way of moving', () => {
+  const snapping = (over: Partial<InputOptions> = {}) => make({ autoFall: 0, momentum: true, snap: true, restAt: 0, sections: 8, ...over });
+
+  it('counts the speed of a dragged page', () => {
+    const a = make({ autoFall: 0, momentum: true });
+    press(a, 500, 700);
+    for (let i = 1; i <= 20; i++) {
+      move(a, 500, 700 - i * 20, i * 16);
+      a.run(1 / 60);
+    }
+    expect(a.out.speed).toBeGreaterThan(1);
+  });
+
+  it('goes the short way round to a section after many times round', () => {
+    const a = snapping();
+    a.v.goTo(17);
+    a.v.project(0);
+    expect(a.run(4).position).toBeCloseTo(16, 2);
+  });
+
+  it('turns by itself after some seconds at rest', () => {
+    const a = snapping({ advance: 2 });
+    a.fire('keydown', { key: 'ArrowDown' });
+    expect(a.run(1.8).position).toBeCloseTo(1, 1);
+    expect(a.run(3).position).toBeCloseTo(2, 2);
+  });
+
+  it('a coast goes on until the finger has moved', () => {
+    const a = make({ autoFall: 0, momentum: true });
+    a.fire('wheel', { deltaY: 160 });
+    a.run(0.1);
+    press(a, 500, 400);
+    move(a, 500, 395);
+    const from = a.out.position;
+    expect(a.run(0.1).position).toBeGreaterThan(from + 0.02);
+    move(a, 500, 380);
+    const held = a.run(1 / 60).position;
+    expect(a.run(1).position).toBeCloseTo(held, 6);
+  });
+
+  it('takes its throw numbers, drag span and drag direction', () => {
+    const far = (over: Partial<InputOptions>) => {
+      const a = snapping(over);
+      a.fire('wheel', { deltaY: 100 });
+      return a.run(6).position;
+    };
+    expect(far({ wheelPush: 0.1 })).toBeGreaterThan(far({}));
+    expect(far({ wheelPush: 0.1, throwDrag: 8 })).toBeLessThan(far({ wheelPush: 0.1 }));
+    const early = (over: Partial<InputOptions>) => {
+      const a = snapping(over);
+      a.v.project(5);
+      a.v.project(null);
+      a.v.goTo(0);
+      for (let i = 0; i < 6; i++) a.fire('wheel', { deltaY: 160 });
+      return a.run(0.2).position;
+    };
+    expect(early({ throwMost: 2 })).toBeLessThan(early({}));
+    const land = (throwStiff: number) => {
+      const a = snapping({ throwStiff });
+      a.fire('keydown', { key: 'ArrowDown' });
+      return a.run(0.2).position;
+    };
+    expect(land(12)).toBeGreaterThan(land(3));
+    const dragged = (over: Partial<InputOptions>, dx: number, dy: number) => {
+      const a = snapping(over);
+      press(a, 500, 500);
+      move(a, 500 - dx, 500 - dy);
+      return a.run(1 / 60).position;
+    };
+    expect(dragged({ dragSpan: 0.5 }, 0, 100)).toBeCloseTo(0.25, 6);
+    expect(dragged({ dragAxis: 'up' }, 200, 0)).toBe(0);
+    expect(dragged({ dragAxis: 'locked' }, 224, 40)).toBeCloseTo(1, 6);
+  });
+
+  const things = (over: Partial<InputOptions> = {}, item = 2) => {
+    const a = make({ autoFall: 0, restAt: 0.3, ...over });
+    const picked: number[] = [];
+    a.v.hit = () => item;
+    a.v.onPick = (i) => picked.push(i);
+    return { ...a, picked };
+  };
+
+  it('a tap on a thing needs no hurry, and says which', () => {
+    const a = things();
+    press(a, 500, 400);
+    lift(a, 500, 400, 2000);
+    a.fire('click');
+    expect(a.picked).toEqual([2]);
+    expect(a.run(0.1).tapItem).toBe(2);
+    expect(a.out.taps).toBe(0);
+  });
+
+  it('Tap turns to it: a thing of another section is turned to, not opened', () => {
+    const a = things({ tapFront: true, step: true });
+    tapAt(a, 500, 400);
+    a.fire('click');
+    expect(a.picked).toEqual([]);
+    expect((a.run(2).position + 4) % 4).toBeCloseTo(2.3, 2);
+  });
+
+  it('a resting finger hovers until it has moved', () => {
+    const a = things();
+    press(a, 500, 400, { pointerType: 'touch' });
+    move(a, 505, 400, 16, { pointerType: 'touch' });
+    expect(a.run(0.1).hover).toBe(2);
+    move(a, 520, 400, 32, { pointerType: 'touch' });
+    expect(a.run(0.1).hover).toBe(-1);
+  });
+
+  it('two fingers zoom, move along or do nothing', () => {
+    const pinch = (over: Partial<InputOptions>) => {
+      const a = make({ autoFall: 0, momentum: true, ...over });
+      press(a, 400, 400);
+      press(a, 500, 400, { pointerId: 2 });
+      move(a, 700, 400, 16, { pointerId: 2 });
+      return a.run(2);
+    };
+    const zoom = pinch({ pinch: 'zoom' });
+    expect([zoom.zoom > 0.5, zoom.position]).toEqual([true, 0]);
+    const along = pinch({});
+    expect([along.zoom, along.position > 0.5]).toEqual([0, true]);
+    const off = pinch({ pinch: 'off' });
+    expect([off.zoom, off.position]).toEqual([0, 0]);
+  });
+
+  it('Ctrl with the wheel and the + and - keys zoom', () => {
+    const a = make({ autoFall: 0, pinch: 'zoom' });
+    a.fire('keydown', { key: '+' });
+    expect(a.run(3).zoom).toBeCloseTo(0.25, 2);
+    a.fire('wheel', { deltaY: -20, ctrlKey: true });
+    expect(a.run(3).zoom).toBeCloseTo(0.49, 2);
+    a.fire('keydown', { key: '-' });
+    a.fire('keydown', { key: '-' });
+    a.fire('keydown', { key: '-' });
+    expect(a.run(3).zoom).toBe(0);
+    expect(a.out.position).toBe(0);
+  });
+
+  it('a finger looks round: the pointer follows it while it swipes and stays', () => {
+    const a = make({ autoFall: 0, momentum: true, lookSwipe: true });
+    const t = { pointerType: 'touch' };
+    press(a, 500, 600, t);
+    move(a, 900, 200, 16, t);
+    lift(a, 900, 200, 100, t);
+    const o = a.run(5);
+    expect(o.pointerX).toBeCloseTo(0.8, 2);
+    expect(o.pointerY).toBeCloseTo(0.5, 2);
+  });
+
+  it('tilt can be off, and the clock never wraps', () => {
+    const a = make({ autoFall: 0, tilt: false });
+    a.fire('deviceorientation', { gamma: 0, beta: 80 });
+    a.fire('deviceorientation', { gamma: 30, beta: 80, timeStamp: 16 });
+    const o = a.run(20);
+    expect(o.pointerX).toBe(0);
+    expect(o.clock).toBeCloseTo(20, 4);
+  });
+
+  it('the hand grabs where a drag does something', () => {
+    const a = make();
+    const mouse = { pointerType: 'mouse' };
+    expect(a.v.cursor()).toBe('');
+    move(a, 500, 400, 0, mouse);
+    expect(a.v.cursor()).toBe('grab');
+    press(a, 500, 400, mouse);
+    expect(a.v.cursor()).toBe('grabbing');
+    lift(a, 500, 400, 50, mouse);
+    const b = make({ step: true, flick: true });
+    move(b, 500, 400, 0, mouse);
+    expect(b.v.cursor()).toBe('');
+    const c = drive();
+    move(c, 500, 400, 0, mouse);
+    expect(c.v.cursor()).toBe('grab');
+  });
+});

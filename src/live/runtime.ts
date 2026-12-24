@@ -8,6 +8,7 @@ import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
 import { setLightDevice, setLivePage } from '../engine/lib/device-class';
+import { parseLengths } from '../engine/lib/road/scene';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
@@ -101,12 +102,30 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const def = registry.get('page-input');
   const own = data.graph.nodes.find((n) => n.type === 'page-input')?.params ?? {};
   const setting = <T,>(name: string, fallback: T) => (own[name] ?? def?.params[name]?.default ?? fallback) as T;
+  const moves = setting<string>('moves', 'fall');
+  const momentum = moves === 'fall' && setting<string>('feel', 'gentle') === 'momentum';
+  const snap = momentum && setting('snap', false);
+  const lengths = parseLengths(String(setting('lengths', '')));
   const visitor = new Visitor({
     sections: Math.max(1, data.sections),
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
-    step: setting<string>('moves', 'fall') === 'step',
-    momentum: setting<string>('feel', 'gentle') === 'momentum',
-    snap: setting('snap', false),
+    step: moves === 'step',
+    moves,
+    momentum,
+    snap,
+    lengths: lengths.length ? lengths : undefined,
+    parkAt: setting('parkAt', -1),
+    tilt: setting('tilt', true),
+    advance: setting('advance', 0),
+    throwDrag: setting('throwDrag', 2.7),
+    throwMost: setting('throwMost', 14),
+    throwStiff: setting('throwStiff', 6),
+    wheelPush: setting('wheelPush', 0.034),
+    dragSpan: setting('dragSpan', 0.28),
+    dragAxis: setting<'both' | 'up' | 'locked'>('dragAxis', 'both'),
+    tapFront: setting('tapFront', false),
+    pinch: setting<'move' | 'zoom' | 'off'>('pinch', 'move'),
+    lookSwipe: setting('lookSwipe', false),
     stay: setting('stay', false),
     hold: setting('hold', 0),
     visit: setting('visit', false),
@@ -125,9 +144,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
     return hitSpot(spots, at.x, at.y);
   };
-  let hand = false;
+  let cursor = '';
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'step' || snap ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -195,7 +214,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         upgraded = false;
       }
       const { width, height } = graph.project;
-      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
+      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview', smooth: true });
       await gpu.checkErrors();
       const failed = [...res.errors.values()][0];
       if (failed) {
@@ -323,12 +342,14 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       startedAt = 0;
       return;
     }
+    // until the first picture is on the page, time and what moves by itself stand still
+    const passed = shown ? dt : 0;
     if (held !== null) seconds = held;
-    else if (!visitor.paused && (!still || pinned)) seconds += dt;
-    if (visitor.step(dt, host.input)) dirty = true;
+    else if (!visitor.paused && (!still || pinned)) seconds += passed;
+    if (visitor.step(passed, host.input)) dirty = true;
     run.state.position = host.input.position;
-    const over = host.input.hover >= 0;
-    if (over !== hand) document.documentElement.style.cursor = (hand = over) ? 'pointer' : '';
+    const want = visitor.cursor();
+    if (want !== cursor) document.documentElement.style.cursor = cursor = want;
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
     const idle = shown && !dirty && !upgraded && (visitor.paused || (still && !pinned));

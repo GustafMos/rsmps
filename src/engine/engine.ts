@@ -55,8 +55,14 @@ export interface EvalRequest {
   /** Node whose output is wanted. `port` defaults to its first output (or first input for output-category nodes). */
   node: string;
   port?: string;
-  /** Seconds. Snapped to the project frame grid. */
+  /** Seconds. Snapped to the project frame grid, unless `smooth`. */
   seconds?: number;
+  /**
+   * A live page: time is not snapped to the project's frames, so the picture moves at the screen's own rate. Nodes that
+   * remember still step whole frames. A graph that reads its own earlier frames (previous picture, a delayed or feedback wire)
+   * is snapped as ever.
+   */
+  smooth?: boolean;
   /** Batch item index. */
   item?: number;
   itemCount?: number;
@@ -221,6 +227,9 @@ interface Scope {
 
 /** The format part of a key: empty for 8-bit, so every 8-bit key is exactly what it was before the switch existed. */
 const formatKey = (format: Scope['format']): string => (format ? `^${format}` : '');
+
+/** Does this node look at frames gone by (its previous picture, a delayed or feedback wire)? */
+const readsFrames = (def: ReturnType<typeof defOf>): boolean => !!def && (!!def.usesPrevious || !!def.feedback || Object.values(def.outputs as Record<string, { delayed?: boolean }>).some((o) => o.delayed));
 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
 /** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
@@ -774,11 +783,13 @@ export class Engine {
       for (const k of this.nodeStates.keys()) if (!here.has(k.split(PATH_SEP)[0])) this.nodeStates.delete(k);
     }
     const proxy = clampProxy(req.proxy ?? 1);
-    const frame = Math.max(0, Math.round((req.seconds ?? 0) * project.fps));
+    const exactFrame = (req.seconds ?? 0) * project.fps;
+    // (to a thousandth of a frame: the same moment keeps the same number)
+    let frame = Math.max(0, req.smooth ? Math.round(exactFrame * 1000) / 1000 : Math.round(exactFrame));
     const frame0 = req.canvas ?? project;
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
-    this.rootFrame = frame;
+    this.rootFrame = Math.round(frame);
     this.rootSeconds = req.seconds ?? 0;
     this.moments = this.host.signalMoments?.() ?? null;
     this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
@@ -843,6 +854,11 @@ export class Engine {
         counted = true;
       }
       graph = view.graph;
+    }
+    // earlier frames are looked up by their whole number: such a graph moves at the project's rate
+    if (req.smooth && graph.nodes.some((n) => readsFrames(defOf(this.registry, n)))) {
+      frame = Math.round(frame);
+      this.rootFrame = frame;
     }
     const scope = makeScope(graph);
     pre.errors.forEach((v, k) => scope.errors.set(k, v));
@@ -2150,7 +2166,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // `at.proxy` = evaluate the input at another ABSOLUTE proxy factor (docs/ENGINE.md, Pending rules): same graph, canvas / unit / sources at that factor.
           const timed = at?.seconds !== undefined;
           const exact = (timed ? at!.seconds! : scope.seconds) * project.fps;
-          const frame = Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
+          // (no moment asked for = this one, also where it lies between two frames)
+          const frame = !timed || at!.seconds === scope.seconds ? scope.frame : Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
           let base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
           const ownClock = at?.duration !== undefined || at?.loop !== undefined;
           if (ownClock) {
@@ -2180,14 +2197,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const fromLive = liveBase && this.dependsOnLive(edge.from.node, scope, upPart);
           // A live source inside a clock of its own is the present, not "a moment ago": no history stands in for it
           const liveCapable = liveBase && (fromLive ? !ownClock : this.playingNow);
-          const backNow = -this.frameOffset(scope.frame, frame, base.graph.project);
+          const here = Math.round(scope.frame);
+          const backNow = -this.frameOffset(here, frame, base.graph.project);
           const rkNow = liveCapable ? this.liveKeyOf(edge.from.node, base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds, clockShift: scope.clockShift }, lite, upPart) : '';
           // Not a live source, 'nearest' mode: the kept picture nearest at or before the wanted frame, if the history has one (else this pull draws it exactly)
           const keptFrame = liveCapable && !fromLive && backNow > 0 && this.playbackHistory === 'nearest' ? this.liveNearest(rkNow, frame, base.graph.project) : null;
           // 'exact' mode: the history answers only with the picture of this very frame for this very graph, else the frame is drawn and then kept
           const exactPast = !!liveCapable && !fromLive && this.playbackHistory === 'exact' && backNow > 0 && backNow < Engine.LIVE_HISTORY_MAX && frame !== scope.frame;
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
-          const live = liveCapable && frame !== scope.frame && backNow < Engine.LIVE_HISTORY_MAX && (fromLive || keptFrame !== null);
+          const live = liveCapable && frame !== here && frame !== scope.frame && backNow < Engine.LIVE_HISTORY_MAX && (fromLive || keptFrame !== null);
           if (frame !== scope.frame && !live && !exactPast && !(ownClock && fromLive)) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
           // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
@@ -2212,7 +2230,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             // only a finished, clean picture that changes with time is worth keeping (a still one is in the cache anyway)
             if (exactPast && !kept && up?.tv && !this.provisionalNotes.size && !scope.errors.size) this.liveInsert(rkNow, up, sub.frame, sk, scope.frame, base.graph.project);
             if (live && up) {
-              const back = -this.frameOffset(scope.frame, frame, base.graph.project);
+              const back = -this.frameOffset(here, frame, base.graph.project);
               // back <= 0: a pull into the future has no history to ask: it gets the current result, like a plain pull
               if (back > 0) {
                 const rk = this.liveKeyOf(edge.from.node, nowScope, lite, upPart);
@@ -2230,7 +2248,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             }
             // A time-shifted look at the current frame (the clamp at the start of the clip): not history yet, but it shows the node is being
             // looked into, so its pictures are kept from this very frame on and the first echoes are not missing one.
-            if (liveCapable && frame === scope.frame && up) {
+            if (liveCapable && (frame === here || frame === scope.frame) && up) {
               const rk = this.liveKeyOf(edge.from.node, nowScope, lite, upPart);
               this.liveWant(rk, 1);
               this.liveRecord(rk, nowScope, up, edge.from.node, lite, upPart);
