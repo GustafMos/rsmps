@@ -15,7 +15,7 @@ import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
-import { Pace, Refresh } from './pace';
+import { longestStep, Pace, Refresh } from './pace';
 import { mountReport } from './report';
 import { coverPoint, hitSpot, inQuad, itemBox, type ItemBox, type Spot } from './spots';
 import type { MediaEntry } from './media';
@@ -377,7 +377,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   function loop(now: number): void {
     if (stopped) return;
     frame = requestAnimationFrame(loop);
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const dt = Math.min(longestStep(moves), Math.max(0, (now - last) / 1000));
     rate = refresh.add(now - last);
     last = now;
     if (document.hidden) {

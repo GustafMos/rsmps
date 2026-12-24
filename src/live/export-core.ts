@@ -21,6 +21,7 @@ import { escapeHtml, type PageMedia } from '../io/site/html';
 import { packMedia, type MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
+import { depthSource, emptiestPlace } from './caption-place';
 import { roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
@@ -268,19 +269,46 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   host.assetFrame = (id, ...rest) => (asked.add(id), assetFrame.call(host, id, ...rest));
   if (assetFrameNow) host.assetFrameNow = (id, ...rest) => (asked.add(id), assetFrameNow.call(host, id, ...rest));
   const tall = 'poster-phone.webp';
+  let places: { wide: string; tall: string } | undefined;
+  let firstAsked: string[] = [];
   try {
     const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
     files[still] = await draw(graph, output.node, output.port, 0.72, fit);
     first.aspect = TALL.width / TALL.height;
     engine.clear();
     files[tall] = await draw({ ...graph, project: { ...graph.project, ...TALL } }, output.node, output.port, 0.72, fit);
+    firstAsked = [...asked];
     first.aspect = width / height;
     engine.clear();
+    // where the caption finds room on each section's picture
+    if (page?.words.captionPlace && projects.length) {
+      say('Finding room for the captions\u2026', 0.5);
+      const depth = depthSource(graph, registry);
+      const made = { wide: '', tall: '' };
+      for (const shape of ['wide', 'tall'] as const) {
+        const k = 320 / Math.max(width, height);
+        const size = shape === 'wide' ? { width: Math.round(width * k), height: Math.round(height * k) } : { width: 148, height: 320 };
+        first.aspect = size.width / size.height;
+        for (let i = 0; i < projects.length; i++) {
+          check();
+          // the picture at rest in this section, long after the page has started
+          first.position = moves === 'leaf' ? i : i + restAt;
+          first.scroll = Math.max(0, Number(first.position)) / sections;
+          engine.clear();
+          const res = await engine.evaluate({ graph: { ...graph, project: { ...graph.project, ...size } }, node: depth ?? output.node, port: depth ? 'depth' : output.port, seconds: 8 });
+          await gpu.checkErrors();
+          const image = res.value as ImageValue | undefined;
+          made[shape] += image && !res.errors.size ? emptiestPlace(await gpu.read(image), image.width, image.height, !!depth, shape === 'tall') : '.';
+        }
+      }
+      places = made;
+      Object.assign(first, { aspect: width / height, position: start, scroll: Math.max(0, start) / sections });
+      engine.clear();
+    }
   } finally {
     setLivePage(env.device, false);
     Object.assign(host, { assetFrame, assetFrameNow });
   }
-  const firstAsked = [...asked];
 
   // media: short names; the tiny pictures the first section needs travel inside the page
   say('Packing the pictures…', 0.55);
@@ -487,7 +515,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     files['index.html'] = liveDocument({
       free: moves === 'roam',
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
-      words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
+      words: { places, stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
       still,
       tall,
       data,

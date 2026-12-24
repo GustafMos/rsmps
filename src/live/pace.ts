@@ -145,3 +145,6 @@ export class Refresh {
     return this.value;
   }
 }
+
+/** The most time one frame may move a page on: a fall slows on a slow frame rather than jumps. */
+export const longestStep = (moves: unknown): number => (moves === 'fall' ? 0.05 : 0.1);

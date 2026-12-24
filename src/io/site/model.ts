@@ -120,6 +120,10 @@ export interface WordStyle {
   captionWhen?: 'always' | 'ahead';
   captionMove?: 'slide' | 'fade';
   captionHide?: number;
+  /** The caption stands in the corner with the most room on each picture. */
+  captionPlace?: true;
+  /** Large titles that gather out of mist, a small quiet second line. */
+  mistWords?: boolean;
   /** A named look of the buttons. */
   buttons?: ButtonLook;
   /** The opening words stand on a sign on two posts that the picture passes under. */
@@ -258,6 +262,8 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.tapRing === true ? { tapRing: true } : {}),
     ...(p.farFlash === true ? { farFlash: true } : {}),
     ...(p.wordsStyle === 'bold' ? { boldWords: true } : {}),
+    ...(p.wordsStyle === 'mist' ? { mistWords: true } : {}),
+    ...(p.captionPlace === 'empty' ? { captionPlace: true as const } : {}),
     ...(p.openPages === 'paper' ? { paper: true } : {}),
     ...(p.workLayout === 'facts' ? { facts: true } : {}),
   };
