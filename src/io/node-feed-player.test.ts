@@ -199,3 +199,41 @@ describe('feeds per Output', () => {
     player.setNodeFeed(b, false, 'window'); // harmless afterwards
   });
 });
+
+describe('Go live while the viewer shows the Output', () => {
+  it('the stream gets its own size, not the small preview; off = the chosen quality again; other holders change nothing', async () => {
+    const { player, graph, view, a } = await setup(); // 320x180, the viewer 160 px wide
+    player.setProxy(0.25);
+    view(graph, a);
+    const width = () => player.getState().renderedSize?.width;
+    expect(await until(() => width() === 80)).toBe(true);
+    player.setProgramFeed(true, 'window', 320);
+    const cp = player.programCanvas()!;
+    expect(await until(() => cp.width === 80)).toBe(true);
+    player.setProgramFeed(true, 'stream', 320);
+    expect(await until(() => cp.width === 320 && width() === 320)).toBe(true);
+    player.setProgramFeed(false, 'stream');
+    player.seek(2 / 24); // a fresh frame (the one on show may stay sharp from the RAM cache)
+    expect(await until(() => cp.width === 80 && width() === 80)).toBe(true);
+    expect(player.getState().proxy).toBe(0.25);
+    player.setProgramFeed(false, 'window');
+  }, 60_000);
+
+  it('never goes below the chosen quality, also while playing', async () => {
+    const { player, graph, view, a } = await setup();
+    player.setProxy(0.5);
+    view(graph, a);
+    player.setProgramFeed(true, 'stream', 80); // the stream needs less than what was chosen
+    const cp = player.programCanvas()!;
+    expect(await until(() => cp.width === 160)).toBe(true);
+    player.play();
+    const seen: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      await sleep(50);
+      seen.push(player.getState().proxy);
+    }
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(0.5);
+    player.pause();
+    player.setProgramFeed(false, 'stream');
+  }, 60_000);
+});

@@ -21,6 +21,14 @@ export function frameAtTime(startFrame: number, elapsedMs: number, fps: number, 
 
 export const PROXY_LEVELS = [1, 0.75, 0.5, 0.35, 0.25] as const;
 
+/** The coarsest preview level that is still at least `scale` (never blurrier than asked). 0 when nothing is asked for. */
+export function proxyLevelAtLeast(scale: number): number {
+  if (!(scale > 0)) return 0;
+  let level: number = PROXY_LEVELS[0];
+  for (const l of PROXY_LEVELS) if (l >= scale - 1e-6) level = l;
+  return level;
+}
+
 export interface ProxyTuning {
   /** Frames ignored after warmup() (shader compiles, cold caches). */
   warmupFrames: number;
@@ -123,6 +131,8 @@ export class ProxyController {
   private slowed = false;
   /** Index of the finest level allowed (the viewer is small: finer than this would only be thrown away). */
   private ceilIdx = 0;
+  /** Index of the coarsest level allowed (see `setFloor`). */
+  private minIdx = PROXY_LEVELS.length - 1;
   private times: number[] = [];
   private history: number[] = [];
   private warm = 0;
@@ -172,6 +182,17 @@ export class ProxyController {
     if (this.idx < i || (atLimit && this.idx > i)) {
       this.trial = null;
       this.move(i);
+    }
+  }
+
+  /** Never go coarser than this level (0 = no limit). The ceiling wins when the floor is finer than it. */
+  setFloor(floor: number): void {
+    const i = PROXY_LEVELS.findIndex((l) => l <= floor + 1e-6);
+    this.minIdx = floor > 0 && i >= 0 ? i : PROXY_LEVELS.length - 1;
+    const lowest = Math.max(this.minIdx, this.ceilIdx);
+    if (this.idx > lowest) {
+      this.trial = null;
+      this.move(lowest);
     }
   }
 
@@ -270,7 +291,7 @@ export class ProxyController {
     if (!over) this.forgetOldFiner(median, budgetMs, now);
 
     const predict = this.model(settled);
-    if (over && this.idx < PROXY_LEVELS.length - 1) {
+    if (over && this.idx < Math.min(this.minIdx, PROXY_LEVELS.length - 1)) {
       const atFloor = this.idx >= t.floorIndex;
       const ready = atFloor ? now - this.overSince >= t.belowFloorAfterMs : this.over >= t.lowerAfter;
       const helps = this.noHelpUntil < 0 && (!predict || predict(this.idx + 1) <= settled * (1 - t.minSaving));

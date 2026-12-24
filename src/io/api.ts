@@ -160,7 +160,7 @@ export interface Player {
   /**
    * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
    * Streaming and the virtual camera take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
-   * viewer shows something else; when the viewer shows the Output, its picture is copied into the program canvas (nothing is drawn twice). Counted by holder: it stays on while any `who` (default 'stream' = Go live) wants it. `maxSide`: longest side to render at
+   * viewer shows something else; when the viewer shows the Output, its picture is copied into the program canvas (nothing is drawn twice); while Go live (holder 'stream') takes it, the viewer's picture is rendered at least at the stream's size, even above a fixed Preview quality (the speed governor may still lower it, never below that quality). Counted by holder: it stays on while any `who` (default 'stream' = Go live) wants it. `maxSide`: longest side to render at
    * (default 1920; the last holder to turn it on sets it).
    */
   setProgramFeed(on: boolean, who?: string, maxSide?: number): void;
