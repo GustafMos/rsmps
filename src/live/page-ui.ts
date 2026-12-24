@@ -949,8 +949,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const href = a.getAttribute('href') ?? '';
     if (href.startsWith('#')) {
       e.preventDefault();
-      // Back and Next turn the page without piling up history
-      go(href.slice(1), a.hasAttribute('data-turn'));
+      // Back and Next turn the page without piling up history (flat: nor does a page opened from another)
+      go(href.slice(1), a.hasAttribute('data-turn') || (cfg.flat !== undefined && !!shownRoute));
     } else if (!o.routing) e.preventDefault();
   };
   root.addEventListener('click', click);

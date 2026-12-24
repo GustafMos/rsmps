@@ -105,11 +105,17 @@ function videoHtml(s: SiteSection, label = 'Play', tab = false): string {
   return buttons.length > 1 ? `<div class="pl-several">${buttons.join('')}</div>` : (buttons[0] ?? '');
 }
 
+/** A link named like the Watch button, on a project with no video of its own: it is that button. */
+const watchLinks = (s: SiteSection, watch?: string): SiteSection['links'] => (watch && !s.video && !s.videos?.length ? s.links.filter((l) => l.label.trim() === watch && l.href !== null) : []);
+const watchHtml = (links: SiteSection['links']): string => links.map((l) => `<p class="pl-video"><a class="pl-word pl-play" data-tab href="${escapeHtml(l.href!)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label.trim())}</a></p>`).join('');
+
 /** The class that carries a project's own colours (the rules are in the stylesheet: the page allows no style attributes). */
 const colored = (s: SiteSection, i: number): string => (s.color || s.ink ? ` pl-c${i}` : '');
 
 function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, w: SitePage['words']): string {
   const beside = !!w.beside;
+  const watched = watchLinks(s, w.watch);
+  const links = s.links.filter((l) => !watched.includes(l));
   const onPicture = w.openAs === 'picture' ? (w.open ?? '') : undefined;
   // a picture that stays live can be picked from
   const thumbs = beside || onPicture !== undefined || !!w.keepLive;
@@ -128,7 +134,7 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // beside the picture the panel has its own bar at the top: close, previous, next
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
   const next = (!beside || w.turnTitles) && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${s.links.length ? `<p class="pl-links">${s.links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${paragraphs(s.text)}${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${watchHtml(watched)}${links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : ''}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
 function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean): string {
@@ -218,7 +224,9 @@ export function liveBody(site: Site, words: LiveWords): string {
       const html = (blocks: SiteBlock[]) => blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('');
       const title = p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`;
       const end = p.unlisted ? '' : extra;
-      const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}">`;
+      // (the road sign page names its boards at the top)
+      const named = root.words.buttons === 'signs' ? ` data-title="${escapeHtml(p.title)}"` : '';
+      const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}"${named}>`;
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
       if (p.about) return `${open(' pl-about')}${title}${aboutHtml(p, html)}${end}</article>`;
       if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;

@@ -130,6 +130,8 @@ export interface DriveState {
   flyers: Flyer[];
   camera: CameraState | null;
   screens: Record<string, Picture>;
+  /** Metres driven since the visitor first drove (or nine seconds passed); -1 before that. */
+  away: number;
 }
 
 export const LANE_HOME = 2.4;
@@ -152,7 +154,7 @@ export const stepTime = (last: { seconds: number } | null, seconds: number): num
 export const wanted = (hands: Hands, sway: number, time: number): number => clamp(LANE_HOME + hands.lane * LANE_REACH + hands.steer * 6 + Math.sin(time * 0.33) * 1.1 * sway, -LANE_HALF, LANE_HALF);
 
 function fresh(hands: Hands, road: Ground, seconds: number): DriveState {
-  return { time: 0, seconds, s: road.s, v: road.speed, x: wanted(hands, 1, 0), xv: 0, y: 0, vy: 0, yaw: 0, roll: 0, rv: 0, pitch: 0, pv: 0, bob: 0, bv: 0, spin: 0, shake: 0, lamp: 0, sway: 1, aside: 0, asideFrom: 0, open: 0, park: road.park, parkFrom: LANE_HOME, gas: 0, taps: hands.taps, puffAt: 0, puffs: [], marks: [], markAt: road.s, gone: [], flyers: [], camera: null, screens: {} };
+  return { time: 0, seconds, s: road.s, v: road.speed, x: wanted(hands, 1, 0), xv: 0, y: 0, vy: 0, yaw: 0, roll: 0, rv: 0, pitch: 0, pv: 0, bob: 0, bv: 0, spin: 0, shake: 0, lamp: 0, sway: 1, aside: 0, asideFrom: 0, open: 0, park: road.park, parkFrom: LANE_HOME, gas: 0, taps: hands.taps, puffAt: 0, puffs: [], marks: [], markAt: road.s, gone: [], flyers: [], camera: null, screens: {}, away: -1 };
 }
 
 function launch(toy: Toy, speed: number, carX: number): Flyer {
@@ -184,6 +186,8 @@ export function stepDrive(last: DriveState | null, hands: Hands, road: Ground, s
     o.markAt = road.s;
   }
   o.s = road.s;
+  const drove = hands.gas > 0.5 || hands.brake > 0.5 || hands.taps > from.taps || Math.abs(hands.lane) > 0.05 || o.time > 9;
+  o.away = from.away >= 0 ? from.away + (jumped ? 0 : Math.max(0, ds)) : drove ? 0 : -1;
   const v0 = from.v;
   o.v = v0 + (ds / dt - v0) * toward(14, dt);
   const speed = Math.abs(o.v);

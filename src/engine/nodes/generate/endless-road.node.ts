@@ -87,6 +87,7 @@ export default defineNode({
     openSize: { advanced: true, type: 'vec2', default: [0.5, 0.64], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Open: size' },
     tallAt: { advanced: true, type: 'vec2', default: [0.5, 0.24], min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open place', hint: 'On a tall picture, such as a phone.' },
     tallSize: { advanced: true, type: 'vec2', default: [0.93, 0.36], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open size' },
+    signsWait: { advanced: true, type: 'bool', default: false, label: 'Signs wait', hint: 'On a live page the overhead signs stay away until the visitor first drives, or nine seconds pass, and a little beyond.' },
     font: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Sign font', hint: 'For signs and the plate (.woff2 or .ttf).' },
   },
   summary: (p) => {
@@ -136,6 +137,7 @@ export default defineNode({
       speed: clamp(p.speed, -60, 60, 0),
       steer: clamp(p.steer, -1, 1, 0),
       drive: p.drive,
+      signsWait: p.signsWait,
       open,
       openItem: clamp(p.openItem, 0, 1000, 0),
       openAt: (tall ? p.tallAt : p.openAt) as [number, number],

@@ -32,6 +32,9 @@ const mixC = (a: string, b: string, t: number): V3 => {
 };
 
 /** Where things stand inside a stretch, as shares of its length. */
+/** With Signs wait: metres beyond the first drive until the overhead signs are there. */
+export const SIGNS_AFTER = 16;
+
 export const AT = { sign: 0.0735, before: 0.279, hero: 0.515, after: 0.779 };
 
 /** "1.9:0.6" = 1.9 times as long as an ordinary stretch, 0.6 of that after its last billboard; the rest of the extra leads in. */
@@ -69,6 +72,7 @@ export interface RoadInput {
   speed: number;
   steer: number;
   drive: boolean;
+  signsWait?: boolean;
   open: number;
   openItem: number;
   openAt: [number, number];
@@ -567,7 +571,7 @@ export function roadScene(o: RoadInput): Road {
       }
     }
     const d = startOf(j) + inStretch(j, AT.sign) - s;
-    if (d > -20 && d < 430) {
+    if (d > -20 && d < 430 && !(o.signsWait && state && state.away < SIGNS_AFTER)) {
       signs.push({ item, d });
       for (const x of [-9.4, 9.4]) put('block', placeY(x, 4.9, -d - 0.3, 0, 0.42, 9.8, 0.42));
       put('block', placeY(0, 9.7, -d - 0.3, 0, 19.2, 0.32, 0.32));

@@ -133,3 +133,18 @@ it('stays in the air from one flying stretch to the next, and lands before the l
   expect(height(1)).toBeGreaterThan(4);
   expect(height(1.9)).toBeLessThan(0.5);
 });
+
+it('with Signs wait, keeps the overhead signs away until a little after the first drive', () => {
+  let state: DriveState | null = null;
+  let t = 0;
+  const at = (position: number, gas = 0) => {
+    const road = roadScene(input({ signsWait: true, gas, position, live: { last: state, seconds: (t += 1 / 60) } }));
+    state = road.state ?? null;
+    return road.signs.length;
+  };
+  expect(at(0)).toBe(0);
+  expect(at(0.001, 1)).toBe(0);
+  for (let p = 0.002; p < 0.1; p += 0.004) at(p);
+  expect(at(0.1)).toBeGreaterThan(0);
+  expect(roadScene(input({ signsWait: true })).signs.length).toBeGreaterThan(0);
+});
