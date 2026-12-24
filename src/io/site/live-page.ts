@@ -266,7 +266,7 @@ export function liveVars(page: SitePage, fonts: readonly FontFile[], site?: Site
   const family = page.words.font === 'sans' ? "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" : `${fonts.some((f) => !f.body) ? 'PageFont, ' : ''}'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif`;
   const w = page.words;
   // only the looks in use are written, so pages without them are as before
-  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && LIVE_LOOK_CSS.top, w.keys && LIVE_LOOK_CSS.keys].filter(Boolean).join('');
+  const looks = [w.beside && LIVE_LOOK_CSS.beside, w.wordsAt === 'front' && LIVE_LOOK_CSS.front, w.wall && LIVE_LOOK_CSS.screens, w.top && `.pl { --pl-on-accent: ${inkOn(page.accent)}; }\n${LIVE_LOOK_CSS.top}`, w.keys && LIVE_LOOK_CSS.keys].filter(Boolean).join('');
   return `${own}.pl { --pl-font: ${family}; --pl-size: ${page.words.textSize}; --pl-halo-on: ${page.words.halo}; --pl-accent: ${page.accent}; }\n${extraCss({ ...page, ...has })}${looks}${site ? colorCss(site) : ''}`;
 }
 

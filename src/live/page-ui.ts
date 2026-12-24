@@ -221,7 +221,8 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       openLink?.setAttribute('href', `#${current}`);
       const [first, ...more] = (work.dataset.line ?? '').split('\n');
       line.textContent = first;
-      if (more.length) {
+      // (the front panel's display holds one line)
+      if (more.length && !front) {
         const small = doc.createElement('small');
         small.textContent = more.join(' ').trim();
         line.append(small);

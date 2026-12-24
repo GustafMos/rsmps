@@ -11,10 +11,13 @@ const BESIDE = `.pl:not(.ui) .pl-bar { display: none; }
 .pl.ui.pl-beside .pl-page.pl-work { max-width: none; min-height: 100%; margin: 0; padding: 0 clamp(20px, 3.2cqi, 56px) 40px; background: var(--pl-bg, rgb(var(--pl-fog))); color: var(--pl-fg, var(--pl-ink)); }
 .pl.ui.pl-beside .pl-page.pl-work h2 { font-size: calc(clamp(26px, 3.3cqi, 52px) * var(--pl-size)); line-height: 1.18; overflow-wrap: break-word; hyphens: auto; }
 .pl.ui.pl-beside .pl-work .pl-word { text-shadow: none; }
+.pl.ui.pl-beside .pl-work .pl-by { font-style: normal; font-weight: 700; font-size: calc(17px * var(--pl-size)); }
 .pl.ui.pl-beside.pl-panel .pl-sheet { inset: 0 auto 0 0; width: max(340px, 41cqi); max-width: 100%; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 1; transform: translateX(-106%); box-shadow: 20px 0 50px rgb(0 0 0 / 0.4); transition: transform 0.55s cubic-bezier(0.28, 1.22, 0.4, 1), visibility 0s 0.55s; }
 .pl.ui.pl-beside.pl-panel.pl-open .pl-sheet { transform: none; transition: transform 0.7s cubic-bezier(0.28, 1.22, 0.4, 1); }
 .pl.ui.pl-beside.pl-panel .pl-sheet::before { display: none; }
-.pl.ui.pl-beside.pl-panel .pl-close, .pl.ui.pl-beside.pl-panel.pl-open .pl-nav { display: none; }
+.pl.ui.pl-beside.pl-panel .pl-close, .pl.ui.pl-beside.pl-panel.pl-open .pl-nav { display: none !important; }
+.pl.ui.pl-beside.pl-panel main { display: flex; flex-direction: column; min-height: 100%; }
+.pl.ui.pl-beside.pl-panel .pl-page.pl-work.pl-on { flex: 1 0 auto; width: 100%; }
 .pl-thumbs { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 26px; }
 .pl-thumb { display: block; aspect-ratio: 16 / 9; min-height: 44px; padding: 0; overflow: hidden; border: 3px solid transparent; border-radius: 10px; background: rgb(0 0 0 / 0.2); color: inherit; cursor: pointer; }
 .pl-thumb[aria-pressed="true"] { border-color: currentColor; }
@@ -34,7 +37,7 @@ const FRONT = `.pl.ui.pl-at-front .pl-cap { left: 0 !important; right: 0 !import
 .pl-at-front .pl-station { display: flex; flex-direction: column; justify-content: center; min-width: 0; width: min(420px, 56cqi); min-height: 62px; padding: 7px 16px; border-radius: 2px; background: #0d0705; box-shadow: inset 0 3px 10px #000, 0 1px 0 #ffffff40; text-shadow: 0 0 8px rgb(255 154 31 / 0.6); }
 .pl.ui.pl-at-front .pl-cap h2 { font-size: calc(18px * var(--pl-size)); line-height: 1.35; overflow-wrap: anywhere; }
 .pl.ui.pl-at-front .pl-cap p { font-size: calc(13px * var(--pl-size)); font-weight: 600; line-height: 1.3; margin: 0; opacity: 1; }
-.pl.ui.pl-at-front .pl-go { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 150px; height: 62px; margin: 0; padding: 0 16px; border: 1px solid currentColor; border-radius: 4px; font-size: calc(24px * var(--pl-size)); text-decoration: none; visibility: visible; pointer-events: auto; }
+.pl.ui.pl-at-front .pl-go { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 150px; height: 62px; margin: 0; padding: 0 16px; border: 1px solid currentColor; border-radius: 4px; font-size: calc(24px * var(--pl-size)); text-decoration: none; pointer-events: auto; }
 .pl-at-front .pl-station.pl-pop { animation: pl-pop 0.5s cubic-bezier(0.25, 1.6, 0.4, 1); }
 @keyframes pl-pop { from { transform: translateY(10px); opacity: 0.3; } }
 .pl.ui.pl-at-front:not(.pl-small) .pl-me { bottom: calc(env(safe-area-inset-bottom) + 130px); }
@@ -78,7 +81,7 @@ const SCREENS = `.pl.ui.pl-screens.pl-open .pl-index { padding: 90px clamp(16px,
 /** The big name centred at the top with a soft glow, until the first move. */
 const TOP = `.pl.ui.pl-top .pl-me:not(:is(.pl-small *)) { left: 0; right: 0; bottom: auto; top: calc(env(safe-area-inset-top) + 88px); width: auto; max-width: none; padding: 0 16px; text-align: center; pointer-events: none; }
 .pl.ui.pl-top:not(.pl-small) .pl-me::before { display: none; }
-.pl.ui.pl-top:not(.pl-small) .pl-me h1, .pl.ui.pl-top:not(.pl-small) .pl-me p { text-shadow: 0 0 6px var(--pl-accent), 0 0 14px var(--pl-accent), 0 0 24px var(--pl-accent); }
+.pl.ui.pl-top:not(.pl-small) .pl-me h1, .pl.ui.pl-top:not(.pl-small) .pl-me p { color: var(--pl-on-accent); text-shadow: 0 0 6px var(--pl-accent), 0 0 14px var(--pl-accent), 0 0 24px var(--pl-accent); }
 .pl.ui.pl-top:not(.pl-small) .pl-me h1 { font-size: calc(min(4.4cqi, 9cqh) * var(--pl-size)); line-height: 1.15; text-transform: uppercase; }
 .pl.ui.pl-top:not(.pl-small) .pl-me h1 span { display: inline; padding: 0; }
 .pl.ui.pl-top .pl-me p { margin-left: auto; margin-right: auto; font-weight: 600; }
@@ -89,7 +92,7 @@ const TOP = `.pl.ui.pl-top .pl-me:not(:is(.pl-small *)) { left: 0; right: 0; bot
 }
 `;
 
-const KEY = ':is(.pl-nav a, .pl-go, .pl-shut, .pl-close, .pl-step, .pl-play, .pl-arrow:not(.pl-side))';
+const KEY = ':is(.pl-nav a, .pl-go, .pl-shut, .pl-close, .pl-step, .pl-play, .pl-page .pl-links .pl-word, .pl-sub .pl-word, .pl-arrow:not(.pl-side))';
 
 /** The front keys of an old set: ivory, with a lip; they travel down when pressed. */
 const KEYS = `.pl.pl-keys.pl-keys ${KEY} { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; min-width: 56px; padding: 0 18px 8px; border: 0; border-radius: 2px 2px 4px 4px; color: #1c0b00; text-decoration: none; text-shadow: none; letter-spacing: normal; font-style: normal; font-weight: 400; line-height: 1.1;
