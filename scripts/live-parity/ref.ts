@@ -9,17 +9,18 @@ import { createHeadlessDevice, Gpu } from '../../src/engine/gpu/gpu';
 import type { Host, ImageValue } from '../../src/engine/types';
 import { traceShaders } from '../../src/live/trace';
 import { loadTranslator } from '../../src/live/translate';
-import { blockText, cases } from './cases';
+import { blockText, cases, everyNode } from './cases';
 
-const [dir, wasm, filter] = process.argv.slice(2);
+const [dir, wasm, filter, all] = process.argv.slice(2);
 const registry = new Registry();
 for (const m of nodeModules) registry.registerModule(m);
 const translate = await loadTranslator(readFileSync(wasm));
 const files = ['pic.png', 'pic2.png', 'alpha.png'].map((f) => join(dir, f));
 const out: unknown[] = [];
-for (const c of cases(files[0], files[1], files[2])) {
+for (const c of all ? everyNode(registry, files[0], files[1]) : cases(files[0], files[1], files[2])) {
   if (filter && !new RegExp(filter).test(c.name)) continue;
   const row: Record<string, unknown> = { name: c.name, graph: c.graph, output: c.output, seconds: c.seconds, allow: c.allow ?? 1 };
+  process.stderr.write(`ref ${c.name}\n`);
   try {
     const device = await createHeadlessDevice();
     const gpu = new Gpu(device);

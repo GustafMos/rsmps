@@ -1,4 +1,5 @@
 /** The pictures the parity run draws twice: once with WebGPU (reference), once through the WebGL2 live device. */
+import type { Registry } from '../../src/engine/define';
 import type { GraphDoc, NodeInstance, TextSpec } from '../../src/engine/types';
 
 export interface Case {
@@ -86,4 +87,24 @@ export function cases(pic: string, pic2: string, alpha: string): Case[] {
     make('feedback', [['n', 'noise'], ['f', 'feedback']], ['n.image>f.image'], 'f'),
     make('chain noise-displace-bloom-grain', [P, ['n', 'noise'], ['d', 'displace-map', { amount: 30 }], ['b', 'bloom'], ['g', 'grain']], ['p.image>d.image', 'n.image>d.map', 'd.image>b.image', 'b.image>g.image'], 'g'),
   ];
+}
+
+/** Every node that takes pictures and gives one, at its default settings with made-up pictures wired into all its picture inputs. */
+export function everyNode(registry: Registry, pic: string, pic2: string): Case[] {
+  const out: Case[] = [];
+  for (const def of registry.list()) {
+    const inputs = Object.entries(def.inputs as Record<string, { type: string; required?: boolean }>).filter(([name, i]) => i.type === 'image' && !/^stop\d/.test(name) && name !== 'mask');
+    const port = Object.entries(def.outputs as Record<string, { type: string }>).find(([, o]) => o.type === 'image')?.[0];
+    if (!inputs.length || !port || def.outputs.image === undefined) continue;
+    const wired = inputs.filter(([, i], k) => i.required || k < 2);
+    const nodes: NodeInstance[] = [
+      { id: 'p', type: 'media-in', x: 0, y: 0, params: { assets: [pic] } },
+      { id: 'q', type: 'media-in', x: 0, y: 0, params: { assets: [pic2] } },
+      { id: 'f', type: def.id, x: 0, y: 0, params: {} },
+    ];
+    const edges = wired.map(([name], k) => ({ id: `e${k}`, from: { node: k % 2 ? 'q' : 'p', port: 'image' }, to: { node: 'f', port: name } }));
+    const graph = { schema: 'rsmps/graph', version: 2, name: def.id, project: { width: 480, height: 270, fps: 30, duration: 4, loop: true, lengthMode: 'relative', referenceSide: 1080 }, nodes, edges } as unknown as GraphDoc;
+    out.push({ name: def.id, graph, output: 'f', seconds: 0.7 });
+  }
+  return out;
 }

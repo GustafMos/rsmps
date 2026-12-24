@@ -3,6 +3,7 @@
  * Draws a set of picture nodes twice, with WebGPU (headless renderer's device) and through the WebGL2 live device in a
  * browser with WebGPU switched off, and prints how far apart they are (mean difference in steps of 1/255).
  *   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json node scripts/live-parity.mjs [name-regex] [--browser firefox] [--keep dir]
+ * --all draws every node with a picture input and output instead of the chosen list.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -21,6 +22,7 @@ const flag = (name) => {
 const browserName = flag('--browser') ?? 'chromium';
 const keep = flag('--keep');
 const reuse = args.includes('--reuse') && !!args.splice(args.indexOf('--reuse'), 1);
+const all = args.includes('--all') && !!args.splice(args.indexOf('--all'), 1);
 const filter = args[0] ?? '';
 const root = join(import.meta.dirname, '..');
 const dir = keep ?? mkdtempSync(join(tmpdir(), 'live-parity-'));
@@ -45,7 +47,7 @@ const page = await build({ ...common, entryPoints: [join(root, 'scripts/live-par
 // the node bundle needs the packages of this checkout
 execFileSync('ln', ['-sfn', join(root, 'node_modules'), join(dir, 'node_modules')]);
 if (!reuse)
-  execFileSync(process.execPath, [join(dir, 'ref.mjs'), dir, join(root, 'public/live/rsmps-shaders.wasm'), filter], { stdio: ['ignore', 'inherit', 'inherit'] });
+  execFileSync(process.execPath, [join(dir, 'ref.mjs'), dir, join(root, 'public/live/rsmps-shaders.wasm'), filter, ...(all ? ['all'] : [])], { stdio: ['ignore', 'inherit', 'inherit'] });
 
 const list = JSON.parse(readFileSync(join(dir, 'cases.json'), 'utf8'));
 const media = ['pic.png', 'pic2.png', 'alpha.png'].map((f) => ({ id: join(dir, f), name: f, kind: 'image', width: 480, height: 270, large: `data:image/png;base64,${readFileSync(join(dir, f)).toString('base64')}` }));
