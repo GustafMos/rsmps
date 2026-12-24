@@ -16,6 +16,19 @@ import { rainOnPicture } from '../engine/lib/rain-setup';
 import { TEMPLATES, templateGraph } from './templates';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * After a pause the player draws the frame once in full, and then the fill loop stores it once more (about 250 ms after that): work that
+ * ends by itself, but not within a fixed time on a slow machine. Resolves true once `count` stood still for 700 ms, false if it never does.
+ */
+async function settled(count: () => number, max = 20_000): Promise<boolean> {
+  const start = performance.now();
+  for (let last = count(), since = start; performance.now() - start < max; ) {
+    await sleep(50);
+    if (count() !== last) [last, since] = [count(), performance.now()];
+    else if (performance.now() - since > 700) return true;
+  }
+  return false;
+}
 const g = globalThis as unknown as Record<string, unknown>;
 const saved = { raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame };
 beforeAll(() => {
@@ -332,7 +345,7 @@ describe('Fill cache speed (paused)', () => {
       expect(await until(() => player.getState().fillCache.state === 'done', 120_000)).toBe(true);
       expect(player.getState().fillCache.cached).toBe(6);
       // paused with every frame cached: no evaluation, no card work (the fill loop and the player are quiet)
-      await sleep(600);
+      expect(await settled(() => evaluations() + submits)).toBe(true);
       const e0 = evaluations();
       const s0 = submits;
       await sleep(2000);
@@ -348,7 +361,7 @@ describe('Fill cache speed (paused)', () => {
       expect(player.getState().playing).toBe(true);
       expect(evaluations() - e1).toBe(0);
       player.pause();
-      await sleep(600);
+      expect(await settled(() => evaluations() + submits)).toBe(true);
       const e2 = evaluations();
       const s2 = submits;
       await sleep(1500);

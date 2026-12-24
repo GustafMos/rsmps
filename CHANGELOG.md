@@ -4,8 +4,27 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.56] - 2026-12-24
+
+Rain wets your 3D models, bricks fit every piece of a wall, and the phone layout is tidied up, also sideways.
+
 ### Added
+- **Rain on 3D models looks wet.** In a 3D Scene the drops of Liquid 3D (Start: Rain) lie flat on the surface, merge, run down and leave trails. On glass they act as small lenses. Fine mist gathers on everything, drops splash where they hit, water drips off rims, and the rain has near and far. It works with lamps and Raytraced. **Fine drops** and **Rain around** (Advanced settings) switch each part off at 0. Saved projects with this rain get the new look too.
+- Material: **Texture placed by: Fit to pieces.** Whole bricks and courses on every separate piece of a model, with bricks turning the corners. The brick, plaster and Stone setts presets use it.
+- Material: **Worn edges** (Advanced settings) rounds and chips the corners of displaced surfaces. On in Brick, Mossy brick, Mossy wall, Old plaster and Rock.
+- Old plaster: **Damp**, a stain that climbs from the ground, and **Rain streaks** under sills.
+- New material preset: **Worn tabletop**, a flat wooden desk with fine fibres, a dull uneven sheen and hairline scratches.
+- Save as .glb: **File's own size** gives a loaded character or model the size and origin it has in its own file.
+- Save as .glb: materials and copies have names, a loaded character keeps its own normal, roughness, metal and glow pictures, and wear, rust, dirt, moss and snow from a Wear Mask are saved in the part's own pictures (still models only).
+- Command line: `rsmps model save` loads character files, takes `--input "Node=file"`, and has `--own-size`.
 - Phone: **Share this look** is in More, under Export. It shares your nodes and settings without your pictures and videos.
+
+### Changed
+- Oak, Walnut and Maple are flat with fine pores: no more dents in their reflections.
+- Wear Mask: dirt under ledges is softer and browner, with clean gaps between the runs.
+- Scenes with a moving sky play faster: a Sky made of a moving picture or moving Clouds is worked out on the graphics card.
+- 3D Scene: the first Raytraced picture is ready sooner.
+- Phone: messages such as "Closed ... Reopen" are shorter and close with a tap. The support message is one line and waits until an editor is closed.
 
 ### Fixed
 - AI assistants: asking for a raytraced picture of any graph works, and a picture without a 3D scene no longer gets advice about its sky and sun.
@@ -19,6 +38,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Media Timeline: dragging the round **+** on a cut now trims the clip on that side. A click still adds a transition.
 - Media Timeline: the next clip is made ready before its cut, so playback waits less at cuts and at the loop restart.
 - Sound starts in step with the picture, and no longer jumps or clicks when the project loop restarts.
+- Phone: Frame shows all nodes when they fit, also with the phone sideways, where the second node used to end up off the screen.
+- Phone: tapping an output and then an input connects the dot you tapped, not the one below it, and the "Tap an input to connect" bar no longer covers the nodes.
+- Phone, sideways: the Test this beta bar no longer covers the tabs and the tracks.
+- 3D Scene: smoke in a Raytraced picture keeps the color of the lamp behind it. A warm lamp used to burn out to white.
+- 3D Modeler: a recipe shape no longer turns into a plain cube when another program rewrites the project file.
+- Save as .glb: a 3D Character without a character file says that the built-in figure was saved.
+- AI assistant: parts of a scene with short names keep them.
 
 ## [0.90.0-beta.55] - 2026-12-23
 
