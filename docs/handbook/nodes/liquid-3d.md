@@ -20,6 +20,8 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 - **Look**: What the liquid is. Water is thin and clear and splashes, Honey and Slime are thick and slow, Lava glows, Milk is white and creamy. Custom lets you choose the color and feel. Choices: Water; Honey; Slime; Lava; Milk; Custom. Starts as Water.
 - **Start**: How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across. Rain: drops fall from the Height all over Box width x Box depth, for the whole clip. Choices: Pour from above; Drop a blob; Dam break; Rain. Starts as Pour from above.
 - **Amount**: How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small. Starts at 1. Goes from 0.2 to 3.
+- **Fine drops** _(advanced)_: The mist of tiny drops that gathers on the things in the rain, seen in a 3D Scene. 0 is none. Starts at 1. Goes from 0 to 1.
+- **Rain around** _(advanced)_: Rain falling all around the box, only to be seen: it never touches anything. 0 is none. Starts at 1. Goes from 0 to 1.
 - **Slant**: How far the rain leans, as in wind. 0 falls straight down. Slanted rain hits upright things, like the lenses of glasses. Starts at 0 degrees. Goes from 0 to 60.
 - **Slant direction** _(advanced)_: Which way the wind blows the rain. 0 is away from you, 90 to the right, -90 to the left, 180 toward you. Starts at 0 degrees. Goes from -180 to 180.
 - **Pour X** _(advanced)_: Where the stream or blob is: left and right. 0 is the middle of the box. Starts at 0. Goes from -10 to 10.

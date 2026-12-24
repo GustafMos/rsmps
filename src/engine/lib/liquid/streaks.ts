@@ -1,4 +1,5 @@
 import { PACK_FLOATS, contactVelocity, packColliders, type ColliderSet } from './colliders';
+import { rainHash } from './sim';
 
 /**
  * How Liquid 3D's rain is drawn: a falling drop is not part of the liquid's surface but a thin streak (a line from where it is back along
@@ -7,13 +8,13 @@ import { PACK_FLOATS, contactVelocity, packColliders, type ColliderSet } from '.
  */
 
 /** Faster than this (units per second) a particle is a streak, slower a bead. */
-const FAST = 1.5;
+export const FAST = 1.5;
 /** How long the shutter is open, seconds: the streak is the way a drop goes in it. */
-const SHUTTER = 1 / 40;
+export const SHUTTER = 1 / 24;
 /** The particles of one drop sit together: one streak for those this close (particle spacings) to the one before. */
 const SAME_DROP = 1.6;
 /** Higher than this above its last place a particle was not there before: it is a new drop. */
-const REBORN = 0.3;
+export const REBORN = 0.3;
 /** Width of a streak, in particle spacings. */
 export const STREAK_WIDTH = 0.25;
 
@@ -41,6 +42,14 @@ export interface RainPicture {
   ids: Uint32Array;
   /** The falling drops: head x y z, tail x y z for each. */
   streaks: Float32Array;
+  /** Brightness and width (times the streak width) of each streak, always the same for the same particle. */
+  look: Float32Array;
+}
+
+/** A streak's brightness (0.35..1) and width (0.5..1.4) by its number. */
+export function streakLook(id: number, out: Float32Array, at: number): void {
+  out[at] = 0.35 + 0.65 * rainHash(id, 17, 3);
+  out[at + 1] = 0.5 + 0.9 * rainHash(id, 29, 5);
 }
 
 export function rainStreaks(o: StreakInput): RainPicture {
@@ -51,6 +60,7 @@ export function rainStreaks(o: StreakInput): RainPicture {
   const streaks = new Float32Array(n * 6);
   const newborn = o.born - o.bornBefore;
   const near = SAME_DROP * o.spacing;
+  const look = new Float32Array(n * 2);
   let nd = 0;
   let ns = 0;
   let lx = Infinity;
@@ -80,9 +90,10 @@ export function rainStreaks(o: StreakInput): RainPicture {
     ly = y;
     lz = z;
     streaks.set([x, y, z, x - vx * SHUTTER, y - vy * SHUTTER, z - vz * SHUTTER], ns);
+    streakLook(i, look, ns / 3);
     ns += 6;
   }
-  return { drops: drops.slice(0, nd), ids: ids.slice(0, nd / 3), streaks: streaks.slice(0, ns) };
+  return { drops: drops.slice(0, nd), ids: ids.slice(0, nd / 3), streaks: streaks.slice(0, ns), look: look.slice(0, ns / 3) };
 }
 
 /** A bead is looked for on a surface this near (particle spacings), and drawn with its middle this far out of it. */
@@ -122,11 +133,8 @@ function beadSize(id: number): number {
   return 0.55 + 0.8 * h * h;
 }
 
-/**
- * Resting drops split into lone beads (x y z and size of each, drawn one by one as lenses) and pools (x y z, drawn as the liquid's surface);
- * the order is kept.
- */
-export function splitBeads(drops: Float32Array, ids: Uint32Array, spacing: number): { beads: Float32Array; pool: Float32Array } {
+/** Which of the points (x y z interleaved) sit in a pool: more than POOL_OVER neighbours within BEAD_REACH. */
+export function crowded(drops: Float32Array, spacing: number, only?: Uint8Array): Uint8Array {
   const n = drops.length / 3;
   const reach = BEAD_REACH * spacing;
   const grid = new Map<number, number[]>();
@@ -139,11 +147,9 @@ export function splitBeads(drops: Float32Array, ids: Uint32Array, spacing: numbe
     if (at) at.push(i);
     else grid.set(k, [i]);
   }
-  const beads = new Float32Array(n * 4);
-  const pool = new Float32Array(n * 3);
-  let nb = 0;
-  let np = 0;
+  const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
+    if (only && !only[i]) continue;
     const x = drops[i * 3];
     const y = drops[i * 3 + 1];
     const z = drops[i * 3 + 2];
@@ -153,7 +159,27 @@ export function splitBeads(drops: Float32Array, ids: Uint32Array, spacing: numbe
         if (j !== i && Math.hypot(drops[j * 3] - x, drops[j * 3 + 1] - y, drops[j * 3 + 2] - z) <= reach) near++;
       }
     }
-    if (near > POOL_OVER) {
+    if (near > POOL_OVER) out[i] = 1;
+  }
+  return out;
+}
+
+/**
+ * Resting drops split into lone beads (x y z and size of each, drawn one by one as lenses) and pools (x y z, drawn as the liquid's surface);
+ * the order is kept.
+ */
+export function splitBeads(drops: Float32Array, ids: Uint32Array, spacing: number): { beads: Float32Array; pool: Float32Array } {
+  const n = drops.length / 3;
+  const inPool = crowded(drops, spacing);
+  const beads = new Float32Array(n * 4);
+  const pool = new Float32Array(n * 3);
+  let nb = 0;
+  let np = 0;
+  for (let i = 0; i < n; i++) {
+    const x = drops[i * 3];
+    const y = drops[i * 3 + 1];
+    const z = drops[i * 3 + 2];
+    if (inPool[i]) {
       pool.set([x, y, z], np);
       np += 3;
     } else {

@@ -312,10 +312,10 @@ export interface ModelPart {
     /** Particle spacing at rest. */
     spacing: number;
     look: import('./lib/liquid/render').LiquidLook;
-    /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units. */
-    streaks?: { data: Float32Array; width: number };
-    /** `positions` split for the normal picture: rain's lone drops (x y z size, drawn one by one) and pools (x y z, the surface). Raytraced takes `positions`. */
-    split?: { beads: Float32Array; pool: Float32Array };
+    /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units; `look`: brightness and width of each. */
+    streaks?: { data: Float32Array; width: number; look?: Float32Array };
+    /** Rain's water on the wired things (laid on what the scene drew), drips and splashes. `positions` is then only its pool. */
+    wet?: import('./lib/liquid/wet').RainWet;
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };
