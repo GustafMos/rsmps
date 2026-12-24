@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 import { generate, globPlugin, copyManifold } from './build-cli.mjs';
-import { loadPlaywright, launch } from './live-browser.mjs';
+import { launch } from './live-browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -20,6 +20,7 @@ const flag = (name) => {
 };
 const browserName = flag('--browser') ?? 'chromium';
 const keep = flag('--keep');
+const reuse = args.includes('--reuse') && !!args.splice(args.indexOf('--reuse'), 1);
 const filter = args[0] ?? '';
 const root = join(import.meta.dirname, '..');
 const dir = keep ?? mkdtempSync(join(tmpdir(), 'live-parity-'));
@@ -43,12 +44,12 @@ copyManifold(dir);
 const page = await build({ ...common, entryPoints: [join(root, 'scripts/live-parity/page.ts')], platform: 'browser', format: 'iife', write: false, define: { 'import.meta.env': 'undefined', 'import.meta.url': '"file:///"' }, external: ['node:*', 'module', 'fs', 'path', 'url'] });
 // the node bundle needs the packages of this checkout
 execFileSync('ln', ['-sfn', join(root, 'node_modules'), join(dir, 'node_modules')]);
-execFileSync(process.execPath, [join(dir, 'ref.mjs'), dir, join(root, 'public/live/rsmps-shaders.wasm'), filter], { stdio: ['ignore', 'inherit', 'inherit'] });
+if (!reuse)
+  execFileSync(process.execPath, [join(dir, 'ref.mjs'), dir, join(root, 'public/live/rsmps-shaders.wasm'), filter], { stdio: ['ignore', 'inherit', 'inherit'] });
 
 const list = JSON.parse(readFileSync(join(dir, 'cases.json'), 'utf8'));
 const media = ['pic.png', 'pic2.png', 'alpha.png'].map((f) => ({ id: join(dir, f), name: f, kind: 'image', width: 480, height: 270, large: `data:image/png;base64,${readFileSync(join(dir, f)).toString('base64')}` }));
-const playwright = await loadPlaywright();
-const browser = await launch(playwright, browserName);
+const browser = await launch(browserName);
 let tab = null;
 const fresh = async () => {
   await tab?.close();

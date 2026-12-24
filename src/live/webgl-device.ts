@@ -752,6 +752,11 @@ class Device {
     if (p.error) throw new Error(p.error);
   }
 
+  /** Start compiling every translated shader now, so that none is compiled in the middle of a scroll. */
+  warm(programs: Iterable<LiveProgram>): void {
+    for (const p of programs) this.compile(p);
+  }
+
   /** Resolves when every shader asked for so far is compiled, without blocking the page. Throws on the first that failed. */
   async compiled(): Promise<void> {
     for (const p of this.programs.values()) await this.programReady(p);
@@ -1334,6 +1339,8 @@ function attributeFormat(gl: GL, format: GPUVertexFormat): [type: number, count:
 
 export type LiveDevice = GPUDevice & {
   gl: WebGL2RenderingContext;
+  /** Start compiling shaders ahead of need. */
+  warm(programs: Iterable<LiveProgram>): void;
   /** Resolves when the shaders asked for so far are compiled. */
   compiled(): Promise<void>;
   present(texture: GPUTexture): void;
