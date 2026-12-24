@@ -86,6 +86,7 @@ struct U {
   g: vec4f,     // the part of the picture the screen sees: u from, u width, streak lines, grid columns
   h: vec4f,     // grid rows, pixel scale of the output, colour level offset, only the loose dust
   o: vec4f,     // a project open beside: how far, how much the world curves, picture moved aside x, y
+  q: vec4f,     // how still the camera and the loose motes are, 0, 0, 0
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -455,7 +456,7 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   let least = clamp(u.a.x * 1.75 - 0.5 - r.x * 0.3, 0.0, 1.0);
   let gathered = least * least * (3.0 - 2.0 * least);
   // (with a push map only those under its trail are worked out)
-  if (u.a.z <= 0.0 && (r.w < 0.93 || u.b.z >= 1.0) && (1.0 - gathered) * 0.55 + (1.0 - u.b.x) * 0.41 < 0.012 && (u.e.w < 0.5 || paintAt(project(relief(uv, depthAt(uv)), camera())).x < 0.01)) {
+  if (u.a.z <= 0.0 && (r.w < 0.93 || u.q.x >= 1.0) && (1.0 - gathered) * 0.55 + (1.0 - u.b.x) * 0.41 < 0.012 && (u.e.w < 0.5 || paintAt(project(relief(uv, depthAt(uv)), camera())).x < 0.01)) {
     return P(vec4f(2.0, 2.0, 2.0, 1.0), vec4f(0.0), vec2f(0.0), vec2f(0.0));
   }
   let d = depthAt(uv);
@@ -469,7 +470,7 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   p += vec3f(curl * (0.012 + 0.2 * (1.0 - e) * e), 0.0);
   let lag = select(0.0, 0.2, line && (vi & 1u) == 1u);
   let t = clamp((u.a.z - lag) * 1.9 - d * 0.6 - r.y * 0.35 + 0.1 * (1.0 - u.b.z), 0.0, 1.0);
-  let loose = step(0.93, r.w) * (1.0 - u.b.z);
+  let loose = step(0.93, r.w) * (1.0 - u.q.x);
   p += vec3f(curl * 1.7 + R3.xy * 0.35, 2.2 + r.z * 1.8) * t * t;
   p += vec3f(curl * 0.22, sin(u.c.x + r.x * 30.0) * 0.16) * loose;
   var c = project(p, camera());
@@ -583,6 +584,8 @@ export interface FlightSettings {
   light: boolean;
   /** 0..1: below 1 the form is not complete yet. */
   gathered?: number;
+  /** 0..1: at the sharp moment the camera goes on swaying and the loose motes stay. */
+  restLife?: number;
   /** 0..1: a project is open beside the picture: the world flattens, curves and moves aside. */
   open?: number;
   /** 1..0.3: a slow machine draws fewer particles. */
@@ -625,7 +628,8 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const main = p >= 0;
   const framing = frameOf(input.aspect, A, s.focus, s.whole);
   const phase = s.phase * Math.PI * 2;
-  const sway = s.sway * (1 - m.still);
+  const resting = m.still * (1 - clamp01(s.restLife ?? 0));
+  const sway = s.sway * (1 - resting);
   const open = clamp01(s.open ?? 0);
   const tall = A < 0.85;
   const held = 1 - open * 0.6;
@@ -690,6 +694,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
       u0, u1 - u0, o.line ?? 0, o.gx,
       o.gy, scale, lodOffset, o.loose ? 1 : 0,
       open, Math.min(1.1, open) * (tall ? 0.55 : 0.9), tall ? 0 : -0.5 * open, tall ? 0.5 * open : 0,
+      resting, 0, 0, 0,
     ]);
 
   const spec = { textures: textures.length, format: image.texture.format, depth: { write: true }, blend: true };
@@ -758,7 +763,7 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   // around the sharp moment only the loose motes can be seen, and once the picture stands still not even those
   const least = smooth(0, 1, clamp01(m.form * (s.gathered ?? 1) * 1.75 - 0.8));
   const quiet = m.tear <= 0 && open <= 0 && wake < 0.01 && (1 - least) * 0.55 + (1 - real) * 0.41 < 0.012;
-  if (count > 0 && !(quiet && m.still >= 1)) {
+  if (count > 0 && !(quiet && resting >= 1)) {
     const spacing = (((u1 - u0) * hx) / half) * W;
     // a phone's live page: a particle covers as much as 250 columns at 1.75 times their spacing, whatever the count
     const px = phoneLive ? ((spacing / 250) * 1.75 * Math.sqrt(2 / Math.max(1, s.dust))) / Math.sqrt(slow) : ((spacing / columns) * 1.75) / Math.sqrt(Math.max(1, s.dust)) / Math.sqrt(slow);

@@ -48,7 +48,15 @@ describe('Pointer Trail', () => {
     expect(down.at(18, 54)[0]).toBe(0);
     const rest = await frame();
     expect(rest.at(54, 18)[0]).toBeLessThanOrEqual(down.at(54, 18)[0]);
-    const burst = await frame({ tap: 1, tapX: -0.5, tapY: -0.5 });
+    on.get('pointerup')!({ clientX: 750, clientY: 200, pointerType: 'mouse', button: 0, target: null, timeStamp: 100, pointerId: 1 });
+    await frame();
+    // (that was a tap too) then one left and below: the visitor counts it, and Page Input hands the count and the place on
+    const tap = { clientX: 250, clientY: 600, pointerType: 'mouse', button: 0, target: null, pointerId: 1 };
+    on.get('pointerdown')!({ ...tap, timeStamp: 300 });
+    on.get('pointerup')!({ ...tap, timeStamp: 400 });
+    visitor.step(1 / 60, input);
+    expect(input.taps).toBe(2);
+    const burst = await frame({ tap: input.taps, tapX: input.tapX, tapY: input.tapY });
     expect(burst.at(18, 54)[0]).toBeGreaterThan(200);
   });
 });
