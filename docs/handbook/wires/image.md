@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (338)
+## Nodes that make picture (343)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -81,6 +81,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Compression Artifacts](../nodes/compression-artifacts.md)
 - [Codec Datamosh](../nodes/datamosh-real.md)
 - [Datamosh](../nodes/datamosh.md)
+- [Depth Flight](../nodes/depth-flight.md)
 - [Depth Scan](../nodes/depth-scan.md)
 - [Despeckle](../nodes/despeckle.md)
 - [Directional Blur](../nodes/directional-blur.md)
@@ -98,6 +99,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Interlace](../nodes/interlace.md)
 - [Defocus](../nodes/lens-blur.md)
 - [Lens Distortion](../nodes/lens-distortion.md)
+- [Light Shafts](../nodes/light-shafts.md)
 - [Line Art](../nodes/line-art.md)
 - [Line Displacement](../nodes/line-modulation.md)
 - [Liquid Warp](../nodes/liquid-warp.md)
@@ -128,6 +130,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Character](../nodes/character-3d.md)
 - [Climbing Plant](../nodes/climbing-plant.md)
 - [Cloth](../nodes/cloth.md)
+- [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Coating](../nodes/coating.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
@@ -175,6 +178,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera In](../nodes/camera-in.md)
 - [Crowd Cameras](../nodes/crowd-cameras.md)
 - [Media In](../nodes/media-in.md)
+- [Media Switcher](../nodes/media-pick.md)
 - [Phone Link](../nodes/phone-link.md)
 - [3D Scan](../nodes/scan-3d.md)
 - [Screen Capture](../nodes/screen-in.md)
@@ -354,8 +358,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Stabilize](../nodes/stabilize.md)
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
+- [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (302)
+## Nodes that take picture (305)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -424,6 +429,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Compression Artifacts](../nodes/compression-artifacts.md)
 - [Codec Datamosh](../nodes/datamosh-real.md)
 - [Datamosh](../nodes/datamosh.md)
+- [Depth Flight](../nodes/depth-flight.md)
 - [Depth Scan](../nodes/depth-scan.md)
 - [Despeckle](../nodes/despeckle.md)
 - [Directional Blur](../nodes/directional-blur.md)
@@ -441,6 +447,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Interlace](../nodes/interlace.md)
 - [Defocus](../nodes/lens-blur.md)
 - [Lens Distortion](../nodes/lens-distortion.md)
+- [Light Shafts](../nodes/light-shafts.md)
 - [Line Art](../nodes/line-art.md)
 - [Line Displacement](../nodes/line-modulation.md)
 - [Liquid Warp](../nodes/liquid-warp.md)
@@ -468,6 +475,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cells](../nodes/cells.md)
 - [3D Character](../nodes/character-3d.md)
 - [Cloth](../nodes/cloth.md)
+- [Cloud Tunnel](../nodes/cloud-tunnel.md)
 - [Draw](../nodes/draw.md)
 - [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)

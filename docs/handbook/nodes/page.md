@@ -46,6 +46,11 @@ A web page made from your project: a heading, text, your moving pictures and but
 
 - [Page](../wires/page.md): A web page, from a Page node (wire it into another Page to make it a sub page).
 
+## Connect next
+
+- [Page Input](page-input.md)
+- [Pointer Trail](pointer-trail.md)
+
 ## See it working
 
 These templates use it. Open one and press play.
