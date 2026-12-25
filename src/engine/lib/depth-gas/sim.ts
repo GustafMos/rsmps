@@ -9,10 +9,10 @@
  * of half that per axis. One step: forces, the body pushes, pressure projection, advect velocity, advect gas (MacCormack), emit and burn.
  *
  * COST (estimate, not measured on a 3080): normal quality, a 16:9 picture at 1280x720. Full grid 248 x 160 x 144 = 5.7 M cells, half grid 0.7 M.
- *   sim step   forces/curl/divergence 22 M, 20 pressure sweeps 98 M, advect velocity 1.4 M, gas advect + correct about 70 M (empty cells skip)
+ *   sim step   forces/curl/divergence 22 M, 20 pressure sweeps 110 M, advect velocity 1.4 M, gas advect + correct about 70 M (empty cells skip)
  *   light      0.7 M cells x 20 steps = 14 M, occupancy + soft shade 6 M, fire glow 4 M (only with Fire)
  *   picture    640 x 360 rays, about 60 steps that hit something, about 6 fetches each = 80 M, floor and beam 6 M
- * In all about 300 M texel fetches a frame. A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second
+ * In all about 320 M texel fetches a frame (and about 175 MB of textures). A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second
  * (about 6 ms for this node) is plausible but the 20 pressure sweeps on 0.7 M cells and the march are what to measure first.
  */
 import { settleGpu } from '../../gpu/gpu';

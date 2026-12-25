@@ -1,0 +1,191 @@
+/**
+ * Depth Fire & Smoke on a made-up depth map: a near disc (0.8) on a far background (0.1). Phone quality, small pictures.
+ */
+import { afterAll, describe, expect, it } from 'vitest';
+import { setMotionHook } from '../../lib/depth-gas/input';
+import { clearGasRuns, gasBox, gasPlan, gasRunsOf, WARM_STEPS } from '../../lib/depth-gas/sim';
+import { addNode, connect, createGraph } from '../../graph';
+import { harness, type Harness } from '../../testing';
+import type { ImageValue } from '../../types';
+
+const W = 96;
+const H = 96;
+let h: Harness;
+
+async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
+  h ??= await harness();
+  const disc = (cx: number) =>
+    h.source(
+      h.fromFn(W, H, (x, y) => {
+        const d = Math.round((Math.hypot((x + 0.5) / W - cx, (y + 0.5) / H - 0.5) < 0.2 ? 0.8 : 0.1) * 255);
+        return [d, d, d, 255];
+      }),
+    );
+  const left = disc(0.35);
+  const right = disc(0.65);
+  const middle = disc(0.5);
+  const half = h.source(h.fromFn(W, H, (x) => (x < W / 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])));
+  let g = createGraph('t');
+  g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
+  const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: 'phone', background: 'none', fire: 0, ...params });
+  g = node.graph;
+  const ids: string[] = [];
+  for (const src of [middle, left, right, half]) {
+    const added = addNode(g, h.registry, src, { x: 0, y: 0 });
+    g = added.graph;
+    ids.push(added.node.id);
+  }
+  if (opts.mask) g = connect(g, h.registry, { node: ids[3], port: 'out' }, { node: node.node.id, port: 'mask' });
+  const graphs = ids.slice(0, 3).map((id) => connect(g, h.registry, { node: id, port: 'out' }, { node: node.node.id, port: 'depth' }));
+  return async (frame: number, which: 0 | 1 | 2 = 0) => h.pixels((await h.evalGraph(graphs[which], node.node.id, { seconds: frame / 30, port: 'image' })) as ImageValue);
+}
+
+type Pix = Awaited<ReturnType<Harness['pixels']>>;
+const mean = (p: Pix, x0: number, x1: number, y0: number, y1: number, ch = 3) => {
+  let s = 0;
+  let n = 0;
+  for (let y = Math.round(y0 * p.height); y < y1 * p.height; y++)
+    for (let x = Math.round(x0 * p.width); x < x1 * p.width; x++, n++) s += p.at(x, y)[ch];
+  return s / n;
+};
+/** Pixels that look like flame: much more red than blue, and bright. */
+const orange = (p: Pix) => {
+  let n = 0;
+  for (let y = 0; y < p.height; y++)
+    for (let x = 0; x < p.width; x++) {
+      const [r, , b, a] = p.at(x, y);
+      if (a > 60 && r > 110 && r > b * 1.6) n++;
+    }
+  return n;
+};
+const fresh = async () => {
+  h ??= await harness();
+  clearGasRuns(h.gpu.device);
+};
+
+describe('Depth Fire & Smoke: clock and grid', () => {
+  it('one step a frame, never longer than a 24th of a second; a loop starts again', () => {
+    expect(gasPlan({ frame: 7, fps: 30, speed: 1, loopFrames: 0 })).toEqual({ dt: 1 / 30, step: 7 });
+    expect(gasPlan({ frame: 7, fps: 12, speed: 0.5, loopFrames: 0 }).dt).toBeCloseTo(1 / 48);
+    expect(gasPlan({ frame: 93, fps: 30, speed: 1, loopFrames: 90 }).step).toBe(3);
+  });
+
+  it('cube cells in steps of 8, at most 9 million', () => {
+    for (const detail of ['phone', 'normal', 'high'] as const) {
+      const box = gasBox(16 / 9, 1, 0, 2, detail);
+      expect(box.n.every((v) => v % 8 === 0)).toBe(true);
+      expect(box.n[0] * box.n[1] * box.n[2]).toBeLessThanOrEqual(9_000_000);
+      expect(box.size[0] / box.n[0]).toBeCloseTo(box.size[1] / box.n[1]);
+    }
+  });
+});
+
+describe('Depth Fire & Smoke', { timeout: 120_000 }, () => {
+  afterAll(() => {
+    setMotionHook(null);
+    if (h) clearGasRuns(h.gpu.device);
+  });
+
+  it('alone, it already smokes: a bust in the middle on a dark stage', async () => {
+    await fresh();
+    const g = createGraph('t');
+    g.project = { ...g.project, width: 160, height: 90, referenceSide: 720 };
+    const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: 'phone' });
+    const p = await h.pixels((await h.evalGraph(node.graph, node.node.id, { port: 'image' })) as ImageValue);
+    for (let i = 3; i < p.data.length; i += 4) expect(p.data[i]).toBe(255);
+    expect(mean(p, 0.42, 0.58, 0.3, 0.7, 0)).toBeGreaterThan(40);
+    expect(mean(p, 0, 0.1, 0, 0.3, 0)).toBeLessThan(25);
+  });
+
+  it('smoke appears at the body and not over the far background', async () => {
+    await fresh();
+    const p = await (await rig({}))(2);
+    expect(mean(p, 0.42, 0.58, 0.42, 0.58)).toBeGreaterThan(200);
+    expect(mean(p, 0, 0.15, 0, 0.5)).toBeLessThan(10);
+  });
+
+  it('the side away from the light is darker', async () => {
+    const sides = async (lightDir: number) => {
+      await fresh();
+      const p = await (await rig({ lightDir, lightHeight: 0 }))(2);
+      return mean(p, 0.34, 0.46, 0.44, 0.56, 0) - mean(p, 0.54, 0.66, 0.44, 0.56, 0);
+    };
+    expect(await sides(-75)).toBeGreaterThan(25);
+    expect(await sides(75)).toBeLessThan(-25);
+  });
+
+  it('Fire 0 has no orange, Fire 1 burns', async () => {
+    await fresh();
+    expect(orange(await (await rig({ fire: 0 }))(6))).toBe(0);
+    await fresh();
+    expect(orange(await (await rig({ fire: 1 }))(6))).toBeGreaterThan(100);
+  });
+
+  it('Only here: a mask over the left half leaves the right half nearly empty', async () => {
+    await fresh();
+    const p = await (await rig({}, { mask: true }))(2);
+    expect(mean(p, 0.34, 0.46, 0.44, 0.56)).toBeGreaterThan(200);
+    expect(mean(p, 0.58, 0.72, 0.44, 0.56)).toBeLessThan(40);
+  });
+
+  it('smoke stays behind for a while where the body was', async () => {
+    const at = async () => rig({ keepShape: 0.7, life: 4 });
+    await fresh();
+    let run = await at();
+    for (let f = 0; f <= 6; f++) await run(f, 1);
+    let p = await run(7, 1);
+    // (the same frame with another picture would start over, so it moves on at the next one)
+    for (let f = 8; f <= 11; f++) p = await run(f, 2);
+    const trail = mean(p, 0.18, 0.34, 0.4, 0.62);
+    await fresh();
+    run = await at();
+    const clean = mean(await run(11, 2), 0.18, 0.34, 0.4, 0.62);
+    expect(trail).toBeGreaterThan(clean + 40);
+  });
+
+  it('a motion picture from the depth side throws the smoke along', async () => {
+    const centre = async (speed: number) => {
+      await fresh();
+      const data = new Float32Array(4 * 4 * 4);
+      for (let i = 0; i < data.length; i += 4) data.set([speed, 0, 0, 1], i);
+      setMotionHook(() => ({ data, width: 4, height: 4 }));
+      const run = await rig({ amount: 1, life: 4 });
+      let p = await run(0);
+      for (let f = 1; f <= 8; f++) p = await run(f);
+      setMotionHook(null);
+      return mean(p, 0.72, 0.9, 0.35, 0.65) - mean(p, 0.1, 0.28, 0.35, 0.65);
+    };
+    expect(await centre(1)).toBeGreaterThan((await centre(0)) + 10);
+  });
+
+  it('playing takes one step a frame, and only the start is warmed up', async () => {
+    await fresh();
+    const run = await rig({});
+    await run(0);
+    expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone);
+    for (let f = 1; f <= 5; f++) {
+      await run(f);
+      expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone + f);
+    }
+  });
+
+  it('the same frame jumped to twice gives the same picture', async () => {
+    await fresh();
+    const run = await rig({ fire: 0.5 });
+    const a = await run(90);
+    await run(5);
+    const b = await run(90);
+    expect(Buffer.from(a.data).equals(Buffer.from(b.data))).toBe(true);
+  });
+
+  it('clearing the runs frees their memory', async () => {
+    await fresh();
+    const run = await rig({ fire: 0.5 });
+    await run(0);
+    const held = h.gpu.stats().totalBytes;
+    clearGasRuns(h.gpu.device);
+    expect(gasRunsOf(h.gpu.device)).toHaveLength(0);
+    // the gas alone is several megabytes even at phone quality
+    expect(held - h.gpu.stats().totalBytes).toBeGreaterThan(4_000_000);
+  });
+});
