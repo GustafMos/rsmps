@@ -227,15 +227,16 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
     // lit orange mostly from below, where the flames are
     let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
     c += base * glowAt(p + n * 0.02 - vec3f(0.0, 0.05, 0.0)) * (2.2 * (1.0 + 0.6 * cav) * (0.4 + 0.6 * cotton));
-    // where it burns: black soot, split by thin bright cracks that creep upward
+    // where it burns: black soot with a dim glow of embers in patches, and here and there a short crack
     if (ig > 0.01) {
-      let f = noise(p * vec3f(21.0, 15.0, 21.0) + vec3f(0.0, -u.time * 1.4, 3.0));
-      let g = noise(p * 55.0 + vec3f(5.0, -u.time * 3.5, 0.0));
-      let crack = pow(clamp(1.0 - abs(f.r + (g.g - 0.5) * 0.35 - 0.5) * 11.0, 0.0, 1.0), 2.0);
-      let hot = crack * smoothstep(0.42, 0.66, f.b);
+      let f = noise(p * vec3f(17.0, 17.0, 17.0) + vec3f(0.0, -u.time * 0.6, 3.0));
+      let g = noise(p * 46.0 + vec3f(5.0, -u.time * 1.2, 0.0));
+      let ember = smoothstep(0.52, 0.8, f.b * 0.7 + g.g * 0.3) * (0.7 + 0.6 * g.r);
+      let crack = pow(clamp(1.0 - abs(f.r + (g.a - 0.5) * 0.3 - 0.5) * 16.0, 0.0, 1.0), 2.0) * smoothstep(0.58, 0.74, f.a);
       // the soot still shows the shape, lit from below by the flames round it
-      let under = 0.012 + 0.11 * clamp(0.3 - 0.9 * n.y + 0.5 * dot(n, -rd), 0.0, 1.0) * (1.0 + 2.0 * cav);
-      c = c * (1.0 - 0.9 * ig) + (flameColor(0.3) * under * 0.6 + flameColor(0.25 + 0.6 * hot) * hot) * ig;
+      let under = 0.01 + 0.085 * clamp(0.3 - 0.9 * n.y + 0.5 * dot(n, -rd), 0.0, 1.0) * (1.0 + 2.0 * cav);
+      let burnt = flameColor(0.3) * under * 0.6 + flameColor(0.05) * ember * 0.22 + flameColor(0.45) * crack * 0.45;
+      c = c * (1.0 - 0.93 * ig) + burnt * ig;
     }
   }
   // the outline is soft, like cotton: judged over a few points round the hit, and thinner still where the billows alone reach out
@@ -369,7 +370,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           // (lit from under it, where the flames are)
           let gl = glowAt(p - vec3f(0.0, 0.07, 0.0));
           let soot = max(smoothstep(0.02, 0.3, g.g), smoothstep(0.01, 0.22, gl.r) * min(u.fire * 1.3, 1.0));
-          light = light * (1.0 - 0.82 * soot) + u.smoke * gl * gl * 3.0;
+          light = light * (1.0 - 0.82 * soot) + u.smoke * gl * (gl * 1.7 + mix(1.1, 0.3, u.fire));
         }
         col += tr * (1.0 - pow(1.0 - a, pace / ds)) * light;
       }
@@ -377,16 +378,21 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         // flames: their own light, torn upward
         let fq = p + vec3f(wn.x * 0.035, wf.y * 0.02 - 0.012, wn.z * 0.035);
         let f = textureSampleLevel(S, smp, tc(fq), 0.0);
-        var x = flameHeat(f.g);
+        // (they stand up and out from where they burn: the heat a little below and behind counts too)
+        let under = textureSampleLevel(S, smp, tc(fq + vec3f(0.0, -0.06, 0.035)), 0.0);
+        var x = flameHeat(max(f.g, under.g * 0.85));
         if (x > 0.0) {
-          // tongues: tall thin shapes that race upward, dark gaps between them
-          let lick = noise(p * vec3f(40.0, 11.0, 40.0) + vec3f(0.0, -u.time * 13.0, 0.0)).g * 0.72 + noise(p * vec3f(90.0, 28.0, 90.0) + vec3f(7.0, -u.time * 33.0, 0.0)).r * 0.28;
-          let tongue = smoothstep(0.47, 0.67, lick);
-          // hottest at the root, where there is still fuel
-          let root = smoothstep(0.05, 0.45, f.b);
-          x = clamp(x * (0.55 + 0.7 * tongue) * (0.75 + 0.45 * root), 0.0, 1.0);
-          col += tr * flameColor(x * x * 0.9) * (x * (0.1 + 1.9 * tongue) * tongue * smoothstep(0.02, 0.4, x) * 17.0 * pace);
-          tr *= exp(-x * tongue * 9.0 * pace);
+          // separate tongues that sway and race upward: wide where it is hot, at the root, and narrowing to their tips as it cools
+          let sway = (noise(p * vec3f(7.0, 4.0, 7.0) + vec3f(1.0, -u.time * 4.0, 5.0)).rb - 0.5) * 0.09;
+          let tp = p + vec3f(sway.x, 0.0, sway.y);
+          let lick = noise(tp * vec3f(21.0, 7.5, 9.0) + vec3f(0.0, -u.time * 7.0, 0.0)).g * 0.8 + noise(tp * vec3f(47.0, 20.0, 20.0) + vec3f(7.0, -u.time * 17.0, 0.0)).r * 0.2;
+          let cut = mix(0.68, 0.5, smoothstep(0.08, 0.8, x));
+          let tongue = smoothstep(cut, cut + 0.045, lick);
+          // hottest at the root, where there is still fuel, and in the middle of a tongue
+          let root = smoothstep(0.05, 0.6, max(f.b, under.b));
+          let hotness = clamp(x * (0.35 + 0.85 * smoothstep(cut, cut + 0.17, lick)) * (0.7 + 0.65 * root), 0.0, 1.0);
+          col += tr * flameColor(hotness * hotness) * (tongue * smoothstep(0.0, 0.3, x) * (0.2 + 1.1 * hotness * hotness) * 46.0 * pace);
+          tr *= exp(-x * tongue * 8.0 * pace);
         }
       }
       // the gas of a short step counts for that much less
