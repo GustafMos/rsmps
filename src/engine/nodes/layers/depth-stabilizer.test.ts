@@ -37,7 +37,7 @@ describe('depth-stabilizer node', () => {
     expect(out.depth).toBeNull();
     expect(out.motion).toBeNull();
     const def = t.registry.get('depth-stabilizer')!;
-    expect(def.summary!(Object.fromEntries(Object.entries(def.params).map(([k, p]) => [k, p.default])) as never, new Set())).toBe('Wire a depth picture into Depth');
+    expect(def.summary!(Object.fromEntries(Object.entries(def.params).map(([k, p]) => [k, (p as { default: unknown }).default])) as never, new Set())).toBe('Wire a depth picture into Depth');
   });
 
   it('gives a grey depth, motion in fractions of the picture per frame, and normals', async () => {

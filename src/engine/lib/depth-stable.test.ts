@@ -3,11 +3,13 @@ import { clearStableRuns, stableRun, type StableInput } from './depth-stable';
 import { headDepth, headPixel } from './smoke-depth/test-head';
 import { harness } from './mask-test';
 import type { Harness } from '../testing';
+import type { NodeGpu } from '../types';
 
 const W = 192;
 const H = 144;
 const FPS = 30;
 let t: Harness;
+const gpu = () => t.gpu as unknown as NodeGpu;
 beforeAll(async () => {
   t = await harness();
 });
@@ -62,7 +64,7 @@ const input = (depth: StableInput['depth'], frame: number, extra: Partial<Stable
 
 describe('depth-stable', () => {
   it('calms the flicker of a noisy still head at least three times', async () => {
-    const run = stableRun(t.gpu, 'flicker');
+    const run = stableRun(gpu(), 'flicker');
     let lastStable: Float32Array | null = null;
     let lastRaw: Float32Array | null = null;
     let stable = 0;
@@ -81,13 +83,13 @@ describe('depth-stable', () => {
     console.log('flicker: raw / stable =', (raw / stable).toFixed(2));
     expect(raw / stable).toBeGreaterThanOrEqual(3);
     // and the head is still where and what it was
-    const d = await floats(stableRun(t.gpu, 'flicker').advance(input(t.fromFn(W, H, headPixel(W, H, 0.03, 12)), 12)).depth);
+    const d = await floats(stableRun(gpu(), 'flicker').advance(input(t.fromFn(W, H, headPixel(W, H, 0.03, 12)), 12)).depth);
     let err = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) err += Math.abs(d.at(x, y) - headDepth((x + 0.5 - W / 2) / H, (y + 0.5) / H - 0.5));
     console.log('head mean error', (err / (W * H)).toFixed(4));
     expect(err / (W * H)).toBeLessThan(0.015);
     // noise is not motion
-    const m = await floats(stableRun(t.gpu, 'flicker').advance(input(t.fromFn(W, H, headPixel(W, H, 0.03, 13)), 13)).motion);
+    const m = await floats(stableRun(gpu(), 'flicker').advance(input(t.fromFn(W, H, headPixel(W, H, 0.03, 13)), 13)).motion);
     let side = 0;
     let z = 0;
     for (let i = 0; i < m.data.length; i += 4) {
@@ -101,7 +103,7 @@ describe('depth-stable', () => {
   });
 
   it('leaves no ghost where a disc was before it jumped', async () => {
-    const run = stableRun(t.gpu, 'jump');
+    const run = stableRun(gpu(), 'jump');
     for (let f = 0; f < 5; f++) run.advance(input(disc(50, 72), f, { steady: 0.9 }));
     const d = await floats(run.advance(input(disc(140, 72), 5, { steady: 0.9 })).depth);
     let worst = 0;
@@ -114,7 +116,7 @@ describe('depth-stable', () => {
 
   const speed = async (key: string, vx: number, vy: number) => {
     // pixels per frame -> picture heights per second
-    const run = stableRun(t.gpu, key);
+    const run = stableRun(gpu(), key);
     let out!: ReturnType<typeof run.advance>;
     const frames = 8;
     for (let f = 0; f < frames; f++) out = run.advance(input(disc(60 + vx * f, 50 + vy * f), f));
@@ -152,7 +154,7 @@ describe('depth-stable', () => {
   }
 
   it('gives a positive z for a disc coming nearer', async () => {
-    const run = stableRun(t.gpu, 'near');
+    const run = stableRun(gpu(), 'near');
     let out!: ReturnType<typeof run.advance>;
     for (let f = 0; f < 8; f++) out = run.advance(input(disc(96, 72, 0.5 + 0.03 * f), f));
     const m = await floats(out.motion);
@@ -165,7 +167,7 @@ describe('depth-stable', () => {
   });
 
   it('keeps motion going, decaying, while the depth does not change', async () => {
-    const run = stableRun(t.gpu, 'slow-model');
+    const run = stableRun(gpu(), 'slow-model');
     let out!: ReturnType<typeof run.advance>;
     const sizes: number[] = [];
     // a model that updates every third frame
@@ -186,7 +188,7 @@ describe('depth-stable', () => {
       if (Math.hypot(x - 96, y - 72) < 8 || Math.hypot(x - 76, y - 66) < 4 || (x === 110 && y === 90)) return 0;
       return 0.7;
     });
-    const d = await floats(stableRun(t.gpu, 'holes').advance(input(holes, 0)).depth);
+    const d = await floats(stableRun(gpu(), 'holes').advance(input(holes, 0)).depth);
     for (const [x, y] of [[96, 72], [90, 72], [76, 66], [110, 90]]) {
       expect(d.at(x, y, 1), `valid ${x},${y}`).toBe(1);
       expect(d.at(x, y)).toBeCloseTo(0.7, 1);
@@ -194,10 +196,10 @@ describe('depth-stable', () => {
     let filled = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x - 96, y - 72) > 42 && d.at(x, y, 1) > 0) filled++;
     expect(filled).toBe(0);
-    const open = await floats(stableRun(t.gpu, 'holes-off').advance(input(holes, 0, { fillHoles: false })).depth);
+    const open = await floats(stableRun(gpu(), 'holes-off').advance(input(holes, 0, { fillHoles: false })).depth);
     expect(open.at(96, 72, 1)).toBe(0);
     // a camera that shows near as black: holes stay holes, the rest is turned over
-    const flipped = await floats(stableRun(t.gpu, 'holes-black').advance(input(holes, 0, { nearBlack: true })).depth);
+    const flipped = await floats(stableRun(gpu(), 'holes-black').advance(input(holes, 0, { nearBlack: true })).depth);
     expect(flipped.at(96, 100)).toBeCloseTo(0.3, 1);
     expect(flipped.at(5, 5, 1)).toBe(0);
   });
@@ -208,7 +210,7 @@ describe('depth-stable', () => {
       const r = Math.hypot(x - 96, y - 72) / 50;
       return r < 1 ? 0.4 + 0.4 * Math.sqrt(1 - r * r) : 0.1;
     });
-    const out = stableRun(t.gpu, 'normals').advance(input(ball, 0, { mask, normals: true }));
+    const out = stableRun(gpu(), 'normals').advance(input(ball, 0, { mask, normals: true }));
     const d = await floats(out.depth);
     expect(d.at(10, 10, 2)).toBe(1);
     expect(d.at(150, 10, 2)).toBe(0);
@@ -221,7 +223,7 @@ describe('depth-stable', () => {
 
   it('gives the same bytes for the same frames, and again when asked twice', async () => {
     const play = async (key: string) => {
-      const run = stableRun(t.gpu, key);
+      const run = stableRun(gpu(), key);
       let out!: ReturnType<typeof run.advance>;
       for (let f = 0; f < 4; f++) out = run.advance(input(disc(60 + 4 * f, 72), f));
       const first = [(await floats(out.depth)).data, (await floats(out.motion)).data];
@@ -238,7 +240,7 @@ describe('depth-stable', () => {
   });
 
   it('starts over after a jump in frame, follows over the loop seam, and works out a still once', async () => {
-    const run = stableRun(t.gpu, 'jumps');
+    const run = stableRun(gpu(), 'jumps');
     for (let f = 0; f < 5; f++) run.advance(input(disc(60 + 4 * f, 72), f));
     expect(run.stepped).toBe(5);
     const jumped = await floats(run.advance(input(disc(90, 72), 40)).motion);
@@ -247,13 +249,13 @@ describe('depth-stable', () => {
     run.advance(input(disc(92, 72), 10));
     expect(run.stepped).toBe(1);
 
-    const loop = stableRun(t.gpu, 'loop');
+    const loop = stableRun(gpu(), 'loop');
     loop.advance(input(disc(60, 72), 22, { loopFrames: 24 }));
     loop.advance(input(disc(63, 72), 23, { loopFrames: 24 }));
     loop.advance(input(disc(66, 72), 0, { loopFrames: 24 }));
     expect(loop.stepped).toBe(3);
 
-    const still = stableRun(t.gpu, 'still');
+    const still = stableRun(gpu(), 'still');
     for (const f of [0, 1, 2, 50]) still.advance(input(disc(60, 72), f, { still: true }));
     expect(still.made).toBe(1);
     still.advance(input(disc(70, 72), 51, { still: true, sig: 'b' }));
@@ -263,13 +265,13 @@ describe('depth-stable', () => {
   it('frees its textures', () => {
     clearStableRuns(t.gpu.device);
     const before = t.gpu.stats().categories['depth-stable']?.count ?? 0;
-    const run = stableRun(t.gpu, 'free');
+    const run = stableRun(gpu(), 'free');
     run.advance(input(disc(60, 72), 0, { normals: true }));
     expect(t.gpu.stats().categories['depth-stable']!.count).toBeGreaterThan(before);
     run.dispose();
     expect(t.gpu.stats().categories['depth-stable']?.count ?? 0).toBe(before);
     expect(() => run.advance(input(disc(60, 72), 1))).toThrow();
-    for (let i = 0; i < 12; i++) stableRun(t.gpu, `lru-${i}`).advance(input(disc(60, 72), 0));
+    for (let i = 0; i < 12; i++) stableRun(gpu(), `lru-${i}`).advance(input(disc(60, 72), 0));
     expect(t.gpu.stats().categories['depth-stable']!.count).toBeLessThanOrEqual(6 * 5);
     clearStableRuns(t.gpu.device);
     expect(t.gpu.stats().categories['depth-stable']?.count ?? 0).toBe(0);

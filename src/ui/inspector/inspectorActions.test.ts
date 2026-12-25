@@ -10,11 +10,12 @@ vi.stubGlobal('localStorage', {
 const { Editor } = await import('../store/editor');
 const { Registry } = await import('../../engine/define');
 const { registerBuiltins } = await import('../../engine/nodes');
-const { createGraph } = await import('../../engine/graph');
+const { connect, createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf, cropOnPicture } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
 import { readDestinations } from '../../engine/lib/output-destinations';
 import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
+import { steadyThisDepth } from '../../engine/lib/depth-steady-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { attachAsDepthLayer } from '../../engine/lib/layer-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
@@ -349,6 +350,30 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.find((n) => n.id === nid)!.params.source).toBe('depth');
     expect(ed.level.edges.map((e) => `${e.from.port}>${e.to.port}`)).toEqual(['depth>image']);
     ed.editLevel((g) => { expect(makeNormalMap(g, registry, 'd').created).toBe(false); return g; });
+  });
+});
+
+describe('steady this depth', () => {
+  it('adds a Depth Stabilizer and moves what used the depth onto it, in one undo step', () => {
+    for (const type of ['depth-live', 'depth-ai']) {
+      const node: NodeInstance = { id: 'd', type, x: 0, y: 0, params: {} };
+      const ed = setup([node, { id: 'n', type: 'normal-map', x: 600, y: 0, params: {} }]);
+      ed.editLevel((g) => connect(g, registry, { node: 'd', port: 'depth' }, { node: 'n', port: 'image' }));
+      expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('steady-depth');
+      let made = '';
+      ed.editLevel((g) => {
+        const r = steadyThisDepth(g, registry, 'd');
+        made = r.steadyId;
+        return r.graph;
+      });
+      const wires = () => ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`).sort();
+      expect(wires()).toEqual([`${made}.depth>n.image`, `d.depth>${made}.depth`].sort());
+      expect(steadyThisDepth(ed.level, registry, 'd').created).toBe(false);
+      ed.undo();
+      expect(wires()).toEqual(['d.depth>n.image']);
+    }
+    const other: NodeInstance = { id: 'e', type: 'depth-estimate', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('steady-depth');
   });
 });
 

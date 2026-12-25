@@ -325,6 +325,8 @@ export class StableRun {
   private frame = 0;
   private built = '';
   private key = '';
+  /** The relief the kept normals were made with; '' when they are of an older depth. */
+  private normalsFor = '';
   private gone = false;
   /** Steps since the history last started over, and how often anything was worked out (tests). */
   stepped = 0;
@@ -368,13 +370,13 @@ export class StableRun {
     const loop = Math.max(0, Math.round(o.loopFrames ?? 0));
     const frame = Math.round(o.frame);
     const built = [width, height, o.aspect.toFixed(3), o.fillHoles, !!o.nearBlack, !!o.mask].join('|');
-    const key = [o.sig, steady, smooth, o.near, o.far, o.normals ? relief : ''].join('|');
+    const key = [o.sig, steady, smooth, o.near, o.far].join('|');
     let delta = this.built === built ? frame - this.frame : null;
     if (delta !== null && loop > 0) delta = ((delta % loop) + loop) % loop;
     const had = this.built === built;
     const same = had && key === this.key;
     // nothing to do: a still input worked out before, or this very frame again
-    if (same && (o.still || (delta === 0 && !o.live))) return this.output(!!o.normals);
+    if (same && (o.still || (delta === 0 && !o.live))) return this.output(!!o.normals, relief);
     const follows = had && !o.still && delta !== null && (delta === 0 ? o.live : delta > 0 && delta <= MAX_SKIP);
     const dt = o.dt * Math.max(1, delta ?? 1);
     const made: ImageValue[] = [];
@@ -427,7 +429,6 @@ export class StableRun {
     keep(motion, 'motion');
     keep(now, 'seen');
     keep(state, 'state');
-    if (o.normals) keep(temp(this.run('normals', grid, { src: depth }, NORMALS, { relief })), 'normals');
 
     const enc = this.gpu.device.createCommandEncoder({ label: 'depth stable keep' });
     for (const [from, to] of copies) enc.copyTextureToTexture({ texture: from.texture }, { texture: to }, [from.width, from.height]);
@@ -439,24 +440,24 @@ export class StableRun {
     this.frame = frame;
     this.stepped++;
     this.made++;
-    return this.output(!!o.normals);
+    this.normalsFor = '';
+    return this.output(!!o.normals, relief);
   }
 
-  private output(normals: boolean): StableOutput {
+  /** The kept results; the normals are made from the kept depth when first asked for. */
+  private output(normals: boolean, relief: number): StableOutput {
     const out: StableOutput = { depth: this.kept.get('depth')!, motion: this.kept.get('motion')! };
-    if (normals) {
-      // asked for only now: from the kept depth
-      let n = this.kept.get('normals');
-      if (!n || n.width !== out.depth.width || n.height !== out.depth.height) {
-        const made = this.run('normals', out.depth, { src: image(out.depth) }, NORMALS, { relief: 0.6 });
-        n = this.own('normals', made.width, made.height);
-        const enc = this.gpu.device.createCommandEncoder({ label: 'depth stable normals' });
-        enc.copyTextureToTexture({ texture: made.texture }, { texture: n }, [made.width, made.height]);
-        this.gpu.device.queue.submit([enc.finish()]);
-        this.gpu.recycle(made);
-      }
-      out.normals = n;
+    if (!normals) return out;
+    if (this.normalsFor !== String(relief)) {
+      const made = this.run('normals', out.depth, { src: image(out.depth) }, NORMALS, { relief });
+      const kept = this.own('normals', made.width, made.height);
+      const enc = this.gpu.device.createCommandEncoder({ label: 'depth stable normals' });
+      enc.copyTextureToTexture({ texture: made.texture }, { texture: kept }, [made.width, made.height]);
+      this.gpu.device.queue.submit([enc.finish()]);
+      this.gpu.recycle(made);
+      this.normalsFor = String(relief);
     }
+    out.normals = this.kept.get('normals')!;
     return out;
   }
 
