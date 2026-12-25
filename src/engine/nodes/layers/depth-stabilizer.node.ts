@@ -70,7 +70,9 @@ export default defineNode({
       nearBlack: p.nearIs === 'black',
       frame: t.frame,
       dt,
-      loopFrames: t.loop ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0,
+      // the history goes over the loop's seam only while playing or live: a scrub or an export is the same every time
+      loopFrames: t.loop && ctx.quality !== 'final' && (ctx.playing || live) ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0,
+      pass: ctx.quality,
       live,
       still,
       // a still picture can change without the wiring changing (a model that just finished): name what arrived

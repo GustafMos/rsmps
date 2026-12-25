@@ -2074,6 +2074,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         item: itemInfo,
         host: this.host,
         quality: scope.quality,
+        playing: this.playingNow,
         deadline: scope.deadline,
         // Seed base: the id the node has in its own level, so grouping a node never changes its look (docs/ENGINE.md, "Group nodes").
         nodeId: localId(id),

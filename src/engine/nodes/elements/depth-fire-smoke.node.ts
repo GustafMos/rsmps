@@ -317,14 +317,16 @@ export default defineNode({
     const grid = { width: Math.max(16, Math.round(aspect >= 1 ? long : long * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? long / aspect : long)), unit: 1 };
     const t = ctx.time;
     const loopFrames = t.loop ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0;
-    const clock = { frame: t.frame, fps: t.fps, speed: p.speed, loopFrames };
-    const plan = gasPlan(clock);
-    const time = plan.step * plan.dt;
     const near = Math.max(p.near, p.far);
     const far = Math.min(p.near, p.far);
     const run = gasRun(gpu, ctx.path);
     const recycle = (made: { texture: GPUTexture }) => gpu.recycle(made);
     const live = ctx.inputIsLive('depth') || ctx.inputIsLive('mask');
+    // at the loop's seam a playing (or live) gas goes on; a scrub or an export starts from empty, the same every time
+    const carry = ctx.quality !== 'final' && (!!ctx.playing || live);
+    const clock = { frame: run.unwrap(Math.round(t.frame), loopFrames, carry), fps: t.fps, speed: p.speed, loopFrames, pass: ctx.quality };
+    const plan = gasPlan(clock);
+    const time = plan.step * plan.dt;
     const still = !live && !ctx.inputVaries('depth') && !ctx.inputVaries('mask');
     const source = `${grid.width}x${grid.height}|${ctx.inputSignature('depth', { ignoreLiveTick: true })}|${ctx.inputSignature('mask', { ignoreLiveTick: true })}`;
     const sig = still ? `${source}|${(ctx.inputKey?.('depth') ?? '')}|${(ctx.inputKey?.('mask') ?? '')}` : null;
@@ -333,7 +335,7 @@ export default defineNode({
     const raw = depthIn ? depthIn.texture : gpu.pass({ label: 'depth-gas-bust', size: grid, format: 'rgba16float', wgsl: BUST }).texture;
     // (a still picture can change without the wiring changing, a model that just finished: name what arrived)
     const stableSig = `${(still && ctx.inputKey?.('depth')) || ctx.inputSignature('depth', { ignoreLiveTick: true })}|${(still && ctx.inputKey?.('mask')) || ctx.inputSignature('mask', { ignoreLiveTick: true })}`;
-    const stable = stableRun(gpu, ctx.path).advance({ depth: raw, mask: maskIn?.texture ?? null, grid, aspect, near, far, steady: p.steady, fillHoles: true, frame: Math.round(t.frame), dt: plan.dt, live, still, sig: stableSig, loopFrames });
+    const stable = stableRun(gpu, ctx.path).advance({ depth: raw, mask: maskIn?.texture ?? null, grid, aspect, near, far, steady: p.steady, fillHoles: true, frame: Math.round(t.frame), dt: plan.dt, live, still, sig: stableSig, loopFrames: carry ? loopFrames : 0, pass: ctx.quality });
 
     // smoothed, with its fine relief and a guessed back: the same steps as Depth Smoke's
     const prepared = run.keep('prep', sig, () => {
@@ -345,7 +347,7 @@ export default defineNode({
     let fine: GPUTexture = prepared;
     if (boost > 0) {
       const half = { width: Math.max(16, grid.width >> 1), height: Math.max(16, grid.height >> 1), unit: 1 };
-      const frame = Math.round(t.frame);
+      const frame = clock.frame;
       fine = run.keep('detail', still || live ? (live ? null : `${source}|${near}|${far}`) : `${source}|${near}|${far}|${frame}`, (had) => {
         const step = frame - run.detailFrame;
         const follows = !still && !!had && had.width === half.width && had.height === half.height && (step === 1 || (live && step === 0));

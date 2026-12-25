@@ -12,7 +12,7 @@ const W = 96;
 const H = 96;
 let h: Harness;
 
-async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
+async function rig(params: Record<string, unknown>, opts: { mask?: boolean; loop?: number; playing?: boolean; live?: boolean; quality?: 'preview' | 'final' } = {}) {
   h ??= await harness([framesNode]);
   const disc = (cx: number) =>
     h.source(
@@ -26,7 +26,7 @@ async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {
   const middle = disc(0.5);
   const half = h.source(h.fromFn(W, H, (x) => (x < W / 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])));
   let g = createGraph('t');
-  g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
+  g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: opts.loop ? opts.loop / 30 : 20, loop: !!opts.loop };
   const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: 'phone', background: 'none', fire: 0, ...params });
   g = node.graph;
   const ids: string[] = [];
@@ -37,7 +37,15 @@ async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {
   }
   if (opts.mask) g = connect(g, h.registry, { node: ids[3], port: 'out' }, { node: node.node.id, port: 'mask' });
   const graphs = ids.slice(0, 3).map((id) => connect(g, h.registry, { node: id, port: 'out' }, { node: node.node.id, port: 'depth' }));
-  return async (frame: number, which: 0 | 1 | 2 = 0) => h.pixels((await h.evalGraph(graphs[which], node.node.id, { seconds: frame / 30, port: 'image' })) as ImageValue);
+  let tick = 0;
+  return async (frame: number, which: 0 | 1 | 2 = 0) => {
+    let graph = graphs[which];
+    // a live source is one the player stamps: a new moment every time
+    if (opts.live) graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === ids[[0, 1, 2][which]] ? { ...n, params: { ...n.params, liveTick: ++tick } } : n)) };
+    const r = await h.engine.evaluate({ graph, node: node.node.id, port: 'image', seconds: frame / 30, playing: opts.playing, quality: opts.quality });
+    expect([...r.errors]).toEqual([]);
+    return h.pixels(r.value as ImageValue);
+  };
 }
 
 type Pix = Awaited<ReturnType<Harness['pixels']>>;
@@ -64,10 +72,9 @@ const fresh = async () => {
 };
 
 describe('Depth Fire & Smoke: clock and grid', () => {
-  it('one step a frame, never longer than a 24th of a second; a loop starts again', () => {
+  it('one step a frame, never longer than a 24th of a second', () => {
     expect(gasPlan({ frame: 7, fps: 30, speed: 1, loopFrames: 0 })).toEqual({ dt: 1 / 30, step: 7 });
     expect(gasPlan({ frame: 7, fps: 12, speed: 0.5, loopFrames: 0 }).dt).toBeCloseTo(1 / 48);
-    expect(gasPlan({ frame: 93, fps: 30, speed: 1, loopFrames: 90 }).step).toBe(3);
   });
 
   it('cube cells in steps of 8, at most 9 million', () => {
@@ -195,6 +202,42 @@ describe('Depth Fire & Smoke', { timeout: 120_000 }, () => {
     await run(5);
     const b = await run(90);
     expect(Buffer.from(a.data).equals(Buffer.from(b.data))).toBe(true);
+  });
+
+  for (const [name, how] of [['playing', { playing: true }], ['a live depth picture', { live: true }]] as const) {
+    it(`${name}: going over the loop's seam takes one step, no start again`, async () => {
+      await fresh();
+      const run = await rig({}, { loop: 30, ...how });
+      for (let f = 0; f < 30; f++) await run(f);
+      expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone + 29);
+      await run(0);
+      expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone + 30);
+      await run(2);
+      expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone + 32);
+    });
+  }
+
+  it('a scrub over the seam starts from empty', async () => {
+    await fresh();
+    const run = await rig({}, { loop: 30 });
+    for (let f = 0; f < 30; f++) await run(f);
+    await run(0);
+    expect(gasRunsOf(h.gpu.device)[0].stepped).toBe(WARM_STEPS.phone);
+  });
+
+  it('two exports of a loop give the same pictures, after playing too', async () => {
+    await fresh();
+    const playing = await rig({ fire: 0.5 }, { loop: 12, playing: true });
+    const film = await rig({ fire: 0.5 }, { loop: 12, quality: 'final' });
+    const take = async () => {
+      const out = [];
+      for (let f = 0; f < 12; f++) out.push(Buffer.from((await film(f)).data));
+      return out;
+    };
+    const first = await take();
+    for (let f = 0; f < 14; f++) await playing(f % 12);
+    const second = await take();
+    expect(first.every((p, i) => p.equals(second[i]))).toBe(true);
   });
 
   it('clearing the runs frees their memory', async () => {

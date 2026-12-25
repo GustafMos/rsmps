@@ -14,7 +14,7 @@
  *             Facing Mask), alpha = valid, premultiplied.
  *
  * Time: playing on (the next frame, or up to `MAX_SKIP` frames on) keeps the history; any other frame starts from this frame alone, so an
- * export or a scrub gives the same bytes every time. A `still` input is worked out once. The same frame again gives the kept result (a live
+ * export or a scrub gives the same bytes every time. The loop's seam counts as playing on only when `loopFrames` is given (playing, or a live input). A `still` input is worked out once. The same frame again gives the kept result (a live
  * input takes another step, its picture may be a new one). Whether the depth changed since the last step is found on the graphics card: when it
  * did not (a model slower than the frames), the motion decays gently instead of dropping to nothing.
  */
@@ -52,6 +52,8 @@ export interface StableInput {
   nearBlack?: boolean;
   /** Frames of the loop (0 = no loop): playing over the seam keeps the history. */
   loopFrames?: number;
+  /** Which kind of run this is (preview, export): another one starts the history over. */
+  pass?: string;
   /** Also make the normals picture. */
   normals?: boolean;
   /** Depth of the whole range in picture heights, for the normals. Default 0.6. */
@@ -369,7 +371,7 @@ export class StableRun {
     const relief = o.relief ?? 0.6;
     const loop = Math.max(0, Math.round(o.loopFrames ?? 0));
     const frame = Math.round(o.frame);
-    const built = [width, height, o.aspect.toFixed(3), o.fillHoles, !!o.nearBlack, !!o.mask].join('|');
+    const built = [width, height, o.aspect.toFixed(3), o.fillHoles, !!o.nearBlack, !!o.mask, o.pass ?? ''].join('|');
     const key = [o.sig, steady, smooth, o.near, o.far].join('|');
     let delta = this.built === built ? frame - this.frame : null;
     if (delta !== null && loop > 0) delta = ((delta % loop) + loop) % loop;

@@ -89,8 +89,10 @@ export interface GasClock {
   fps: number;
   /** Time scale, 0.05..1. */
   speed: number;
-  /** Frames of the loop; 0 = no loop. A loop starts the gas again at its first frame. */
+  /** Frames of the loop; 0 = no loop. `frame` is already folded into it (or counted on over its seam) by `GasRun.unwrap`. */
   loopFrames: number;
+  /** Preview or export: the other one starts the gas again. */
+  pass?: string;
 }
 
 /** The pictures the gas reads: the body (r = front z, g = back z, b = inside), its motion and where it burns. */
@@ -104,8 +106,7 @@ export interface GasBodyTextures {
 
 export function gasPlan(c: GasClock): { dt: number; step: number } {
   const speed = Math.min(1, Math.max(0.05, c.speed));
-  const frame = c.loopFrames > 0 ? ((c.frame % c.loopFrames) + c.loopFrames) % c.loopFrames : c.frame;
-  return { dt: Math.min(1 / 24, 1 / c.fps) * speed, step: Math.round(frame) };
+  return { dt: Math.min(1 / 24, 1 / c.fps) * speed, step: Math.round(c.frame) };
 }
 
 /** Shared by every kernel and by light.ts and draw.ts: the box, the way from a point to the picture, noise. */
@@ -485,6 +486,8 @@ export class GasRun {
   /** Pictures worked out from the depth map, kept while they cannot have changed (`keep`). */
   private readonly kept = new Map<string, { texture: GPUTexture; key: string }>();
   detailFrame = -2;
+  private lap = 0;
+  private lastFrame = -1;
   lastUse = 0;
   /** Steps taken since the last start from empty (tests). */
   stepped = 0;
@@ -495,6 +498,25 @@ export class GasRun {
     this.noise = gpu.createTexture({ label: 'depth gas noise', dimension: '3d', size: [NOISE_SIDE, NOISE_SIDE, NOISE_SIDE], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'smoke');
     gpu.device.queue.writeTexture({ texture: this.noise }, noiseData() as BufferSource, { bytesPerRow: NOISE_SIDE * 4, rowsPerImage: NOISE_SIDE }, [NOISE_SIDE, NOISE_SIDE, NOISE_SIDE]);
     this.uni = gpu.createBuffer({ label: 'depth gas uniforms', size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }, 'smoke');
+  }
+
+  /**
+   * The gas's own frame count for a project frame. A loop folds the frame into it; going over its seam with `carry` (playing, or a live depth
+   * picture) counts straight on, so the gas takes its next step and its noise does not jump. Without `carry` (a scrub, an export) the seam is a
+   * jump back, and the gas starts from empty as ever.
+   */
+  unwrap(frame: number, loopFrames: number, carry: boolean): number {
+    if (loopFrames <= 0) {
+      this.lap = 0;
+      return frame;
+    }
+    const f = ((frame % loopFrames) + loopFrames) % loopFrames;
+    if (f < this.lastFrame) {
+      const forward = f - this.lastFrame + loopFrames;
+      this.lap = carry && forward <= Math.max(3, Math.ceil(loopFrames * 0.1)) ? this.lap + 1 : 0;
+    } else if (!carry && f !== this.lastFrame) this.lap = 0;
+    this.lastFrame = f;
+    return f + this.lap * loopFrames;
   }
 
   /** A 3D texture of this gas's picture side (light, occupancy ...), made again when `key` changes. */
@@ -563,7 +585,7 @@ export class GasRun {
   private async advance(s: GasSettings, c: GasClock, body: GasBodyTextures, inputs: string): Promise<void> {
     const plan = gasPlan(c);
     const box = gasBox(s.aspect, s.near, s.far, s.relief, s.detail);
-    const built = `${box.n.join('x')}|${plan.dt}|${c.loopFrames}|${s.aspect.toFixed(2)}|${s.seed}`;
+    const built = `${box.n.join('x')}|${plan.dt}|${c.loopFrames}|${c.pass ?? ''}|${s.aspect.toFixed(2)}|${s.seed}`;
     const soft = JSON.stringify([s.near, s.far, s.relief, s.rise, s.wind, s.windDir, s.swirl, s.life, s.drag, s.fire]);
     const warm = WARM_STEPS[s.detail];
     let delta = this.cur === null || built !== this.built ? null : plan.step - this.cur;

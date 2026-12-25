@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defineNode } from '../../define';
 import { addNode, connect, createGraph } from '../../graph';
+import { stableRun } from '../../lib/depth-stable';
 import { harness } from '../../lib/mask-test';
 import type { Harness } from '../../testing';
 import type { ImageValue } from '../../types';
@@ -64,5 +65,21 @@ describe('depth-stabilizer node', () => {
     expect(depth.at(5, 140)).toEqual([51, 51, 51, 255]);
     const normals = await t.pixels((await t.evalGraph(graph, b.node.id, { seconds: 7 / 30, port: 'normals' })) as ImageValue);
     expect(normals.at(81, 60)[2]).toBeGreaterThan(250);
+  });
+
+  it('keeps its history over the loop seam while playing, not on a scrub or an export', async () => {
+    let graph = createGraph('t');
+    graph.project = { ...graph.project, fps: 30, duration: 12 / 30, loop: true };
+    const a = addNode(graph, t.registry, 'test-depth-mover', { x: 0, y: 0 });
+    const b = addNode(a.graph, t.registry, 'depth-stabilizer', { x: 1, y: 0 });
+    graph = connect(b.graph, t.registry, { node: a.node.id, port: 'image' }, { node: b.node.id, port: 'depth' });
+    const steps = async (how: { playing?: boolean; quality?: 'final' }) => {
+      for (let f = 0; f < 12; f++) await t.engine.evaluate({ graph, node: b.node.id, port: 'depth', seconds: f / 30, ...how });
+      await t.engine.evaluate({ graph, node: b.node.id, port: 'depth', seconds: 0, ...how });
+      return stableRun(t.gpu as never, b.node.id).stepped;
+    };
+    expect(await steps({ playing: true })).toBe(13);
+    expect(await steps({})).toBe(1);
+    expect(await steps({ quality: 'final' })).toBe(1);
   });
 });
