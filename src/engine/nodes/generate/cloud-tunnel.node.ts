@@ -58,7 +58,7 @@ export default defineNode({
     const live = read('present') > 0.5;
     // seconds the visitor has been here: a live page's slow movements never come round with the loop
     const clock = read('clock') || ctx.time.seconds;
-    const ph = ctx.time.phase * Math.PI * 2;
+    const ph = drift.phase * Math.PI * 2;
     // (in the editor the sky makes whole turns, at least one, so the loop closes)
     const sky = p.skyDrift > 0 ? (((live ? clock * p.skyDrift : ctx.time.phase * Math.max(1, Math.round(p.skyDrift * ctx.time.loopSeconds))) % 1) + 1) % 1 : undefined;
     const tall = ctx.canvas.width / ctx.canvas.height < 0.85;
