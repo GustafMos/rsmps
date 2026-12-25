@@ -123,6 +123,7 @@ export function MoreSheet() {
         <PhoneProjects />
         <Row icon="plus" label="New project (new tab)" onClick={() => void newBlankTab(ed)} />
         <Row icon="keyboard" label="New game…" onClick={() => openFeature('newgame')} />
+        <Row icon="frame" label="New website…" onClick={() => openFeature('newsite')} />
         <Row icon="stack" label="New from template…" onClick={() => openFeature('templates')} />
         <Row icon="image" label="New scan (photos of printed sheets)" onClick={() => void ed.newScanTab()} />
         {isDesktop() && <Row icon="camera" label="Camera & mic for other apps…" hint="Zoom, Discord, OBS" onClick={() => openFeature('vcam')} />}

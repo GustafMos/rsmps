@@ -2599,7 +2599,7 @@ export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: 
 };
 
 /** The tabs the start page and New from template show, in this order. A tab with no template is not shown. */
-export const TEMPLATE_TABS = ['Video', 'Motion & graphics', '3D', 'Games', 'Sound', 'Live'] as const;
+export const TEMPLATE_TABS = ['Video', 'Motion & graphics', '3D', 'Games', 'Websites', 'Sound', 'Live'] as const;
 export type TemplateTab = (typeof TEMPLATE_TABS)[number];
 
 const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
@@ -2613,7 +2613,7 @@ const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
   Captions: 'Motion & graphics',
   '3D': '3D',
   Games: 'Games',
-  'Web pages': 'Motion & graphics',
+  'Web pages': 'Websites',
   'Audio-reactive': 'Sound',
 };
 /** Templates that sit in another tab than their group's. */

@@ -116,14 +116,23 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `list_looks`, `get_look` | The ready-made looks, and one as a starting point |
 | `build_graph` | Check a graph and make the link (`name`, `project`, `nodes`, `wires`, optional `save_to`) |
 | `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |
+| `edit_projects` | Change, add, remove or reorder single projects of a website (its Project List), without sending the whole list |
 | `check_graph` | Check a graph or link and describe it, without changing anything |
 | `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
 | `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
 | `render_picture` | A PNG of any graph at one or a few times; `save_to` keeps it as a file, `raytraced` draws its 3D scenes raytraced. Only when the server runs on your computer |
-| `export_website` | The live page of a graph as a folder ready for a web host; `media` puts your own files in for that call. Only when the server runs from a copy of the repository |
+| `export_website` | The live page of a graph as a folder ready for a web host; `media` puts your own files in. Only when the server runs from a copy of the repository |
 | `screenshot_website` | A picture of an exported page at a window size (such as a phone's) and scroll position, or of one of its pages (`about`, `index`) |
 
 The two website tools need Playwright with its Chromium for the screenshots, and a graphics card (WebGPU) for the export.
+
+### Keeping your pictures
+
+With the local (stdio) server only, `build_graph`, `edit_graph` and `edit_projects` take `media`
+(`{ node: ["/path/a.jpg"] }`), `edit_projects` also takes `pictures` per project, and a `save_to` ending in
+`.rsmps.zip` keeps those files in one project the app can open. Every tool that reads a graph by path opens such a file.
+A file path written inside a graph itself is never read: only files given as `media` or `pictures`, or carried inside a
+`.rsmps.zip`, are used. The desktop app and a hosted server have none of this.
 
 Some pictures take longer than a tool call may. The desktop app and the local (stdio) server render those in the background: `"picture": "best"`
 (raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)

@@ -20,6 +20,9 @@ import { createRegistry } from '../cli/nodes';
 import { MAX_SAVED_SIZE, TIME_LIMIT_MS, type PictureRenderer } from '../io/picture-core';
 import type { ToolFiles } from './files';
 import type { GraphDoc } from '../engine/types';
+import type { LocalMedia } from './local-media';
+import { keepMedia, mediaIds } from './media-guard';
+import { editProjects } from './edit-projects';
 import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
 import { describeHeld, holdRemoteNodes } from '../io/remote-hold';
 import { handbookTool } from './handbook-tool';
@@ -38,6 +41,7 @@ import {
   findNodes,
   formatResult,
   getLook,
+  graphToSpec,
   listLooks,
   parseGraphInput,
   type BuildResult,
@@ -99,6 +103,8 @@ export interface ServerOptions {
   jobs?: Jobs;
   /** `export_website` and `screenshot_website` (./website.ts): with `local` and `files`, from a copy of the repository. */
   website?: WebsiteMaker;
+  /** Media files and `.rsmps.zip` (src/cli/project-files.ts): only the command line run by the person, never a restricted or hosted server. */
+  media?: LocalMedia;
 }
 
 const MAX_GRAPH_FILE = 4 * 1024 * 1024;
@@ -116,7 +122,10 @@ async function fileInput(input: unknown, files: ToolFiles | undefined): Promise<
 }
 
 /** A saved project's path without its ending, for the files beside it. */
-const stemOf = (path: string) => path.replace(/(\.rsmps)?\.json$/i, '');
+const stemOf = (path: string) => path.replace(/(\.rsmps)?\.(json|zip)$/i, '');
+
+/** A project saved with media, by its path or the name of a file to save. */
+const isZipName = (v: unknown): v is string => typeof v === 'string' && !v.trim().startsWith('{') && /\.rsmps\.zip$/i.test(v.trim());
 
 /** The graph to draw: a file or link keeps everything it holds (media, frames), a spec is built. */
 function graphToDraw(ctx: ToolCtx, input: unknown): GraphDoc | { error: string } {
@@ -130,7 +139,8 @@ function graphToDraw(ctx: ToolCtx, input: unknown): GraphDoc | { error: string }
     }
     const parsed = parseGraphInput(input, ctx.registry);
     if ('error' in parsed) return parsed;
-    const built = compile(ctx, parsed.spec);
+    // (no link is made of it here)
+    const built = compile(ctx, parsed.spec, undefined, { linkOptional: true });
     return built.ok ? built.graph : { error: built.errors.join('\n') };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
@@ -146,30 +156,68 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   const { files, local } = opts;
   const picture = local ? opts.picture : undefined;
   const website = local && files ? opts.website : undefined;
+  const media = local && files ? opts.media : undefined;
   const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS + (files && picture ? SAVE_PICTURES : '') + (website ? WEBSITE_INSTRUCTIONS : '') });
 
-  /** Writes the graph file when asked; returns what to say about it, and where it went. */
+  /** Writes the graph file when asked; returns what to say about it, and where it went. A `.rsmps.zip` takes the media along. */
   const save = async (res: BuildSuccess, saveTo: string): Promise<{ saved: boolean; note: string; path?: string }> => {
     if (!files) return { saved: false, note: '(save_to was ignored: this server does not write files.)' };
     try {
+      if (media && isZipName(saveTo)) {
+        const pack = await media.pack(res.graph);
+        const path = await files.write(saveTo, '.rsmps.zip', pack.bytes);
+        const lost = pack.lost.length ? `\nNot packed (a saved project cannot hold these): ${pack.lost.join(', ')}` : '';
+        return { saved: true, path, note: `Saved a project with its media that the app can open (File > Open, or drag it in): ${path} (${pack.files} media file${pack.files === 1 ? '' : 's'}, ${(pack.bytes.length / 1048576).toFixed(1)} MB)${lost}` };
+      }
       const path = await files.write(saveTo, '.rsmps.json', fileTextOf(res, registry));
-      return { saved: true, path, note: `Saved a file the app can open (File > Open, or drag it in): ${path}` };
+      const without = media && mediaIds(res.graph, registry).size ? '\nThe media is NOT in it: use a save_to ending in .rsmps.zip to keep it.' : '';
+      return { saved: true, path, note: `Saved a file the app can open (File > Open, or drag it in): ${path}${without}` };
     } catch (err) {
       return { saved: false, note: `The file could not be saved: ${err instanceof Error ? err.message : String(err)}` };
     }
   };
   const finish = async (res: BuildResult, saveTo?: string) => {
     if (!res.ok) return text(formatResult(res), true);
-    if (!saveTo) return text(formatResult(res));
+    const unkept = !saveTo && media && mediaIds(res.graph, registry).size ? '\n\nThe media is not in the link: give save_to ending in .rsmps.zip to keep it.' : '';
+    if (!saveTo) return text(formatResult(res) + unkept);
     const s = await save(res, saveTo);
     if (!s.saved && !res.link) return text(`NOT BUILT. It is too long for a link and ${s.note}`, true);
     // the file holds the whole graph: the long spec is left out of the answer
     return text(`${formatResult(res, { spec: !s.saved })}\n\n${s.note}`);
   };
+  /** A finished build with its media: `have` is the graph that holds the files of each node, `add` the call's own `media`. */
+  const withMedia = (res: BuildResult, have: GraphDoc | undefined, add: Record<string, string[]> | undefined, saveTo: string | undefined): BuildResult => {
+    // nothing to add and nothing to pack: the graph stays as built
+    if (!res.ok || (!have && !add && !isZipName(saveTo))) return res;
+    try {
+      // a path written into a setting by hand is not a file this server may read
+      const trusted = have ? mediaIds(have, registry) : new Set<string>();
+      let graph = keepMedia(res.graph, registry, (id) => (trusted.has(id) ? id : null));
+      if (have) {
+        const old = new Map(have.nodes.map((n) => [n.id, n]));
+        graph = {
+          ...graph,
+          ...(have.media ? { media: have.media } : {}),
+          nodes: graph.nodes.map((n) => {
+            const was = old.get(n.id);
+            if (!was || was.type !== n.type) return n;
+            const def = registry.get(n.type);
+            const kept = Object.entries(was.params).filter(([k, v]) => def?.params[k]?.type === 'assets' && Array.isArray(v) && v.length);
+            return { ...n, ...(was.bypass ? { bypass: true } : {}), params: { ...n.params, ...Object.fromEntries(kept) } };
+          }),
+        };
+      }
+      if (add && media) graph = media.assign(graph, add);
+      const filled = new Set(graph.nodes.filter((n) => mediaIds({ ...graph, nodes: [n], media: undefined }, registry).size).map((n) => n.id));
+      return { ...res, graph, media_to_drop: res.media_to_drop.filter((m) => !filled.has(m.node)) };
+    } catch (err) {
+      return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: res.warnings };
+    }
+  };
   /** With save_to the file is what counts: a graph too long for a link is still made. */
   const toFile = (a: unknown) => ({ linkOptional: !!files && typeof (a as { save_to?: unknown }).save_to === 'string' });
   const image = (png: Uint8Array) => ({ type: 'image' as const, data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
-  const saveTo = { save_to: z.string().optional().describe(`Also write a .rsmps.json file to this path: ${files?.saveHint ?? 'a path on this computer'} (only when the server runs on the same computer).`) };
+  const saveTo = { save_to: z.string().optional().describe(`Also write a .rsmps.json file to this path: ${files?.saveHint ?? 'a path on this computer'} (only when the server runs on the same computer).${media ? ' A path ending in .rsmps.zip keeps the media in the file.' : ''}`) };
 
   server.registerTool(
     'find_nodes',
@@ -224,6 +272,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return r.png ? { ...out, content: [...out.content, { type: 'image' as const, data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] } : out;
     },
   );
+  const pathWords = media ? 'a .rsmps.json or .rsmps.zip file' : 'a .rsmps.json file';
   const jobs = picture ? opts.jobs : undefined;
   const clips = !!jobs?.clips;
   /** A raytraced picture with hardly any samples is named as such, and the way to a clean one. */
@@ -262,6 +311,43 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     } catch (err) {
       return text(`${out}\n\n${err instanceof Error ? err.message : String(err)}`);
     }
+  };
+  const mediaShape = z
+    .record(z.string(), z.array(z.string()))
+    .optional()
+    .describe('Your own files from this computer for media slots: { node_id: ["/path/a.jpg", ...] } (a folder also works; a Project List gets them added to its pictures). Kept only in a .rsmps.zip.');
+  const mediaInput = (media ? { media: mediaShape } : {}) as { media: typeof mediaShape };
+  /**
+   * A graph from a .rsmps.zip, a file, link, text or spec. It names no media but what a .rsmps.zip brought with it, unless `asIs`:
+   * only for a graph whose files are neither read nor packed.
+   */
+  const load = async (input: unknown, asIs = false): Promise<{ graph: GraphDoc; path?: string; zip?: boolean; note: string } | { error: string }> => {
+    if (files && isZipName(input)) {
+      if (!media) return { error: 'This server does not open .rsmps.zip files.' };
+      try {
+        const r = await media.open(input.trim());
+        return { graph: r.graph, path: r.path, zip: true, note: r.missing ? `${r.missing} media file(s) of the project are not in the .rsmps.zip.` : '' };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    const f = await fileInput(input, files);
+    if ('error' in f) return f;
+    try {
+      const graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
+      if ('error' in graph) return graph;
+      return { graph: asIs ? graph : keepMedia(graph, ctx.registry, () => null), path: f.path, note: '' };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  /** A graph to draw or export, with `add` put into its nodes. Nothing in it loads from the internet. */
+  const drawable = async (input: unknown, add: Record<string, string[]> | undefined) => {
+    const f = await load(input);
+    if ('error' in f) return f;
+    // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
+    const { graph: asIs, held } = holdRemoteNodes(f.graph, ctx.registry);
+    return { graph: add && media ? media.assign(asIs, add) : asIs, held, path: f.path };
   };
   const any = z.record(z.string(), z.unknown());
   const triple = z.array(z.number()).optional();
@@ -338,34 +424,17 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined, limitMs });
     },
   );
-  const mediaShape = z
-    .record(z.string(), z.array(z.string()))
-    .optional()
-    .describe('Your own files from this computer for media slots, only for this call: { node_id: ["/path/a.jpg", ...] } (a folder also works). Saved projects keep no media.');
-  /** A graph from a file, link, text or spec, with `media` put into its nodes. Nothing in it loads from the internet. */
-  const drawable = async (input: unknown, media: Record<string, string[]> | undefined) => {
-    const f = await fileInput(input, files);
-    if ('error' in f) return f;
-    // a file from this computer is read as the CLI reads it (with its media)
-    let graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
-    if ('error' in graph) return graph;
-    // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
-    const { graph: asIs, held } = holdRemoteNodes(graph, ctx.registry);
-    graph = asIs;
-    if (media) graph = (await import('../cli/prepare')).assignInputs(graph, ctx.registry, { positional: [], targeted: Object.entries(media).map(([node, paths]) => ({ node, paths })) }).graph;
-    return { graph, held, path: f.path };
-  };
   if (picture) {
     server.registerTool(
       'render_picture',
       {
-        description: `Render a graph on this computer and see it: returns a PNG. Give a link, file text${files ? ', spec or a path to a .rsmps.json file' : ' or spec'}.`,
+        description: `Render a graph on this computer and see it: returns a PNG. Give a link, file text${files ? `, spec or a path to ${pathWords}` : ' or spec'}.`,
         inputSchema: {
           graph: jobs ? graphInput.optional() : graphInput,
           time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
           size: z.number().optional().describe(`Longest side in pixels, default 512${files ? " (with save_to: the project's own size, up to 4096)" : ''}`),
           quality: z.enum(['quick', 'good']).optional(),
-          ...(files && local && website ? { media: mediaShape } : {}),
+          ...mediaInput,
           raytraced: z.boolean().optional().describe('Draw its 3D scenes raytraced, or not; default: as the graph says'),
           ...(jobs
             ? {
@@ -418,12 +487,12 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       'export_website',
       {
         description: EXPORT_DESCRIPTION,
-        inputSchema: { graph: graphInput, folder: z.string().describe('A new or empty folder on this computer'), media: mediaShape },
+        inputSchema: { graph: graphInput, folder: z.string().describe('A new or empty folder on this computer'), ...mediaInput },
       },
       async (a) => {
         const work = await mkdtemp(join(tmpdir(), 'rsmps-site-'));
         try {
-          const f = await drawable(a.graph, a.media);
+          const f = await drawable(a.graph, (a as { media?: Record<string, string[]> }).media);
           if ('error' in f) return text(f.error, true);
           if (!f.graph.nodes.some((n) => n.type === 'page' && n.params.layout === 'live')) return text('NOT EXPORTED: the graph has no Page node with Layout "live". Add a Page node, set its layout to "live" and wire the moving picture into its media1.', true);
           const folder = resolve(a.folder);
@@ -477,14 +546,17 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     {
       description:
         'Check a graph and, if it is fine, return a link that opens it in the RSMPS app. All problems are reported at once and no link is made until there are none. Returns the link, what each node does, which media the person must add, warnings and the spec.',
-      inputSchema: { name: z.string().optional().describe('Name of the look'), kind: kindShape, project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...saveTo },
+      inputSchema: { name: z.string().optional().describe('Name of the look'), kind: kindShape, project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...mediaInput, ...saveTo },
     },
-    async (a) => finish(buildGraph(ctx, a, undefined, toFile(a)), (a as { save_to?: string }).save_to),
+    async (a) => {
+      const more = a as { save_to?: string; media?: Record<string, string[]> };
+      return finish(withMedia(buildGraph(ctx, a, undefined, toFile(a)), undefined, more.media, more.save_to), more.save_to);
+    },
   );
   server.registerTool(
     'edit_graph',
     {
-      description: `Change an existing graph and get a new link. Give the graph (link, payload, file text or spec${files ? ', or a path to a .rsmps.json file' : ''}) and the changes. Wires of a removed node are removed with it.`,
+      description: `Change an existing graph and get a new link. Give the graph (link, payload, file text or spec${files ? `, or a path to ${pathWords}` : ''}) and the changes. Wires of a removed node are removed with it.`,
       inputSchema: {
         graph: graphInput,
         changes: z.object({
@@ -498,32 +570,101 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           kind: kindShape,
           project: projectShape,
         }),
+        ...mediaInput,
         ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('Also draw it, default none'), times: z.array(z.number()).optional().describe('Seconds, up to 4') } : {}),
         ...saveTo,
       },
     },
     async (a) => {
-      const f = await fileInput(a.graph, files);
-      if ('error' in f) return text(f.error, true);
-      const graph = f.text;
-      const res = editGraph(ctx, { graph, changes: a.changes as never }, toFile(a));
-      const said = await finish(res, (a as { save_to?: string }).save_to);
-      const draw = a as { picture?: string; times?: number[] };
-      if (!picture || !res.ok || !draw.picture || draw.picture === 'none') return said;
+      let graph: unknown;
+      /** A .rsmps.zip: its media goes through the change. */
+      let have: GraphDoc | undefined;
+      let note = '';
+      if (isZipName(a.graph) && files) {
+        const f = await load(a.graph);
+        if ('error' in f) return text(f.error, true);
+        const spec = graphToSpec(f.graph, registry);
+        // the nodes under the names the spec (and so the changes) gives them
+        const ids = new Map(f.graph.nodes.map((n, i) => [n.id, spec.nodes[i].id]));
+        have = { ...f.graph, nodes: f.graph.nodes.map((n) => ({ ...n, id: ids.get(n.id)! })) };
+        graph = spec;
+        note = f.note;
+      } else {
+        const f = await fileInput(a.graph, files);
+        if ('error' in f) return text(f.error, true);
+        graph = f.text;
+      }
+      const more = a as { save_to?: string; media?: Record<string, string[]>; picture?: string; times?: number[] };
+      const res = withMedia(editGraph(ctx, { graph, changes: a.changes as never }, toFile(a)), have, more.media, more.save_to);
+      const said = await finish(res, more.save_to);
+      if (note) said.content[0].text += `\n\n${note}`;
+      if (!picture || !res.ok || !more.picture || more.picture === 'none') return said;
       // as for render_picture: nothing in the graph is loaded from the internet
       const { graph: safe } = holdRemoteNodes(res.graph, ctx.registry);
-      return shown(said.content[0].text, safe, { times: draw.times, quality: draw.picture === 'good' ? 'good' : 'quick' });
+      return shown(said.content[0].text, safe, { times: more.times, quality: more.picture === 'good' ? 'good' : 'quick' });
+    },
+  );
+  const projectFields = `title, line (under the title), text, links [{label, link}], video, tags, color "#rrggbb", subject (where the main person is in the pictures: [x, y] from 0 to 1 for all, or a list with null = unset)${media ? ', pictures (file paths on this computer; replaces the pictures)' : ''}`;
+  server.registerTool(
+    'edit_projects',
+    {
+      description: `Change single projects of a website (its Project List) without sending the whole list. Fields: ${projectFields}. Projects are named by title or number from 1. A Page with projects in its Sections block gets a Project List made for it.`,
+      inputSchema: {
+        graph: graphInput,
+        list: z.string().optional().describe('Id of the Project List, only when there are several'),
+        change: z.record(z.string(), z.record(z.string(), z.unknown())).optional().describe('{ "<title or number>": { fields } }'),
+        add: z.array(z.record(z.string(), z.unknown())).optional().describe('New projects: fields, and "at" (number from 1; default the end)'),
+        remove: z.array(z.union([z.string(), z.number()])).optional().describe('Titles or numbers'),
+        order: z.array(z.union([z.string(), z.number()])).optional().describe('Titles or numbers in the new order, applied last; the ones left out follow'),
+        ...mediaInput,
+        ...saveTo,
+      },
+    },
+    async (a) => {
+      const more = a as { save_to?: string; media?: Record<string, string[]> };
+      const f = await load(a.graph, !isZipName(more.save_to));
+      if ('error' in f) return text(f.error, true);
+      const edited = editProjects(f.graph, registry, a, media ? (paths) => media.files(paths, 'image-video') : undefined);
+      if (!edited.ok) return text(`NOT CHANGED. ${edited.errors.length} problem${edited.errors.length === 1 ? '' : 's'} to fix:\n${edited.errors.map((e, i) => `${i + 1}. ${e}`).join('\n')}`, true);
+      let graph = edited.graph;
+      try {
+        if (more.media && media) graph = media.assign(graph, more.media);
+      } catch (err) {
+        return text(`NOT CHANGED: ${err instanceof Error ? err.message : String(err)}`, true);
+      }
+      const checked = compile(ctx, graphToSpec(graph, registry), undefined, toFile(a));
+      // the graph as it was, changed: its layout, groups and media stay
+      const res: BuildResult = checked.ok ? { ...checked, graph, media_to_drop: checked.media_to_drop.filter((m) => !mediaIds({ ...graph, nodes: graph.nodes.filter((n) => n.id === m.node), media: undefined }, registry).size) } : checked;
+      const said = await finish(res, more.save_to);
+      const head = [...edited.changes, f.note, 'Projects:', ...edited.titles].filter(Boolean).join('\n');
+      said.content[0].text = res.ok ? `${head}\n\n${said.content[0].text}` : said.content[0].text;
+      return said;
     },
   );
   server.registerTool(
     'check_graph',
-    { description: `Check a graph (link, payload, file text or spec${files ? ', or a path to a .rsmps.json file' : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
+    { description: `Check a graph (link, payload, file text or spec${files ? `, or a path to ${pathWords}` : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
     async (a) => {
-      const f = await fileInput(a.graph, files);
-      if ('error' in f) return text(f.error, true);
-      const graph = f.text;
-      const r = checkGraph(ctx, { graph });
-      return r.ok ? text(formatResult(r)) : text(formatResult(r), true);
+      let graph: unknown;
+      let have: GraphDoc | undefined;
+      if (isZipName(a.graph) && files) {
+        const f = await load(a.graph);
+        if ('error' in f) return text(f.error, true);
+        have = f.graph;
+        graph = graphToSpec(f.graph, registry);
+      } else {
+        const f = await fileInput(a.graph, files);
+        if ('error' in f) return text(f.error, true);
+        graph = f.text;
+      }
+      let r = checkGraph(ctx, { graph });
+      // (the spec renames app-made ids: match by place)
+      if (r.ok && have) {
+        const full = new Set(have.nodes.flatMap((n, i) => (mediaIds({ ...have!, nodes: [n], media: undefined }, registry).size ? [(graph as { nodes: { id: string }[] }).nodes[i].id] : [])));
+        r = { ...r, media_to_drop: r.media_to_drop.filter((m) => !full.has(m.node)) };
+      }
+      const inside = have && mediaIds(have, registry).size;
+      return r.ok ? text(formatResult(r) + (inside ? `\n\nMedia kept in the file: ${inside}.` : '')) : text(formatResult(r), true);
     },
   );
   return server;

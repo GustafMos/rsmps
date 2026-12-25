@@ -235,7 +235,8 @@ async function cmdMcp(argv: string[]): Promise<number> {
   // files and "last" only for one person on this computer, not for a server reached over HTTP
   const files = http === undefined ? (await import('../mcp/files')).anyFiles() : undefined;
   const website = http === undefined ? (await import('./website')).createWebsiteMaker() : undefined;
-  const opts = { appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL, files, local: http === undefined, picture, website };
+  const media = http === undefined ? (await import('./project-files')).createLocalMedia(createRegistry()) : undefined;
+  const opts = { appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL, files, local: http === undefined, picture, website, media };
   if (http !== undefined) {
     const port = Number(http);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--http needs a port number, for example: rsmps mcp --http 8787');
