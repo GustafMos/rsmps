@@ -205,6 +205,8 @@ export default defineNode({
       }
       const a = await picture(b.item, k, large);
       const next = wipe > 0 ? await picture(b.item, to, large) : a;
+      // on a live page the one after is asked for in time, so it is sharp when its turn comes
+      if (opened && state && count > 1 && wipe === 0) await picture(b.item, k + 1, true);
       screens.push(a ? { a, b: next ?? a, wipe: next ? wipe : 0, bright: b.item === hover && b.hero && open < 0.5 ? 1.14 : 1 } : null);
     }
 

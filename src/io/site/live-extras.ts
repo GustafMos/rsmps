@@ -151,6 +151,10 @@ ${SIGN_WIDE} {
   ${PILL}:not(.on) { transform: translateY(160%) scale(0.6); }
   .pl.ui.pl-btn-signs.pl-btn-signs .pl-hint { left: auto; right: 22px; transform: none; }
 }
+@container (min-width: 1240px) and (min-aspect-ratio: 1/1) {
+  .pl.ui.pl-btn-signs.pl-open.pl-open:not(.pl-open-work) .pl-nav { display: flex; right: 12px; max-width: none; }
+}
+@container (min-width: 1560px) and (min-aspect-ratio: 1/1) { .pl.ui.pl-btn-signs.pl-small.pl-open:not(.pl-open-work) .pl-me { visibility: visible; } }
 .pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-sheet { overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-sheet::before { display: none; }
 .pl.ui.pl-btn-signs.pl-open:not(.pl-open-work) .pl-nav { display: none; }
