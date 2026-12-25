@@ -523,3 +523,5 @@ html[data-vp='phone'][data-orient='landscape'] .rs-tries__minbar { left: calc(64
 
 .rs-insp__follow { width: 100%; }
 html[data-vp='phone'] .rs-insp__follow { min-height: var(--touch); }
+.rs-insp__parts { flex-wrap: wrap; }
+html[data-vp='phone'] .rs-insp__parts .rs-btn { min-height: var(--touch); }

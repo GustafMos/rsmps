@@ -69,6 +69,8 @@ import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
 import { ProjectListPanel } from './ProjectListPanel';
+import { PartsPanel } from './PartsPanel';
+import { PARTS_PORT } from '../../engine/lib/part-port';
 import { RoomLooks } from './RoomLooks';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import { stackRowControls } from './StackLayerControls';
@@ -386,7 +388,7 @@ function NodePanel({ id }: { id: string }) {
           <PaletteHint nodeId={id} />
         </div>
       )}
-      {Object.entries(def.inputs as InputSchema).filter(([, d]) => d.multi).map(([port, d]) => (
+      {Object.entries(def.inputs as InputSchema).filter(([, d]) => d.multi && d.type !== 'part').map(([port, d]) => (
         <div key={port} className="rs-insp__sec">
           <div className="rs-caps">{/^layers/i.test(d.label ?? '') ? d.label : `${isLayerType(d.type) ? 'Layers' : 'Inputs'}: ${d.label ?? port}`}</div>
           <p className="rs-insp__hint">{d.order === 'top-first' ? 'The top row is drawn on top, the bottom row sits underneath. Drag rows or use the arrows to reorder.' : 'Drag rows or use the arrows to reorder.'}</p>
@@ -396,6 +398,7 @@ function NodePanel({ id }: { id: string }) {
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'page' && <PagePanel node={node} />}
+      <PartsPanel node={node} />
       {node.type === 'project-list' && <ProjectListPanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
@@ -549,7 +552,9 @@ function ParamGroups({
   // the room light (from the AR camera) is in control of the light: the node's own light settings are overridden, said and greyed out
   const room = roomLightFor(level, ed.registry, node.id) === 'on';
   const roomAr = cameraSource(level, ed.registry, node.id).camera?.type === 'world-ar';
-  const wiredKey = [...wired.keys()].sort().join(',');
+  // `part:<type>`: a wired part decides its settings (lib/part.ts)
+  const partKeys = level.edges.filter((e) => e.to.node === node.id && e.to.port === PARTS_PORT).map((e) => `part:${level.nodes.find((n) => n.id === e.from.node)?.type}`);
+  const wiredKey = [...wired.keys(), ...partKeys].sort().join(',');
   const wiredIn = useMemo(() => new Set(wiredKey ? wiredKey.split(',') : []), [wiredKey]);
   const groups = useMemo(() => {
     const out: { name: string; items: [string, ParamDef][] }[] = [];
@@ -650,7 +655,7 @@ function ParamGroups({
           {def.onlyAffect && g.name === ONLY_GROUP && !isClosed(g.name) && <MaskRow node={node} isWired={wired.has('mask')} wiredFrom={label('mask')} onSelectSource={() => onSelectSource('mask')} onDisconnect={() => onDisconnect('mask')} />}
         </div>
       ))}
-      {(node.showAll || visibleParamsFor(def, node.params, undefined, phone).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
+      {(node.showAll || visibleParamsFor(def, node.params, wiredIn, phone).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
         <div className="rs-insp__sec rs-insp__showall" data-showall-box={node.id}>
           <CheckField
             value={node.showAll ?? false}

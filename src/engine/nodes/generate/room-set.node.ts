@@ -1,7 +1,9 @@
 import { defineNode } from '../../define';
 import type { EnumParam, ParamDef } from '../../types';
 import { DECOR_KINDS, TV_FRAMES } from '../../lib/rooms/data';
-import { colorOf, DECOR_SLOTS, lookParams, LOOKS, OWN, roomData, roomValue } from '../../lib/rooms/looks';
+import { slotValues } from '../../lib/part-merge';
+import { partsInput } from '../../lib/part-port';
+import { colorOf, DECOR_EMPTY, DECOR_KEYS, DECOR_SLOTS, lookParams, LOOKS, OWN, roomData, roomValue } from '../../lib/rooms/looks';
 import { drawFront } from '../../lib/rooms/draw';
 
 const PATTERN_OPTIONS = [
@@ -57,7 +59,9 @@ export default defineNode({
     ],
     seeAlso: ['nested-rooms'],
   },
-  inputs: {},
+  inputs: { parts: partsInput() },
+  // several Room Decor parts add up: one slot each
+  partValues: (parts) => slotValues(parts, 'room-decor', DECOR_KEYS, DECOR_EMPTY),
   outputs: { image: { type: 'image', label: 'Image' }, room: { type: 'room', label: 'Room' } },
   // the picture is only drawn when something shows it
   skippableOutputs: ['image'],

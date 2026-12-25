@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { DEFAULT_ACCENT, DEFAULT_BLOCKS, FONT_EXT, MEDIA_SLOTS, MUSIC_PORT, STILLS_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, subPagePort } from '../../lib/page-blocks';
 import type { InputDef, SocketType } from '../../types';
 import { listInput } from '../../lib/project-list-port';
+import { partsInput } from '../../lib/part-port';
 
 const wiredOf = (p: Record<string, unknown>): string[] => (Array.isArray(p.__wired) ? (p.__wired as string[]) : []);
 
@@ -62,6 +63,7 @@ export default defineNode({
     [MUSIC_PORT]: music,
     [STILLS_PORT]: stills,
     list: { ...listInput(), lazy: true },
+    parts: partsInput(),
     ...(Object.fromEntries(Array.from({ length: SUBPAGE_SLOTS }, (_, i) => [subPagePort(i + 1), sub(i + 1)])) as Record<string, InputDef>),
   },
   outputs: { page: { type: 'page', label: 'Page' } },

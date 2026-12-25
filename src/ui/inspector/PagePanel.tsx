@@ -5,9 +5,12 @@ import {
   MAX_BLOCKS, MAX_LABEL, MAX_LINK, MAX_TEXT, MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, STILLS_PORT, SUBPAGE_SLOTS, freshBlockId, mediaPort, newSection, nextMediaSlot, parseBlocks, safeColor, safeHref, subPagePort,
   type BlockType, type ButtonBlock, type PageBlock, type SectionsBlock,
 } from '../../engine/lib/page-blocks';
-import type { ColorValue, NodeInstance } from '../../engine/types';
+import { hiddenByPart } from '../../engine/lib/part';
+import { PARTS_PORT } from '../../engine/lib/part-port';
+import type { ColorValue, NodeInstance, ParamDef } from '../../engine/types';
 import { ColorField, SelectField, TextField } from '../components/fields';
 import { Icon } from '../components/Icon';
+import { PartsPanel } from './PartsPanel';
 import { SectionsEditor } from './SectionsEditor';
 import { canMakeProjectList } from '../../engine/lib/projects-setup';
 import { LIST_PORT } from '../../engine/lib/project-list-port';
@@ -66,6 +69,10 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
   const wires = new Map(level.edges.filter((e) => e.to.node === nodeId).map((e) => [e.to.port, e]));
   const wiredSlots = new Set([...wires.keys()].flatMap((p) => (/^media\d$/.test(p) ? [Number(p.slice(5))] : [])));
   const title = (n: NodeInstance) => nodeDisplayName(n, defOf(io.registry, n), libraryAssetName(io.library));
+  // the same rule as the node face and the inspector: what a part holds is set there (engine/lib/part.ts)
+  const partWires = level.edges.filter((e) => e.to.node === nodeId && e.to.port === PARTS_PORT).map((e) => `part:${level.nodes.find((n) => n.id === e.from.node)?.type}`);
+  const wiredSet = new Set([...wires.keys(), ...partWires]);
+  const here = (key: string) => !hiddenByPart(PAGE_TYPE, key, (ed.registry.get(PAGE_TYPE)!.params as Record<string, ParamDef>)[key], node.params[key], wiredSet, node.params);
 
   /** Typing: the steps merge into one undo. Adding, moving and removing are one step each. */
   const type = (next: PageBlock[]) => ed.setParam(nodeId, 'blocks', next);
@@ -154,21 +161,26 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
           {layout === 'live' && (
             <>
               <span className="rs-page__kind">Words</span>
-              <SelectField large label="Text font" value={String(node.params.font ?? 'serif')} options={[{ value: 'serif', label: 'System serif' }, { value: 'sans', label: 'System sans' }, { value: 'file', label: 'Font file (add it on a computer)' }]} onChange={(v) => ed.setParam(nodeId, 'font', v)} />
-              <SelectField large label="Text size" value={String(node.params.textSize ?? 1)} options={[{ value: '0.8', label: 'Small' }, { value: '1', label: 'Medium' }, { value: '1.25', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'textSize', Number(v))} />
- <SelectField large label="Title size" value={String(node.params.titleSize ?? 1)} options={[{ value: '0.45', label: 'Small' }, { value: '0.7', label: 'Medium' }, { value: '1', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'titleSize', Number(v))} />
+              {here('font') && <SelectField large label="Text font" value={String(node.params.font ?? 'serif')} options={[{ value: 'serif', label: 'System serif' }, { value: 'sans', label: 'System sans' }, { value: 'file', label: 'Font file (add it on a computer)' }]} onChange={(v) => ed.setParam(nodeId, 'font', v)} />}
+              {here('textSize') && <SelectField large label="Text size" value={String(node.params.textSize ?? 1)} options={[{ value: '0.8', label: 'Small' }, { value: '1', label: 'Medium' }, { value: '1.25', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'textSize', Number(v))} />}
+              {here('titleSize') && <SelectField large label="Title size" value={String(node.params.titleSize ?? 1)} options={[{ value: '0.45', label: 'Small' }, { value: '0.7', label: 'Medium' }, { value: '1', label: 'Large' }]} onChange={(v) => ed.setParam(nodeId, 'titleSize', Number(v))} />}
               <SelectField large label="Arrows" value={node.params.arrows === true ? 'on' : 'off'} options={[{ value: 'off', label: 'No arrows' }, { value: 'on', label: 'Previous and next arrows' }]} onChange={(v) => ed.setParam(nodeId, 'arrows', v === 'on')} />
               <span className="rs-page__kind">Open button</span>
               <TextField large value={String(node.params.openText ?? '')} placeholder="Empty: no button" onChange={(v) => ed.setParam(nodeId, 'openText', v)} />
-              <span className="rs-page__kind">Hint</span>
-              <TextField large value={String(node.params.hint ?? '')} placeholder="Empty: no hint" onChange={(v) => ed.setParam(nodeId, 'hint', v)} />
-              <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'low', label: 'Low left, small' }, { value: 'front', label: 'Front panel' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />
+              {here('hint') && (
+                <>
+                  <span className="rs-page__kind">Hint</span>
+                  <TextField large value={String(node.params.hint ?? '')} placeholder="Empty: no hint" onChange={(v) => ed.setParam(nodeId, 'hint', v)} />
+                </>
+              )}
+              {here('wordsAt') && <SelectField large label="Words position" value={String(node.params.wordsAt ?? 'bottom-left')} options={[{ value: 'bottom-left', label: 'Bottom left' }, { value: 'bottom-right', label: 'Bottom right' }, { value: 'top-left', label: 'Top left' }, { value: 'low', label: 'Low left, small' }, { value: 'front', label: 'Front panel' }]} onChange={(v) => ed.setParam(nodeId, 'wordsAt', v)} />}
               <SelectField large label="Projects open" value={String(node.params.projects ?? 'over')} options={[{ value: 'over', label: 'Over the picture' }, { value: 'beside', label: 'Beside the picture' }]} onChange={(v) => ed.setParam(nodeId, 'projects', v)} />
-              <SelectField large label="Opening words" value={String(node.params.opening ?? 'big')} options={[{ value: 'big', label: 'Big' }, { value: 'top', label: 'Big, at the top' }, { value: 'corner', label: 'In the corner' }]} onChange={(v) => ed.setParam(nodeId, 'opening', v)} />
+              {here('opening') && <SelectField large label="Opening words" value={String(node.params.opening ?? 'big')} options={[{ value: 'big', label: 'Big' }, { value: 'top', label: 'Big, at the top' }, { value: 'corner', label: 'In the corner' }]} onChange={(v) => ed.setParam(nodeId, 'opening', v)} />}
               <SelectField large label="Buttons" value={String(node.params.buttons ?? 'plain')} options={[{ value: 'plain', label: 'Plain' }, { value: 'keys', label: 'Keys' }]} onChange={(v) => ed.setParam(nodeId, 'buttons', v)} />
-              <SelectField large label="Index look" value={String(node.params.indexLook ?? 'tiles')} options={[{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }]} onChange={(v) => ed.setParam(nodeId, 'indexLook', v)} />
+              {here('indexLook') && <SelectField large label="Index look" value={String(node.params.indexLook ?? 'tiles')} options={[{ value: 'tiles', label: 'Soft tiles' }, { value: 'wall', label: 'Wall of screens' }]} onChange={(v) => ed.setParam(nodeId, 'indexLook', v)} />}
             </>
           )}
+          <PartsPanel node={node} onPick={() => openPageSheet(null)} />
         </div>
       )}
       <ColorField large label="Accent" value={[...accent, 1] as ColorValue} onChange={(c) => ed.setParam(nodeId, 'accent', hexOf(c))} />

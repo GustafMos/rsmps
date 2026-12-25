@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { LIVE_WORDS_CSS, liveBody, liveClasses, liveVars, titleFontIds } from '../../io/site/live-page';
 import { isItalic } from '../../io/font-style';
-import { inlineProjects } from '../../engine/lib/project-list-inline';
+import { inlineGraph } from '../../engine/lib/part-inline';
 import { buildSite } from '../../io/site/model';
 import { mountPageUi } from '../../live/page-ui';
 import { itemBox } from '../../live/spots';
@@ -44,7 +44,7 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
   const graph = useEd((s) => s.graph);
   const phone = useIsPhone();
   const host = useRef<HTMLDivElement>(null);
-  const site = useMemo(() => buildSite(graph, nodeId), [graph, nodeId]);
+  const site = useMemo(() => buildSite(graph, nodeId, io.registry), [graph, nodeId, io.registry]);
   const page = site?.pages[0];
   const media = page?.blocks.find((b) => b.type === 'media');
   const source = media?.type === 'media' ? media.source : null;
@@ -98,7 +98,7 @@ export function LivePageView({ nodeId }: { nodeId: string }) {
       if (busy || !root || !canvas || document.hidden) return;
       const s = ed.state;
       const seconds = io.player.getState().seconds;
-      const at = previewPosition(inlineProjects(s.graph, io.registry), src?.node ?? null, seconds);
+      const at = previewPosition(inlineGraph(s.graph, io.registry), src?.node ?? null, seconds);
       ui.current?.frame(at.position, undefined, at.stepAt);
       if (!src) return;
       // the picture takes the pane's shape, as the live page takes the window's

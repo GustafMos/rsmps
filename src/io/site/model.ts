@@ -2,6 +2,8 @@
  * Graph -> the pages of a website. Follows wires only: a picture appears on a page only when it is wired into that Page node, and a
  * page is part of the site only when it is wired (directly or through other pages) into the root page. Pure: no DOM, no GPU.
  */
+import type { Registry } from '../../engine/define';
+import { inlineGraph } from '../../engine/lib/part-inline';
 import { inlineProjects } from '../../engine/lib/project-list-inline';
 import { MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, STILLS_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, safeColor, safeHref, subPagePort, videoOf, type SectionItem, type Video } from '../../engine/lib/page-blocks';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
@@ -308,10 +310,11 @@ const sourceOf = (graph: GraphDoc, node: string, port: string): SiteSource | nul
 
 /**
  * The site rooted at a Page node, or null when `rootId` is not one. Each page appears once, so loops of wires end.
- * A Page wired to a Project List gets its projects from the list.
+ * A Page wired to a Project List gets its projects from the list, one wired to parts their settings.
  */
-export function buildSite(source: GraphDoc, rootId: string): Site | null {
-  const graph = inlineProjects(source);
+export function buildSite(source: GraphDoc, rootId: string, registry?: Registry): Site | null {
+  // without a registry only the list is written in; a caller with parts to see passes one, or a graph already inlined
+  const graph = registry ? inlineGraph(source, registry) : inlineProjects(source);
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const isPage = (id: string) => byId.get(id)?.type === PAGE_TYPE;
   if (!isPage(rootId)) return null;

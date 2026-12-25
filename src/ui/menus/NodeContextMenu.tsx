@@ -41,6 +41,7 @@ import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
 import { canTurnByScrolling } from '../../engine/lib/turn-setup';
 import { canMakeProjectList } from '../../engine/lib/projects-setup';
+import { partsToSplit } from '../lib/parts-setup';
 import { canFollowVisitor } from '../../engine/lib/visitor-setup';
 import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { canRainInScene } from '../../engine/lib/rain-depth-setup';
@@ -144,6 +145,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFormFromParticles(node, ed.registry) ? [{ label: 'Form from particles', onClick: () => { if (ed.formFromParticles(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRelight(node, ed.registry) ? [{ label: 'Relight this', onClick: () => { if (ed.relightThis(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canFollowVisitor(ed.level, node, ed.registry) ? [{ label: 'Follow the visitor', onClick: () => { if (ed.followVisitor(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && partsToSplit(ed.level, node, ed.registry).length ? [{ label: 'Split into parts', onClick: () => { if (ed.splitIntoParts(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canMakeProjectList(ed.level, node, ed.registry) ? [{ label: 'Make a project list', onClick: () => { if (ed.makeProjectList(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canTurnByScrolling(ed.level, node, ed.registry) ? [{ label: 'Turn by scrolling', onClick: () => { if (ed.turnByScrolling(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),

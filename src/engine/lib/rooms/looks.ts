@@ -15,6 +15,17 @@ const rgb = (hex: string): ColorValue => {
 export const colorOf = rgb;
 export const OWN: ColorValue = [0, 0, 0, 0];
 
+/** The settings of each decor slot under their plain names (the Room Decor part). */
+export const DECOR_KEYS: Record<string, string>[] = Array.from({ length: DECOR_SLOTS }, (_, i) => ({
+  decor: `decor${i + 1}`,
+  colorA: `decor${i + 1}A`,
+  colorB: `decor${i + 1}B`,
+  colorC: `decor${i + 1}C`,
+  amount: `decor${i + 1}Amount`,
+}));
+/** A slot nothing stands in. */
+export const DECOR_EMPTY: Record<string, unknown> = { decor: 'none', colorA: OWN, colorB: OWN, colorC: OWN, amount: 1 };
+
 type Side = [string, string, string, number?];
 export interface LookSpec {
   id: string;

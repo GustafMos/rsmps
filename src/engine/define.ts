@@ -70,6 +70,9 @@ export function validateDef(def: AnyNodeDef): string[] {
     }
   }
   if (def.projects && (def.inputs as Record<string, { type: string }> | undefined)?.list?.type !== 'projects') problems.push('projects: needs an input "list" of type projects');
+  const ins = def.inputs as Record<string, { type: string }> | undefined;
+  if (def.partOf && (inputs.length || (def.outputs as Record<string, { type: string }> | undefined)?.part?.type !== 'part')) problems.push('partOf: a part has no inputs and one output "part"');
+  if (def.partValues && ins?.parts?.type !== 'part') problems.push('partValues: needs an input "parts" of type part');
   return problems;
 }
 

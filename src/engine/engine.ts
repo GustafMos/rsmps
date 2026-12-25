@@ -11,6 +11,8 @@ import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } f
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
+import { mergeParts } from './lib/part-merge';
+import { PARTS_PORT } from './lib/part-port';
 import { Registry, canConnect, paramBundles, paramMotion, paramVisitor, paramSocketType, numberMapPort } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clockOf, frameDistance, phaseAt } from './lib/clock';
@@ -40,6 +42,7 @@ import type {
   MotionValue,
   VisitorValue,
   ProjectsValue,
+  PartValue,
   SdfValue,
   NodeGpu,
   NodeInstance,
@@ -1920,6 +1923,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
       }
 
+      // Parts (lib/part.ts): after the list, so a part wins over it; a setting's own wire still wins over both.
+      let wrongPart: string | undefined;
+      if ((def.inputs as Record<string, { type: string }>)[PARTS_PORT]?.type === 'part') {
+        const got = (inputs[PARTS_PORT] ?? []) as unknown as PartValue[];
+        inputs[PARTS_PORT] = [];
+        for (let i = sigs.length - 1; i >= 0; i--) if (sigs[i].startsWith(`${PARTS_PORT}=`)) sigs.splice(i, 1);
+        const merged = mergeParts(def, got);
+        if (merged.wrong.length) {
+          wrongPart = `A part for ${merged.wrong.map((t) => this.registry.get(t)?.title ?? t).join(' and ')} is wired into Parts: it does nothing here.`;
+          sigs.push(`${PARTS_PORT}!=${merged.wrong.join()}`);
+        }
+        const taken = (key: string) => edges.some((e) => e.to.port === key || !!paramBundles(def).find((b) => b.port === e.to.port && b.members.includes(key)));
+        for (const [key, value] of Object.entries(merged.params)) {
+          if (value === undefined || taken(key)) continue;
+          wiredParams[key] = value as Value;
+          if (tvPorts.has(PARTS_PORT)) tvPorts.add(key);
+        }
+      }
+
       // 2. Bypass: pass the first input through to the first output of a compatible type.
       if (node.bypass) {
         const outputs: Record<string, Value | null> = {};
@@ -2346,9 +2368,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       (ctx as { playbackOnly?: () => void }).playbackOnly = () => {
         playbackOnly = true;
       };
-      let steadyNote: string | undefined;
+      let steadyNote: string | undefined = wrongPart;
       (ctx as { note?: (text: string) => void }).note = (text: string) => {
-        steadyNote = text;
+        steadyNote = wrongPart ? `${wrongPart} ${text}` : text;
       };
       if (pstat) (ctx as { process?: ProcessView }).process = this.processView(def, pstat, scope, inputs, ctx as never);
       let outputs: Record<string, Value | null>;

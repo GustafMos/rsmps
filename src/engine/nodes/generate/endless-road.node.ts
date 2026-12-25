@@ -15,6 +15,7 @@ import { painted } from '../../lib/tvwall/render';
 import { VISITOR_HINT } from '../../lib/visitor';
 import { roadProjects } from '../../lib/project-list';
 import { listInput } from '../../lib/project-list-port';
+import { partsInput } from '../../lib/part-port';
 
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -43,13 +44,13 @@ export default defineNode({
     steps: [
       'Add it: the car is already driving past made-up billboards. Add your own to Pictures and one line each to Names.',
       'Wire Page Input Visitor in for a web page: the visitor drives, and a click on a billboard pulls the car over.',
-      'Events adds cones, balloons and ramps.',
+      'Car, Landscape, Events and Signs: add each with its + button under Parts.',
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery', 'tv-wall'],
   },
   projects: roadProjects,
   visitor: { position: 'position', speed: 'speed', steer: 'aim', lane: 'lane', gas: 'gas', brake: 'brake', tap: 'taps', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', drive: { is: false } },
-  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput() },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput(), parts: partsInput() },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,

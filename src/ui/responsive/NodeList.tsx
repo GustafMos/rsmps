@@ -50,7 +50,8 @@ export function NodeList() {
       const params: Record<string, unknown> = {};
       for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = n.params[k] ?? p.absent ?? p.default;
       const frames = clockOf(project).loopFrames;
-      const line = summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
+      const told = def.partOf && edges.some((e) => e.from.node === id) ? new Set([...wiredSet, 'out:part']) : wiredSet;
+      const line = summaryLine(def, params, told, { loop: !!project.loop, frames, fps: project.fps });
       if (guess && !n.bypass && wiredSet.has('depth') && !missingInputs(def, wiredSet).length && fedByLiveDepth(graph, fullId(id), 'depth')) return GUESS_SUMMARY;
       return n.type === 'microphone' && !n.bypass && !missingInputs(def, wiredSet).length ? micStatusLine(line, audio.running, audio.micState) : line;
     } catch {

@@ -16,6 +16,7 @@ import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
 import { connectError, createGraph } from '../engine/graph';
+import { partsOf } from '../engine/lib/part';
 import { GROUP_TYPE, groupData, groupDefOf } from '../engine/group';
 import { findPreset, listPresets, PRESET_KINDS, presetGroup, presetMark, presetValues, searchPresets, type NodePresetDef } from '../engine/presets';
 import { DEFAULT_PROJECT, type AnyNodeDef, type AssetsParam, type Edge, type InputDef, type OutputDef, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings, type SocketType } from '../engine/types';
@@ -179,6 +180,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   page: 'a web page, from a Page node (wire it into another Page to make it a sub page)',
   room: 'one room as settings, from a Room Set (wire it into Nested Rooms)',
   projects: 'the projects of a website (titles, words, tags, pictures), from a Project List, on one wire',
+  part: 'some settings of one node type, from one of its part nodes, into that node\'s "parts" input',
   visitor: 'everything the visitor of a web page does, from Page Input (scroll, pointer, taps, open projects), on one wire',
   plane: 'where a flat surface (a screen, a wall) is in a video frame, from Planar Track',
   audio: 'sound',
@@ -346,6 +348,9 @@ export function describeNode(ctx: ToolCtx, args: { type: string }): Record<strin
   if (Object.values(def.params as Record<string, ParamDef>).some((p) => p.advanced)) {
     out.note = 'Settings marked advanced are hidden in the app until the node\'s Advanced settings box is ticked; the server ticks it for you when you set one.';
   }
+  if (def.partOf) out.goes_into = `"${def.partOf}": wire "part" into its "parts" input. While wired, these settings replace that node's own.`;
+  const parts = partsOf(ctx.registry, def.id);
+  if (parts.length) out.parts = parts.map((p) => ({ type: p.id, title: p.title, settings: Object.keys(p.params) }));
   if (def.id === PAGE_TYPE) out.blocks_format = BLOCKS_FORMAT;
   if (def.id === 'project-list') out.items_format = ITEMS_FORMAT;
   if (def.guide) {

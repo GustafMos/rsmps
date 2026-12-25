@@ -20,6 +20,7 @@ export const TYPE_WORDS: Partial<Record<SocketType, string>> = {
   palette: 'a palette',
   curve: 'a curve',
   page: 'a web page',
+  part: 'a part',
 };
 const word = (t: SocketType) => TYPE_WORDS[t] ?? `a ${t}`;
 

@@ -65,7 +65,9 @@ export function roomAssets(graph: GraphDoc, node: string): { id: string; side: n
   return graph.edges
     .filter((e) => e.to.node === node && e.to.port === 'rooms')
     .map((e) => {
-      const p = byId.get(e.from.node)?.params ?? {};
+      // (a part that stays live in the page holds its pictures itself)
+      const parts = graph.edges.filter((x) => x.to.node === e.from.node && x.to.port === 'parts').map((x) => byId.get(x.from.node)?.params);
+      const p: Record<string, unknown> = Object.assign({}, byId.get(e.from.node)?.params, ...parts);
       const walls = of(p.pictures);
       // only the pictures that hang on a wall: the screen's others come when someone sits down
       const spots = typeof p.pictureSpots === 'string' && p.pictureSpots.trim() ? p.pictureSpots.split('\n').filter((l) => /^\s*(left|right|back)\b/.test(l)).length : 2;

@@ -2522,7 +2522,7 @@ export const TEMPLATES: Template[] = [
     group: 'Web pages',
     description: 'A website where you scroll into the screen of one little room and arrive in the next, for ever. Three made-up rooms; press Export website.',
     view: 'site',
-    requires: ['page-input', 'room-set', 'nested-rooms', 'page', 'image-out'],
+    requires: ['page-input', 'room-set', 'room-title', 'room-screen', 'room-decor', 'nested-rooms', 'page', 'image-out'],
     graph: endlessRoomsGraph(),
   },
   {
