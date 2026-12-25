@@ -132,3 +132,24 @@ describe.runIf(!!env.GAS_LIVE)('Depth Fire & Smoke on a live-like depth picture'
     }
   });
 });
+
+/** GAS_CLIP=out/dir: four seconds at 640x360 of the made-up bust, Fire 0.35 for two seconds and then rising to 1; one PNG a frame. */
+describe.runIf(!!env.GAS_CLIP)('Depth Fire & Smoke clip', () => {
+  it('catches fire', { timeout: 3_600_000 }, async () => {
+    const h = await harness([framesNode]);
+    clearGasRuns(h.gpu.device);
+    mkdirSync(env.GAS_CLIP!, { recursive: true });
+    let g = createGraph('t');
+    g.project = { ...g.project, width: 640, height: 360, referenceSide: 720, fps: FPS, duration: 20, loop: false };
+    const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: env.GAS_DETAIL ?? 'phone' });
+    g = node.graph;
+    for (let f = 0; f < 4 * FPS; f++) {
+      // up over 1.4 s, then held
+      const t = Math.min(1, Math.max(0, (f / FPS - 2) / 1.4));
+      const fire = 0.35 + 0.65 * t * t * (3 - 2 * t);
+      g = { ...g, nodes: g.nodes.map((n) => (n.id === node.node.id ? { ...n, params: { ...n.params, fire } } : n)) };
+      const out = (await h.evalGraph(g, node.node.id, { seconds: f / FPS, port: 'image' })) as ImageValue;
+      writeFileSync(join(env.GAS_CLIP!, `clip-${String(f).padStart(3, '0')}.png`), pngBytes(await h.pixels(out), false));
+    }
+  });
+});

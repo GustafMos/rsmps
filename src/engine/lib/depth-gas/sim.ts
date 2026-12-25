@@ -12,7 +12,10 @@
  *   sim step   forces/curl/divergence 22 M, 20 pressure sweeps 110 M, advect velocity 1.4 M, gas advect + correct about 70 M (empty cells skip)
  *   light      0.7 M cells x 20 steps = 14 M, occupancy + soft shade 6 M, fire glow 4 M (only with Fire)
  *   picture    640 x 360 rays, about 60 steps that hit something, about 6 fetches each = 80 M, floor and beam 6 M
- * In all about 320 M texel fetches a frame (and about 175 MB of textures). A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second
+ *   on top    the flames' look (heat also read a little below each step: +13 M, sway +3 M, only with Fire), the smoke gathered at the body's foot
+ *             (steps near the floor read the body 3 more times and no longer skip empty air: about +10 M), the finer outline (body pass and hit
+ *             pixels: about +10 M)
+ * In all about 355 M texel fetches a frame with Fire, about 11 % over 320 M (and about 175 MB of textures). These are counted by hand, not measured. A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second
  * (about 6 ms for this node) is plausible but the 20 pressure sweeps on 0.7 M cells and the march are what to measure first.
  */
 import { settleGpu } from '../../gpu/gpu';
