@@ -167,7 +167,7 @@ export async function buildLiveZip(
     opts.onProgress?.({ label: 'Packing the website…', fraction: 0.95 });
     const enc = new TextEncoder();
     const programBytes = Object.entries(made.files)
-      .filter(([path]) => !/^(media|fonts)\//.test(path))
+      .filter(([path]) => !/^((media|fonts)\/|stills-)/.test(path))
       .reduce((n, [, data]) => n + gzipSync(typeof data === 'string' ? enc.encode(data) : data).length, 0);
     return { zip: await zipSite(made.files), fileName: `${slug(made.title) || 'my'}-website.zip`, programBytes, baked: made.baked, notes: made.notes };
   } finally {
