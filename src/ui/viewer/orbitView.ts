@@ -47,7 +47,7 @@ const PANO_NODES: ReadonlySet<string> = new Set(['fake-360', 'sweep-360']);
  * Nodes that show a wired picture as CONTENT of their own 3D thing (painted on a bulb, a cube or panes, poured as smoke). Once one of these
  * takes the work camera, what is wired into it keeps its own camera: otherwise one drag would turn the thing and what is painted on it.
  */
-const CONTENT_NODES: ReadonlySet<string> = new Set(['mandelbulb', 'hypercube', 'frame-array', 'fake-360', 'sweep-360', 'smoke-from-depth']);
+const CONTENT_NODES: ReadonlySet<string> = new Set(['mandelbulb', 'hypercube', 'frame-array', 'fake-360', 'sweep-360', 'smoke-from-depth', 'depth-fire-smoke']);
 
 /** Is this a node that keeps its inputs' cameras when it is turned? (Only meaningful for a node that takes a camera.) */
 export function showsContent(node: NodeInstance): boolean {

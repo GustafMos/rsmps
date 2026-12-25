@@ -44,3 +44,16 @@ describe('fedByLiveDepth', () => {
     expect(fedByLiveDepth(off, s.smoke)).toBe(false);
   });
 });
+
+describe('fedByLiveDepth through a Depth Stabilizer', () => {
+  it('still says so for Depth Fire & Smoke', () => {
+    const src = addNode(createGraph('t'), registry, 'solid', { x: 0, y: 0 }, {});
+    const d = addNode(src.graph, registry, 'depth-live', { x: 0, y: 0 }, {});
+    const s = addNode(d.graph, registry, 'depth-stabilizer', { x: 0, y: 0 }, {});
+    const f = addNode(s.graph, registry, 'depth-fire-smoke', { x: 0, y: 0 }, {});
+    let g = connect(f.graph, registry, { node: src.node.id, port: 'image' }, { node: d.node.id, port: 'image' });
+    g = connect(g, registry, { node: d.node.id, port: 'depth' }, { node: s.node.id, port: 'depth' });
+    g = connect(g, registry, { node: s.node.id, port: 'depth' }, { node: f.node.id, port: 'depth' });
+    expect(fedByLiveDepth(g, f.node.id, 'depth')).toBe(true);
+  });
+});

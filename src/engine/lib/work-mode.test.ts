@@ -106,10 +106,10 @@ describe('a node kept as it is', () => {
 describe('speed settings that a High quality render raises', () => {
   const builtins = new Registry();
   registerBuiltins(builtins);
-  it('Live Depth, Depth Smoke and Person Mask', () => {
-    const g = graphOf([node('d', 'depth-live'), node('s', 'smoke-from-depth', { detail: 'phone' }), node('p', 'person-mask')]);
+  it('Live Depth, Depth Smoke, Person Mask and Depth Fire & Smoke', () => {
+    const g = graphOf([node('d', 'depth-live'), node('s', 'smoke-from-depth', { detail: 'phone' }), node('p', 'person-mask'), node('f', 'depth-fire-smoke', { detail: 'phone' })]);
     const out = bestQualityGraph(g, builtins).graph.nodes;
-    expect(out.map((n) => n.params)).toEqual([{ size: '518' }, { detail: 'high' }, { quality: 'better' }]);
+    expect(out.map((n) => n.params)).toEqual([{ size: '518' }, { detail: 'high' }, { quality: 'better' }, { detail: 'high' }]);
   });
 });
 

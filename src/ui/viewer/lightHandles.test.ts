@@ -175,3 +175,13 @@ describe('the handles while playing', () => {
     expect(answersTooSlow([900, 900, 20, 20, 20, 20])).toBe(false);
   });
 });
+
+describe('lamps of the depth smoke nodes', () => {
+  it('are found for the drag handles', () => {
+    for (const type of ['smoke-from-depth', 'depth-fire-smoke']) {
+      const host = add(empty(), type);
+      const lit = addLight(host.graph, reg, host.node.id);
+      expect(lightHost(lit.graph, reg, host.node.id, null)).toMatchObject({ id: host.node.id, kind: 'smoke', lamps: [{ id: lit.lightId }] });
+    }
+  });
+});
