@@ -318,6 +318,7 @@ export const ROWS: Row[] = [
   { id: 'frame-array', note: 'tunnel of 8, flow, seen from inside', params: { layout: 'tunnel', count: 8, yaw: 0, tilt: 0, swing: 0, distance: 0.45, fov: 70 }, input: 'mov', exact: true },
   { id: 'frame-interleave', note: 'two sources, pattern 2 1, hold 3 (a hard cut by design)', params: { mode: 'in-step', pattern: '2 1', hold: 3, count: 2, timing: 'same-length' }, input: 'none', exact: true, seam: 'skip', extra: () => ({ sources: [{ node: 'audit-bar' }, { node: 'audit-bar', params: { tint: 1 } }] }) },
   { id: 'detect-motion', note: 'mask of a moving bar', params: { frames: 2, threshold: 0.05 }, port: 'mask', input: 'mov', exact: true },
+  { id: 'depth-stabilizer', note: 'history over a moving bar', params: {}, input: 'none', extra: () => ({ depth: { node: 'audit-bar' } }) },
   { id: 'optical-flow', note: 'flow of a moving bar', params: { resolution: 0.5 }, port: 'flow', input: 'mov', exact: true },
   // ---- numbers ------------------------------------------------------------------------------------------------------------
   { id: 'animate', note: 'noise wave 3', params: { wave: 'noise', cycles: 3, from: 0, to: 10 }, input: 'none', port: 'value', exact: true },
