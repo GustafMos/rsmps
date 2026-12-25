@@ -493,7 +493,8 @@ export function startPage(canvas: HTMLCanvasElement, data: LiveData, registry: R
         // a picture that waited for a file, or for the tab, says nothing about the machine
         if (!hiddenSince && host.arrivals === t.arrivals) t.times.push(now - t.start);
         t.start = 0;
-        const verdict = t.tries >= 6 && judge(t.times) === 'more' ? 'fast' : judge(t.times);
+        const said = judge(t.times, !t.least);
+        const verdict = said === 'more' && t.tries >= 6 ? 'fast' : said;
         if (verdict === 'slow' && !t.least) {
           // once more at the smallest size there is
           Object.assign(t, { least: true, times: [], tries: 0 });

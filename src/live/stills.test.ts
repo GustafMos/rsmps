@@ -52,13 +52,14 @@ describe('stills', () => {
 });
 
 describe('is this machine fast enough', () => {
-  it('two timed pictures of a kind decide, and one far too slow does alone', () => {
+  it('two timed pictures of a kind decide; one far too slow only sends it to the smaller size', () => {
     const slow = SLOW_PICTURE_MS + 50;
     expect(judge([])).toBe('more');
     expect(judge([30])).toBe('more');
     expect(judge([30, slow])).toBe('more');
     expect(judge([30, slow, 40])).toBe('fast');
     expect(judge([slow, 30, slow])).toBe('slow');
-    expect(judge([SLOW_PICTURE_MS * 5])).toBe('slow');
+    expect(judge([SLOW_PICTURE_MS * 5], true)).toBe('slow');
+    expect(judge([SLOW_PICTURE_MS * 5])).toBe('more');
   });
 });
