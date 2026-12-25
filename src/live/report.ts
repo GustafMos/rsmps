@@ -10,6 +10,9 @@ export interface ReportNumbers {
   scale: number;
   firstFrameMs: number | null;
   error: string | null;
+  /** 'stills' or 'live', and why. */
+  mode?: string;
+  note?: string;
 }
 
 /** The lines of the box. Pure. */
@@ -21,6 +24,7 @@ export function reportLines(n: ReportNumbers, chip: string, screenRatio: number,
     `first picture after ${n.firstFrameMs === null ? '-' : Math.round(n.firstFrameMs)} ms`,
     `${Math.round(kb)} KB loaded`,
     `error: ${n.error ?? 'none'}`,
+    ...(n.mode ? [`showing: ${n.mode}${n.note ? ` (${n.note})` : ''}`] : []),
   ];
 }
 
@@ -35,7 +39,7 @@ function loadedKb(): number {
 }
 
 /** Returns what takes it all away again. */
-export function mountReport(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, numbers: () => ReportNumbers): () => void {
+export function mountReport(canvas: HTMLCanvasElement, gl: () => WebGL2RenderingContext | null, numbers: () => ReportNumbers): () => void {
   let box: HTMLElement | null = null;
   let timer = 0;
   let taps: number[] = [];
@@ -51,8 +55,9 @@ export function mountReport(canvas: HTMLCanvasElement, gl: WebGL2RenderingContex
     Object.assign(box.style, { position: 'fixed', left: '8px', top: '50%', zIndex: '99', margin: '0', padding: '10px 12px', maxWidth: 'calc(100vw - 40px)', font: '12px/1.5 ui-monospace, monospace', whiteSpace: 'pre-wrap', color: '#fff', background: 'rgb(0 0 0 / 0.82)', borderRadius: '8px' });
     box.addEventListener('click', hide);
     document.body.append(box);
-    const chip = chipName(gl);
     const write = () => {
+      const context = gl();
+      const chip = context && !context.isContextLost() ? chipName(context) : 'no WebGL2';
       if (box) box.textContent = reportLines(numbers(), chip, devicePixelRatio || 1, canvas.clientWidth, loadedKb()).join('\n');
     };
     write();

@@ -579,6 +579,15 @@ interface DepthTarget {
   clearStencil: number;
 }
 
+/** Call it between pieces of work: after some milliseconds of them it lets the page handle input and paint. */
+function breather(): () => Promise<void> | void {
+  let since = performance.now();
+  return () => {
+    if (performance.now() - since < 8) return;
+    return new Promise<void>((go) => setTimeout(go, 0)).then(() => void (since = performance.now()));
+  };
+}
+
 class Device {
   readonly gl: GL;
   readonly formats: Record<string, Format>;
@@ -752,7 +761,8 @@ class Device {
   }
 
   private done(p: Program): boolean {
-    return p.linked || !!p.error || !this.parallel || !!this.gl.getProgramParameter(p.gl, this.parallel.COMPLETION_STATUS_KHR);
+    // (a lost context never completes anything: finish() then reports the failure)
+    return p.linked || !!p.error || !this.parallel || !!this.gl.isContextLost?.() || !!this.gl.getProgramParameter(p.gl, this.parallel.COMPLETION_STATUS_KHR);
   }
 
   private async programReady(p: Program): Promise<void> {
@@ -762,13 +772,21 @@ class Device {
   }
 
   /** Start compiling every translated shader now, so that none is compiled in the middle of a scroll. */
-  warm(programs: Iterable<LiveProgram>): void {
-    for (const p of programs) this.compile(p);
+  async warm(programs: Iterable<LiveProgram>): Promise<void> {
+    const rest = breather();
+    for (const p of programs) {
+      await rest();
+      this.compile(p);
+    }
   }
 
   /** Resolves when every shader asked for so far is compiled, without blocking the page. Throws on the first that failed. */
   async compiled(): Promise<void> {
-    for (const p of this.programs.values()) await this.programReady(p);
+    const rest = breather();
+    for (const p of this.programs.values()) {
+      await rest();
+      await this.programReady(p);
+    }
   }
 
   private finish(p: Program): void {
@@ -1399,7 +1417,7 @@ function attributeFormat(gl: GL, format: GPUVertexFormat): [type: number, count:
 export type LiveDevice = GPUDevice & {
   gl: WebGL2RenderingContext;
   /** Start compiling shaders ahead of need. */
-  warm(programs: Iterable<LiveProgram>): void;
+  warm(programs: Iterable<LiveProgram>): Promise<void>;
   /** Resolves when the shaders asked for so far are compiled. */
   compiled(): Promise<void>;
   present(texture: GPUTexture): void;
