@@ -1819,7 +1819,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Burning portrait',
       [
-        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'cam', type: 'camera-in', label: 'Your camera' },
         { id: 'depth', type: 'depth-live' },
         { id: 'fire', type: 'depth-fire-smoke', params: { fire: 0.55 } },
         OUT,

@@ -422,7 +422,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'palette-lock': 'reads the frame only to key a memo of an analysis',
   'model-3d': 'needs a model asset: spin is phase x whole cycles (3D family, checked through object-3d / sdf-3d rows; its own test uses loopCheck)',
   'splat-3d': 'needs a splat asset: spin is phase x whole cycles (its own test uses loopCheck)',
-  'depth-fire-smoke': 'a gas simulation: it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (nodes/elements/depth-fire-smoke.test.ts)',
+  'depth-fire-smoke': 'a gas simulation: it cannot continue across the loop point and stay the same when played, scrubbed or exported, so a scrub or an export starts it again at frame 0 of every loop (playing in the editor, or with a live picture, goes on over the seam) (nodes/elements/depth-fire-smoke.test.ts)',
   'depth-ai': 'owned by the AI-depth work: temporal smoothing pulls neighbouring frames (not touched here)',
   'depth-live': 'live depth with no clock of its own beyond the picture it is given (like Person Mask): the footage decides, the clock only tells playing from scrubbing, and an exact frame forgets the past',
   'person-mask': 'live person finder with no clock of its own: it only looks at the picture it is given (like Body Pose, its model tracks frame to frame; the picture decides)',

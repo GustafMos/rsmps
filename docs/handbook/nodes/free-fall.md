@@ -34,6 +34,7 @@ A person falls through a sky of drifting clouds, past stacks of your pictures th
 - **Line under title**: A few words at the bottom of the start. Text.
 - **Title font** _(advanced)_: Your own files: drop them on the node or choose them here.
 - **Full world**: More things in the air by sky, drifting clouds, streaming stars and a tunnel in a spiral sky. A switch, off to start with.
+- **Tunnel picture** _(advanced)_: Which picture of the project covers the walls of the tunnel in a spiral sky. Starts at 1. Goes from 1 to 40, whole numbers only.
 - **Hover**: The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover. Starts at -1. Goes from -1 to 1000, whole numbers only.
 - **Open**: 1 = facing the picture of one project. Starts at 0. Goes from 0 to 1.
 - **Open project**: Which project Open turns to, 0 = the first. Starts at 0. Goes from 0 to 1000, whole numbers only.

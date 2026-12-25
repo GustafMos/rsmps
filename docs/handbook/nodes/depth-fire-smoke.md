@@ -21,28 +21,28 @@ Heavy smoke and fire on whatever a depth picture sees, as a real gas in 3D: it s
 - **Farthest**: The farthest depth that counts. Move it up until only you are left. Starts at 0.35. Goes from 0 to 1.
 - **Amount**: How thick the smoke is. Starts at 1. Goes from 0.05 to 4.
 - **Fire**: 0 is smoke only. A little burns at the edges, 1 is all alight. Starts at 0.35. Goes from 0 to 1.
-- **Rise**: Under 0 the smoke is heavy and slides down, over 0 it floats up. Flames always rise. Starts at -0.25. Goes from -1 to 1.
+- **Rise**: Under 0 the smoke is heavy and slides down, over 0 it floats up. Flames always rise. Starts at -0.4. Goes from -1 to 1.
 - **Turn**: Walk the camera round it. 0 is the view of the picture. Starts at 0 degrees. Goes from -180 to 180.
 - **Wind**: How hard the wind carries the smoke. 0 is still air. Starts at 0. Goes from 0 to 2.
 - **Wind direction**: 0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera. Starts at 0 degrees. Goes from -180 to 180.
 - **Light direction**: Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind. Starts at -60 degrees. Goes from -180 to 180.
 - **Light height**: Above 0 lights from above, below 0 from underneath. Starts at 35 degrees. Goes from -90 to 90.
-- **Light cone**: How wide the light is. Starts at 32 degrees. Goes from 5 to 80.
+- **Light cone**: How wide the light is. Starts at 24 degrees. Goes from 5 to 80.
 - **Fire from** _(advanced)_: Where it catches first. The Burn here mask narrows it further. Choices: Edges; All over; What moves. Starts as Edges.
 - **Flame color** _(advanced)_: Choices: Natural; Blue; Green; Purple. Starts as Natural.
 - **Detail** _(advanced)_: Makes small features like a nose and lips stand out more. Starts at 1.4. Goes from 0 to 4.
 - **Keep shape** _(advanced)_: How clearly the body stays readable inside its smoke. 0 is smoke only. Starts at 0.7. Goes from 0 to 1.
 - **Drag** _(advanced)_: How hard a moving body throws the smoke. Starts at 1.5. Goes from 0 to 4.
 - **Swirl** _(advanced)_: How much it curls and rolls. 0 is smooth. Starts at 1. Goes from 0 to 3.
-- **Life** _(advanced)_: How long smoke lasts. Starts at 2.5 seconds. Goes from 0.2 to 10.
+- **Life** _(advanced)_: How long smoke lasts. Starts at 4 seconds. Goes from 0.2 to 10.
 - **Slow motion** _(advanced)_: How fast it all runs. 1 is natural, lower is slow motion. Starts at 1. Goes from 0.05 to 1.
 - **Steady** _(advanced)_: Calms a flickering depth picture. Starts at 0.7. Goes from 0 to 0.95.
 - **Light color** _(advanced)_: A color, starting at #fff5e6.
-- **Ambient light** _(advanced)_: Light from everywhere. Lower gives deeper shadows. Starts at 0.09. Goes from 0 to 1.
+- **Ambient light** _(advanced)_: Light from everywhere. Lower gives deeper shadows. Starts at 0.06. Goes from 0 to 1.
 - **Shadows** _(advanced)_: How much the smoke shades itself and the floor. Starts at 1. Goes from 0 to 3.
-- **Beam** _(advanced)_: How much the light shows in the air (Studio background). Starts at 0.5. Goes from 0 to 2.
-- **Tilt** _(advanced)_: Look from above (over 0) or below. Starts at 0 degrees. Goes from -80 to 80.
-- **Zoom** _(advanced)_: Starts at 1. Goes from 0.3 to 3.
+- **Beam** _(advanced)_: How much the light shows in the air (Studio background). Starts at 0.8. Goes from 0 to 2.
+- **Tilt** _(advanced)_: Look from above (over 0) or below. Starts at 9 degrees. Goes from -80 to 80.
+- **Zoom** _(advanced)_: Starts at 0.82. Goes from 0.3 to 3.
 - **Smoke color** _(advanced)_: A color, starting at #e6e8ed.
 - **Color from** _(advanced)_: From picture colors the body with the Picture. Choices: Smoke color; From picture. Starts as Smoke color.
 - **Background** _(advanced)_: Choices: Studio; Black; See-through. Starts as Studio.
