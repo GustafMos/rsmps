@@ -46,8 +46,16 @@ export async function loadGame(base: string, library: Library, fetcher: typeof f
   return game;
 }
 
+export interface RuntimeOptions {
+  /**
+   * When time runs on past the project length instead of following Loop. 'always' (default, games): the clock never wraps.
+   * 'without-loop' (live wallpaper): a project with Loop on keeps looping, one with Loop off runs on.
+   */
+  runOn?: 'always' | 'without-loop';
+}
+
 /** The pieces the Player needs (a small copy of createIo: no projects, no phone link, no models, no exporter). */
-export async function startRuntime(canvas: HTMLCanvasElement, base: string): Promise<Runtime> {
+export async function startRuntime(canvas: HTMLCanvasElement, base: string, options: RuntimeOptions = {}): Promise<Runtime> {
   const device = await createBrowserDevice();
   const gpu = new Gpu(device);
   const registry = new Registry();
@@ -74,7 +82,7 @@ export async function startRuntime(canvas: HTMLCanvasElement, base: string): Pro
   const game = await loadGame(base, library);
   engine.resetState();
   player.setCanvas(canvas);
-  player.setRunOn(true);
+  player.setRunOn(options.runOn === 'without-loop' ? !game.graph.project.loop : true);
   player.setLean(true);
   player.setView({ graph: game.graph, node: game.output, item: 0, itemCount: 1, activeOutput: game.output });
   return { game, player, library, gpu };

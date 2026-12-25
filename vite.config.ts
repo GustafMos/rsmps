@@ -58,7 +58,7 @@ export default defineConfig(() => {
       target: 'es2022',
       sourcemap: true,
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), play: resolve(__dirname, 'play.html'), draw: resolve(__dirname, 'draw.html') },
+        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), play: resolve(__dirname, 'play.html'), draw: resolve(__dirname, 'draw.html'), wallpaper: resolve(__dirname, 'wallpaper.html') },
       },
     },
     server: {
