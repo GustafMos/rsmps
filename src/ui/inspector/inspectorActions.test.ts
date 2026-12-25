@@ -377,6 +377,23 @@ describe('steady this depth', () => {
   });
 });
 
+describe('set it on fire', () => {
+  it('is offered on a Depth Smoke only, adds Depth Fire & Smoke in one undo step and shows it', () => {
+    const node: NodeInstance = { id: 's', type: 'smoke-from-depth', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('smoke-on-fire');
+    const made = ed.setSmokeOnFire('s')!;
+    expect(ed.level.nodes.find((n) => n.id === made)!.type).toBe('depth-fire-smoke');
+    expect(ed.state.viewedNodeId).toBe(made);
+    expect(ed.setSmokeOnFire('s')).toBe(made);
+    expect(ed.level.nodes).toHaveLength(2);
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(1);
+    const other = ed.level.nodes[0];
+    expect(actionsFor(ctxFor(setup([{ ...other, type: 'depth-fire-smoke' }]), { ...other, type: 'depth-fire-smoke' })).map((a) => a.id)).not.toContain('smoke-on-fire');
+  });
+});
+
 describe('stamp into a landscape', () => {
   it('adds Hills, Terrain Stamp and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
     for (const type of ['object-3d', 'rock']) {
