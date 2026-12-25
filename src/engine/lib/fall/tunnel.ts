@@ -88,6 +88,9 @@ struct V {
   @location(0) uv: vec2f,
   @location(1) v: vec3f,     // distance, alpha, seed
   @location(2) rot: vec2f,
+  // the two colours of the smoke are the same all over a piece: worked out once per corner, not per pixel
+  @location(3) @interpolate(flat) lit: vec3f,
+  @location(4) @interpolate(flat) dark: vec3f,
 }
 fn hashU(n: u32) -> u32 {
   var h = n * 747796405u + 2891336453u;
@@ -120,6 +123,15 @@ fn hashU(n: u32) -> u32 {
   o.uv = q;
   o.v = vec3f(dist, u.s.x * smoothstep(0.0, 0.14, z) * (1.0 - smoothstep(0.82, 1.0, z)) * mix(0.3, 1.0, rim) * (1.0 - pt.r * 0.8), aQ.y);
   o.rot = vec2f(cs, sn);
+  let air = airNow();
+  var lit = mix(vec3f(1.0, 0.975, 0.965), air.a, 0.1);
+  var dark = mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35);
+  if (u.k.z > 0.5) {
+    lit = mix(mix(vec3f(1.0, 0.975, 0.965), mix(tintAt(0), tintAt(2), u.k.x), 0.1), clamp(tintAt(2) * 1.7 + 0.12, vec3f(0.0), vec3f(1.0)), u.k.x);
+    dark = mix(mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35), tintAt(3), u.k.x);
+  }
+  o.lit = lit;
+  o.dark = dark;
   o.pos = vec4f(at.x / (TANH * u.moon.w), at.y / TANH, 0.0, dist);
   return o;
 }
@@ -127,6 +139,7 @@ fn hashU(n: u32) -> u32 {
   let w = textureSampleLevel(noise, rep, i.uv * 0.6 + i.v.z + around(0.04, i.v.z * 20.0), 0.0).rg - 0.5;
   let t = textureSampleLevel(puff, smp, i.uv + w * 0.07, 0.0);
   var a = t.r * i.v.y;
+  if (a < 0.008) { discard; }
   // the smoke stays behind what is near: the depth map is read as bright = near, black = endlessly far
   if (u.m.w > 0.5) {
     let d = textureSampleLevel(depth, smp, i.pos.xy / (u.f.zw * 0.5), 0.0).r;
@@ -136,14 +149,7 @@ fn hashU(n: u32) -> u32 {
   if (a < 0.008) { discard; }
   let nn = mat2x2f(i.rot.x, i.rot.y, -i.rot.y, i.rot.x) * (t.gb * 2.0 - 1.0);
   let l = clamp(dot(nn, u.m.xy) * 0.75 + 0.55 + (1.0 - t.r) * 0.25, 0.0, 1.0);
-  let air = airNow();
-  var lit = mix(vec3f(1.0, 0.975, 0.965), air.a, 0.1);
-  var dark = mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35);
-  if (u.k.z > 0.5) {
-    lit = mix(mix(vec3f(1.0, 0.975, 0.965), mix(tintAt(0), tintAt(2), u.k.x), 0.1), clamp(tintAt(2) * 1.7 + 0.12, vec3f(0.0), vec3f(1.0)), u.k.x);
-    dark = mix(mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35), tintAt(3), u.k.x);
-  }
-  let c = mix(dark, lit, l);
+  let c = mix(i.dark, i.lit, l);
   return vec4f(c * a, a);
 }
 `;

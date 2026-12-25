@@ -228,17 +228,15 @@ struct V {
 }
 
 struct Surface { col: vec4f, w: f32 }
-/** Where and how much the relief covers this pixel, and the numbers the colour needs again. */
-struct Cover { uv: vec2f, gx: vec2f, gy: vec2f, n: f32, n1: f32, n2: f32, d: f32, alpha: f32, paint: vec3f, wake: f32, form: f32, torn: f32 }
+/** Plain textureSample, never textureSampleGrad: phones and software draw that one at a fraction of the speed. Where and how much the relief covers this pixel, and the numbers the colour needs again. */
+struct Cover { uv: vec2f, n: f32, n1: f32, n2: f32, d: f32, alpha: f32, paint: vec3f, wake: f32, form: f32, torn: f32 }
 
 fn cover(i: V) -> Cover {
   let uv = i.uvw.xy / i.uvw.z;
-  let gx = dpdx(uv);
-  let gy = dpdy(uv);
   let asp = vec2f(u.b.w, 1.0);
   let drift = vec2f(cos(u.c.x), sin(u.c.x)) * 0.012;
-  let n1 = textureSampleGrad(noise, rep, uv * asp * 0.9 + 0.13, gx * asp * 0.9, gy * asp * 0.9).b;
-  let n2 = textureSampleGrad(noise, rep, uv * asp * 3.1 + drift, gx * asp * 3.1, gy * asp * 3.1).a;
+  let n1 = textureSample(noise, rep, uv * asp * 0.9 + 0.13).b;
+  let n2 = textureSample(noise, rep, uv * asp * 3.1 + drift).a;
   let n = n1 * 0.65 + n2 * 0.35;
   let back = u.c.w > 0.5;
   var d: f32;
@@ -261,12 +259,12 @@ fn cover(i: V) -> Cover {
   if (u.a.z > 0.001) { alpha *= smoothstep(0.0, 0.07, torn); }
   alpha *= smoothstep(0.12, 0.7, i.clip.w + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.5);
   if (alpha < 0.012) { discard; }
-  return Cover(uv, gx, gy, n, n1, n2, d, alpha, paint, wake, form, torn);
+  return Cover(uv, n, n1, n2, d, alpha, paint, wake, form, torn);
 }
 
 fn surface(i: V) -> Surface {
   let cv = cover(i);
-  let uv = cv.uv; let gx = cv.gx; let gy = cv.gy; let n = cv.n; let n1 = cv.n1; let n2 = cv.n2; let d = cv.d;
+  let uv = cv.uv; let n = cv.n; let n1 = cv.n1; let n2 = cv.n2; let d = cv.d;
   let alpha = cv.alpha; let paint = cv.paint; let wake = cv.wake; let form = cv.form; let torn = cv.torn;
   let asp = vec2f(u.b.w, 1.0);
   let back = u.c.w > 0.5;
@@ -287,10 +285,10 @@ fn surface(i: V) -> Surface {
     col = textureSampleLevel(bg, smp, uv, 0.0).rgb;
     if (u.b.y > 0.001) { col = mix(col, textureSampleLevel(color2, smp, uv, 4.5 + u.h.z).rgb, u.b.y); }
   } else {
-    col = textureSampleGrad(color1, smp, uv, gx, gy).rgb;
+    col = textureSample(color1, smp, uv).rgb;
     if (u.b.y > 0.001) {
       let m = clamp(u.b.y * 2.2 - (1.0 - textureSampleLevel(depth1, smp, uv, 0.0).r) * 1.2 + (n - 0.5) * 0.5 * (1.0 - u.b.y), 0.0, 1.0);
-      col = mix(col, textureSampleGrad(color2, smp, uv, gx, gy).rgb, m) + fog * m * (1.0 - m) * 0.5;
+      col = mix(col, textureSample(color2, smp, uv).rgb, m) + fog * m * (1.0 - m) * 0.5;
     }
   }
   let g = gain();
