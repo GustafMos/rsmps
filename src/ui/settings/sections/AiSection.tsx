@@ -46,7 +46,7 @@ function DesktopAi() {
         <Switch label="Let AI assistants use RSMPS" on={on || info?.state === 'starting'} disabled={!info?.available} onChange={(v) => void run(() => (v ? client.mcpStart() : client.mcpStop()))} />
       </Row>
       {info?.available && (
-        <Row label="Folder for assistants" hint={info.folder || 'Assistants can save projects, pictures and videos only in a folder you choose. None chosen yet.'}>
+        <Row label="Folder for assistants" hint={info.folder || 'Assistants can read your pictures and videos and save new files only in a folder you choose. None chosen yet.'}>
           {info.folder ? (
             <>
               <button type="button" className="rs-btn" onClick={() => void run(() => client.mcpFolder('open'))}>Open</button>
@@ -84,7 +84,7 @@ function DesktopAi() {
           {cmd.state === 'missing' && <button type="button" className="rs-btn" onClick={() => setCommand('install')}>Install</button>}
         </Row>
       )}
-      <Note>Only programs on this computer can connect. Assistants can save new files in the folder, and never replace yours. Drawing uses your graphics card, so turn this off during a live show.</Note>
+      <Note>Only programs on this computer can connect. Assistants can read the pictures and videos in the folder, save new files and websites there, and never replace yours. Drawing uses your graphics card, so turn this off during a live show.</Note>
     </Section>
   );
 }

@@ -2,11 +2,17 @@
  * The desktop app's hidden drawing page (draw.html, desktop/draw.mjs): pictures and clips for an AI assistant, drawn with the app's
  * own engine and exporter. No screen, no editor. The main process calls `__rsmpsDraw` with a job id; the page fetches the job's
  * input from `./__draw/job/<id>`, posts the bytes it makes to `./__draw/out/<id>` and answers a small object.
+ *
+ * The person's own files of a job (`media` in its input) come from `./__draw/media/<id>/<file>/<part>`, by number only, are in the
+ * library while the job runs and are never written to storage.
  */
 import { enabledOutputs, outputNodes, selectOutputs } from '../engine/graph';
 import type { GraphDoc, NodeInstance } from '../engine/types';
 import { assetIdsOf, createIo } from '../io';
 import type { Io } from '../io/api';
+import { ioBakeDeps, type BakeDeps } from '../io/site/bake';
+import type { Library } from '../io/library';
+import { buildLiveZip } from '../io/site/live-export-app';
 import { MAX_FRAMES, createPictureRendererWith, withRaytraced, type PictureOptions, type PictureRenderer, type PictureTools } from '../io/picture-core';
 import { errorMessage } from '../io/util';
 
@@ -18,7 +24,23 @@ const SHEET_SIZE = 384;
 const CLIP_SAMPLES = 16;
 const SHEET_LIMIT_MS = 10 * 60 * 1000;
 
+/** A file of the job, as described by the main process (src/mcp/folder-media.ts). */
+interface JobMedia {
+  id: string;
+  name: string;
+  fps?: number;
+  sequence?: boolean;
+  parts: string[];
+}
+
+interface SiteAsk {
+  graph: GraphDoc;
+  pageId: string;
+  media?: JobMedia[];
+}
+
 interface ClipAsk {
+  media?: JobMedia[];
   graph: GraphDoc;
   seconds: number;
   fps: number;
@@ -97,7 +119,45 @@ async function jobInput<T>(id: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function send(id: string, name: 'picture' | 'preview' | 'sheet' | 'video', body: Blob | Uint8Array, about = ''): Promise<void> {
+async function mediaFile(id: string, file: number, part: number): Promise<Blob> {
+  const res = await fetch(`./__draw/media/${id}/${file}/${part}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error((await res.text()) || 'A media file of the job could not be read.');
+  return res.blob();
+}
+
+/** Runs `work` with the job's files in the library; two jobs may share one. */
+function lender(io: Io) {
+  const lent = new Map<string, { users: number; ready: Promise<void> }>();
+  return async <T>(id: string, media: JobMedia[] | undefined, work: () => Promise<T>): Promise<T> => {
+    const mine: string[] = [];
+    try {
+      for (const [i, m] of (media ?? []).entries()) {
+        let entry = lent.get(m.id);
+        if (!entry) {
+          const load = async () => {
+            const parts: Blob[] = [];
+            for (let k = 0; k < m.parts.length; k++) parts.push(await mediaFile(id, i, k));
+            await (io.library as Library).lend(m.id, m.name, parts, m.sequence ? m.fps : undefined);
+          };
+          lent.set(m.id, (entry = { users: 0, ready: load() }));
+        }
+        entry.users++;
+        mine.push(m.id);
+        await entry.ready;
+      }
+      return await work();
+    } finally {
+      for (const asset of mine) {
+        const entry = lent.get(asset)!;
+        if (--entry.users) continue;
+        lent.delete(asset);
+        await io.library.remove(asset);
+      }
+    }
+  };
+}
+
+async function send(id: string, name: 'picture' | 'preview' | 'sheet' | 'video' | 'site', body: Blob | Uint8Array, about = ''): Promise<void> {
   const res = await fetch(`./__draw/out/${id}?name=${name}${about}`, { method: 'POST', body: body as BodyInit });
   if (!res.ok) throw new Error((await res.text()) || 'The file could not be handed over.');
 }
@@ -112,8 +172,14 @@ async function main(): Promise<void> {
   /** The graph refers to media: none of it is here (the library is empty). */
   const noMedia = (graph: GraphDoc): boolean => [...assetIdsOf(graph, io.registry)].some((id) => !io.library.assetInfo(id));
 
+  const withMedia = lender(io);
+
   const draw = async (id: string) => {
-    const { graph, opts } = await jobInput<{ graph: GraphDoc; opts: PictureOptions }>(id);
+    const { graph, opts, media } = await jobInput<{ graph: GraphDoc; opts: PictureOptions; media?: JobMedia[] }>(id);
+    return withMedia(id, media, () => drawNow(id, graph, opts));
+  };
+
+  const drawNow = async (id: string, graph: GraphDoc, opts: PictureOptions) => {
     const missing = noMedia(graph);
     let p;
     try {
@@ -160,35 +226,27 @@ async function main(): Promise<void> {
     await send(id, 'sheet', p.png);
   };
 
+  /** "Export website" for a live Page, as the app's own button does it (src/io/site/live-export-app.ts). */
+  const site = async (id: string) => {
+    const { graph, pageId, media } = await jobInput<SiteAsk>(id);
+    return withMedia(id, media, async () => {
+      const deps: BakeDeps = {
+        ...ioBakeDeps(io),
+        prepare: async (temp, outputs, signal) => (io.processes.pending(temp, outputs).length ? io.processes.runPending(temp, outputs, { signal, item: 0, onResult: () => undefined }) : temp),
+      };
+      const live = await buildLiveZip(io, deps, graph, pageId, { item: 0 });
+      await send(id, 'site', live.zip, `&size=${live.zip.size}`);
+      return { programBytes: live.programBytes, baked: live.baked, notes: live.notes };
+    });
+  };
+
   const clip = async (id: string) => {
     const stop = new AbortController();
     running.set(id, stop);
     progress.set(id, 'starting');
     try {
       const ask = await jobInput<ClipAsk>(id);
-      const made = forClip(ask);
-      const missing = noMedia(made.graph);
-      const files = await io.exporter.run({
-        graph: made.graph,
-        outputs: [made.out.id],
-        items: 'current',
-        item: 0,
-        zip: false,
-        runProcesses: true,
-        signal: stop.signal,
-        onProgress: (p) => progress.set(id, `${Math.min(made.frames, Math.round(p.fraction * made.frames))} of ${made.frames} frames`),
-      });
-      const errors = files.find((f) => f.name === 'errors.txt');
-      const said = errors ? (await errors.blob.text()).trim().split('\n').filter(Boolean).map((l) => l.replace(/^warning: /, '')) : [];
-      const video = files.find((f) => /\.(mp4|webm)$/i.test(f.name));
-      if (!video) throw new Error(said.join('; ') || 'No video was made.');
-      const notes = missing ? [NO_MEDIA, ...said.filter((l) => !MEDIA_ERROR.test(l))] : said;
-      const ext = /\.webm$/i.test(video.name) ? '.webm' : '.mp4';
-      await send(id, 'video', video.blob, `&size=${video.blob.size}&ext=${ext}`);
-      progress.set(id, 'drawing the stills');
-      const seconds = made.graph.project.duration;
-      await sheet(id, withRaytraced(ask.graph, ask.raytraced), seconds, ask.fps).catch(() => undefined); // the video is what counts
-      return { ext, notes, words: `${made.frames} of ${made.frames} frames, ${seconds.toFixed(1)} s of video at ${ask.fps} fps` };
+      return await withMedia(id, ask.media, () => clipNow(id, ask, stop));
     } catch (err) {
       if (stop.signal.aborted) return { stopped: true };
       throw err;
@@ -198,11 +256,38 @@ async function main(): Promise<void> {
     }
   };
 
+  const clipNow = async (id: string, ask: ClipAsk, stop: AbortController) => {
+    const made = forClip(ask);
+    const missing = noMedia(made.graph);
+    const files = await io.exporter.run({
+      graph: made.graph,
+      outputs: [made.out.id],
+      items: 'current',
+      item: 0,
+      zip: false,
+      runProcesses: true,
+      signal: stop.signal,
+      onProgress: (p) => progress.set(id, `${Math.min(made.frames, Math.round(p.fraction * made.frames))} of ${made.frames} frames`),
+    });
+    const errors = files.find((f) => f.name === 'errors.txt');
+    const said = errors ? (await errors.blob.text()).trim().split('\n').filter(Boolean).map((l) => l.replace(/^warning: /, '')) : [];
+    const video = files.find((f) => /\.(mp4|webm)$/i.test(f.name));
+    if (!video) throw new Error(said.join('; ') || 'No video was made.');
+    const notes = missing ? [NO_MEDIA, ...said.filter((l) => !MEDIA_ERROR.test(l))] : said;
+    const ext = /\.webm$/i.test(video.name) ? '.webm' : '.mp4';
+    await send(id, 'video', video.blob, `&size=${video.blob.size}&ext=${ext}`);
+    progress.set(id, 'drawing the stills');
+    const seconds = made.graph.project.duration;
+    await sheet(id, withRaytraced(ask.graph, ask.raytraced), seconds, ask.fps).catch(() => undefined); // the video is what counts
+    return { ext, notes, words: `${made.frames} of ${made.frames} frames, ${seconds.toFixed(1)} s of video at ${ask.fps} fps` };
+  };
+
   // a failure comes back as words: an error thrown through the main process loses them
   const said = <T>(work: (id: string) => Promise<T>) => (id: string) => work(id).catch((err: unknown) => ({ error: errorMessage(err) }));
   (window as unknown as Record<string, unknown>).__rsmpsDraw = {
     picture: said(draw),
     clip: said(clip),
+    site: said(site),
     progress: (id: string) => progress.get(id) ?? '',
     cancel: (id: string) => {
       running.get(id)?.abort();

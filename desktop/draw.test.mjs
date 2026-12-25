@@ -215,4 +215,49 @@ describe('the drawing window', () => {
     finish({ words: 'done', ext: '.mp4' });
     await clip;
   });
+
+  it('hands a job its own files by number, and no other', async () => {
+    const part = (text) => ({ name: 'a.png', read: async () => Buffer.from(text) });
+    const media = [{ id: 'local_1', name: 'a.png', parts: [part('ONE')] }, { id: 'local_2', name: 'gone.png', parts: [{ name: 'gone.png', read: async () => Promise.reject(new Error('outside the chosen folder')) }] }];
+    let first;
+    let release;
+    const held = new Promise((r) => (release = r));
+    const { draw, request } = setup(async (kind, id, send) => {
+      if (kind === 'clip') {
+        first = id;
+        await held;
+        return { stopped: true };
+      }
+      const input = await (await send(`/__draw/job/${id}`)).json();
+      expect(input.media).toEqual([{ id: 'local_1', name: 'a.png', parts: ['a.png'] }, { id: 'local_2', name: 'gone.png', parts: ['gone.png'] }]);
+      expect(await (await send(`/__draw/media/${id}/0/0`)).text()).toBe('ONE');
+      expect((await send(`/__draw/media/${id}/1/0`)).status).toBe(500);
+      for (const bad of ['2/0', '0/1', '0', '0/0/0', 'a/0', '-1/0', '%2Fetc%2Fpasswd', '__proto__/0', 'constructor/0']) expect((await send(`/__draw/media/${id}/${bad}`)).status, bad).toBe(404);
+      expect((await send(`/__draw/media/${id}/0/0`, undefined, 'x')).status).toBe(405);
+      // the clip's job has no files: this job's numbers name nothing there
+      expect((await send(`/__draw/media/${first}/0/0`)).status).toBe(404);
+      return drawsPicture(kind, id, send);
+    });
+    const clip = draw.clip({ file: join(dir, 'x') }, on().on);
+    while (!first) await wait(5);
+    await draw.picture({}, {}, media);
+    release();
+    await clip;
+    expect((await request(`/__draw/media/${first}/0/0`)).status).toBe(404);
+  });
+
+  it('writes a website zip into the file it was given, whole and within the limit', async () => {
+    const file = join(dir, 'site.zip');
+    const page = (body, about = '&size=3') => setup(async (kind, id, send) => {
+      const input = await (await send(`/__draw/job/${id}`)).json();
+      expect(input).toEqual({ graph: {}, pageId: 'p' });
+      expect((await send(`/__draw/out/${id}`, 'video', 'x')).status).toBe(400);
+      const res = await send(`/__draw/out/${id}`, `site${about}`, body);
+      return res.ok ? { programBytes: 3, baked: [], notes: ['n'] } : { error: await res.text() };
+    }, { zip: 5 }).draw;
+    expect(await page('ZIP').site({ graph: {}, pageId: 'p', file })).toEqual({ programBytes: 3, baked: [], notes: ['n'] });
+    expect(readFileSync(file, 'utf8')).toBe('ZIP');
+    await expect(page('ZIPZIP', '').site({ graph: {}, pageId: 'p', file })).rejects.toThrow(/too large/);
+    await expect(page('ZI').site({ graph: {}, pageId: 'p', file })).rejects.toThrow(/did not arrive whole/);
+  });
 });

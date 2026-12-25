@@ -3,7 +3,7 @@
  * of its own. Only from a copy of the repository (the installed app has no scripts): otherwise there is no maker.
  */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,9 +31,27 @@ const run = (root: string, args: string[]): Promise<string> =>
 
 export function createWebsiteMaker(root = repository()): WebsiteMaker | undefined {
   if (!root) return undefined;
+  /** Folders this server wrote a website into: only these may be written again. */
+  const mine = new Set<string>();
   return {
-    exportSite: (project, folder) => run(root, [join(root, 'scripts/live-export.mjs'), project, '--out', folder]),
-    async shoot(folder, o) {
+    folderHint: 'A new or empty folder on this computer',
+    async export({ graph }, given) {
+      const folder = resolve(given);
+      const there = existsSync(folder) ? readdirSync(folder) : [];
+      if (there.length && !mine.has(folder)) throw new Error(`${folder} is not empty. Give a new or empty folder.`);
+      const work = mkdtempSync(join(tmpdir(), 'rsmps-site-'));
+      try {
+        const project = join(work, 'site.rsmps.json');
+        writeFileSync(project, JSON.stringify(graph));
+        mine.add(folder);
+        return { folder, log: await run(root, [join(root, 'scripts/live-export.mjs'), project, '--out', folder]) };
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+    async shoot(given, o) {
+      const folder = resolve(given);
+      if (!existsSync(join(folder, 'index.html'))) throw new Error(`There is no index.html in ${folder}. Use export_website first.`);
       const out = mkdtempSync(join(tmpdir(), 'rsmps-shots-'));
       try {
         const log = await run(root, [join(root, 'scripts/live-shot.mjs'), folder, out, '--size', o.size, '--positions', o.positions.join(','), '--wait', '2500', ...(o.page ? ['--hash', o.page] : [])]);

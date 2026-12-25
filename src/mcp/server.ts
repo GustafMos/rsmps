@@ -7,9 +7,6 @@
  */
 import { whiteParts } from './white-parts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
 import { EXPORT_DESCRIPTION, SHOT_DESCRIPTION, WEBSITE_INSTRUCTIONS, type WebsiteMaker } from './website';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -101,9 +98,12 @@ export interface ServerOptions {
   picture?: PictureRenderer;
   /** Pictures that take their time (./jobs.ts): only for a server that outlives one request. */
   jobs?: Jobs;
-  /** `export_website` and `screenshot_website` (./website.ts): with `local` and `files`, from a copy of the repository. */
+  /** `export_website` and `screenshot_website` (./website.ts): with `local` and `files`, from a copy of the repository or the desktop app. */
   website?: WebsiteMaker;
-  /** Media files and `.rsmps.zip` (src/cli/project-files.ts): only the command line run by the person, never a restricted or hosted server. */
+  /**
+   * Media files and `.rsmps.zip`: the command line run by the person (src/cli/project-files.ts), or the desktop app within the chosen
+   * folder (./folder-media.ts). Never a hosted server.
+   */
   media?: LocalMedia;
 }
 
@@ -315,7 +315,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   const mediaShape = z
     .record(z.string(), z.array(z.string()))
     .optional()
-    .describe('Your own files from this computer for media slots: { node_id: ["/path/a.jpg", ...] } (a folder also works; a Project List gets them added to its pictures). Kept only in a .rsmps.zip.');
+    .describe(media?.pathHint ?? 'Your own files from this computer for media slots: { node_id: ["/path/a.jpg", ...] } (a folder also works; a Project List gets them added to its pictures). Kept only in a .rsmps.zip.');
+  /** `media.prepare` with every path the call names. */
+  const ready = async (add: Record<string, string[]> | undefined, more: unknown[] = []) =>
+    media?.prepare?.([...Object.values(add ?? {}), ...more].flat().filter((p): p is string => typeof p === 'string'));
   const mediaInput = (media ? { media: mediaShape } : {}) as { media: typeof mediaShape };
   /**
    * A graph from a .rsmps.zip, a file, link, text or spec. It names no media but what a .rsmps.zip brought with it, unless `asIs`:
@@ -323,7 +326,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
    */
   const load = async (input: unknown, asIs = false): Promise<{ graph: GraphDoc; path?: string; zip?: boolean; note: string } | { error: string }> => {
     if (files && isZipName(input)) {
-      if (!media) return { error: 'This server does not open .rsmps.zip files.' };
+      if (!media) return { error: 'This server does not open .rsmps.zip files now (in the desktop app: the person chooses a folder first, Settings > AI assistant > Folder).' };
       try {
         const r = await media.open(input.trim());
         return { graph: r.graph, path: r.path, zip: true, note: r.missing ? `${r.missing} media file(s) of the project are not in the .rsmps.zip.` : '' };
@@ -347,6 +350,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     if ('error' in f) return f;
     // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
     const { graph: asIs, held } = holdRemoteNodes(f.graph, ctx.registry);
+    if (add) await ready(add);
     return { graph: add && media ? media.assign(asIs, add) : asIs, held, path: f.path };
   };
   const any = z.record(z.string(), z.unknown());
@@ -481,33 +485,23 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     );
   }
   if (website) {
-    /** Folders this server wrote a website into: only these may be written again. */
-    const mine = new Set<string>();
     server.registerTool(
       'export_website',
       {
         description: EXPORT_DESCRIPTION,
-        inputSchema: { graph: graphInput, folder: z.string().describe('A new or empty folder on this computer'), ...mediaInput },
+        inputSchema: { graph: graphInput, folder: z.string().describe(website.folderHint), ...mediaInput },
       },
       async (a) => {
-        const work = await mkdtemp(join(tmpdir(), 'rsmps-site-'));
         try {
           const f = await drawable(a.graph, (a as { media?: Record<string, string[]> }).media);
           if ('error' in f) return text(f.error, true);
-          if (!f.graph.nodes.some((n) => n.type === 'page' && n.params.layout === 'live')) return text('NOT EXPORTED: the graph has no Page node with Layout "live". Add a Page node, set its layout to "live" and wire the moving picture into its media1.', true);
-          const folder = resolve(a.folder);
-          const there = await readdir(folder).catch(() => [] as string[]);
-          if (there.length && !mine.has(folder)) return text(`NOT EXPORTED: ${folder} is not empty. Give a new or empty folder.`, true);
-          const project = join(work, 'site.rsmps.json');
-          await writeFile(project, JSON.stringify(f.graph));
-          mine.add(folder);
-          const log = await website.exportSite(project, folder);
+          const page = f.graph.nodes.find((n) => n.type === 'page' && n.params.layout === 'live');
+          if (!page) return text('NOT EXPORTED: the graph has no Page node with Layout "live". Add a Page node, set its layout to "live" and wire the moving picture into its media1.', true);
+          const made = await website.export({ graph: f.graph, pageId: page.id }, a.folder);
           const notes = f.held.length ? `\nSwitched off because they load from the internet: ${describeHeld(f.held)}` : '';
-          return text(`Exported to ${folder}. Put the whole folder on a web host (it does not run from a file:// address).\n${log}${notes}`);
+          return text(`Exported to ${made.folder}. Put the whole folder on a web host (it does not run from a file:// address).\n${made.log}${notes}`);
         } catch (err) {
           return text(`NOT EXPORTED: ${err instanceof Error ? err.message : String(err)}`, true);
-        } finally {
-          await rm(work, { recursive: true, force: true });
         }
       },
     );
@@ -523,11 +517,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         },
       },
       async (a) => {
-        const folder = resolve(a.folder);
-        if (!(await stat(join(folder, 'index.html')).catch(() => null))) return text(`There is no index.html in ${folder}. Use export_website first.`, true);
         try {
           const positions = [a.position ?? 0.47].flat();
-          const r = await website.shoot(folder, { size: a.size ?? '1440x900', positions, ...(a.page ? { page: a.page.replace(/^#/, '') } : {}) });
+          const r = await website.shoot(a.folder, { size: a.size ?? '1440x900', positions, ...(a.page ? { page: a.page.replace(/^#/, '') } : {}) });
           return { content: [{ type: 'text' as const, text: r.log }, ...r.pngs.map(image)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
@@ -550,6 +542,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     },
     async (a) => {
       const more = a as { save_to?: string; media?: Record<string, string[]> };
+      await ready(more.media);
       return finish(withMedia(buildGraph(ctx, a, undefined, toFile(a)), undefined, more.media, more.save_to), more.save_to);
     },
   );
@@ -595,6 +588,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         graph = f.text;
       }
       const more = a as { save_to?: string; media?: Record<string, string[]>; picture?: string; times?: number[] };
+      await ready(more.media);
       const res = withMedia(editGraph(ctx, { graph, changes: a.changes as never }, toFile(a)), have, more.media, more.save_to);
       const said = await finish(res, more.save_to);
       if (note) said.content[0].text += `\n\n${note}`;
@@ -604,7 +598,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return shown(said.content[0].text, safe, { times: more.times, quality: more.picture === 'good' ? 'good' : 'quick' });
     },
   );
-  const projectFields = `title, line (under the title), text, links [{label, link}], video, tags, color "#rrggbb", subject (where the main person is in the pictures: [x, y] from 0 to 1 for all, or a list with null = unset)${media ? ', pictures (file paths on this computer; replaces the pictures)' : ''}`;
+  const projectFields = `title, line (under the title), text, links [{label, link}], video, tags, color "#rrggbb", subject (where the main person is in the pictures: [x, y] from 0 to 1 for all, or a list with null = unset)${media ? `, pictures (${media.pathHint ? 'names in the chosen folder' : 'file paths on this computer'}; replaces the pictures)` : ''}`;
   server.registerTool(
     'edit_projects',
     {
@@ -624,6 +618,8 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       const more = a as { save_to?: string; media?: Record<string, string[]> };
       const f = await load(a.graph, !isZipName(more.save_to));
       if ('error' in f) return text(f.error, true);
+      const named = [...Object.values(a.change ?? {}), ...(a.add ?? [])].map((p) => p.pictures);
+      await ready(more.media, named);
       const edited = editProjects(f.graph, registry, a, media ? (paths) => media.files(paths, 'image-video') : undefined);
       if (!edited.ok) return text(`NOT CHANGED. ${edited.errors.length} problem${edited.errors.length === 1 ? '' : 's'} to fix:\n${edited.errors.map((e, i) => `${i + 1}. ${e}`).join('\n')}`, true);
       let graph = edited.graph;

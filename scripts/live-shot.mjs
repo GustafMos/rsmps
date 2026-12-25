@@ -8,6 +8,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
+import { shootPositions } from '../desktop/shot-steps.mjs';
 import { launch } from './live-browser.mjs';
 
 const args = process.argv.slice(2);
@@ -45,38 +46,17 @@ const page = await browser.newPage({ bypassCSP: true });
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('  [page]', m.text().slice(0, 300)));
 await page.setViewportSize({ width, height });
 await page.goto(hash ? `${url}#${hash.replace(/^#/, '')}` : url);
-/** Wait in the page until `test` is true (both browsers understand a promise). */
-const until = (test, ms = 90_000) =>
-  page.evaluate(
-    ([source, limit]) =>
-      new Promise((done) => {
-        const from = performance.now();
-        const look = () => {
-          if (eval(source) || performance.now() - from > limit) done(!!eval(source));
-          else setTimeout(look, 50);
-        };
-        look();
-      }),
-    [test, ms],
-  );
-if (!(await until('window.rsmpsLive && window.rsmpsLive.state.firstFrameMs !== null'))) {
-  console.log('No live picture:', await page.evaluate(() => window.rsmpsLive?.state.error ?? 'did not start'));
-  await page.screenshot({ path: join(shots, `${browserName}-still.png`) });
-} else {
-  console.log(`WebGPU in the page: ${await page.evaluate(() => (navigator.gpu ? 'present' : 'absent'))}`);
-  console.log(`first live frame after ${Math.round(await page.evaluate(() => window.rsmpsLive.state.firstFrameMs))} ms`);
-  for (const p of positions) {
-    // stand still: the same position and time every run, full size, and wait until every picture it needs has arrived
-    await page.evaluate(([to, seconds]) => window.rsmpsLive.hold(to, seconds), [p, at]);
-    // (behind a page opened by its address the picture may rest and never count as settled: not waited for long)
-    if (!(await until('window.rsmpsLive.state.settled >= 2', hash ? 6_000 : 90_000)) && !hash) console.log(`position ${p}: did not settle`);
-    await new Promise((r) => setTimeout(r, wait));
-    const file = join(shots, `${browserName}-${p}.png`);
-    await page.screenshot({ path: file });
-    const s = await page.evaluate(() => ({ ...window.rsmpsLive.state }));
-    console.log(`position ${p}: ${s.width}x${s.height}, ${Math.round(s.frameMs)} ms per frame, ${file}${s.error ? `, error: ${s.error}` : ''}`);
-  }
-}
+await shootPositions(
+  {
+    evaluate: (code) => page.evaluate(code),
+    take: async (name) => {
+      const file = join(shots, `${browserName}-${name}.png`);
+      await page.screenshot({ path: file });
+      return file;
+    },
+  },
+  { positions, at, wait, hash },
+);
 await browser.close();
 server.close();
 process.exit(0);

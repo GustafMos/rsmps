@@ -121,6 +121,8 @@ export interface InputAssignment {
   targeted: { node: string; paths: string[] }[];
   recursive?: boolean;
   sequence?: boolean;
+  /** Turns paths into ids instead of `expandInputs`. */
+  expand?: typeof expandInputs;
 }
 
 const PICTURES = 'pictures, video, sound and MIDI files';
@@ -185,7 +187,7 @@ export function assignInputs(graph: GraphDoc, registry: Registry, a: InputAssign
     const { key, accept } = assetsParam(node);
     const name = node.label || node.id;
     const skipped: string[] = [];
-    const ids = expandInputs(paths, { recursive: a.recursive, sequence: a.sequence, accept, skipped });
+    const ids = (a.expand ?? expandInputs)(paths, { recursive: a.recursive, sequence: a.sequence, accept, skipped });
     if (!ids.length && skipped.length) throw new Error(`${name} takes ${TAKES[accept]}, not ${skipped.map((f) => basename(f)).join(', ')}.`);
     g = setParam(g, node.id, key, ids);
     assigned.push({ node: name, count: ids.length, skipped });

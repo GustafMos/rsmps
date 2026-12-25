@@ -15,7 +15,8 @@ In the RSMPS desktop app there is nothing to install.
 
 1. Open **Settings** (the gear at the top).
 2. Find **AI assistant** and turn on **Let AI assistants use RSMPS**.
-3. Under **Folder for assistants**, press **Choose folder** and pick (or make) a folder.
+3. Under **Folder for assistants**, press **Choose folder** and pick (or make) a folder. Put the pictures and videos
+   the assistant may use in it.
 4. For Claude Code, paste this into a terminal once:
 
    `claude mcp add --transport http rsmps http://127.0.0.1:47832/mcp`
@@ -23,18 +24,23 @@ In the RSMPS desktop app there is nothing to install.
 It only works on this computer, and only while RSMPS is open and the switch is on. The setup below still works for
 other cases, for example when you do not use the desktop app.
 
-The assistant can then draw pictures and videos, and save projects, pictures and videos into that folder. It can
-save nowhere else, and it never replaces a file it did not save itself (it saves "card 2.png" beside yours, also when
-another program is holding its own file open). It does not start a save with less than 1 GB free on that disk. Without
-a folder it can still draw and show you pictures. **Stop saving** forgets the folder and deletes nothing.
+The assistant can then draw pictures and videos, save projects, pictures, videos and websites into that folder, and use
+the pictures and videos that are in it. It can read media and save nowhere else: a path or a link that leads out of the
+folder is refused, and so are hidden files. It never replaces a file it did not save itself (it saves "card 2.png" beside
+yours, also when another program is holding its own file open). It does not start a save with less than 1 GB free on
+that disk. A file may be 512 MB at most, the media of a project 2 GB. Without a folder it can still draw and show you
+pictures. **Stop saving** forgets the folder and deletes nothing.
 
 - "Make a title card that says WINTER SHOW and save the picture as `card`."
 - "Save a 5 second video of it too."
+- "Make a website from the road trip look with the pictures in my `trip` folder, and show it to me on a phone."
 
 Things to know:
 
-- A project the assistant saved opens with **Open** in the app. Your own clips and pictures are not loaded for the
-  assistant: add them in the app.
+- Name your files by where they are in the folder (`a.jpg`, `trip/1.jpg`). To keep them in a project, the assistant saves
+  it ending in `.rsmps.zip`; **Open** in the app opens it with its media.
+- A website goes into a new folder. It is written again only if nothing in it changed and RSMPS has not been restarted
+  since; otherwise the assistant takes a new name.
 - A video the assistant stops half way is not saved. Nothing more is saved once you switch the connection off.
 - The sizes of terrain and imported 3D model nodes are estimated.
 - Drawing uses your graphics card, so turn the switch off during a live show.
@@ -121,18 +127,19 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
 | `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
 | `render_picture` | A PNG of any graph at one or a few times; `save_to` keeps it as a file, `raytraced` draws its 3D scenes raytraced. Only when the server runs on your computer |
-| `export_website` | The live page of a graph as a folder ready for a web host; `media` puts your own files in. Only when the server runs from a copy of the repository |
+| `export_website` | The live page of a graph as a folder ready for a web host; `media` puts your own files in. Only in the desktop app, or when the server runs from a copy of the repository |
 | `screenshot_website` | A picture of an exported page at a window size (such as a phone's) and scroll position, or of one of its pages (`about`, `index`) |
 
-The two website tools need Playwright with its Chromium for the screenshots, and a graphics card (WebGPU) for the export.
+Both website tools work in the desktop app as it is installed. From a copy of the repository they need Playwright with
+its Chromium for the screenshots, and a graphics card (WebGPU) for the export.
 
 ### Keeping your pictures
 
-With the local (stdio) server only, `build_graph`, `edit_graph` and `edit_projects` take `media`
-(`{ node: ["/path/a.jpg"] }`), `edit_projects` also takes `pictures` per project, and a `save_to` ending in
-`.rsmps.zip` keeps those files in one project the app can open. Every tool that reads a graph by path opens such a file.
-A file path written inside a graph itself is never read: only files given as `media` or `pictures`, or carried inside a
-`.rsmps.zip`, are used. The desktop app and a hosted server have none of this.
+With the local (stdio) server, and in the desktop app once a folder is chosen, `build_graph`, `edit_graph` and
+`edit_projects` take `media` (`{ node: ["/path/a.jpg"] }`), `edit_projects` also takes `pictures` per project, and a
+`save_to` ending in `.rsmps.zip` keeps those files in one project the app can open. Every tool that reads a graph by path
+opens such a file. A file path written inside a graph itself is not read: media comes from `media`, `pictures` or a
+`.rsmps.zip`. In the desktop app all of these are names inside the chosen folder. A hosted server has none of this.
 
 Some pictures take longer than a tool call may. The desktop app and the local (stdio) server render those in the background: `"picture": "best"`
 (raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)
