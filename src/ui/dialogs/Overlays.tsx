@@ -25,6 +25,7 @@ import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
 import { MakeNodeDialog } from './MakeNodeDialog';
 import { UpgradeDialog } from '../upgrade/UpgradeDialog';
 import { EditListDialog } from './EditListDialog';
+import { DepthMapsDialog } from './DepthMapsDialog';
 
 export function DialogHost() {
   return (
@@ -40,6 +41,8 @@ function DialogSwitch() {
   switch (dialog) {
     case 'saveNode':
       return <SaveNodeDialog />;
+    case 'depthMaps':
+      return <DepthMapsDialog />;
     case 'makeNode':
       return <MakeNodeDialog />;
     case 'export':

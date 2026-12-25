@@ -8,11 +8,12 @@ Shows one picture out of many, chosen by a number.
 
 1. Add it. Without files it shows made-up pictures.
 2. Add your pictures to Media, then drag Index to step through them.
-3. Wire Page Input Section into Index, so every section of a page shows the next one.
+3. Press Make depth maps in the Inspector for a depth map of every picture, wired in where one is used.
+4. Wire Page Input Section into Index, so every section of a page shows the next one.
 
 ## In more detail
 
-Holds a list of pictures or videos and shows the one a number asks for. Next is the one after it, so a passage can prepare what comes. With no files it shows made-up pictures.
+Holds a list of pictures or videos and shows the one a number asks for. Next is the one after it, so a passage can prepare what comes. With no files it shows made-up pictures. Make depth maps makes a depth map for each picture (a video: of its first frame).
 
 ## Settings
 

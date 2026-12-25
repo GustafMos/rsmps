@@ -34,13 +34,14 @@ export default defineNode({
   title: 'Media Switcher',
   category: 'input',
   description:
-    'Holds a list of pictures or videos and shows the one a number asks for. Next is the one after it, so a passage can prepare what comes. With no files it shows made-up pictures.',
+    'Holds a list of pictures or videos and shows the one a number asks for. Next is the one after it, so a passage can prepare what comes. With no files it shows made-up pictures. Make depth maps makes a depth map for each picture (a video: of its first frame).',
   keywords: ['list', 'gallery', 'pick', 'index', 'slideshow', 'playlist', 'switch', 'choose', 'media', 'projects', 'web'],
   guide: {
     does: 'Shows one picture out of many, chosen by a number.',
     steps: [
       'Add it. Without files it shows made-up pictures.',
       'Add your pictures to Media, then drag Index to step through them.',
+      'Press Make depth maps in the Inspector for a depth map of every picture, wired in where one is used.',
       'Wire Page Input Section into Index, so every section of a page shows the next one.',
     ],
     seeAlso: ['page-input', 'depth-flight', 'media-in', 'subject-point'],
@@ -65,6 +66,8 @@ export default defineNode({
       visibleIf: (p) => !(p.assets as string[] | undefined)?.length,
       options: [{ value: 'pictures', label: 'Made-up pictures' }, { value: 'depth', label: 'Made-up depth maps' }],
     },
+    // written by "Make depth maps": which picture each file of a depth switcher is the map of, in the same order. Never shown.
+    mapsOf: { type: 'json', default: [] as unknown, label: 'Maps of', internal: true, visibleIf: () => false },
     fullRes: { type: 'bool', default: false, label: 'Full resolution', group: 'Advanced', hint: 'Off: files larger than the project frame are read at project size.' },
   },
   shownAssets: (p, wants) => {

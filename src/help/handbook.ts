@@ -139,7 +139,7 @@ export function limitsOf(def: Pick<AnyNodeDef, 'id' | 'requires'>): string[] {
 function settingItems(def: AnyNodeDef): HbItem[] {
   const out: HbItem[] = [];
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
-    if (key.startsWith('__') || p.rateOf !== undefined) continue;
+    if (key.startsWith('__') || p.rateOf !== undefined || p.internal) continue;
     const hint = p.hint ? sentence(p.hint.replace(/\s+/g, ' ')) : '';
     const facts = paramFacts(p);
     const text = [hint, facts].filter(Boolean).join(' ') || 'Set it in the panel and watch what changes.';

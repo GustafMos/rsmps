@@ -181,7 +181,7 @@ export interface PresetBrowse {
   link?: AddMenuRequest['link'];
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | 'editList' | 'nodePresets' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | 'editList' | 'nodePresets' | 'depthMaps' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -4050,6 +4050,12 @@ export class Editor {
     const left = path[keep];
     this.patch({ path: path.slice(0, keep), selection: left ? [left] : [], selectedFrame: null, addMenu: null, contextMenu: null, socketPicker: null });
     this.syncHeights();
+  }
+
+  /** `editLevel` for the level at `path`, which may not be the one shown any more (a long job finishing). One undo step. */
+  editAtPath(path: readonly string[], fn: (g: GraphDoc) => GraphDoc): void {
+    if (path.join('\n') === this.state.path.join('\n')) this.editLevel(fn);
+    else this.editAt(path, fn);
   }
 
   /** Edit the level at `path` (not necessarily the shown one) as one undo step. */
