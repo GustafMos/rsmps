@@ -190,6 +190,8 @@ export default defineNode({
       optionHints: { about: 'The picture as a portrait, a list starting with - as chips, a line ending in ? large, mail and social buttons.' },
     },
     mailForm: { advanced: true, type: 'bool', default: false, label: 'Message form', hint: 'Under the mail button: a short form that writes a mail in the visitor\u2019s own mail program.', visibleIf: (p) => p.subLook === 'about' },
+    mailChoices: { advanced: true, type: 'string', default: '', label: 'Form choices', hint: 'A question and its answers to tap, above the message form: What is it? Music video, Photo, Something else. The tapped answer becomes the subject of the mail.', visibleIf: (p) => p.subLook === 'about' && p.mailForm === true },
+    mailWords: { advanced: true, type: 'string', default: '', label: 'Form words', hint: 'The words of the form, with a | between them: Your name | Message | Write mail | Copy address | a small line under the button. Empty = English.', visibleIf: (p) => p.subLook === 'about' && p.mailForm === true },
     watchText: { advanced: true, type: 'string', default: '', label: 'Watch button', hint: 'Words of the button that plays a project\u2019s video. Empty = Play.', visibleIf: live },
     videoOnPicture: { advanced: true, type: 'bool', default: false, label: 'Video on picture', hint: 'A tap on a moving picture that can be watched, or Play, plays the video right there in the picture, with Stop under it. Needs Page Input Watch wired into the picture.', visibleIf: live },
     videoOpens: { advanced: true, type: 'enum', default: 'page', label: 'Watch opens', visibleIf: live, options: [{ value: 'page', label: 'In the page' }, { value: 'tab', label: 'A new tab' }] },

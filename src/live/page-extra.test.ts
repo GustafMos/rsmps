@@ -47,5 +47,8 @@ describe('the road sign, the way round and the mail', () => {
   it('writes a mail address with its words encoded', () => {
     expect(mailto('a@b.c', 'Jo', 'Hi & bye')).toBe('mailto:a@b.c?subject=From%20Jo&body=Hi%20%26%20bye%0A%0AJo');
     expect(mailto('a@b.c', '', '')).toBe('mailto:a@b.c?subject=Hello&body=');
+    // a tapped answer is the subject; a first field that asks something else than the name is not the sender
+    expect(mailto('a@b.c', 'in May', 'Hi', 'A film', 'When?')).toBe('mailto:a@b.c?subject=A%20film&body=Hi%0A%0AWhen%3F%20in%20May');
+    expect(mailto('a@b.c', 'in May', '', '', 'When?')).toContain('subject=Hello&');
   });
 });

@@ -397,3 +397,33 @@ describe('the list of projects: its order, wide tiles, tile stills and subjects'
     expect(body).toContain('<p class="pl-did">Did.</p><p class="pl-text">More.</p>');
   });
 });
+
+describe('a contact page with its own form', () => {
+  const page = (id: string, params: Record<string, unknown>) => ({ id, type: 'page', x: 0, y: 0, params });
+  const body = (params: Record<string, unknown>) => {
+    const blocks = [
+      { id: 'a', type: 'text', text: '- One\n- Two' },
+      { id: 'b', type: 'button', label: 'Home', link: 'page:root' },
+      { id: 'c', type: 'button', label: 'Mail', link: 'mailto:a@b.example' },
+    ];
+    const graph = { schema: 'rsmps/graph', version: 2, name: 't', project: {}, nodes: [page('root', { title: 'Root', layout: 'live', buttons: 'faces' }), page('mail', { title: 'Mail', subLook: 'about', mailForm: true, blocks, ...params })], edges: [{ id: 'e', from: { node: 'mail', port: 'page' }, to: { node: 'root', port: 'pages1' } }], frames: [] };
+    return liveBody(buildSite(graph as unknown as GraphDoc, 'root')!, { stills: new Map(), media: () => null });
+  };
+  it('has plain fields unasked, and leads to another page with a large word', () => {
+    const html = body({});
+    expect(html).toContain('<label>Your name<input name="who" autocomplete="name"></label>');
+    expect(html).toContain('>Copy address</button>');
+    expect(html).not.toContain('<fieldset>');
+    expect(html).toContain('<p class="pl-door"><a class="pl-word" href="#">Home</a></p>');
+    expect(html).toContain('pl-about pl-asks');
+    expect(body({ mailForm: false })).not.toMatch(/pl-asks|pl-form/);
+  });
+  it('asks its own question in its own words, all of them as text', () => {
+    const html = body({ mailChoices: 'What is it? A film, <i>Photo</i>, ', mailWords: 'When? | More | Send | Copy | Stores nothing.' });
+    expect(html).toContain('<legend>What is it?</legend>');
+    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html).toContain('value="&lt;i&gt;Photo&lt;/i&gt;"');
+    expect(html).toContain('<label>When?<input name="who" data-ask="When?"></label>');
+    expect(html).toContain('>Send</button><p class="pl-note">Stores nothing.</p>');
+  });
+});

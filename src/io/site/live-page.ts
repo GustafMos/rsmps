@@ -199,6 +199,9 @@ function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = fa
   let said = '';
   let social: string[] = [];
   let form = !!p.mailForm;
+  const word = (i: number, plain: string) => escapeHtml(p.mailWords?.[i] || plain);
+  const choices = p.mailChoices ? `<fieldset>${p.mailChoices.ask ? `<legend>${escapeHtml(p.mailChoices.ask)}</legend>` : ''}${p.mailChoices.answers.map((a) => `<label class="pl-pick"><input type="radio" name="kind" value="${escapeHtml(a)}"><span>${escapeHtml(a)}</span></label>`).join('')}</fieldset>` : '';
+  const under = p.mailWords?.[4] ? `<p class="pl-note">${escapeHtml(p.mailWords[4])}</p>` : '';
   const flush = () => {
     if (social.length) said += `<p class="pl-social">${social.join('')}</p>`;
     social = [];
@@ -212,10 +215,10 @@ function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = fa
     flush();
     if (b.type === 'button' && b.href) {
       const to = b.href.slice(7).split('?')[0];
-      said += `<p class="pl-mail"><a class="pl-word pl-mailto" href="${escapeHtml(b.href)}">${soft ? escapeHtml(b.label.trim() || to).replace('@', '@<wbr>') : escapeHtml(b.label.trim() || to)}</a><button type="button" class="pl-word pl-copy" data-copy="${escapeHtml(to)}">Copy address</button></p>`;
+      said += `<p class="pl-mail"><a class="pl-word pl-mailto" href="${escapeHtml(b.href)}">${soft ? escapeHtml(b.label.trim() || to).replace('@', '@<wbr>') : escapeHtml(b.label.trim() || to)}</a><button type="button" class="pl-word pl-copy" data-copy="${escapeHtml(to)}">${word(3, 'Copy address')}</button></p>`;
       if (form) {
         form = false;
-        said += `<form class="pl-form" data-to="${escapeHtml(to)}"><label>Your name<input name="who" autocomplete="name"></label><label>Message<textarea name="what" rows="4"></textarea></label><button type="submit" class="pl-word">Write mail</button></form>`;
+        said += `<form class="pl-form" data-to="${escapeHtml(to)}">${choices}<label>${word(0, 'Your name')}<input name="who"${p.mailWords?.[0] ? ` data-ask="${escapeHtml(p.mailWords[0])}"` : ''}${p.mailWords?.[0] ? '' : ' autocomplete="name"'}></label><label>${word(1, 'Message')}<textarea name="what" rows="4"></textarea></label><button type="submit" class="pl-word">${word(2, 'Write mail')}</button>${under}</form>`;
       }
     } else if (b.type === 'text') {
       for (const part of b.text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)) {
@@ -223,7 +226,7 @@ function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = fa
         if (rows.every((r) => /^[-\u2022\u2013]\s*\S/.test(r))) said += `<ul class="pl-chips">${rows.map((r) => `<li>${escapeHtml(r.replace(/^[-\u2022\u2013]\s*/, ''))}</li>`).join('')}</ul>`;
         else said += part.endsWith('?') ? `<p class="pl-ask">${lines(part)}</p>` : `<p>${lines(part)}</p>`;
       }
-    } else said += html([b]);
+    } else said += b.type === 'button' ? html([b]).replace(/^<p[^>]*>/, '<p class="pl-door">') : html([b]);
   }
   flush();
   return `<div class="pl-both">${pic ? `<div class="pl-pic">${html([pic])}</div>` : ''}<div class="pl-said">${said}</div></div>`;
@@ -269,7 +272,7 @@ export function liveBody(site: Site, words: LiveWords): string {
       const named = root.words.buttons === 'signs' ? ` data-title="${escapeHtml(p.title)}"` : '';
       const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}"${named}>`;
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
-      if (p.about) return `${open(' pl-about')}${title}${aboutHtml(p, html, !!root.words.panelSoft)}${end}</article>`;
+      if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft)}${end}</article>`;
       if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;
       const head = p.blocks[0]?.type === 'heading' ? p.blocks.slice(0, 1) : [];
       const said = p.blocks.filter((b) => b !== pic && !head.includes(b));

@@ -127,6 +127,19 @@ export function spotOf(layout: Layout, m: Moment, W: number, H: number, item: nu
   return { item, quad: [x0, y0, x1, y0, x1, y1, x0, y1] };
 }
 
+/** The whole pixels a settled picture and its floor shadow touch: left, top, width, height. Pure. */
+export function partOf(layout: Layout, m: Moment, W: number, H: number, shadow: number): [number, number, number, number] {
+  const front = m.sharpA >= 1 ? { side: layout.sideA, box: layout.a } : { side: layout.sideB, box: layout.b };
+  const under = shadow > 0.001 ? layout.sideA + (layout.sideB - layout.sideA) * m.turn : 0;
+  const half = Math.max(front.side * front.box[0] * 0.5, under * 0.575) + 2;
+  const up = Math.max(front.side * front.box[1] * 0.5, 0) + 2;
+  const down = Math.max(up, under * 0.585 + 2);
+  const clip = (v: number, most: number) => Math.min(most, Math.max(0, v));
+  const x = clip(Math.floor(layout.cx - half), W - 1);
+  const y = clip(Math.floor(layout.cy - up), H - 1);
+  return [x, y, Math.max(1, clip(Math.ceil(layout.cx + half), W) - x), Math.max(1, clip(Math.ceil(layout.cy + down), H) - y)];
+}
+
 /** Everything that happens at progress `p`. Pure. */
 export function momentOf(p: number, fly: number, mess: number): Moment {
   const t = clamp01(p);
@@ -517,6 +530,14 @@ export function drawDiscs(
   const composing = (discLayer: Tex) => ({ pipe: compose, uniforms, textures: [discLayer, a.texture, picB.texture, sa, sb, behind?.texture ?? nothing(gpu)], verts: 3 });
   let layer: Tex | null = null;
   if (m.sharpA > 0 || m.sharpB > 0) {
+    const part = covered && bgA === 0 && behind && behind.width === W && behind.height === H && behind.texture.format === image.texture.format ? partOf(layout, m, W, H, s.shadow) : null;
+    if (part) {
+      // at rest only the picture's own part (and its shadow) differs from what is behind: the rest is a copy
+      frame.copy(behind!.texture, image.texture);
+      frame.pass({ texture: image.texture }, [{ ...composing(nothing(gpu)), box: part }], { clear: false });
+      frame.submit();
+      return withSpot(image, layout, m, W, H, s.opens);
+    }
     // the real picture lies over the discs: they go on their own sheet first
     layer = gpu.scratchTexture({ width: W, height: H, format: image.texture.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'discs layer' });
     frame.pass({ texture: layer }, discs, { depth: z });
@@ -533,7 +554,11 @@ export function drawDiscs(
   frame.submit();
   if (layer) gpu.releaseScratchTexture(layer);
   if (z) gpu.releaseScratchTexture(z);
-  // the sharp picture can be clicked; a cloud of discs cannot
-  const spot = s.opens !== undefined && s.opens >= 0 ? spotOf(layout, m, W, H, s.opens) : null;
+  return withSpot(image, layout, m, W, H, s.opens);
+}
+
+/** The sharp picture can be clicked; a cloud of discs cannot. */
+function withSpot(image: ImageValue, layout: Layout, m: Moment, W: number, H: number, opens: number | undefined): ImageValue {
+  const spot = opens !== undefined && opens >= 0 ? spotOf(layout, m, W, H, opens) : null;
   return spot ? { ...image, spots: [spot] } : image;
 }
