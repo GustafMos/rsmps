@@ -54,6 +54,13 @@ describe('LiveHost pictures', () => {
     expect(h.idle).toBe(true);
   });
 
+  it('fetches what the first picture needs side by side, the middle size where there is one', () => {
+    hold = () => true;
+    const h = host([entry('a', true), entry('b')]);
+    h.prefetch(['a', 'b', 'missing']);
+    expect(fetched).toEqual(['a-m', 'b-l']);
+  });
+
   it('never draws a depth map from the tiny file: it waits before the first picture, stays flat afterwards', async () => {
     const h = host([entry('d'), entry('e')]);
     h.depthIds.add('d').add('e');
