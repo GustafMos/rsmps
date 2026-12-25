@@ -160,7 +160,7 @@ export function openingScale(times: readonly number[], refresh: number, floor: n
 }
 
 /** A picture slower than this, also at the smallest size, is not shown: the page keeps its stills. */
-export const SLOW_PICTURE_MS = 400;
+export const SLOW_PICTURE_MS = 150;
 
 /**
  * Do these few timed pictures say the machine can draw the page? Two of one kind decide. With `hasty` (a smaller size is still
