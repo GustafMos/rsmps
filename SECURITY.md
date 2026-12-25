@@ -38,13 +38,16 @@ This is a one-person project, so help is best effort. We aim to acknowledge your
 Off until you switch it on. It listens on this computer only (127.0.0.1) and has **no sign-in**: any program running on this
 computer can use it while it is on. Requests from web pages are refused.
 
-- **What it can write:** project, scene, picture and video files (`.rsmps.json`, `.scene.json`, `.png`, `.mp4`, `.webm`, `.glb`),
-  only inside the one folder you choose in Settings. Only you can set that folder, with the system's folder dialog.
-- **What it can read:** `.json` files in that folder.
+- **What it can write:** project, scene, picture and video files (`.rsmps.json`, `.rsmps.zip`, `.scene.json`, `.png`,
+  `.mp4`, `.webm`, `.glb`) and exported websites, only inside the one folder you choose in Settings. Only you can set that
+  folder, with the system's folder dialog. A website goes into a new folder.
+- **What it can read:** `.json` and `.rsmps.zip` files and pictures, videos, sound and other media in that folder.
 - **What it refuses:** paths outside the folder, links that lead out of it, hidden and device names (also reached through a link
   or a short Windows name), saving with less than 1 GB free, saving after you switch it off, and replacing a file it did
-  not save itself. A whole drive, your home folder, the app's own folders and (on Windows) system folders cannot be chosen.
-- **Drawing:** what an assistant builds is drawn in hidden windows with no permissions, no downloads and no network.
+  not save itself. A media file over 512 MB, or over 2 GB in one project. A whole drive, your home folder, the app's own
+  folders and (on Windows) system folders cannot be chosen.
+- **Drawing:** what an assistant builds is drawn in hidden windows with no permissions, no downloads and no network. A
+  website it exported is looked at in another such window, which can load only that website's own files.
 
 ## Opening project files from others
 

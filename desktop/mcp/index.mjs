@@ -3,16 +3,21 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path, { isAbsolute, join } from 'node:path';
+import { createRegistry } from '../../src/cli/nodes';
 import { folderFiles, sweepTemps, whileOpen } from '../../src/mcp/files';
+import { createFolderMedia } from '../../src/mcp/folder-media';
+import { createFolderWebsite } from '../../src/mcp/folder-website';
 import { createJobs } from '../../src/mcp/jobs';
 import { startHttp } from '../../src/mcp/server';
 import { DEFAULT_APP_URL } from '../../src/mcp/tools';
+
+export { createShooter } from '../shot.mjs';
 
 const DEFAULTS = { port: 47832, autoStart: false, folder: '' };
 const validPort = (n) => Number.isInteger(n) && n >= 1024 && n <= 65535;
 
 /**
- * Why `folder` (a real path) may not be the folder assistants save into, in plain words, or null. `protect` are the app's own
+ * Why `folder` (a real path) may not be the folder assistants use, in plain words, or null. `protect` are the app's own
  * folders (its data and its program): nothing there may be written, nor may a folder that holds them be chosen.
  */
 export function folderProblem(folder, { home = homedir(), protect = [], platform = process.platform, env = process.env } = {}) {
@@ -34,7 +39,29 @@ export function folderProblem(folder, { home = homedir(), protect = [], platform
   return null;
 }
 
-export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, appDirs = [] }) {
+/**
+ * The server's options for one running connection. With a chosen folder it reads media from it (`media`) and, with the app's hidden
+ * windows (`draw`, `shot`), makes and looks at websites in it; media are offered only while a folder is chosen (asked anew for
+ * every request).
+ */
+export function assistantOptions({ appUrl, files, folder, draw, shot }) {
+  const media = createFolderMedia(createRegistry(), files);
+  const picture = draw && ((graph, opts) => draw.picture(graph, opts, media.forJob(graph)));
+  const jobs = draw ? createJobs(picture, (ask, on) => draw.clip(ask, on, media.forJob(ask.graph))) : null;
+  const website = draw && shot ? createFolderWebsite(files, media, { site: draw.site, shoot: shot.shoot }) : undefined;
+  return {
+    appUrl,
+    files,
+    local: true,
+    website,
+    get media() {
+      return folder() ? media : undefined;
+    },
+    ...(draw ? { picture, jobs } : {}),
+  };
+}
+
+export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, shot, appDirs = [] }) {
   const file = join(userData, 'mcp-settings.json');
   let settings = { ...DEFAULTS };
   try {
@@ -91,9 +118,9 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
       return null;
     };
     try {
-      jobs = draw ? createJobs(draw.picture, draw.clip) : null;
+      const options = assistantOptions({ appUrl, files: whileOpen(files, () => mine.closed), folder: () => settings.folder, draw, shot });
+      jobs = options.jobs ?? null;
       if (settings.folder) void sweepTemps(settings.folder);
-      const options = { appUrl, files: whileOpen(files, () => mine.closed), local: true, ...(draw ? { picture: draw.picture, jobs } : {}) };
       const started = await startHttp(port, options, '127.0.0.1', filter, true);
       // switched off again while it was starting
       if (mine.closed) {
@@ -160,7 +187,7 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     return info();
   }
 
-  /** The folder assistants may save into; '' = none. Only the app's own folder dialog gets here, never a request. */
+  /** The folder assistants may read media from and save into; '' = none. Only the app's own folder dialog gets here, never a request. */
   function setFolder(folder) {
     if (folder !== '') {
       if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Error('That is not a folder.');

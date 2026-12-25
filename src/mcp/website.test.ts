@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createRegistry } from '../cli/nodes';
+import { createWebsiteMaker } from '../cli/website';
 import { anyFiles } from './files';
 import { createMcpServer, type ServerOptions } from './server';
 import { buildGraph, describeNode, getLook } from './tools';
@@ -26,10 +27,10 @@ describe('websites over MCP', () => {
     return {
       made,
       website: {
-        async exportSite(_project: string, folder: string) {
+        folderHint: 'a folder',
+        async export(_site: unknown, folder: string) {
           made.push(folder);
-          await writeFile(join(folder, 'index.html'), '').catch(() => undefined);
-          return 'ok';
+          return { folder, log: 'ok' };
         },
         shoot: async () => ({ pngs: [new Uint8Array([1])], log: 'position 0.47' }),
       },
@@ -43,7 +44,7 @@ describe('websites over MCP', () => {
     expect(await names({ website })).not.toContain('export_website');
   });
 
-  it('exports a live page, refuses a graph without one and a folder with other things in it', async () => {
+  it('exports a live page, and refuses a graph without one', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'site-test-'));
     try {
       const { website, made } = maker();
@@ -51,11 +52,21 @@ describe('websites over MCP', () => {
       const spec = (getLook(ctx, { id: 'live-portfolio' }) as { spec: unknown }).spec as Record<string, unknown>;
       const call = async (graph: unknown, folder: string) => ((await c.callTool({ name: 'export_website', arguments: { graph, folder } })).content as { text: string }[])[0].text;
       expect(await call({ nodes: [{ id: 'a', type: 'media-pick' }, { id: 'o', type: 'image-out' }], wires: ['a.image -> o.image'] }, dir)).toContain('no Page node');
-      await writeFile(join(dir, 'keep.txt'), 'mine');
-      expect(await call(spec, dir)).toContain('not empty');
       expect(made).toEqual([]);
       expect(await call(spec, join(dir, 'new'))).toContain('Exported to');
       expect(made).toEqual([join(dir, 'new')]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a folder with other things in it on the command line', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'site-test-'));
+    try {
+      await writeFile(join(dir, 'keep.txt'), 'mine');
+      const website = createWebsiteMaker()!;
+      await expect(website.export({ graph: { nodes: [] } as never, pageId: 'p' }, dir)).rejects.toThrow(/not empty/);
+      await expect(website.shoot(dir, { size: '360x780', positions: [0] })).rejects.toThrow(/no index\.html/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

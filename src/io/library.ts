@@ -710,6 +710,16 @@ export class Library implements MediaLibrary {
     this.notify();
   }
 
+  /**
+   * A file (several: the stills of a sequence) put in under `id` for one job of the assistant's drawing page: probed like an import,
+   * never written to storage. Take it out again with `remove`.
+   */
+  async lend(id: string, name: string, parts: Blob[], sequenceFps?: number): Promise<void> {
+    const info = await this.probe(new File([parts[0]], name, { type: parts[0].type }), id);
+    if (sequenceFps === undefined) this.loadKnown(info, parts[0]);
+    else this.loadKnown({ ...info, kind: 'video', duration: parts.length / sequenceFps, fps: sequenceFps }, parts[0], parts);
+  }
+
   async restore(): Promise<void> {
     let records: AssetRecord[] = [];
     try {

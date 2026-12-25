@@ -19,6 +19,29 @@ export interface ToolFiles {
   write(path: string, ext: string, data: Uint8Array | string): Promise<string>;
 }
 
+/** One file of an exported website, as it was written. */
+interface Stamp {
+  size: bigint;
+  mtimeMs: bigint;
+  ino: bigint;
+}
+
+/** What the desktop app's server may also do in the chosen folder: read media, write and serve an exported website. */
+export interface FolderFiles extends ToolFiles {
+  /** A file or folder that is there, at its real place inside the chosen folder. Throws in plain words. */
+  find(path: string): Promise<{ path: string; directory: boolean; size: number; mtimeMs: number }>;
+  /** The names in a folder, without hidden ones. */
+  list(path: string): Promise<string[]>;
+  /** A file's bytes, at most `maxBytes`, checked and read through one handle. */
+  read(path: string, maxBytes: number): Promise<Buffer>;
+  /** Whether `writeSite` would take `path`: said before the work of an export. */
+  claimSite(path: string): Promise<void>;
+  /** A website into a new folder (or one this object wrote and nothing touched since). Returns its real path. */
+  writeSite(path: string, files: ReadonlyMap<string, Uint8Array>): Promise<string>;
+  /** The real path of a folder `writeSite` made. */
+  madeSite(path: string): Promise<string>;
+}
+
 const ENDINGS = ['.rsmps.json', '.scene.json', '.png', '.mp4', '.webm', '.glb'];
 
 /** `path` with the ending of what is being saved; another known ending is taken off first. */
@@ -34,8 +57,8 @@ const TEMP_NAME = /^\.rsmps-[0-9a-f]{16}\.part$/;
 const STALE_MS = 24 * 60 * 60 * 1000;
 const codeOf = (err: unknown): string => (err as NodeJS.ErrnoException)?.code ?? '';
 
-/** The text of a regular file of at most `maxBytes`, checked and read through one handle. */
-async function readSmall(file: string, maxBytes: number, flags: number): Promise<string> {
+/** A regular file of at most `maxBytes`, checked and read through one handle. */
+async function readSmall(file: string, maxBytes: number, flags: number): Promise<Buffer> {
   const cannot = new Error(`Cannot read the file ${file}.`);
   const big = new Error(`${file} is too big to read.`);
   // O_NONBLOCK: a pipe is refused below instead of being waited for
@@ -48,27 +71,28 @@ async function readSmall(file: string, maxBytes: number, flags: number): Promise
     if (info.size > maxBytes) throw big;
     const data = await handle.readFile();
     if (data.length > maxBytes) throw big;
-    return data.toString('utf8');
+    return data;
   } finally {
     await handle.close();
   }
 }
 
 /**
- * Removes temporary files that a crash or a quit left in `folder`: only ordinary files with exactly our temporary name, over a day old.
+ * Removes temporary files that a crash or a quit left in `folder`: only files and folders with exactly our temporary name, over a day old.
  * The folder itself only, not the folders in it (walking a large folder is not worth it); links are never followed.
  */
 export async function sweepTemps(folder: string): Promise<void> {
   for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
-    if (!entry.isFile() || !TEMP_NAME.test(entry.name)) continue;
+    // (a folder of this name is a website that was being written)
+    if (!(entry.isFile() || entry.isDirectory()) || !TEMP_NAME.test(entry.name)) continue;
     const file = join(folder, entry.name);
     const info = await lstat(file).catch(() => null);
-    if (info?.isFile() && Date.now() - info.mtimeMs > STALE_MS) await rm(file, { force: true }).catch(() => undefined);
+    if (info && !info.isSymbolicLink() && Date.now() - info.mtimeMs > STALE_MS) await rm(file, { force: true, recursive: info.isDirectory() }).catch(() => undefined);
   }
 }
 
 /** `files` that save nothing once `closed()`: the assistant connection was switched off, perhaps while something was being made. */
-export function whileOpen(files: ToolFiles, closed: () => boolean): ToolFiles {
+export function whileOpen<T extends ToolFiles>(files: T, closed: () => boolean): T {
   const check = () => {
     if (closed()) throw new Error('The assistant connection was switched off: not saved.');
   };
@@ -83,8 +107,17 @@ export function whileOpen(files: ToolFiles, closed: () => boolean): ToolFiles {
       },
     };
   };
+  const site = (files as Partial<FolderFiles>).writeSite;
   return {
     ...files,
+    ...(site
+      ? {
+          writeSite: async (path: string, made: ReadonlyMap<string, Uint8Array>) => {
+            check();
+            return site(path, made);
+          },
+        }
+      : {}),
     begin,
     async write(path, ext, data) {
       const out = await begin(path, ext);
@@ -106,7 +139,7 @@ export function anyFiles(): ToolFiles {
     saveHint: 'a path on this computer',
     async readText(path, maxBytes) {
       const file = resolve(path);
-      return { path: file, text: await readSmall(file, maxBytes, constants.O_RDONLY) };
+      return { path: file, text: (await readSmall(file, maxBytes, constants.O_RDONLY)).toString('utf8') };
     },
     async begin(path, ext) {
       const file = target(path, ext);
@@ -179,7 +212,7 @@ async function below(root: Root, path: string): Promise<string[] | null> {
 }
 
 /** The desktop app: inside the chosen folder and nowhere else, and nothing there that the assistant did not save is replaced. */
-export function folderFiles(folder: () => string | null): ToolFiles {
+export function folderFiles(folder: () => string | null): FolderFiles {
   /** The files saved by this object, as they were left: only these may be replaced. */
   const mine = new Map<string, { size: bigint; mtimeMs: bigint; ino: bigint }>();
   const key = (file: string) => (process.platform === 'win32' || process.platform === 'darwin' ? file.toLowerCase() : file);
@@ -324,19 +357,123 @@ export function folderFiles(folder: () => string | null): ToolFiles {
     throw new Error(`There are too many files named like ${file}. Give another name.`);
   };
 
-  const files: ToolFiles = {
+  /** The websites written by this object, by their place: the folder's identity and every file in it. */
+  const sites = new Map<string, { ino: bigint; dev: bigint; files: Map<string, Stamp> }>();
+
+  /** Every file below `dir` (names with /); null when something there is not a file or a folder. */
+  const stamps = async (dir: string, under = '', out = new Map<string, Stamp>()): Promise<Map<string, Stamp> | null> => {
+    for (const entry of await readdir(join(dir, under), { withFileTypes: true })) {
+      const name = under ? `${under}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (!(await stamps(dir, name, out))) return null;
+      } else if (entry.isFile()) {
+        const info = await lstat(join(dir, name), { bigint: true });
+        out.set(name, { size: info.size, mtimeMs: info.mtimeMs, ino: info.ino });
+      } else return null;
+    }
+    return out;
+  };
+
+  const sameFolder = async (file: string) => {
+    const made = sites.get(key(file));
+    const info = made ? await lstat(file, { bigint: true }).catch(() => null) : null;
+    return made && info?.isDirectory() && info.ino === made.ino && info.dev === made.dev ? made : null;
+  };
+
+  /** The place for a website, and whether an earlier export is there. */
+  const siteAt = async (path: string) => {
+    const { root, file } = await locate(path);
+    const there = await lstat(file).catch(() => null);
+    if (!there) return { root, file, again: false };
+    const made = await sameFolder(file);
+    const now = made ? await stamps(file) : null;
+    const untouched = !!now && now.size === made!.files.size && [...now].every(([name, s]) => {
+      const was = made!.files.get(name);
+      return was && was.size === s.size && was.mtimeMs === s.mtimeMs && was.ino === s.ino;
+    });
+    if (!untouched) throw new Error(`${JSON.stringify(path)} is already there, and it is not a website that was exported here since RSMPS started and left as it was. Give the name of a new folder.`);
+    return { root, file, again: true };
+  };
+
+  /** An existing file or folder, at its real place. */
+  const there = async (path: string) => {
+    const { file } = await locate(path);
+    const info = await lstat(file).catch(() => null);
+    if (!info || !(info.isFile() || info.isDirectory())) throw new Error(`There is no file or folder ${JSON.stringify(path)} in the folder the person chose.`);
+    return { file, info };
+  };
+
+  const files: FolderFiles = {
+    async find(path) {
+      const { file, info } = await there(path);
+      return { path: file, directory: info.isDirectory(), size: info.size, mtimeMs: info.mtimeMs };
+    },
+    async list(path) {
+      const { file } = await there(path);
+      return (await readdir(file)).filter((n) => !n.startsWith('.'));
+    },
+    async read(path, maxBytes) {
+      const { file } = await there(path);
+      return readSmall(file, maxBytes, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    },
+    async claimSite(path) {
+      await siteAt(path);
+    },
+    async writeSite(path, made) {
+      const { root, file, again } = await siteAt(path);
+      const parent = await makeParents(root, file);
+      const size = [...made.values()].reduce((n, d) => n + d.length, 0);
+      const disk = await statfs(parent).catch(() => null);
+      if (disk && disk.bavail * disk.bsize < MIN_FREE + size) throw new Error('There is not enough free space on the disk with the chosen folder. Free some space, then try again.');
+      const temp = tempIn(parent);
+      const old = tempIn(parent);
+      const target = join(parent, parse(file).base);
+      await mkdir(temp);
+      try {
+        for (const [name, data] of made) {
+          const parts = name.split('/');
+          if (parts.length > MAX_LEVELS || parts.some((p) => !p || p.includes('\\') || /[\u0000-\u001f]/.test(p) || badName(p))) throw new Error(`Not saved: ${JSON.stringify(name)} is not a file name a website may hold.`);
+          await mkdir(join(temp, ...parts.slice(0, -1)), { recursive: true });
+          await writeFile(join(temp, ...parts), data, { flag: 'wx' });
+        }
+        const now = await rootNow();
+        const real = await realpath(parent).catch(() => null);
+        if (real !== parent || !(await below(now, real))) throw new Error('The folder changed while the website was being made: not saved.');
+        if (again) await rename(target, old);
+        else if (await lstat(target).catch(() => null)) throw new Error(`Not saved: ${target} appeared while the website was being made.`);
+        try {
+          await rename(temp, target);
+        } catch (err) {
+          if (again) await rename(old, target); // the earlier website stays
+          throw err;
+        }
+        const info = await lstat(target, { bigint: true });
+        sites.set(key(target), { ino: info.ino, dev: info.dev, files: (await stamps(target))! });
+        return target;
+      } finally {
+        await rm(temp, { recursive: true, force: true });
+        await rm(old, { recursive: true, force: true });
+      }
+    },
+    async madeSite(path) {
+      const { file } = await there(path);
+      if (!(await sameFolder(file))) throw new Error(`${JSON.stringify(path)} is not a website that export_website made since RSMPS started. Use export_website first.`);
+      return file;
+    },
     saveHint: 'a name inside the folder the person chose',
     fallbackName: 'clip',
     async readText(path, maxBytes) {
       const { file } = await locate(path);
       if (!/\.json$/i.test(file)) throw new Error('Only .json files can be read.');
-      return { path: file, text: await readSmall(file, maxBytes, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)) };
+      return { path: file, text: (await readSmall(file, maxBytes, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))).toString('utf8') };
     },
     async begin(path, ext) {
-      if (!ENDINGS.includes(ext)) throw new Error(`Files ending in ${ext} are not written.`);
+      if (!ENDINGS.includes(ext) && ext !== '.rsmps.zip') throw new Error(`Files ending in ${ext} are not written.`);
       // the name as given is checked too, so that adding an ending cannot make a refused name pass
       await locate(path);
-      const { root, file } = await locate(withEnding(path, ext));
+      // a clip or picture named after the project it is of loses the whole of that ending
+      const name = ext === '.rsmps.zip' ? path : path.replace(/\.rsmps\.zip$/i, '');
+      const { root, file } = await locate(withEnding(name, ext));
       const parent = await makeParents(root, file);
       // where the free space cannot be asked, carry on
       const disk = await statfs(parent).catch(() => null);

@@ -47,9 +47,10 @@ beforeAll(async () => {
   pics = ['red', 'green', 'blue'].map((c) => join(dir, `${c}.png`));
   for (const [i, c] of ['red', 'green', 'blue'].entries()) await sharp({ create: { width: 32, height: 24, channels: 3, background: c } }).png().toFile(pics[i]);
   const website = {
-    async exportSite(project: string, folder: string) {
-      sent.push(JSON.parse(await readFile(project, 'utf8')) as GraphDoc);
-      return `ok ${folder}`;
+    folderHint: 'a folder',
+    async export({ graph }: { graph: GraphDoc }, folder: string) {
+      sent.push(graph);
+      return { folder, log: 'ok' };
     },
     shoot: async () => ({ pngs: [], log: '' }),
   };

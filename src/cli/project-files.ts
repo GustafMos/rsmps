@@ -64,7 +64,8 @@ export async function packFiles(graph: GraphDoc, registry: Registry, base = '.')
 /** A name from a stranger's zip as a plain file name here. */
 const plainName = (name: string) => basename(name).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(-80).replace(/^[. ]+/, '') || 'file';
 
-export function createLocalMedia(registry: Registry): LocalMedia {
+/** `expand` turns paths into ids: the desktop app's server has its own, which stays in the chosen folder (../mcp/folder-media.ts). */
+export function createLocalMedia(registry: Registry, expand: typeof expandInputs = expandInputs): LocalMedia {
   let temp = '';
   /** Unpacked files stay until the server ends: a background clip still reads them. */
   const folder = (parts: readonly Uint8Array[]): string => {
@@ -78,7 +79,7 @@ export function createLocalMedia(registry: Registry): LocalMedia {
   };
   const files = (paths: string[], accept: AssetsParam['accept']): string[] => {
     const skipped: string[] = [];
-    const ids = expandInputs(paths, { accept, skipped });
+    const ids = expand(paths, { accept, skipped });
     if (skipped.length) throw new Error(`${skipped.map((f) => basename(f)).join(', ')}: not a file this takes.`);
     return ids;
   };
@@ -121,7 +122,7 @@ export function createLocalMedia(registry: Registry): LocalMedia {
       for (const [ref, paths] of Object.entries(media)) {
         const node = findNode(g, ref);
         if (node.type !== PROJECT_LIST_TYPE) {
-          g = assignInputs(g, registry, { positional: [], targeted: [{ node: node.id, paths }] }).graph;
+          g = assignInputs(g, registry, { positional: [], targeted: [{ node: node.id, paths }], expand }).graph;
           continue;
         }
         const drafts = readDrafts(node.params.items, node.params.pictures, node.params.subjects);

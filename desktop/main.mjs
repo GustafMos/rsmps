@@ -148,7 +148,10 @@ function registerAppProtocol() {
 // else a page could have left is cleared at every start
 const DRAW_PARTITION = 'persist:assistant-draw';
 const DRAW_CLEARED = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage'];
+const SHOT_PARTITION = 'assistant-site';
 let drawSessionMade = null;
+/** @type {any} desktop/shot.mjs, from the MCP server's bundle */
+let shot = null;
 /** @type {null | ReturnType<typeof createDrawWindow>} */
 let draw = null;
 
@@ -187,7 +190,8 @@ function drawSession() {
   } else ses.protocol.handle(SCHEME, handle);
   return (drawSessionMade = ses);
 }
-const isDrawContents = (contents) => contents.session === session.fromPartition(DRAW_PARTITION);
+/** A hidden window made for an AI assistant: it keeps its own rules, not the app's. */
+const isDrawContents = (contents) => contents.session === session.fromPartition(DRAW_PARTITION) || contents.session === session.fromPartition(SHOT_PARTITION);
 
 // ---- phone link (on demand, in this process; see desktop/phone/service.mjs) --------------------------------------------
 
@@ -554,7 +558,9 @@ async function loadMcp() {
   try {
     const mod = await import(pathToFileURL(file).toString());
     draw = createDrawWindow({ BrowserWindow, getSession: drawSession, url: devUrl ? new URL('draw.html', devUrl).toString() : `${ORIGIN}/draw.html`, log: (...a) => console.warn('[draw]', ...a) });
-    mcp = mod.createMcpService({ userData: app.getPath('userData'), draw, appDirs: [app.getAppPath(), dirname(app.getPath('exe'))] });
+    // no "persist:": the session that looks at exported websites lives in memory only
+    shot = mod.createShooter({ BrowserWindow, getSession: () => session.fromPartition(SHOT_PARTITION) });
+    mcp = mod.createMcpService({ userData: app.getPath('userData'), draw, shot, appDirs: [app.getAppPath(), dirname(app.getPath('exe'))] });
     if (mcp.settings.autoStart && !smoke) void mcp.start();
   } catch (err) {
     mcp = null; // the app still works; only the assistant connection is off
@@ -1257,6 +1263,7 @@ function createWindow() {
   win.on('closed', () => {
     webpages.closeAll(); // the hidden page windows must not keep the app alive
     draw?.close();
+    shot?.close();
     win = null;
     forgetMenuModel(); // its items would have nothing to run in
     for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
@@ -1542,6 +1549,7 @@ if (gotLock) {
     const stopping = making ? stopped : null;
     webpages.closeAll();
     draw?.dispose();
+    shot?.dispose();
     void phone?.stop();
     if (stopping) {
       event.preventDefault();

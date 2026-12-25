@@ -1,4 +1,8 @@
-/** Words and types of the website tools (`export_website`, `screenshot_website`). The work is done by src/cli/website.ts. */
+/**
+ * Words and types of the website tools (`export_website`, `screenshot_website`). The work is done by src/cli/website.ts (the command
+ * line) and ./folder-website.ts (the desktop app).
+ */
+import type { GraphDoc } from '../engine/types';
 
 export interface Shots {
   /** One PNG for each position. */
@@ -7,9 +11,14 @@ export interface Shots {
 }
 
 export interface WebsiteMaker {
-  /** Writes the live page of the project file `project` into `folder`; returns what the exporter said. Throws in plain words. */
-  exportSite(project: string, folder: string): Promise<string>;
-  /** Opens an exported folder in a headless browser at `size` ("360x780") and takes a picture at each position. */
+  /** Words for the `folder` setting of export_website. */
+  readonly folderHint: string;
+  /**
+   * Writes the live page of `graph` (its Page node `pageId`) into `folder`; returns where that is and what the exporter said. Which
+   * folders may be written is the maker's own rule. Throws in plain words.
+   */
+  export(site: { graph: GraphDoc; pageId: string }, folder: string): Promise<{ folder: string; log: string }>;
+  /** Opens an exported folder at `size` ("360x780") and takes a picture at each position. Throws in plain words. */
   shoot(folder: string, o: { size: string; positions: number[]; page?: string }): Promise<Shots>;
 }
 
@@ -17,7 +26,7 @@ export const EXPORT_DESCRIPTION =
   'Export website: writes the live page of a graph (its Page node with Layout "live") into a folder, ready to put on a web host: index.html, the program and the media. Needs a while (about half a minute). Look at the result with screenshot_website.';
 
 export const SHOT_DESCRIPTION =
-  'See an exported website as a visitor does: opens the folder in a headless browser at a window size and takes a picture at each scroll position. Position is counted in sections: 0.47 is the first picture sharp, 1.47 the second. "360x780" is a phone window (the size only: touch is not imitated).';
+  'See an exported website as a visitor does: opens the folder in a hidden browser window at a window size and takes a picture at each scroll position. Position is counted in sections: 0.47 is the first picture sharp, 1.47 the second. "360x780" is a phone window (the size only: touch is not imitated).';
 
 export const WEBSITE_INSTRUCTIONS = `
 Websites

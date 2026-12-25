@@ -1,4 +1,4 @@
-// The hidden windows that draw pictures and clips for an AI assistant (draw.html, src/draw/main.ts).
+// The hidden windows that draw pictures, clips and websites for an AI assistant (draw.html, src/draw/main.ts).
 //
 // Nothing here imports Electron: main.mjs passes BrowserWindow and the session in, so the rules (when a window is made and thrown
 // away, what may be handed back, how large) can be tested. Pictures and clips each have their own window: they share no graphics
@@ -16,8 +16,11 @@ export const PICTURE_LIMIT_MS = 55_000;
 export const CLIP_LIMIT_MS = 30 * 60_000;
 export const MAX_PICTURE_BYTES = 64 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024;
+/** A website export: one that takes longer is given up, one larger is refused. */
+export const SITE_LIMIT_MS = 5 * 60_000;
+export const MAX_SITE_BYTES = 1024 * 1024 * 1024;
 const POLL_MS = 500;
-const NAMES = { picture: ['picture', 'preview'], clip: ['sheet', 'video'] };
+const NAMES = { picture: ['picture', 'preview'], clip: ['sheet', 'video'], site: ['site'] };
 const NO_PAGE = 'No picture: the drawing window could not start. This computer may have no usable graphics (WebGPU).';
 const CRASHED = 'Drawing stopped: the graphics part of RSMPS crashed. Try a smaller size.';
 const TOO_SLOW = 'Drawing took too long and was given up.';
@@ -33,11 +36,12 @@ const later = (ms, fn) => {
 const answer = (status, body = '', type = 'text/plain; charset=utf-8') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': 'no-store' } });
 
 export function createDrawWindow({ BrowserWindow, getSession, url, log = () => undefined, limits = {} }) {
-  const max = { idle: IDLE_MS, grace: GRACE_MS, boot: BOOT_MS, picture: MAX_PICTURE_BYTES, video: MAX_VIDEO_BYTES, clip: CLIP_LIMIT_MS, poll: POLL_MS, ...limits };
+  const max = { idle: IDLE_MS, grace: GRACE_MS, boot: BOOT_MS, picture: MAX_PICTURE_BYTES, video: MAX_VIDEO_BYTES, clip: CLIP_LIMIT_MS, site: SITE_LIMIT_MS, zip: MAX_SITE_BYTES, poll: POLL_MS, ...limits };
   /** The jobs that are running now; the page may only ask about and answer these. */
   const jobs = new Map();
   /** One window per kind of work. */
   const slots = new Map();
+  let siteQueue = Promise.resolve();
   let disposed = false;
 
   function destroy(slot, why) {
@@ -95,13 +99,14 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
   }
 
   /** Runs `__rsmpsDraw[kind](id)` in the kind's window. `work(run)` may poll while it goes. */
-  async function call(kind, input, limitMs, file, work) {
+  async function call(kind, input, limitMs, file, work, media = []) {
     if (disposed) throw new Error(CLOSED);
     const slot = slots.get(kind) ?? make(kind);
     slot.busy++;
     clearTimeout(slot.idle);
     const id = randomUUID();
-    const job = { kind, input, file, out: {} };
+    // the page gets what the files are called and how many parts each has; their bytes it asks for by number (`/__draw/media`)
+    const job = { kind, input: media.length ? { ...input, media: media.map((m) => ({ ...m, parts: m.parts.map((p) => p.name) })) } : input, media, file, out: {} };
     let timer = null;
     try {
       await slot.ready;
@@ -128,15 +133,16 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     }
   }
 
-  async function picture(graph, opts = {}) {
-    const { result, out } = await call('picture', { graph, opts }, opts.limitMs ?? PICTURE_LIMIT_MS);
+  /** `media`: the person's files the graph names, each `{ id, name, fps?, sequence?, parts: [{ name, read() }] }`. */
+  async function picture(graph, opts = {}, media = []) {
+    const { result, out } = await call('picture', { graph, opts }, opts.limitMs ?? PICTURE_LIMIT_MS, undefined, undefined, media);
     if (!out.picture) throw new Error('No picture came back from the drawing window.');
     const { width, height, warnings, tone, samples } = result;
     return { png: out.picture, ...(out.preview ? { preview: out.preview } : {}), width, height, warnings, ...(tone ? { tone } : {}), ...(samples ? { samples } : {}) };
   }
 
   /** The `ClipMaker` of src/mcp/jobs.ts: the video is written to `ask.file`. A stopped clip leaves no video. */
-  async function clip(ask, on) {
+  async function clip(ask, on, media = []) {
     const { file, ...input } = ask;
     on.progress('starting');
     const { result, out } = await call('clip', input, max.clip, file, async (done, id, page, drop) => {
@@ -179,12 +185,23 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
       } finally {
         clearInterval(timer);
       }
-    });
+    }, media);
     if (result.stopped) return { words: 'stopped before the video was finished, so no video was saved', ext: '.mp4', saved: false };
     if (out.video !== true) throw new Error('No video came back from the drawing window.');
     if (out.sheet) on.picture(out.sheet);
     on.notes(result.notes ?? []);
     return { words: result.words, ext: result.ext === '.webm' ? '.webm' : '.mp4' };
+  }
+
+  /** The live page of `graph`'s Page node `pageId` as a zip, written to `file`: what the export said. */
+  async function site({ graph, pageId, file }, media = []) {
+    // one export at a time: the page has one exporter
+    const turn = siteQueue.then(() => call('site', { graph, pageId }, max.site, file, undefined, media));
+    siteQueue = turn.catch(() => undefined);
+    const { result, out } = await turn;
+    if (out.site !== true) throw new Error('No website came back from the drawing window.');
+    const { programBytes, baked, notes } = result;
+    return { programBytes, baked, notes };
   }
 
   /** The body in memory, or null when it is larger than `limit`. */
@@ -218,11 +235,24 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     }
   }
 
-  /** `/__draw/*` of the drawing page's session: the input of a running job, and the bytes it made. */
+  /** One part of one file of the job, by its numbers: the page never names a path. */
+  async function mediaPart(job, numbers) {
+    const [file, part] = numbers.map((n) => (/^\d{1,6}$/.test(n) ? Number(n) : -1));
+    const found = numbers.length === 2 ? job.media[file]?.parts[part] : undefined;
+    if (!found) return answer(404, 'No such file in this job');
+    try {
+      return answer(200, await found.read(), 'application/octet-stream');
+    } catch (err) {
+      return answer(500, err?.message ?? String(err));
+    }
+  }
+
+  /** `/__draw/*` of the drawing page's session: the input and files of a running job, and the bytes it made. */
   async function handle(request, rel, parsed) {
     const [, , what, id, ...rest] = rel.split('/');
-    const job = rest.length ? undefined : jobs.get(id);
+    const job = rest.length && what !== 'media' ? undefined : jobs.get(id);
     if (!job) return answer(404, 'No such job');
+    if (what === 'media') return request.method === 'GET' ? mediaPart(job, rest) : answer(405, 'Method not allowed');
     if (what === 'job') return request.method === 'GET' ? answer(200, JSON.stringify(job.input), 'application/json; charset=utf-8') : answer(405, 'Method not allowed');
     if (what !== 'out') return answer(404, 'Not found');
     if (request.method !== 'POST') return answer(405, 'Method not allowed');
@@ -231,12 +261,13 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     if (name in job.out) return answer(409, 'Already received.');
     job.out[name] = null; // taken, also while it is still arriving
     try {
-      if (name === 'video') {
-        const size = await toFile(request, job.file, max.video);
-        if (size === null) return answer(413, 'The video is too large.');
-        // the page says how long it is: a body cut short is not a video
+      if (name === 'video' || name === 'site') {
+        const what = name === 'video' ? 'video' : 'website';
+        const size = await toFile(request, job.file, name === 'video' ? max.video : max.zip);
+        if (size === null) return answer(413, `The ${what} is too large.`);
+        // the page says how long it is: a body cut short is not one
         const meant = parsed.searchParams.get('size');
-        if (meant !== null && Number(meant) !== size) return answer(400, 'The video did not arrive whole.');
+        if (meant !== null && Number(meant) !== size) return answer(400, `The ${what} did not arrive whole.`);
         job.ext = parsed.searchParams.get('ext') === '.webm' ? '.webm' : '.mp4';
         job.out[name] = true;
       } else {
@@ -258,6 +289,7 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
   return {
     picture,
     clip,
+    site,
     handle,
     close,
     dispose() {
