@@ -161,6 +161,26 @@ fn nearShade(p: vec3f, L: vec3f) -> f32 {
   let c = textureSampleLevel(S, smp, tc(p + L * u.h * 7.0), 0.0).r;
   return exp(-(a * 1.5 + b * 2.5 + c * 4.0) * u.h * ${SHADOW_SIGMA.toFixed(1)} * 0.9 * u.shadows);
 }
+/** Smoke gathered at the foot of the body, where it meets the floor: how thick at p. */
+fn footAt(p: vec3f) -> f32 {
+  let low = (p.y - FLOOR) / 0.11;
+  if (low >= 1.0) { return 0.0; }
+  // the body's outline a little over the floor, spread wider the lower it gets
+  let q = vec3f(p.x, FLOOR + 0.1, p.z);
+  let uv = uvOf(q, u.aspect);
+  let wide = 0.04 * (1.0 - low) / u.aspect;
+  let mid = textureSampleLevel(bodyTex, smp, uv, 0.0);
+  let l = textureSampleLevel(bodyTex, smp, uv - vec2f(wide, 0.0), 0.0);
+  let r = textureSampleLevel(bodyTex, smp, uv + vec2f(wide, 0.0), 0.0);
+  var got = 0.0;
+  for (var i = 0; i < 3; i++) {
+    var b = mid;
+    if (i == 1) { b = l; }
+    if (i == 2) { b = r; }
+    got += smoothstep(0.05, 0.8, b.b) * smoothstep(-0.13, -0.02, p.z - b.r) * smoothstep(-0.12, 0.02, b.g - p.z);
+  }
+  return got / 3.0 * (1.0 - low * low);
+}
 /** The colour of the body where the ray meets it, and how much of the ray it takes. */
 fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   let k0 = warped(p);
@@ -218,8 +238,14 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
       c = c * (1.0 - 0.9 * ig) + (flameColor(0.3) * under * 0.6 + flameColor(0.25 + 0.6 * hot) * hot) * ig;
     }
   }
-  // the outline is soft, like cotton
-  let cover = smoothstep(0.26, 0.85, b.b);
+  // the outline is soft, like cotton: judged over a few points round the hit, and thinner still where the billows alone reach out
+  let e3 = 0.0045;
+  let round4 = textureSampleLevel(bodyTex, smp, uv + vec2f(e3 / u.aspect, e3), 0.0).b + textureSampleLevel(bodyTex, smp, uv - vec2f(e3 / u.aspect, e3), 0.0).b
+    + textureSampleLevel(bodyTex, smp, uv + vec2f(e3 / u.aspect, -e3), 0.0).b + textureSampleLevel(bodyTex, smp, uv - vec2f(e3 / u.aspect, -e3), 0.0).b;
+  let plain = textureSampleLevel(bodyTex, smp, uvOf(p, u.aspect), 0.0).b;
+  // (where it meets the floor it gives way to the smoke gathered there)
+  let foot = smoothstep(0.0, 0.085, p.y - FLOOR + (k0.w - 0.5) * 0.04);
+  let cover = smoothstep(0.2, 0.92, mix(b.b, round4 * 0.25, 0.6)) * mix(0.15, 1.0, smoothstep(0.05, 0.55, plain)) * foot;
   return vec4f(c, clamp(u.amount * 1.1, 0.0, 1.0) * mix(0.55, 1.0, u.keep) * cover);
 }
 /** The dark floor: the lamps' pool with the smoke's shadow on it. */
@@ -304,7 +330,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       beforeT = t;
       // short steps while the surface may be near, so a grazing ray does not skip its outline by chance
       let pace = select(ds, ds * 0.6, close && !shaded && sd > -0.035);
-      if (textureSampleLevel(softTex, smp, tc(p), 0.0).r < 0.012) {
+      let low = p.y < FLOOR + 0.11;
+      if (!low && textureSampleLevel(softTex, smp, tc(p), 0.0).r < 0.012) {
         // nothing round here: a longer stride, shorter near the body so its surface is not passed by
         t += select(ds * 4.0, pace, close);
         continue;
@@ -327,6 +354,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let lumps = clamp(abs(na.a - 0.5) * 2.4 + abs(nb.a - 0.5) * 1.2, 0.0, 1.0);
       dens = max(dens - (1.0 - lumps) * 0.22, 0.0);
       dens = smoothstep(0.07, 0.42, dens) * max(dens, 0.5);
+      if (low) { dens = max(dens, footAt(q) * smoothstep(0.12, 0.75, lumps + 0.25) * 0.75); }
       let sig = dens * u.amount * 55.0;
       var light = vec3f(0.0);
       var a = 0.0;

@@ -67,20 +67,30 @@ fn one(uv: vec2f) -> vec4f {
   let zb = max((mid - sh.g) * u.relief + deep, zf + deep * 0.45 + 0.012);
   return vec4f(zf, zb, 1.0, clamp((front - s.a) * 9.0, -0.7, 0.5));
 }
+fn there(uv: vec2f) -> f32 {
+  let s = textureSampleLevel(prepTex, smp, uv, 0.0);
+  return select(0.0, 1.0, s.g >= u.far && s.g <= u.near && s.b >= 0.5);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var c = one(uv);
+  // how much of a small disc round here is body: a ramp across the outline fine enough in its steps that it shows none
   var share = c.b;
-  for (var i = 0; i < 6; i++) {
-    let a = f32(i) * 1.0472;
-    share += one(uv + vec2f(cos(a) / u.aspect, sin(a)) * 0.007).b;
+  var all = 1.0;
+  for (var i = 0; i < 24; i++) {
+    let r = sqrt((f32(i) + 0.5) / 24.0);
+    let a = f32(i) * 2.39996;
+    let k = 1.0 - 0.6 * r * r;
+    share += there(uv + vec2f(cos(a) / u.aspect, sin(a)) * r * 0.012) * k;
+    all += k;
   }
-  if (c.b > 0.0) { c.b = share / 7.0; return c; }
+  share /= all;
+  if (c.b > 0.0) { c.b = share; return c; }
   var sum = vec4f(0.0);
   for (var i = 0; i < 16; i++) {
     let a = f32(i) * 2.39996;
     sum += one(uv + vec2f(cos(a) / u.aspect, sin(a)) * select(0.012, 0.03, i % 2 == 1));
   }
-  if (sum.b > 0.0) { return vec4f(sum.rg / sum.b, share / 7.0, 0.0); }
+  if (sum.b > 0.0) { return vec4f(sum.rg / sum.b, share, 0.0); }
   return vec4f(1.0, 1.0, 0.0, 0.0);
 }`;
 
