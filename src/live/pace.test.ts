@@ -1,6 +1,6 @@
 /** The live page's size: sharp unless it is slow for a while, small steps, back up again, and never for nothing. */
 import { describe, expect, it } from 'vitest';
-import { Pace, Refresh } from './pace';
+import { Pace, Refresh, openingScale } from './pace';
 
 const FLOOR = 1 / 1.75;
 const BOTTOM = 0.8 / 1.75;
@@ -98,5 +98,13 @@ describe('Refresh', () => {
     expect(pace.scale).toBe(1);
     expect(pace.lightness).toBeCloseTo(0.3, 6);
     expect(run(new Pace(), { pixels: 10 }, 30).lightness).toBe(1);
+  });
+});
+
+describe('the size a page opens with', () => {
+  it('is the full one on a quick machine and the smallest good one on a slow one', () => {
+    expect(openingScale([10, 12, 11], 16.7, 0.74)).toBe(1);
+    expect(openingScale([60, 55, 300], 16.7, 0.74)).toBe(0.74);
+    expect(openingScale([], 16.7, 0.74)).toBe(1);
   });
 });

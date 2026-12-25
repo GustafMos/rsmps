@@ -19,7 +19,7 @@ import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost, restingInput, type PageInput } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
-import { judge, longestStep, Pace, Refresh } from './pace';
+import { judge, longestStep, openingScale, Pace, Refresh } from './pace';
 import { mountReport } from './report';
 import { startStills, type Stills, type StillSet } from './stills';
 import { coverPoint, hitSpot, inQuad, itemBox, type ItemBox, type Spot } from './spots';
@@ -507,6 +507,11 @@ export function startPage(canvas: HTMLCanvasElement, data: LiveData, registry: R
           gpu.trim();
           return;
         } else if (verdict === 'fast') {
+          // (timed at the smallest size there is: the page stays there)
+          if (!t.least) {
+            pace.scale = openingScale(t.times, refreshRate, floorScale());
+            resize();
+          }
           test = null;
           ready = now;
           dirty = true;
