@@ -41,6 +41,8 @@ import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
 import { canTurnByScrolling } from '../../engine/lib/turn-setup';
 import { canMakeProjectList } from '../../engine/lib/projects-setup';
+import { depthMapsState } from '../../engine/lib/depth-maps-setup';
+import { startDepthMaps } from '../store/depthMaps';
 import { partsToSplit } from '../lib/parts-setup';
 import { canFollowVisitor } from '../../engine/lib/visitor-setup';
 import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
@@ -137,6 +139,8 @@ export function NodeContextMenu() {
   const mi = (x: MenuItem | false | null | undefined): MenuItem[] => (x ? [x] : []);
   // "Export LUT": on a node of a Grade frame (a refusal is told on use), on a selection only when it makes one straight colour line
   const lut = node && !boundary ? lutChainFor(app, node.id, multi ? sel : []) : null;
+  // "Make depth maps" on a Media Switcher with pictures
+  const depth = node && !multi && !boundary && node.type === 'media-pick' ? depthMapsState(ed.level, ed.registry, node.id, (a) => !!ed.io.library.assetInfo(a)) : null;
   // node-specific one-step setups: they all go under ONE row, "Set up in one step…" (a submenu on desktop, a second sheet page on a phone)
   const setups: MenuItem[] = [
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
@@ -148,6 +152,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFollowVisitor(ed.level, node, ed.registry) ? [{ label: 'Follow the visitor', onClick: () => { if (ed.followVisitor(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && partsToSplit(ed.level, node, ed.registry).length ? [{ label: 'Split into parts', onClick: () => { if (ed.splitIntoParts(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canMakeProjectList(ed.level, node, ed.registry) ? [{ label: 'Make a project list', onClick: () => { if (ed.makeProjectList(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && depth ? [{ label: depth.have.size ? 'Update depth maps' : 'Make depth maps', onClick: () => { if (depth.upToDate) ed.toast('Depth maps are up to date.', 'info'); else void startDepthMaps(app, node.id); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canTurnByScrolling(ed.level, node, ed.registry) ? [{ label: 'Turn by scrolling', onClick: () => { if (ed.turnByScrolling(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canMakeCoverKit(node, ed.registry) ? [{ label: 'Make a cover kit', onClick: () => { if (ed.makeCoverKit(node.id)) frameGraph(app); } } as MenuItem] : []),

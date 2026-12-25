@@ -21,7 +21,7 @@ export default defineNode({
     steps: [
       'Wire your picture into Picture. It is shown while still forming.',
       'Drag Progress: at 0.47 it is exactly your picture, at 1 you have flown through it.',
-      'Wire a depth map (the AI Depth node makes one) into Depth map so near things stand out.',
+      'Give it a depth map so near things stand out: Make depth maps on a Media Switcher, or wire in AI Depth.',
       'Wire Page Input Visitor in to fall by scrolling, and Cloud Tunnel after it for the sky.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to fall through.' }],

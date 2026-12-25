@@ -69,6 +69,7 @@ import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
 import { ProjectListPanel } from './ProjectListPanel';
+import { DepthMapsPanel } from './DepthMapsPanel';
 import { PartsPanel } from './PartsPanel';
 import { PARTS_PORT } from '../../engine/lib/part-port';
 import { RoomLooks } from './RoomLooks';
@@ -400,6 +401,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'page' && <PagePanel node={node} />}
       <PartsPanel node={node} />
       {node.type === 'project-list' && <ProjectListPanel node={node} />}
+      {node.type === 'media-pick' && <DepthMapsPanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}

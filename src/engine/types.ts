@@ -1297,6 +1297,8 @@ interface ParamBase {
    * (a mode, an "On the pixel grid" switch); the dropdown sets them in the same undo step.
    */
   artPixel?: boolean | { set: Record<string, unknown> };
+  /** Kept by the app for its own bookkeeping: never shown or described. */
+  internal?: boolean;
 }
 export interface NumberParam extends ParamBase {
   type: 'number';

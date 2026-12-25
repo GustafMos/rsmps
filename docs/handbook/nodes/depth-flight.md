@@ -8,7 +8,7 @@ Turns a picture into a relief you fall through, from cloud to sharp picture to s
 
 1. Wire your picture into Picture. It is shown while still forming.
 2. Drag Progress: at 0.47 it is exactly your picture, at 1 you have flown through it.
-3. Wire a depth map (the AI Depth node makes one) into Depth map so near things stand out.
+3. Give it a depth map so near things stand out: Make depth maps on a Media Switcher, or wire in AI Depth.
 4. Wire Page Input Progress into Progress, and Cloud Tunnel after it for the sky.
 
 ## Needs to be wired
