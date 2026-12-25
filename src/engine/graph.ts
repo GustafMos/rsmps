@@ -8,6 +8,7 @@ import { Registry, canConnectPort, paramSocketType } from './define';
 import { defaultParams } from './engine';
 import { resolveParams } from './audio/params';
 import { defOf, groupData, GROUP_MAX_DEPTH, GROUP_TYPE } from './group';
+import { PARTS_PORT } from './lib/part-port';
 import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type SocketType } from './types';
 
 let counter = 0;
@@ -63,6 +64,9 @@ export function connectError(graph: GraphDoc, registry: Registry, from: Edge['fr
   if (!ft) return 'No such output';
   if (!tt) return 'No such input';
   if (!canConnectPort(ft, tt.type, defOf(registry, graph.nodes.find((n) => n.id === to.node)), to.port)) return `Cannot connect ${ft} to ${tt.type}`;
+  const partOf = defOf(registry, graph.nodes.find((n) => n.id === from.node))?.partOf;
+  const target = partOf && to.port === PARTS_PORT ? defOf(registry, graph.nodes.find((n) => n.id === to.node)) : undefined;
+  if (partOf && target && (target.inputs as Record<string, { type: string }>)[PARTS_PORT]?.type === 'part' && target.id !== partOf) return `That part goes into ${registry.get(partOf)?.title ?? partOf}`;
   const toFeedback = !!defOf(registry, graph.nodes.find((n) => n.id === to.node))?.feedback;
   const fromDelayed = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.delayed;
   if (!toFeedback && !fromDelayed && wouldCloseLoop(graph, registry, from, to)) return 'That would create a loop';

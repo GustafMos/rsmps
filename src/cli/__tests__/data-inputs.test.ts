@@ -21,12 +21,9 @@ import { builtinRegistry, chain, readRaw, tempDir, writeSprite } from './testkit
 
 const registry = builtinRegistry();
 let gpu: Gpu;
-/** main() makes its own device and replaces the global that keeps ours alive; without a reference the shared GPU hangs. */
-let instance: unknown;
 
 beforeAll(async () => {
   gpu = await testGpu();
-  instance = (globalThis as Record<string, unknown>).__rsmpsGpuInstance;
 }, 60_000);
 
 const hero = () => chain(registry, [{ type: 'character-3d', label: 'Hero', params: { shading: 'unlit', colorMode: 'override', baseColor: [1, 0, 0, 1], scale: 0.9 } }]).graph;
@@ -121,7 +118,6 @@ describe('data files as inputs', () => {
     const file = join(dir, 'graph.json');
     writeFileSync(file, JSON.stringify(hero()));
     const [plain, loaded] = [join(dir, 'plain'), join(dir, 'loaded')];
-    expect(instance).toBeTruthy();
     const warn = vi.spyOn(console, 'error');
     expect(await main(['render', file, '--out', plain, '--kind', 'image', '--quiet'])).toBe(0);
     expect(await main(['render', file, '--out', loaded, '--kind', 'image', '--input', `Hero=${join(dir, 'hero.glb')}`, join(dir, 'clip.png')])).toBe(0);

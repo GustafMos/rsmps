@@ -80,7 +80,7 @@ function FlowPageView({ nodeId }: { nodeId: string }) {
   const phone = useIsPhone();
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
-  const site = useMemo(() => buildSite(graph, nodeId), [graph, nodeId]);
+  const site = useMemo(() => buildSite(graph, nodeId, io.registry), [graph, nodeId, io.registry]);
   const index = site && shown < site.pages.length ? shown : 0;
   useEffect(() => setShown(0), [nodeId]);
 

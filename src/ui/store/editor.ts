@@ -17,6 +17,7 @@ import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { turnByScrolling } from '../../engine/lib/turn-setup';
 import { makeProjectList } from '../../engine/lib/projects-setup';
+import { addPart, adoptPart, splitIntoParts } from '../lib/parts-setup';
 import { followVisitor } from '../../engine/lib/visitor-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
@@ -1376,13 +1377,14 @@ export class Editor {
         } else {
           for (const port of outputsFeeding(cdef, link.type)) if (tryConnect({ node: node.id, port }, { node: link.node, port: link.port })) break;
         }
-      } else if (this.state.selection.length === 1) {
+      } else if (this.state.selection.length === 1 && !def.partOf) {
         const src = next.nodes.find((n) => n.id === this.state.selection[0]);
         const sdef = src && defOf(this.registry, src);
         // a Screen Touch never takes a Screen Wall's picture: it is wired to the wall's Touches below, which goes round
         if (src && sdef && !(type === TOUCH && src.type === WALL)) next = this.insertInChain(next, src.id, node.id);
       }
       if (type === TOUCH) next = autoWireTouch(next, this.registry, node.id);
+      if (def.partOf) next = adoptPart(next, this.registry, node.id);
       return this.withPalette(next, node.id, false) ?? next;
     });
     // a new Page is shown right away: the page is what there is to see
@@ -2718,6 +2720,34 @@ export class Editor {
     }
     this.select([nodeId]);
     this.setViewed(this.fullId(nodeId));
+    return true;
+  }
+
+  /** "+ Car" under Parts: the part node, wired, holding the changed values it took over, ONE undo step. Returns its id. */
+  addPart(targetId: string, type: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addPart(g, this.registry, targetId, type);
+        made = r.nodeId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    return made;
+  }
+
+  /** "Split into parts": a part for each kind of changed setting of this node, ONE undo step. */
+  splitIntoParts(nodeId: string): boolean {
+    try {
+      this.editLevel((g) => splitIntoParts(g, this.registry, nodeId));
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return false;
+    }
+    this.select([nodeId]);
     return true;
   }
 

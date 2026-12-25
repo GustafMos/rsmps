@@ -13,6 +13,7 @@ import { defaultParams } from '../engine';
 import type { GraphDoc, NodeInstance } from '../types';
 import { parseProjects, projectsOf, countsOf } from './flower-net/graph';
 import { stillCounts, stillStart } from './gallery/layout';
+import { inlineParts } from './part-inline';
 import { PAGE_TYPE, STILLS_PORT, mediaPort, parseBlocks, type SectionItem } from './page-blocks';
 import { MAX_PICTURES, writeDrafts, type ProjectDraft } from './project-list';
 import { LIST_PORT, PROJECT_LIST_TYPE } from './project-list-port';
@@ -117,7 +118,8 @@ export function makeProjectList(g: GraphDoc, registry: Registry, pageId: string)
   const keeps = world?.type === 'flower-net' && String(world.params.projects ?? '').split('\n').some((l) => l.split('|').length > 3);
   const items = sectionsOf(page!);
   let drafts = draftsFor(items, world, registry);
-  const stills = pageStills(g, page!, items.length);
+  // (Tile stills may sit in a part of the page)
+  const stills = pageStills(g, inlineParts(g, registry).nodes.find((n) => n.id === pageId)!, items.length);
   // a picture without the `projects` input (or without pictures): the list takes the page's stills
   if (stills && !drafts.some((d) => d.pictures.length)) drafts = drafts.map((d, i) => ({ ...d, pictures: stills.own[i].pictures, subjects: stills.own[i].at }));
   // the list brings the very same stills: their switcher has nothing left to do

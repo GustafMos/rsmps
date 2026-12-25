@@ -13,10 +13,10 @@ import { CATEGORIES, type AnyNodeDef, type Category, type SocketType } from './t
 export type FamilyId = 'picture' | 'value' | 'motion' | 'sound' | 'space' | 'points' | 'found' | 'recipe' | 'project';
 
 /** Shapes drawn inside a socket dot. First kind of a family is always the plain filled dot. */
-export type Mark = 'dot' | 'ring' | 'target' | 'square' | 'diamond' | 'triangle' | 'half';
+export type Mark = 'dot' | 'ring' | 'target' | 'square' | 'diamond' | 'triangle' | 'half' | 'bar';
 
 /** In the order marks are handed out inside a family. */
-export const MARKS: readonly Mark[] = ['dot', 'ring', 'target', 'square', 'diamond', 'triangle', 'half'];
+export const MARKS: readonly Mark[] = ['dot', 'ring', 'target', 'square', 'diamond', 'triangle', 'half', 'bar'];
 
 /** `token` is the CSS custom property (src/ui/tokens.css) that holds the family colour. */
 export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> = {
@@ -34,7 +34,7 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 /** The kinds of each family, in mark order (first = plain dot, second = ring, ...). */
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
   picture: ['image', 'mask', 'page', 'surface', 'room'],
-  value: ['number', 'color', 'vector', 'palette', 'curve', 'visitor', 'projects'],
+  value: ['number', 'color', 'vector', 'palette', 'curve', 'visitor', 'projects', 'part'],
   motion: ['motion', 'path', 'track', 'blast', 'plane'],
   sound: ['audio', 'midi'],
   space: ['model', 'camera', 'material', 'sky', 'sdf', 'water', 'terrain'],
@@ -47,7 +47,7 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 /** Typed over SocketType: a new SocketType without a family does not compile. */
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
   image: 'picture', mask: 'picture', page: 'picture', surface: 'picture', room: 'picture',
-  number: 'value', color: 'value', vector: 'value', palette: 'value', curve: 'value', visitor: 'value', projects: 'value',
+  number: 'value', color: 'value', vector: 'value', palette: 'value', curve: 'value', visitor: 'value', projects: 'value', part: 'value',
   motion: 'motion', path: 'motion', track: 'motion', blast: 'motion', plane: 'motion',
   audio: 'sound', midi: 'sound',
   model: 'space', camera: 'space', material: 'space', sky: 'space', sdf: 'space', water: 'space', terrain: 'space',
@@ -68,6 +68,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   curve: { name: 'Curve', mark: 'diamond' },
   visitor: { name: 'Visitor', mark: 'triangle' },
   projects: { name: 'Projects', mark: 'half' },
+  part: { name: 'Part', mark: 'bar' },
   motion: { name: 'Motion', mark: 'dot' },
   path: { name: 'Path', mark: 'ring' },
   audio: { name: 'Sound', mark: 'dot' },

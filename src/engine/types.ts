@@ -22,13 +22,23 @@ export interface ProjectsValue {
   items: ProjectItem[];
 }
 
+/** Some settings of one node type, on one wire (a part node's `part`, lib/part.ts). Pure data: its signature is its content. */
+export interface PartValue {
+  kind: 'part';
+  /** The node type these settings belong to. */
+  of: string;
+  /** The part node type that made it (a target that numbers several of one kind tells them apart by it). */
+  part: string;
+  values: Record<string, unknown>;
+}
+
 /** What a visitor of a web page does, on one wire (Page Input's `visitor`). The keys are `VISITOR_NUMBERS` (lib/visitor.ts). */
 export interface VisitorValue {
   kind: 'visitor';
   numbers: Record<string, number>;
 }
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room' | 'visitor' | 'projects';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room' | 'visitor' | 'projects' | 'part';
 
 /** A clickable thing in a picture: which item it is, and its corners (x,y four times, 0..1 of the picture, top left origin). */
 export interface Spot {
@@ -1108,6 +1118,7 @@ export interface SocketValueMap {
   motion: MotionValue;
   visitor: VisitorValue;
   projects: ProjectsValue;
+  part: PartValue;
   audio: AudioValue;
   regions: RegionsValue;
   camera: CameraValue;
@@ -2415,6 +2426,20 @@ export interface NodeDef<
    * own value. The node declares an input `list` of type `projects`; a setting's own wire still wins.
    */
   projects?: (items: readonly ProjectItem[]) => Record<string, unknown>;
+  /** A part node (docs/ENGINE.md, lib/part.ts `definePart`): the node type whose settings it holds, and its short name on the "+" button. */
+  partOf?: string;
+  partLabel?: string;
+  /** A part that is one of several numbered items: per slot, its own setting -> the target's (lib/part.ts `slots`). */
+  partSlots?: readonly Record<string, string>[];
+  /** See `PartSpec` (lib/part.ts): `context`, `sets` and `when`. */
+  partContext?: Record<string, unknown>;
+  partSets?: Record<string, unknown>;
+  partWhen?: (target: Record<string, unknown>) => boolean;
+  /**
+   * A target of parts, optional: settings made from all its wired parts together, laid over the ordinary merge (later wire wins),
+   * for parts that add up instead (several decor items become numbered slots).
+   */
+  partValues?: (parts: readonly PartValue[]) => Record<string, unknown>;
   /**
    * The inspector shows each X / Y / Z bundle (Position, Rotation) as ONE row of three number fields with one dot for the whole vector wire,
    * instead of three separate rows. Presentation only: the settings keep their names and each still takes its own wire.

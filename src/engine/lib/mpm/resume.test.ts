@@ -5,21 +5,13 @@
  * bytes as a run that was never interrupted.
  */
 import { describe, expect, it } from 'vitest';
-import { createHeadlessDevice as makeDevice } from '../../gpu/gpu';
+import { createHeadlessDevice } from '../../gpu/gpu';
 import type { PointsValue, ProcessCtx, ProcessPartial } from '../../types';
 import { makePoints } from '../points';
 import { seedBox } from './demo';
 import { particlesFromPoints } from './input';
 import { resumeEvery, runMpmCache } from './cache';
 import { MAT_LIQUID, MAT_SAND, defaultMpmSpec } from './spec';
-
-/** createHeadlessDevice keeps only the newest Dawn instance alive; a collected instance crashes the process, so keep every one. */
-const instances: unknown[] = [];
-async function newDevice(): Promise<GPUDevice> {
-  const d = await makeDevice();
-  instances.push((globalThis as Record<string, unknown>).__rsmpsGpuInstance);
-  return d;
-}
 
 function block(): PointsValue {
   const P: number[] = [];
@@ -98,7 +90,7 @@ describe('Cache simulation goes on from its last save', () => {
     const was = resumeEvery.frames;
     resumeEvery.frames = 4;
     try {
-      const dev = await newDevice();
+      const dev = await createHeadlessDevice();
       const ref = await reference(dev);
       const partial = memoryPartial();
       const first = rig({ frames: FRAMES, device: () => dev, partial, onYield: (n) => cut(n, 9) });
@@ -106,7 +98,7 @@ describe('Cache simulation goes on from its last save', () => {
       expect(partial.names()).toContain('meta');
       expect(partial.names().filter((n) => n.startsWith('snap')).length).toBe(2);
       // a second run, on another card (the app was left and came back), goes on after the last save
-      const dev2 = await newDevice();
+      const dev2 = await createHeadlessDevice();
       const second = rig({ frames: FRAMES, device: () => dev2, partial });
       await runMpmCache(second.job, setup(), 'sig');
       expect(second.notes[0]).toMatch(/Continuing at frame \d+ of 12/);
@@ -123,10 +115,10 @@ describe('Cache simulation goes on from its last save', () => {
     const was = resumeEvery.frames;
     resumeEvery.frames = 4;
     try {
-      const a = await newDevice();
+      const a = await createHeadlessDevice();
       const ref = await reference(a);
-      const b = await newDevice();
-      let current = await newDevice();
+      const b = await createHeadlessDevice();
+      let current = await createHeadlessDevice();
       const lost = current;
       const partial = memoryPartial();
       const r = rig({
@@ -153,10 +145,10 @@ describe('Cache simulation goes on from its last save', () => {
   });
 
   it('without a store for unfinished data, a lost card still ends in the same bytes (from frame 0 on the new card)', { timeout: 300_000 }, async () => {
-    const a = await newDevice();
+    const a = await createHeadlessDevice();
     const ref = await reference(a);
-    const b = await newDevice();
-    let current = await newDevice();
+    const b = await createHeadlessDevice();
+    let current = await createHeadlessDevice();
     const lost = current;
     const r = rig({
       frames: FRAMES,
@@ -177,7 +169,7 @@ describe('Cache simulation goes on from its last save', () => {
     const was = resumeEvery.frames;
     resumeEvery.frames = 4;
     try {
-      const dev = await newDevice();
+      const dev = await createHeadlessDevice();
       const partial = memoryPartial();
       const first = rig({ frames: 9, device: () => dev, partial, onYield: (n) => cut(n, 6) });
       await expect(runMpmCache(first.job, setup(), 'sig')).rejects.toThrow();

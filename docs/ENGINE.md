@@ -512,7 +512,7 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
 ### Wire families
 
 Wire colours are not per kind: every `SocketType` belongs to one of a few families (picture, value, motion and time, sound, 3D, points, found things; recipe and project for later) and takes its colour.
-A small mark inside the socket dot (plain dot, ring, target, square, diamond, triangle, half) says the exact kind. The table is `src/engine/families.ts` (`FAMILY_OF`, `KIND_INFO`, `nodeFamily`);
+A small mark inside the socket dot (plain dot, ring, target, square, diamond, triangle, half, bar) says the exact kind. The table is `src/engine/families.ts` (`FAMILY_OF`, `KIND_INFO`, `nodeFamily`);
 it is typed over `SocketType`, so a new kind does not compile until it has a family and a free mark. The colours are the `--fam-*` tokens in `src/ui/tokens.css` (`--sock-*` point at them).
 Terrain keeps its black wire and strip as the single exception. A node's strip colour is the family of its first output; nodes about the project itself (`PROJECT_NODE_TYPES`, Output nodes) get the Project strip.
 
@@ -927,6 +927,21 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   without running it (site builder, live export, page previews) first calls `inlineProjects` (`lib/project-list-inline.ts`), which
   writes the same settings onto the nodes, puts the projects into each Page's Sections block, gives the Page all pictures through a
   Media Switcher on Stills, and removes the list and its wires. `lib/projects-setup.ts` is the one-step "Make a project list".
+- **The Parts wire: a big node's settings in small nodes.** Socket type `part`, value `{ kind: 'part', of, part, values }`: pure data.
+  `definePart(target, spec)` (`lib/part.ts`) makes a node whose params are the target's own ParamDef objects (a part whose settings are
+  all advanced shows them as ordinary), with no inputs, one output `part` and `NodeDef.partOf`. The target declares `parts:
+  partsInput()` (`lib/part-port.ts`, several wires) and keeps every setting, so saved projects are as before. The kernel merges the
+  wired values after the Projects wire (`lib/part-merge.ts`): own wire of the setting > part (later wire wins) > project list > stored
+  value. `NodeDef.partValues` lets a target add parts up into numbered slots. A part for another node type gives nothing: connecting
+  it is refused, a loaded one is named in the node's note. `inlineParts` (`lib/part-inline.ts`, always after `inlineProjects`:
+  `inlineGraph`) writes parts without incoming wires into the target and removes them; wired ones stay live, except into a Page.
+  A setting a part holds has no row on the target while at its usual value or while such a part is wired (`hiddenByPart`).
+  A part of a node whose settings have conditions on other ones gives `context` (what the target is taken to be set to inside the
+  part), and may give `defaults` (another usual value, so adding it shows something), `sets` (set on the target when the part is
+  added, never by "Split into parts") and `when` (the target settings under which it is offered and its settings leave the target:
+  the Page's parts, only for Layout Live; Message Form, only for an About me page). A part that is one of several numbered items gives
+  `slots` instead of `keys` (Room Decor: one node per decor item, in wire order, `slotValues` as the target's `partValues`). `inlineGraph` writes a Page's parts in before the Project List, which reads one of them.
+  `ui/lib/parts-setup.ts`: "+ Car" under Parts, "Split into parts", and wiring a part added from the Add menu.
 - **SDF scenes (`sdf` socket, category `sdf`, `lib/sdf-scene.ts`, `lib/sdf-render.ts`).** Modelling with signed distance fields is a tree of plain data on a wire: `SdfValue { kind: 'sdf', root, picture? }`,
   where a tree node is a `shape` (kind, position, rotation, half sizes, scale, colour), a `combine` (union / subtract / intersect, smoothness, ordered children), a `move` (position, rotation, scale) or a
   `mod` (mirror, repeat, round, shell, twist, bend, displace). Numbers are already resolved for the frame. The nodes are SDF Shape, SDF Boolean, SDF Transform (`sdf-transform`), SDF Modify and, inside every

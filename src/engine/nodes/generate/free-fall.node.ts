@@ -9,6 +9,7 @@ import { pageSignal } from '../../lib/fall/page-signal';
 import { VISITOR_HINT } from '../../lib/visitor';
 import { fallProjects } from '../../lib/project-list';
 import { listInput } from '../../lib/project-list-port';
+import { partsInput } from '../../lib/part-port';
 
 const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
@@ -27,7 +28,7 @@ export default defineNode({
     steps: [
       'Add it: a made-up figure is already falling. Wire a cut-out of a person into Figure, add your own to Pictures.',
       'Wire Page Input Visitor in for a web page. Set its Moves to Fall and steer to let visitors steer.',
-      'A click on a picture turns to it. Opening scene adds a title.',
+      'A click on a picture turns to it. Sky, Things and Title: the + buttons under Parts.',
     ],
     seeAlso: ['page-input', 'page', 'endless-road', 'disc-gallery'],
   },
@@ -35,7 +36,7 @@ export default defineNode({
   keepsStateAcrossLoop: true,
   projects: fallProjects,
   visitor: { position: 'position', speed: 'speed', steer: 'aim', kick: 'aimPress', lane: 'lane', tap: 'taps', tapX: 'tapX', tapY: 'tapY', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', drive: { is: false } },
-  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput(), figure: { type: 'image', label: 'Figure' } },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput(), parts: partsInput(), figure: { type: 'image', label: 'Figure' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['pictures', 'position', 'open'],
   params: {

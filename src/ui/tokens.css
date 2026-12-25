@@ -64,6 +64,7 @@
   --sock-curve: var(--fam-value);
   --sock-visitor: var(--fam-value);
   --sock-projects: var(--fam-value);
+  --sock-part: var(--fam-value);
   --sock-motion: var(--fam-motion);
   --sock-path: var(--fam-motion);
   --sock-audio: var(--fam-sound);

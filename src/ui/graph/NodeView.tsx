@@ -80,7 +80,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const { fullId, selected, viewed, debug, wiredSig, portSig, ioSig, labelSig, clockKey, frameTxt, frozen } = useEd(
     (s) => {
       const fid = pathId(s.path, node.id);
-      const ios = def ? wiredIoOf(def, node.id, s.level.edges).join(',') : '';
+      const ios = def ? wiredIoOf(def, node.id, s.level.edges, s.level.nodes).join(',') : '';
       return {
         fullId: fid,
         selected: s.selection.includes(node.id),
@@ -153,11 +153,13 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       const params: Record<string, unknown> = {};
       for (const [k, p] of Object.entries(def!.params as Record<string, ParamDef>)) params[k] = node.params[k] ?? p.absent ?? p.default;
       const [lp, fr, fp] = clockKey.split('|').map(Number);
-      return summaryLine(def, params, wired, { loop: lp === 1, frames: fr, fps: fp });
+      // a part says whether it goes anywhere
+      const told = def?.partOf && ioSig.split(',').includes('out:part') ? new Set([...wired, 'out:part']) : wired;
+      return summaryLine(def, params, told, { loop: lp === 1, frames: fr, fps: fp });
     } catch {
       return '';
     }
-  }, [def, node.params, wired, clockKey, guessLine, faceVersion]);
+  }, [def, node.params, wired, ioSig, clockKey, guessLine, faceVersion]);
   // a Microphone says whether sound is really coming in, not just what it is set to
   const usualSummary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
   const shownSummary = guessLine && !node.bypass && !missingInputs(def, wired).length ? guessLine : usualSummary;

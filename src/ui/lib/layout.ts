@@ -2,6 +2,8 @@
  * Deterministic node geometry. Node boxes have fixed row heights, so socket positions are
  * computed (not measured): wires can be drawn and updated without touching the DOM.
  */
+import { hiddenByPart } from '../../engine/lib/part';
+import { PARTS_PORT } from '../../engine/lib/part-port';
 import { layerRowIndex } from './layerRows';
 import { paramBundle, paramBundles, paramMotion, paramSocketPorts, paramSocketType, paramVisitor, type ParamBundle } from '../../engine/define';
 import { paletteInputPort } from './sockets';
@@ -121,6 +123,8 @@ export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>, 
   const seen = wiredInputs?.size ? { ...params, __wired: [...wiredInputs] } : params;
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
     if (p.type === 'json' || key === 'liveTick' || (key === 'session' && p.type === 'string')) continue;
+    // a setting a part holds is set there (lib/part.ts)
+    if (hiddenByPart(def.id, key, p, params[key], wiredInputs, params)) continue;
     // (a setting with a wire of its own keeps its row)
     if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired) && !wiredInputs.has(key)) continue;
     if (p.showWhenWired && ![p.showWhenWired].flat().some((w) => wiredInputs?.has(w as string))) continue;
@@ -229,7 +233,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
     // inputs count too: a setting may hide or show by what is wired into the node (Mix Material's Where)
     const wiredIn = (view.wiredIo ?? []).filter((k) => k.startsWith('in:')).map((k) => k.slice(3));
-    const wiredAll = new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired, ...wiredIn]);
+    const wiredAll = new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired, ...wiredIn, ...(view.wiredIo ?? []).filter((k) => k.startsWith('part:'))]);
     const params = visibleParams(def, node.params, wiredAll).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
     const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced, wiredAll));
     // settings only the Visitor wire drives take no row, so the node stays small
@@ -382,12 +386,12 @@ export function parsePortSignature(sig: string): MissingPorts {
 export const isParamPort = (def: AnyNodeDef, port: string): boolean => (port in def.params && !(port in def.inputs)) || !!paramBundle(def, port) || (!!paramMotion(def) && port === paramMotion(def)!.port);
 
 /** Pins / expansion / wired params of a node, from the shared view store and the wires. */
-export function bodyViewFor(def: AnyNodeDef, node: NodeInstance, edges: Edge[]): BodyView {
+export function bodyViewFor(def: AnyNodeDef, node: NodeInstance, edges: Edge[], nodes?: readonly NodeInstance[]): BodyView {
   const nodeId = node.id;
   const st = nodeViewStore.get();
   const wired = [...new Set(edges.filter((e) => e.to.node === nodeId && isParamPort(def, e.to.port)).map((e) => e.to.port))];
   // what the user turned on is saved in the project (node.pins / node.showAll); the older per-browser list and expansion still count for files that never had them
-  return { pinned: bodyPins(def, node, st.pins[nodeId], st.near[nodeId]), expanded: node.showAll ?? !!st.expanded[nodeId], wired, bundles: st.bundles, wiredIo: wiredIoOf(def, nodeId, edges) };
+  return { pinned: bodyPins(def, node, st.pins[nodeId], st.near[nodeId]), expanded: node.showAll ?? !!st.expanded[nodeId], wired, bundles: st.bundles, wiredIo: wiredIoOf(def, nodeId, edges, nodes) };
 }
 
 /**
@@ -400,15 +404,20 @@ export function bodyPins(def: AnyNodeDef, node: NodeInstance, legacy: string[] |
   return [...new Set([...(base ?? basicPins(def, node.params, node.showAdvanced)), ...near])];
 }
 
-/** `in:port` / `out:port` of the wires on a node, but only when the node has sockets that hide while unused or settings that go by a wire (otherwise empty, so layouts of other nodes stay as they were). */
-export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[]): string[] {
-  const hides = !!def.visitor || Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf)
+/** `part:<type>` for each part node wired into a node, `in:port` / `out:port` of its wires, but only when the node has sockets that hide while unused or settings that go by a wire (otherwise empty, so layouts of other nodes stay as they were). */
+export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[], nodes?: readonly NodeInstance[]): string[] {
+  const hides = !!def.visitor || !!def.partOf || Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf)
     || Object.values(def.params as Record<string, ParamDef>).some((p) => p.hideWhenWired || p.showWhenWired);
   if (!hides) return [];
   const out = new Set<string>();
   for (const e of edges) {
     if (e.to.node === nodeId) out.add(`in:${e.to.port}`);
     if (e.from.node === nodeId) out.add(`out:${e.from.port}`);
+    // which parts feed it: their settings are theirs (every part's output is `part`)
+    if (e.to.node === nodeId && e.to.port === PARTS_PORT) {
+      const from = nodes?.find((n) => n.id === e.from.node)?.type;
+      if (from) out.add(`part:${from}`);
+    }
   }
   return [...out].sort();
 }
@@ -465,7 +474,7 @@ export function layoutFor(graph: GraphDoc, node: NodeInstance, def: AnyNodeDef |
   def = defOf({ get: () => def }, node) ?? def;
   const pp = def ? paletteInputPort(def) : null;
   const hint = !!pp && !graph.edges.some((e) => e.to.node === node.id && e.to.port === pp);
-  return layoutNode(node, def, def ? undefined : parsePortSignature(portSignature(graph.edges, node.id)), hint, def ? multiCounts(def, graph.edges, node.id) : {}, def ? bodyViewFor(def, node, graph.edges) : undefined);
+  return layoutNode(node, def, def ? undefined : parsePortSignature(portSignature(graph.edges, node.id)), hint, def ? multiCounts(def, graph.edges, node.id) : {}, def ? bodyViewFor(def, node, graph.edges, graph.nodes) : undefined);
 }
 
 export function nodeRect(graph: GraphDoc, node: NodeInstance, def: AnyNodeDef | undefined) {

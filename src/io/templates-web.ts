@@ -104,8 +104,11 @@ export function livePortfolioGraph(): GraphDoc {
     { id: 'deps', type: 'media-pick', x: 0, y: 1500, label: 'Your depth maps', params: { blank: 'depth' } },
     { id: 'points', type: 'subject-point', x: 320, y: 1500, label: 'Tap the subject', params: {} },
     { id: 'portrait', type: 'media-pick', x: 2240, y: 760, label: 'Your portrait', params: {} },
-    { id: 'about', type: 'page', x: 2560, y: 860, label: 'About page', params: { title: 'About', subLook: 'about', blocks: aboutBlocks } },
-    { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', projects: 'beside', panelLook: 'soft', indexLook: 'dream', buttons: 'mist', wordsStyle: 'mist', captionPlace: 'empty', blocks } },
+    { id: 'about', type: 'page', x: 2560, y: 960, label: 'About page', params: { title: 'About', subLook: 'about', blocks: aboutBlocks } },
+    { id: 'site', type: 'page', x: 2560, y: 420, params: { title: 'Your Name', layout: 'live', projects: 'beside', buttons: 'mist', blocks } },
+    { id: 'words', type: 'page-words', x: 2220, y: 1180, params: { wordsStyle: 'mist', captionPlace: 'empty' } },
+    { id: 'panel', type: 'project-panel', x: 2220, y: 1500, params: { panelLook: 'soft' } },
+    { id: 'index', type: 'project-index', x: 2220, y: 1820, params: { indexLook: 'dream' } },
   ];
   // the order here: sky, then bloom, then the shafts, then grain
   const moved = new Set(['sky>shafts', 'shafts>bloom', 'bloom>grain']);
@@ -127,6 +130,9 @@ export function livePortfolioGraph(): GraphDoc {
     'portrait>about.media1',
     ...fromList('page', 'pics', 'site'),
     'about.page>site.pages1',
+    'words.part>site.parts',
+    'panel.part>site.parts',
+    'index.part>site.parts',
   ];
   const edges = wires.map((w, i) => {
     const [a, b] = w.split('>');
@@ -152,10 +158,11 @@ export function chromeWordsGraph(): GraphDoc {
       { id: 'turn', type: 'curve-remap', label: 'Rest, then change', params: { curve: { keys: [[0, 0], [0.55, 0], [1, 1]].map(([t, v]) => ({ t, v, interp: 'linear' })) } } },
       { id: 'number', type: 'math', label: 'Word number', params: { op: 'add' } },
       { id: 'chrome', type: 'chrome-text', label: 'Your words', params: { perLine: true, text: 'DREAM\n:heart:\nHELLO', motion: 1 } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'words', type: 'page-words', at: [780, 520], params: { opening: 'corner', halo: 0 } },
       { id: 'out', type: 'image-out', at: [1040, 340] },
     ],
-    ['page.progress>turn.value', 'page.section>number.a', 'turn.value>number.b', 'number.value>chrome.index', 'chrome>site.media1', 'chrome>out'],
+    ['words.part>site.parts', 'page.progress>turn.value', 'page.section>number.a', 'turn.value>number.b', 'number.value>chrome.index', 'chrome>site.media1', 'chrome>out'],
     { duration: 9, loop: true },
   );
   return {
@@ -174,10 +181,11 @@ export function twoFacesGraph(): GraphDoc {
       { id: 'pics', type: 'media-pick', label: 'Your pictures' },
       { id: 'turn', type: 'curve-remap', label: 'Rest, then turn', params: { curve: REST_THEN_TURN } },
       { id: 'discs', type: 'turning-discs' },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', opening: 'corner', halo: 0, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
+      { id: 'words', type: 'page-words', at: [520, 520], params: { opening: 'corner', halo: 0 } },
       { id: 'out', type: 'image-out', at: [780, 340] },
     ],
-    ['page.section>pics.index', 'pics>discs.image', 'pics.next>discs.next', 'page.progress>turn.value', 'turn.value>discs.progress', 'discs>site.media1', 'discs>out'],
+    ['words.part>site.parts', 'page.section>pics.index', 'pics>discs.image', 'pics.next>discs.next', 'page.progress>turn.value', 'turn.value>discs.progress', 'discs>site.media1', 'discs>out'],
     { duration: 12, loop: true },
   );
   return {
@@ -197,11 +205,14 @@ export function pictureRiverGraph(): GraphDoc {
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, loop: true, throwDrag: 2.7, throwMost: 30, throwStiff: 6, wheelPush: 0.034, dragAxis: 'up' } },
       { id: 'river', type: 'disc-gallery', label: 'The river', params: { openAt: [0.73, 0.53], openSize: [0.48, 0.8], tallAt: [0.5, 0.27], tallSize: [0.93, 0.37] } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#b52d16', bodyFont: 'sans', projects: 'on', bigTitle: 'picture', wordsAt: 'low-centre', opening: 'corner', halo: 0.6, haloShape: 'letters', buttons: 'faces', indexLook: 'rows', openText: 'Watch', watchText: 'Watch', flyIn: true, keepLive: true, captionMove: 'fade', captionHide: 4, nameLink: 'home', lessOnPhone: true, textSize: 0.9, titleSize: 1.05, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#b52d16', bodyFont: 'sans', projects: 'on', buttons: 'faces', openText: 'Watch', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'words', type: 'page-words', at: [520, 600], params: { bigTitle: 'picture', wordsAt: 'low-centre', opening: 'corner', halo: 0.6, haloShape: 'letters', captionMove: 'fade', captionHide: 4, nameLink: 'home', lessOnPhone: true, textSize: 0.9, titleSize: 1.05 } },
+      { id: 'panel', type: 'project-panel', at: [520, 840], params: { watchText: 'Watch', flyIn: true, keepLive: true } },
+      { id: 'index', type: 'project-index', at: [520, 1160], params: { indexLook: 'rows' } },
       { id: 'out', type: 'image-out', at: [520, 340] },
       projectList(RIVER_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>river.visitor', 'river>site.media1', 'river>out', ...fromList('page', 'river', 'site')],
+    ['words.part>site.parts', 'panel.part>site.parts', 'index.part>site.parts', 'page.visitor>river.visitor', 'river>site.media1', 'river>out', ...fromList('page', 'river', 'site')],
     { duration: 18, loop: true },
   );
   return {
@@ -214,18 +225,24 @@ export function pictureRiverGraph(): GraphDoc {
 /** "Endless rooms": scroll a web page and fly from one made-up room into the screen of the next. */
 export function endlessRoomsGraph(): GraphDoc {
   const room = (id: string, at: [number, number], look: number) => ({ id, type: 'room-set', at, label: LOOKS[look].label, params: lookParams(LOOKS[look]) });
+  // the first room is set by parts, so it shows what can be changed; they hold the first Look, which is the usual start
+  const look = lookParams(LOOKS[0]);
+  const part = (id: string, type: string, at: [number, number], keys: Record<string, string>) => ({ id, type, at, params: Object.fromEntries(Object.entries(keys).map(([own, k]) => [own, look[k]])) });
   const g = build(
     'Endless rooms',
     [
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Scroll', params: { sections: 3, moves: 'fall', start: 0, restAt: 0, rest: 0, autoFall: 0.036 } },
-      room('one', [0, 420], 0),
+      { id: 'one', type: 'room-set', at: [0, 420], label: LOOKS[0].label, params: Object.fromEntries(Object.entries(look).filter(([k]) => !['title', 'title2', 'titleColor', 'titleShadow', 'tv', 'decor1'].includes(k))) },
+      part('title', 'room-title', [-320, 420], { title: 'title', title2: 'title2', titleColor: 'titleColor', titleShadow: 'titleShadow' }),
+      part('screen', 'room-screen', [-320, 640], { tv: 'tv' }),
+      part('decor', 'room-decor', [-320, 860], { decor: 'decor1' }),
       room('two', [0, 840], 2),
       room('three', [0, 1260], 5),
       { id: 'rooms', type: 'nested-rooms', at: [360, 420] },
       { id: 'out', type: 'image-out', at: [720, 420] },
       { id: 'site', type: 'page', at: [720, 760], params: { title: 'Your Name', layout: 'live', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }] } },
     ],
-    ['page.visitor>rooms.visitor', 'one.room>rooms.rooms', 'two.room>rooms.rooms', 'three.room>rooms.rooms', 'rooms>out', 'rooms>site.media1'],
+    ['page.visitor>rooms.visitor', 'one.room>rooms.rooms', 'two.room>rooms.rooms', 'three.room>rooms.rooms', 'rooms>out', 'rooms>site.media1', 'title.part>one.parts', 'screen.part>one.parts', 'decor.part>one.parts'],
     { duration: 30, loop: true },
   );
   return {
@@ -246,10 +263,12 @@ export function tvWallGraph(): GraphDoc {
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: WALL_WORDS.length, moves: 'step', start: 0, restAt: 0, autoFall: 0 } },
       { id: 'wall', type: 'tv-wall', at: [360, 0], params: { shade: 'all' } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', opening: 'none', wordsAt: 'none', hint: 'Pick a set', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'words', type: 'page-words', at: [440, 720], params: { opening: 'none', wordsAt: 'none' } },
+      { id: 'hints', type: 'page-hints', at: [440, 960], params: { hint: 'Pick a set' } },
       projectList(items, [-340, 0]),
     ],
-    ['page.visitor>wall.visitor', 'page.drag>wall.turn', 'wall>out', 'wall>site.media1', ...fromList('page', 'wall', 'site')],
+    ['words.part>site.parts', 'hints.part>site.parts', 'page.visitor>wall.visitor', 'page.drag>wall.turn', 'wall>out', 'wall>site.media1', ...fromList('page', 'wall', 'site')],
     { duration: 30, loop: true },
   );
   return {
@@ -269,11 +288,13 @@ export function roadTripGraph(): GraphDoc {
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, hold: 0.12 } },
       { id: 'road', type: 'endless-road', label: 'The road' },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'words', type: 'page-words', at: [520, 520], params: { opening: 'corner' } },
+      { id: 'hints', type: 'page-hints', at: [520, 760], params: { hint: 'Scroll to drive' } },
       { id: 'out', type: 'image-out', at: [520, 340] },
       projectList(ROAD_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>road.visitor', 'road>site.media1', 'road>out', ...fromList('page', 'road', 'site')],
+    ['words.part>site.parts', 'hints.part>site.parts', 'page.visitor>road.visitor', 'road>site.media1', 'road>out', ...fromList('page', 'road', 'site')],
     { duration: 30, loop: true },
   );
   return {
@@ -293,11 +314,13 @@ export function freeFallGraph(): GraphDoc {
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07 } },
       { id: 'fall', type: 'free-fall', label: 'The fall' },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'words', type: 'page-words', at: [520, 520], params: { opening: 'corner' } },
+      { id: 'hints', type: 'page-hints', at: [520, 760], params: { hint: 'Scroll to fall' } },
       { id: 'out', type: 'image-out', at: [520, 340] },
       projectList(FALL_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>fall.visitor', 'fall>site.media1', 'fall>out', ...fromList('page', 'fall', 'site')],
+    ['words.part>site.parts', 'hints.part>site.parts', 'page.visitor>fall.visitor', 'fall>site.media1', 'fall>out', ...fromList('page', 'fall', 'site')],
     { duration: 30, loop: true },
   );
   return {
@@ -318,9 +341,12 @@ export function popupBookGraph(): GraphDoc {
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'leaf', start: 0, restAt: 0, autoFall: 0 } },
       { id: 'book', type: 'popup-book', at: [360, 0], label: 'Your projects', params: { spreads: SPREADS_TEXT, startPage: 1, title: 'Your\nName', openWord: 'Open', backText: 'Your Name\n\nyou@example.com' } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', opening: 'corner', halo: 0, wordsAt: 'low-centre', arrows: true, buttons: 'paper', hint: 'Scroll or drag to turn pages', touchHint: 'Swipe to turn pages', titleSize: 0.45, captionWhen: 'section', captionMove: 'fade', openText: 'Open', watchText: 'Watch', projects: 'beside', videoOnPicture: true, panelSide: 'right', panelWidth: 44, panelHeight: 64, keepLive: true, indexLook: 'list', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', arrows: true, buttons: 'paper', openText: 'Open', projects: 'beside', indexLook: 'list', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'words', type: 'page-words', at: [440, 720], params: { opening: 'corner', halo: 0, wordsAt: 'low-centre', titleSize: 0.45, captionWhen: 'section', captionMove: 'fade' } },
+      { id: 'hints', type: 'page-hints', at: [440, 960], params: { hint: 'Scroll or drag to turn pages', touchHint: 'Swipe to turn pages' } },
+      { id: 'panel', type: 'project-panel', at: [440, 1200], params: { watchText: 'Watch', videoOnPicture: true, panelSide: 'right', panelWidth: 44, panelHeight: 64, keepLive: true } },
     ],
-    ['page.visitor>book.visitor', 'book>out', 'book>site.media1'],
+    ['words.part>site.parts', 'hints.part>site.parts', 'panel.part>site.parts', 'page.visitor>book.visitor', 'book>out', 'book>site.media1'],
     { duration: 30, loop: true },
   );
   return {
@@ -344,10 +370,13 @@ export function flowerNetGraph(): GraphDoc {
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'roam', tour: '1 4 0', restAt: 0, loop: false } },
       { id: 'net', type: 'flower-net', at: [360, 0], label: 'The net', params: { motion: 'own', bigName: 'Your\nName', clear: [0.34, 0.12] } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#ffd60a', font: 'sans', bodyFont: 'sans', opening: 'corner', halo: 0.9, wordsAt: 'low-centre', hint: 'Hover a bud', touchHint: 'Tap a bud', hintPlace: 'top', captionMove: 'fade', openText: 'Open', watchText: 'Watch', projects: 'beside', buttons: 'tags', indexLook: 'list', related: true, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#ffd60a', font: 'sans', bodyFont: 'sans', openText: 'Open', projects: 'beside', buttons: 'tags', indexLook: 'list', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      { id: 'words', type: 'page-words', at: [440, 720], params: { opening: 'corner', halo: 0.9, wordsAt: 'low-centre', captionMove: 'fade' } },
+      { id: 'hints', type: 'page-hints', at: [440, 960], params: { hint: 'Hover a bud', touchHint: 'Tap a bud', hintPlace: 'top' } },
+      { id: 'panel', type: 'project-panel', at: [440, 1200], params: { watchText: 'Watch', related: true } },
       projectList(items.map((x, i) => ({ ...x, tags: NET_PROJECTS[i][1] })), [-340, 0]),
     ],
-    ['page.visitor>net.visitor', 'net>out', 'net>site.media1', ...fromList('page', 'net', 'site')],
+    ['words.part>site.parts', 'hints.part>site.parts', 'panel.part>site.parts', 'page.visitor>net.visitor', 'net>out', 'net>site.media1', ...fromList('page', 'net', 'site')],
     { duration: 30, loop: true },
   );
   return {
