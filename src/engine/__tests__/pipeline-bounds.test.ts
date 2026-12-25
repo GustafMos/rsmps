@@ -16,6 +16,14 @@ const NUMERIC_BAKED_ALLOWED: Record<string, string> = {
 /** Generators draw at the project size; a shader does not depend on it, and 1080p work for every node is hours on a software GPU. */
 const SMALL_PROJECT = { width: 48, height: 48 };
 
+/**
+ * Settings a node keeps during the whole audit. A 3D gas replays about 60 steps of millions of cells for each picture, 40 s per slider on
+ * a software GPU, which alone outgrew this audit's time. Quality (`detail`) only sets the number of cells: the shaders are the same.
+ */
+const AUDIT_PARAMS: Record<string, Record<string, unknown>> = {
+  'depth-fire-smoke': { detail: 'phone' },
+};
+
 describe('shader cache', () => {
   it('is bounded: distinct shaders beyond the cap evict the oldest and the process keeps working', { timeout: 60_000 }, async () => {
     const t = await harness();
@@ -55,7 +63,7 @@ describe('shader cache', () => {
       const run = async (params: Record<string, unknown>, moments = [0.7]) => {
         for (const seconds of moments) {
           try {
-            await t.run(def.id, params, inputs, { seconds, project: SMALL_PROJECT });
+            await t.run(def.id, { ...AUDIT_PARAMS[def.id], ...params }, inputs, { seconds, project: SMALL_PROJECT });
             measured.add(def.id);
           } catch {
             /* nodes that need assets, cameras or devices fail here: nothing to measure */
