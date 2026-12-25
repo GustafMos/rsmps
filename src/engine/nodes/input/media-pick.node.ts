@@ -1,14 +1,13 @@
+import { wrapIndex } from '../../lib/wrap-index';
 import { carryStill } from '../../lib/still-picture';
 import { defineNode } from '../../define';
 import { DEMO_PICTURES, demoPicture } from '../../lib/fall/demo';
 import { mediaMaxSide } from '../../lib/media-time';
 import type { AssetInfo, CanvasInfo, Host, ImageValue } from '../../types';
+import { pickProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
-/** `index` of `n`, wrapping both ways. Pure. */
-export function wrapIndex(index: number, n: number): number {
-  const i = Number.isFinite(index) ? Math.floor(index + 1e-6) : 0;
-  return ((i % n) + n) % n;
-}
+export { wrapIndex };
 
 interface PickContext {
   host: Host;
@@ -46,7 +45,8 @@ export default defineNode({
     ],
     seeAlso: ['page-input', 'depth-flight', 'media-in', 'subject-point'],
   },
-  inputs: {},
+  projects: pickProjects,
+  inputs: { list: listInput() },
   outputs: {
     image: { type: 'image', label: 'Picture' },
     next: { type: 'image', label: 'Next' },
@@ -55,7 +55,7 @@ export default defineNode({
   defaultPins: ['index'],
   params: {
     // a list to choose from, not a batch: exporting does not run the graph once per file
-    assets: { type: 'assets', default: [], accept: 'image-video', label: 'Media', batch: false },
+    assets: { type: 'assets', hideWhenWired: 'list', default: [], accept: 'image-video', label: 'Media', batch: false },
     index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 1, label: 'Index', hint: 'Which one: 0 is the first. It wraps around, and parts of a number are dropped.' },
     blank: {
       type: 'enum',
@@ -73,7 +73,7 @@ export default defineNode({
     const i = wrapIndex(Number(p.index), assets.length);
     return wants('next') ? [assets[i], assets[wrapIndex(i + 1, assets.length)]] : [assets[i]];
   },
-  summary: (p) => (p.assets.length === 0 ? (p.blank === 'depth' ? 'made-up depth maps' : 'made-up pictures') : `${p.assets.length} files`),
+  summary: (p, wired) => (wired?.has('list') ? 'from the project list' : p.assets.length === 0 ? (p.blank === 'depth' ? 'made-up depth maps' : 'made-up pictures') : `${p.assets.length} files`),
   async render(ctx) {
     const { assets, index } = ctx.params;
     const want = ctx.wants('next');

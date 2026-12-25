@@ -11,7 +11,7 @@ import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } f
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
-import { Registry, canConnect, paramBundles, paramMotion, paramSocketType, numberMapPort } from './define';
+import { Registry, canConnect, paramBundles, paramMotion, paramVisitor, paramSocketType, numberMapPort } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
@@ -38,6 +38,8 @@ import type {
   SkyValue,
   ModelValue,
   MotionValue,
+  VisitorValue,
+  ProjectsValue,
   SdfValue,
   NodeGpu,
   NodeInstance,
@@ -1881,6 +1883,43 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
       }
 
+      // The Visitor wire (`NodeDef.visitor`): fills in the settings and number inputs that no wire of their own decides.
+      // `visitorFilled`: input port -> the number on the wire it takes, for `ctx.pull` and `ctx.inputSignature`.
+      const visitorFilled = new Map<string, string>();
+      const visitorEdge = def.visitor ? edges.find((e) => e.to.port === 'visitor') : undefined;
+      if (def.visitor && paramVisitor(def)) {
+        const vv = inputs.visitor as unknown as VisitorValue | null;
+        inputs.visitor = null;
+        // the wire itself is not part of the node's identity: the settings it gives are
+        for (let i = sigs.length - 1; i >= 0; i--) if (sigs[i].startsWith('visitor=')) sigs.splice(i, 1);
+        if (vv && vv.kind === 'visitor') {
+          const taken = (key: string) => edges.some((e) => e.to.port === key || !!paramBundles(def).find((b) => b.port === e.to.port && b.members.includes(key)));
+          for (const [key, from] of Object.entries(def.visitor)) {
+            if (taken(key)) continue;
+            const value = typeof from === 'string' ? vv.numbers[from] : from.is;
+            if (value === undefined || (typeof from === 'string' && !Number.isFinite(value))) continue;
+            if (key in def.inputs) {
+              inputs[key] = value as never;
+              sigs.push(`${key}=visitor:${String(value)}`);
+              if (typeof from === 'string') visitorFilled.set(key, from);
+            } else wiredParams[key] = value as Value;
+            if (tvPorts.has('visitor')) tvPorts.add(key);
+          }
+        }
+      }
+
+      // The Projects wire (`NodeDef.projects`): the settings the list gives replace the node's own, except those with a wire of their own.
+      if (def.projects) {
+        const list = inputs.list as unknown as ProjectsValue | null;
+        inputs.list = null;
+        // like the Visitor wire: what it gives is part of the node's identity, the wire itself is not
+        for (let i = sigs.length - 1; i >= 0; i--) if (sigs[i].startsWith('list=')) sigs.splice(i, 1);
+        if (list && list.kind === 'projects') {
+          const taken = (key: string) => edges.some((e) => e.to.port === key || !!paramBundles(def).find((b) => b.port === e.to.port && b.members.includes(key)));
+          for (const [key, value] of Object.entries(def.projects(list.items))) if (value !== undefined && !taken(key)) wiredParams[key] = value as Value;
+        }
+      }
+
       // 2. Bypass: pass the first input through to the first output of a compatible type.
       if (node.bypass) {
         const outputs: Record<string, Value | null> = {};
@@ -2101,9 +2140,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return got ? `e${this.id}|${got}` : '';
         },
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
-          const edge = edges.find((e) => e.to.port === input);
+          const via = visitorFilled.has(input) ? `.${visitorFilled.get(input)}` : '';
+          const edge = via ? visitorEdge : edges.find((e) => e.to.port === input);
           const skipLive = !!opts?.ignoreLiveTick;
-          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, variantMemo(scope, true, skipLive, false), undefined, skipLive)}` : '';
+          return edge ? `${edge.from.port}${via}:${this.structSig(edge.from.node, scope, new Set(), true, variantMemo(scope, true, skipLive, false), undefined, skipLive)}` : '';
         },
         newest: async (input: string) => {
           if (input in newest) return newest[input];
@@ -2158,7 +2198,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         },
         pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string; fresh?: boolean }) => {
           if (part && (def.inputs as Record<string, { afterSlot?: true }>)[input]?.afterSlot) throw new Error(`${def.id}: the early part (slot outputs) may not read the afterSlot input "${input}"`);
-          const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
+          const filled = visitorFilled.get(input);
+          // this moment: the number read with the other inputs; another moment: asked of the Visitor wire itself
+          if (filled && at?.seconds === undefined && at?.proxy === undefined && at?.duration === undefined && at?.loop === undefined && !at?.fresh) return inputs[input] as Value | null;
+          const edge = filled ? visitorEdge : edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
           const upPart: 'slot' | undefined = gidx.slot.has(edge) ? 'slot' : undefined;
           // No `at` = current frame. That only makes this node time-dependent when what it pulled varies with time: a static
@@ -2260,7 +2303,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           }
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
-          const v = up?.outputs[edge.from.port] ?? null;
+          const got = up?.outputs[edge.from.port] ?? null;
+          if (filled) return ((got as unknown as VisitorValue | null)?.numbers[filled] ?? null) as never;
+          const v = got;
           const wantType = (def.inputs[input as string] as { type?: SocketType } | undefined)?.type;
           if (v && pulledType && wantType && pulledType !== wantType && conversionFor(pulledType, wantType)) {
             const cv = await this.convertWired(pulledType, wantType, edge.convert, v, `${up?.key}:${edge.from.port}`, subScope.canvas);

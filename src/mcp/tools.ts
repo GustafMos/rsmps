@@ -178,6 +178,8 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   surface: 'which places of a 3D model are worn, dirty or overgrown (edges, corners, tops), worked out from its shape on whatever model it reaches',
   page: 'a web page, from a Page node (wire it into another Page to make it a sub page)',
   room: 'one room as settings, from a Room Set (wire it into Nested Rooms)',
+  projects: 'the projects of a website (titles, words, tags, pictures), from a Project List, on one wire',
+  visitor: 'everything the visitor of a web page does, from Page Input (scroll, pointer, taps, open projects), on one wire',
   plane: 'where a flat surface (a screen, a wall) is in a video frame, from Planar Track',
   audio: 'sound',
   midi: 'musical notes (MIDI)',
@@ -317,6 +319,13 @@ const BLOCKS_FORMAT = [
   'An About page is a second Page node with params {"title":"About","subLook":"about"}, its "page" output wired into the first one\'s pages1.',
 ].join(' ');
 
+/** The `items` setting of a Project List in words. */
+const ITEMS_FORMAT = [
+  '"items" is a list, one per project, in order: {"title":"","line":"Artist, 2025","text":"","links":[{"label":"","link":"https://..."}],"video":"YouTube or video file address","tags":"Film, Edit","color":"#aede3c","count":0}.',
+  'Without items the node gives five made-up projects. "count" is how many of its pictures the project has; the person adds pictures in the app.',
+  'Wire its "projects" output into the "list" input of Page Input, the page world and the Page: the number of sections, names, words and pictures then come from here.',
+].join(' ');
+
 export function describeNode(ctx: ToolCtx, args: { type: string }): Record<string, unknown> | { error: string } {
   const def = ctx.registry.get(args.type);
   if (!def) return { error: `There is no node type "${args.type}".${didYouMean(args.type, allDefs(ctx.registry).flatMap((d) => [d.id, d.title]).filter(Boolean))} Use find_nodes to search.` };
@@ -338,6 +347,7 @@ export function describeNode(ctx: ToolCtx, args: { type: string }): Record<strin
     out.note = 'Settings marked advanced are hidden in the app until the node\'s Advanced settings box is ticked; the server ticks it for you when you set one.';
   }
   if (def.id === PAGE_TYPE) out.blocks_format = BLOCKS_FORMAT;
+  if (def.id === 'project-list') out.items_format = ITEMS_FORMAT;
   if (def.guide) {
     out.how_to_use = {
       does: def.guide.does,

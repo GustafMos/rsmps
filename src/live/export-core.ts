@@ -14,6 +14,7 @@ import { stableStringify } from '../engine/lib/stable-json';
 import { upstream } from '../engine/graph';
 import { groupData, GROUP_TYPE } from '../engine/group';
 import type { AssetInfo, GraphDoc, Host, ImageValue, NodeInstance } from '../engine/types';
+import { inlineProjects } from '../engine/lib/project-list-inline';
 import { assetIdsOf } from '../io/asset-ids';
 import { buildSite, type Site, type SiteSource } from '../io/site/model';
 import { LIVE_FRAME_CSS, liveCss, liveDocument, sectionsOf, stillHtml, stillPreload, titleFontIds, type FontFile } from '../io/site/live-page';
@@ -185,8 +186,10 @@ export function splitCounts<T>(all: readonly T[], counts: readonly number[], pro
   return Array.from({ length: projects }, (_, i) => all.slice(at, (at += counts[i] ?? 0)));
 }
 
-export async function exportLive(env: ExportEnv, project: GraphDoc, opts: ExportOptions): Promise<ExportedPage> {
+export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportOptions): Promise<ExportedPage> {
   const { registry } = env;
+  // a Project List becomes its settings: the exported page holds no list node
+  const project = inlineProjects(source, registry);
   const check = () => {
     if (env.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   };

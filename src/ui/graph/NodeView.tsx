@@ -568,7 +568,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   let control: React.ReactNode;
   if (isWired || row.via) {
     control = (
-      <div className={`rs-row__wired${isWired ? '' : ' is-via'}`} title={isWired ? (p.type === 'color' ? 'Driven by a connected color or picture (see the Inspector)' : 'Driven by a connected node') : 'Driven by the vector wire of this group. Wire a number here to set this one yourself.'}>
+      <div className={`rs-row__wired${isWired ? '' : ' is-via'}`} title={isWired ? (p.type === 'color' ? 'Driven by a connected color or picture (see the Inspector)' : 'Driven by a connected node') : row.via === 'visitor' ? 'Driven by the Visitor wire. Wire a number here to set this one yourself.' : 'Driven by the vector wire of this group. Wire a number here to set this one yourself.'}>
         <span>{label}</span>
         <Icon name="plug" size={12} />
       </div>

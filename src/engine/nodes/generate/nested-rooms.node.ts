@@ -4,6 +4,7 @@ import { pageSignal } from '../../lib/fall/page-signal';
 import { drawJourney } from '../../lib/rooms/draw';
 import type { RoomState } from '../../lib/rooms/live';
 import { lookRoom } from '../../lib/rooms/looks';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 /** The rooms flown through while nothing is wired. */
 const MADE_UP = [0, 2, 5];
@@ -21,12 +22,13 @@ export default defineNode({
     steps: [
       'Add it: three made-up rooms appear. Drag Position to fly into the screen.',
       'Wire Room Sets into Rooms, in the order you want to visit them.',
-      'Wire Page Input Position into Position for a web page, or an animated number for a video.',
-      'On a web page, wall pictures open their project and the screen flies in; wire Taps and Tapped thing and figures hop.',
+      'Wire Page Input Visitor in for a web page, or an animated number into Position for a video.',
+      'On a web page, wall pictures open their project, the screen flies in, and a tapped figure hops.',
     ],
     seeAlso: ['room-set', 'page-input', 'page'],
   },
-  inputs: { rooms: { type: 'room', multi: true, label: 'Rooms', addLabel: 'Add room' } },
+  visitor: { position: 'position', speed: 'speed', pointerX: 'pointerX', pointerY: 'pointerY', open: 'open', picture: 'picture', taps: 'taps', tapped: 'tapItem' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, rooms: { type: 'room', multi: true, label: 'Rooms', addLabel: 'Add room' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['position'],
   params: {

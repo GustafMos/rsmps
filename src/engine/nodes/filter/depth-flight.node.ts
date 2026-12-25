@@ -5,6 +5,7 @@ import { markBlank } from '../../lib/fall/quiet';
 import { prepare } from '../../lib/fall/prepare';
 import { clamp01 } from '../../lib/fall/gpu';
 import type { ImageValue } from '../../types';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 export default defineNode({
   id: 'depth-flight',
@@ -21,12 +22,14 @@ export default defineNode({
       'Wire your picture into Picture. It is shown while still forming.',
       'Drag Progress: at 0.47 it is exactly your picture, at 1 you have flown through it.',
       'Wire a depth map (the AI Depth node makes one) into Depth map so near things stand out.',
-      'Wire Page Input Progress into Progress, and Cloud Tunnel after it for the sky.',
+      'Wire Page Input Visitor in to fall by scrolling, and Cloud Tunnel after it for the sky.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to fall through.' }],
     seeAlso: ['page-input', 'cloud-tunnel', 'media-pick', 'depth-estimate', 'particle-reveal', 'subject-point'],
   },
+  visitor: { progress: 'progress', lookX: 'pointerX', lookY: 'pointerY', open: 'open' },
   inputs: {
+    visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT },
     image: { type: 'image', required: true, label: 'Picture' },
     depth: { type: 'image', label: 'Depth map' },
     second: { type: 'image', label: 'Second picture' },

@@ -909,7 +909,24 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   and on every node while a vector wire is being placed by tapping (touch). Dropping a vector wire on a node body offers the bundles in the socket picker. The inspector
   shows one slim row per bundle above its members (a drop target like every wireable row); members driven by the bundle read "from <node>". Test: `__tests__/vector-sockets.test.ts`,
   `ui/lib/bundle-sockets.test.ts`.
-
+- **The Visitor wire: everything a web page visitor does, on one wire.** Socket type `visitor`, value `{ kind: 'visitor', numbers }`
+  (Page Input's `visitor` output; the keys are `VISITOR_NUMBERS` in `lib/visitor.ts`). No conversion to or from any other kind. A node
+  that follows the visitor declares an input `visitor` of that type and `NodeDef.visitor`: setting or number input -> key of
+  `numbers`, or `{ is: value }` for a fixed value while the wire carries something (`drive` off). The kernel fills them in as ordinary
+  wired numbers: a wire of the setting's own (or on a vector bundle that holds it) wins, a wired but empty Visitor changes nothing, and
+  the Visitor wire itself is not part of the node's cache key (the values it gives are). `ctx.pull` and `ctx.inputVaries` of a filled
+  number input answer as if a number wire were there. `aim` and `aimPress` are Pointer X and Press, but 0 while Moves is Drive or Fall
+  and steer. The UI shows these settings "from <node>" and gives them no row on the node while only this wire drives them
+  (`paramVisitor`); `lib/visitor-setup.ts` is the one-step "Follow the visitor".
+- **The Projects wire: a website's projects written once.** Socket type `projects`, value `{ kind: 'projects', items }` (the
+  `projects` output of Project List): pure data, so its signature is its content. No conversion to or from any other kind. A node that
+  takes it declares an input `list` of type `projects` (the port is `list` everywhere: "projects" is already a setting of two nodes)
+  and `NodeDef.projects`, which turns the items into settings. While the wire carries a list those settings replace the node's own;
+  keys left out keep the node's value, a setting's own wire wins, and a list without any picture touches no picture setting. The
+  resolved settings are in the cache key, the wire is not. Settings the list gives are `hideWhenWired: 'list'`. Code that reads a graph
+  without running it (site builder, live export, page previews) first calls `inlineProjects` (`lib/project-list-inline.ts`), which
+  writes the same settings onto the nodes, puts the projects into each Page's Sections block, gives the Page all pictures through a
+  Media Switcher on Stills, and removes the list and its wires. `lib/projects-setup.ts` is the one-step "Make a project list".
 - **SDF scenes (`sdf` socket, category `sdf`, `lib/sdf-scene.ts`, `lib/sdf-render.ts`).** Modelling with signed distance fields is a tree of plain data on a wire: `SdfValue { kind: 'sdf', root, picture? }`,
   where a tree node is a `shape` (kind, position, rotation, half sizes, scale, colour), a `combine` (union / subtract / intersect, smoothness, ordered children), a `move` (position, rotation, scale) or a
   `mod` (mirror, repeat, round, shell, twist, bend, displace). Numbers are already resolved for the frame. The nodes are SDF Shape, SDF Boolean, SDF Transform (`sdf-transform`), SDF Modify and, inside every

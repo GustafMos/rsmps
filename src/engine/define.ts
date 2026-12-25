@@ -1,5 +1,6 @@
 import { conversionFor } from './conversions';
 import { withRateParams } from './lib/rate-clock';
+import { VISITOR_NUMBERS } from './lib/visitor';
 import { onlyAffectChip, onlyAffectMaskInput, onlyAffectParams, takesOnlyAffect } from './lib/only-affect';
 import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, SocketType } from './types';
 
@@ -60,6 +61,15 @@ export function validateDef(def: AnyNodeDef): string[] {
     if (!def.render) problems.push('process: the node needs render() to show its stand-in and its result');
     if (pr.standIn === 'placeholder' && !Object.values((def.outputs ?? {}) as Record<string, { type: string }>).some((o) => o.type === 'image')) problems.push('process: a placeholder stand-in needs an image output');
   }
+  if (def.visitor) {
+    const ins = (def.inputs ?? {}) as Record<string, { type: string }>;
+    if (ins.visitor?.type !== 'visitor') problems.push('visitor: needs an input "visitor" of type visitor');
+    for (const [key, from] of Object.entries(def.visitor)) {
+      if (!(key in (def.params ?? {})) && ins[key]?.type !== 'number') problems.push(`visitor: "${key}" is neither a setting nor a number input`);
+      if (typeof from === 'string' && !(VISITOR_NUMBERS as readonly string[]).includes(from)) problems.push(`visitor: "${from}" is not a number on the Visitor wire`);
+    }
+  }
+  if (def.projects && (def.inputs as Record<string, { type: string }> | undefined)?.list?.type !== 'projects') problems.push('projects: needs an input "list" of type projects');
   return problems;
 }
 
@@ -204,6 +214,23 @@ export function paramMotion(def: AnyNodeDef): ParamMotion | null {
 export function motionPort(def: AnyNodeDef, port: string): ParamMotion | null {
   if (port !== MOTION_PORT) return null;
   return paramMotion(def);
+}
+
+export const VISITOR_PORT = 'visitor';
+const visitorMemo = new WeakMap<object, ParamBundle | null>();
+
+/**
+ * The settings behind a node's Visitor input (`NodeDef.visitor`), as a bundle for the display: they show "from <node>" like the
+ * members of a vector wire. Unlike a bundle port, `visitor` is a real input.
+ */
+export function paramVisitor(def: AnyNodeDef): ParamBundle | null {
+  const hit = visitorMemo.get(def);
+  if (hit !== undefined) return hit;
+  const map = def.visitor;
+  const ins = def.inputs as Record<string, { type: string }>;
+  const found: ParamBundle | null = map && ins.visitor?.type === 'visitor' ? { port: VISITOR_PORT, stem: '', label: 'Visitor', members: Object.keys(map).filter((k) => k in def.params) } : null;
+  visitorMemo.set(def, found);
+  return found;
 }
 
 /** The bundle behind a port name, or null. */

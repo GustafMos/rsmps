@@ -123,6 +123,8 @@ export const POINTS_CONVERSIONS: Conversion[] = [
  * without someone deciding what it means as points.
  */
 export const NO_POINTS_FORM: Record<string, string> = {
+  projects: 'A list of projects is words and pictures, not spots in space.',
+  visitor: 'The visitor of a web page is a set of single numbers, not spots in space.',
   number: 'A single number is one value, not a list of spots.',
   curve: 'A curve is the shape of a setting (how much goes to how much), not spots in space.',
   color: 'A single colour is one value, not a list of spots.',

@@ -16,6 +16,7 @@ import { stillKey } from '../../lib/still-picture';
 import { toHalf } from '../../lib/sky';
 import { wordAt } from '../../lib/word-at';
 import type { ColorValue, Host, ImageValue, NodeGpu } from '../../types';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 /**
  * Inflated Text: balloon letters of liquid chrome. Every letter is a flat distance field (lib/inflate.ts) that the shader
@@ -379,11 +380,13 @@ export default defineNode({
       'It works as added: type your word into Text. An empty Text shows nothing.',
       'Wire pictures or videos into Reflections (up to 16). Without any, made-up colour panels are used.',
       'For several words or symbols, tick One word per line and wire a number into Word number.',
-      'To poke it, switch on Poke and wire numbers into Pointer X, Pointer Y and Press.',
+      'To poke it, switch on Poke and wire Page Input Visitor in, or numbers into Pointer X, Pointer Y and Press.',
     ],
     seeAlso: ['text', 'bloom', 'grain'],
   },
+  visitor: { pointerX: 'pointerX', pointerY: 'pointerY', press: 'press', fingerX: 'fingerX', fingerY: 'fingerY' },
   inputs: {
+    visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT },
     size: { type: 'image', label: 'Size from' },
     reflections: { type: 'image', multi: true, label: 'Reflections', addLabel: 'Add a picture' },
     reflectionsNext: { type: 'image', multi: true, label: 'Next reflections', addLabel: 'Add a picture', visibleIf: (p) => p.perLine === true, hint: 'The pictures for the next word, such as the Next output of a Media Switcher. They fade in while the letters change.' },

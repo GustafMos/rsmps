@@ -2,6 +2,8 @@ import { defineNode } from '../../define';
 import { DEMO_PICTURES, demoPicture } from '../../lib/fall/demo';
 import { parsePoints, pointAt, setCount, slotOf, totalOf } from '../../lib/subject-points';
 import { wrapIndex } from '../input/media-pick.node';
+import { pointProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 // sockets for the next picture and the preview stay out of sight until all sockets are asked for (or they are wired)
 const rare = (p: Record<string, unknown>): boolean => p.__advanced === true || p.__expanded === true;
@@ -23,8 +25,10 @@ export default defineNode({
     ],
     seeAlso: ['media-pick', 'depth-flight', 'page-input'],
   },
+  projects: pointProjects,
   inputs: {
     image: { type: 'image', label: 'Picture' },
+    list: listInput(),
   },
   outputs: {
     point: { type: 'vector', label: 'Point', hint: 'Where the subject is: from the left, from the top.' },
@@ -39,10 +43,11 @@ export default defineNode({
   defaultPins: ['index'],
   params: {
     index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 1, label: 'Index', hint: 'Which picture: 0 is the first. It wraps around, and parts of a number are dropped.' },
-    points: { type: 'string', multiline: true, default: '', label: 'Points', hint: 'One per picture, from the left and from the top, 0 to 1: 0.53 0.27, 0.22 0.42, - (a dash is not set: the middle).' },
+    points: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Points', hint: 'One per picture, from the left and from the top, 0 to 1: 0.53 0.27, 0.22 0.42, - (a dash is not set: the middle).' },
     count: { advanced: true, type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Pictures', hint: 'How many pictures there are. 0 = as many as the list has.' },
   },
-  summary: (p) => {
+  summary: (p, wired) => {
+    if (wired?.has('list')) return 'from the project list';
     const list = parsePoints(p.points);
     const total = totalOf(list, p.count);
     const set = setCount(list, total);

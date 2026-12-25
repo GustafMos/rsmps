@@ -520,3 +520,6 @@ html[data-orient='landscape'] .rs-pshell[data-editing] .rs-esheet { flex: 1; }
 html[data-vp='phone']:has(.rs-tries__minbar) .rs-pshell__body { margin-bottom: 58px; }
 /* sideways the tabs are a rail on the left: the try bar sits at the bottom edge, beside the rail and not over it */
 html[data-vp='phone'][data-orient='landscape'] .rs-tries__minbar { left: calc(64px + var(--safe-l) + var(--s-2)); bottom: var(--safe-b); }
+
+.rs-insp__follow { width: 100%; }
+html[data-vp='phone'] .rs-insp__follow { min-height: var(--touch); }

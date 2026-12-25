@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { DEFAULT_ACCENT, DEFAULT_BLOCKS, FONT_EXT, MEDIA_SLOTS, MUSIC_PORT, STILLS_PORT, SUBPAGE_SLOTS, mediaPort, parseBlocks, subPagePort } from '../../lib/page-blocks';
 import type { InputDef, SocketType } from '../../types';
+import { listInput } from '../../lib/project-list-port';
 
 const wiredOf = (p: Record<string, unknown>): string[] => (Array.isArray(p.__wired) ? (p.__wired as string[]) : []);
 
@@ -60,6 +61,7 @@ export default defineNode({
     ...(Object.fromEntries(Array.from({ length: MEDIA_SLOTS }, (_, i) => [mediaPort(i + 1), media(i + 1)])) as Record<string, InputDef>),
     [MUSIC_PORT]: music,
     [STILLS_PORT]: stills,
+    list: { ...listInput(), lazy: true },
     ...(Object.fromEntries(Array.from({ length: SUBPAGE_SLOTS }, (_, i) => [subPagePort(i + 1), sub(i + 1)])) as Record<string, InputDef>),
   },
   outputs: { page: { type: 'page', label: 'Page' } },
@@ -148,7 +150,7 @@ export default defineNode({
     indexOrder: { advanced: true, type: 'string', default: '', label: 'Index order', hint: 'The order of the list of projects, as their numbers on the page, like 3 1 2. Projects left out follow. Empty = the order of the page.', visibleIf: live },
     wideTiles: { advanced: true, type: 'string', default: '', label: 'Wide tiles', hint: 'Numbers of the projects, as on the page, whose tile is twice as wide in the Drifting mist list. Empty = every seventh tile.', visibleIf: (p) => live(p) && p.indexLook === 'dream' },
     tileStills: { advanced: true, type: 'string', default: '', label: 'Tile stills', hint: 'Which of its Stills stands on each project\u2019s tile in the list, one number for each project, like 1 3 2. Empty = the first.', visibleIf: live },
-    pictureFocus: { advanced: true, type: 'string', default: '', label: 'Picture focus', hint: 'Where the subject is in the still on each project\u2019s tile, kept in view when it is cropped: across and down from 0 to 1, one pair for each project, like 0.5 0.3, 0.2 0.4. Missing = the middle.', visibleIf: live },
+    pictureFocus: { advanced: true, type: 'string', hideWhenWired: 'list', default: '', label: 'Picture focus', hint: 'Where the subject is in the still on each project\u2019s tile, kept in view when it is cropped: across and down from 0 to 1, one pair for each project, like 0.5 0.3, 0.2 0.4. Missing = the middle.', visibleIf: live },
     opening: {
       type: 'enum',
       default: 'big',
@@ -195,7 +197,7 @@ export default defineNode({
     watchText: { advanced: true, type: 'string', default: '', label: 'Watch button', hint: 'Words of the button that plays a project\u2019s video. Empty = Play.', visibleIf: live },
     videoOnPicture: { advanced: true, type: 'bool', default: false, label: 'Video on picture', hint: 'A tap on a moving picture that can be watched, or Play, plays the video right there in the picture, with Stop under it. Needs Page Input Watch wired into the picture.', visibleIf: live },
     videoOpens: { advanced: true, type: 'enum', default: 'page', label: 'Watch opens', visibleIf: live, options: [{ value: 'page', label: 'In the page' }, { value: 'tab', label: 'A new tab' }] },
-    stillCounts: { advanced: true, type: 'string', default: '', label: 'Stills per project', hint: 'For one long Stills list: how many of its pictures each project has, in order, like 3 5 4. Empty = one wire for each picture place.', visibleIf: live },
+    stillCounts: { advanced: true, type: 'string', hideWhenWired: 'list', default: '', label: 'Stills per project', hint: 'For one long Stills list: how many of its pictures each project has, in order, like 3 5 4. Empty = one wire for each picture place.', visibleIf: live },
     nextPicture: { advanced: true, type: 'number', default: 0, min: 0, max: 20, step: 0.1, label: 'Next picture', hint: 'Seconds before an open project shows its next picture. 0 = only when the visitor picks one.', visibleIf: live },
     keepLive: { advanced: true, type: 'bool', default: false, label: 'Keep picture live', hint: 'The picture goes on behind an open project, the index and the sub pages, and stays on the project last read.', visibleIf: live },
     pictureOver: { advanced: true, type: 'bool', default: false, label: 'Picture on top', hint: 'The live picture lies over the open pages. With a picture that has no background, its figures play on top of the words.', visibleIf: (p) => live(p) && p.openPages === 'paper' && p.keepLive === true },

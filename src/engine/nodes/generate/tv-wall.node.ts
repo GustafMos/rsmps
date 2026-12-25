@@ -8,6 +8,9 @@ import { stepWall, type WallState } from '../../lib/tvwall/feel';
 import { pageSignal } from '../../lib/fall/page-signal';
 import { parsePoints, pointAt } from '../../lib/subject-points';
 import type { ColorValue, ImageValue } from '../../types';
+import { VISITOR_HINT } from '../../lib/visitor';
+import { tvProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 /** Longest side of the small pictures on all tubes, of the open set's, and of its depth picture. */
 export const TV_SIDES = { small: 384, large: 1280, depth: 512 };
@@ -35,19 +38,21 @@ export default defineNode({
     steps: [
       'Add it: a made-up pile appears. Drag Open to fly into one set.',
       'Add your files to Pictures. Per item says how many belong to each project.',
-      'For a web page wire Page Input Hover, Open, Open project and Picture number, then its picture into a Page.',
+      'For a web page wire Page Input Visitor in, then its picture into a Page.',
     ],
     seeAlso: ['page', 'page-input'],
   },
-  inputs: {},
+  projects: tvProjects,
+  visitor: { position: 'position', turn: 'lookX', lift: 'lookY', fingerX: 'fingerX', fingerY: 'fingerY', taps: 'taps', tapX: 'tapX', tapY: 'tapY', menuView: 'menuView', pointerX: 'pointerX', pointerY: 'pointerY', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', windowHeight: 'windowHeight' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput() },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,
   defaultPins: ['pictures', 'sets', 'open'],
   params: {
-    pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The stills of every project, one project after the other.' },
-    counts: { type: 'string', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = one each.' },
-    names: { type: 'string', multiline: true, default: '', label: 'Names', hint: 'One line per project. A set shows its name when pointed at.' },
+    pictures: { type: 'assets', hideWhenWired: 'list', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The stills of every project, one project after the other.' },
+    counts: { type: 'string', hideWhenWired: 'list', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = one each.' },
+    names: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Names', hint: 'One line per project. A set shows its name when pointed at.' },
     sets: { type: 'string', multiline: true, default: '', label: 'Sets', hint: 'One line per set: model (trin wide wood port combo cube toy), project number, then a letter, c1, dx=0.2, lean=0.1, side, roll. Empty lines split rows, bottom first. "stack x z turn" starts a tower aside. Empty = a pile is built.' },
     tallSets: { type: 'string', multiline: true, default: '', label: 'Tall sets', hint: 'The pile for tall screens. Empty = a tall pile of its own, or the same text if Sets is written.' },
     position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 8, step: 0.01, label: 'Position', wire: 'basic', hint: 'Each whole step moves every set on to its next picture. Wire Page Input Position.' },
@@ -81,7 +86,7 @@ export default defineNode({
     shade: { type: 'enum', default: 'none', label: 'Text shade', hint: 'Darkens part of an open picture, under words laid over it.', options: [{ value: 'none', label: 'None' }, { value: 'left', label: 'Left' }, { value: 'bottom', label: 'Bottom' }, { value: 'all', label: 'All over' }, { value: 'ends', label: 'Top and bottom' }], advanced: true },
     collapse: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Switch off', hint: 'Folds the open picture to a line.', advanced: true },
     depths: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Depth pictures', hint: 'One per picture, white = near: the open picture sways in depth.', advanced: true },
-    focus: { type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). An open set crops to it. Subject Points sets them by tapping.', advanced: true },
+    focus: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). An open set crops to it. Subject Points sets them by tapping.', advanced: true },
     framing: { type: 'string', default: '', label: 'Framing', hint: 'Width, height, middle height, sign height, sign width. Empty = fitted to the pile.', advanced: true },
     tallFraming: { type: 'string', default: '', label: 'Tall framing', advanced: true },
     letterFont: { type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Screen font', hint: 'For letters and names (.woff2 or .ttf).', advanced: true },

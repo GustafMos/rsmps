@@ -15,7 +15,8 @@ import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../co
 import { parseHex, toHex } from '../lib/colorMath';
 import { clampChoice, numberChoices, useWiredValue } from '../lib/inputValue';
 import { LayerList } from '../graph/LayerList';
-import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '../../engine/define';
+import { frameGraph } from '../graph/gestures';
+import { paramBundles, paramMotion, paramSocketType, paramVisitor, type ParamBundle } from '../../engine/define';
 import { outputType } from '../../engine/graph';
 import { bundleAxes } from '../lib/compat';
 import { useSelector } from '../store/createStore';
@@ -67,6 +68,7 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
+import { ProjectListPanel } from './ProjectListPanel';
 import { RoomLooks } from './RoomLooks';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import { stackRowControls } from './StackLayerControls';
@@ -394,14 +396,20 @@ function NodePanel({ id }: { id: string }) {
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'page' && <PagePanel node={node} />}
+      {node.type === 'project-list' && <ProjectListPanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}
       {node.type === TOUCH_NODE && <ScreenTouchPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <PluginPanels node={node} />
+      {paramVisitor(def) && !wired.has('visitor') && ed.registry.get('page-input') && (
+        <div className="rs-insp__sec">
+          <button className="rs-btn rs-insp__follow" title="Wires Page Input into this node's Visitor input, and adds a Page Input if there is none" onClick={() => { if (ed.followVisitor(id)) frameGraph(app); }}><Icon name="plug" /> Follow the visitor</button>
+        </div>
+      )}
       <TransformReset node={node} def={def} wired={wired} />
-      <ParamGroups
+      {node.type !== 'project-list' && <ParamGroups
         node={node}
         def={def}
         wired={wired}
@@ -417,7 +425,7 @@ function NodePanel({ id }: { id: string }) {
           const e = wired.get(port);
           if (e) ed.disconnect(e.id);
         }}
-      />
+      />}
       </>} />
     </div>
   );
@@ -576,6 +584,8 @@ function ParamGroups({
     const m = paramMotion(def);
     return m ? { port: m.port, stem: '', label: m.label, members: [...m.pos, ...m.rot] } : null;
   }, [def]);
+  // the Visitor wire likewise: its settings show "from <node>"
+  const visitor = paramVisitor(def);
   const visibleKeys = useMemo(() => new Set(groups.flatMap((g) => g.items.map(([k]) => k))), [groups]);
   const advanced = hasAdvanced(def);
   const changed = advanced ? changedAdvanced(def, node.params).length : 0;
@@ -627,7 +637,7 @@ function ParamGroups({
                   </Fragment>
                 );
               }
-              const via = wired.has(key) ? undefined : bundles.find((b) => wired.has(b.port) && b.members.includes(key)) ?? (motion && wired.has(motion.port) && motion.members.includes(key) ? motion : undefined);
+              const via = wired.has(key) ? undefined : bundles.find((b) => wired.has(b.port) && b.members.includes(key)) ?? (motion && wired.has(motion.port) && motion.members.includes(key) ? motion : undefined) ?? (visitor && wired.has(visitor.port) && visitor.members.includes(key) ? visitor : undefined);
               return (
                 <Fragment key={key}>
                   {room && g.name === 'Lighting' && key === g.items.find(([k]) => k !== 'lightFromCamera')?.[0] && <RoomLightNote node={node} ar={roomAr} />}
@@ -815,9 +825,9 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   let control: React.ReactNode;
   if (via && !isWired) {
     control = (
-      <div className="rs-insp__wired" title="Driven by the vector wire of this group. Wire a number onto this row to set this one yourself.">
+      <div className="rs-insp__wired" title={via.port === 'visitor' ? 'Driven by the Visitor wire. Wire a number onto this row to set this one yourself.' : 'Driven by the vector wire of this group. Wire a number onto this row to set this one yourself.'}>
         <Icon name="plug" size={13} />
-        <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">from {wiredFrom || 'a node'} <span className="rs-insp__via">{'XYZXYZ'[via.members.indexOf(keyName)]}</span></button>
+        <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">from {wiredFrom || 'a node'} {via.port !== 'visitor' && <span className="rs-insp__via">{'XYZXYZ'[via.members.indexOf(keyName)]}</span>}</button>
       </div>
     );
   } else if (isWired && !keying) {

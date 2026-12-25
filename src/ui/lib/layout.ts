@@ -3,7 +3,7 @@
  * computed (not measured): wires can be drawn and updated without touching the DOM.
  */
 import { layerRowIndex } from './layerRows';
-import { paramBundle, paramBundles, paramMotion, paramSocketPorts, paramSocketType, type ParamBundle } from '../../engine/define';
+import { paramBundle, paramBundles, paramMotion, paramSocketPorts, paramSocketType, paramVisitor, type ParamBundle } from '../../engine/define';
 import { paletteInputPort } from './sockets';
 import { defOf } from '../../engine/group';
 import { isAdvancedParam } from '../../engine/lib/advanced';
@@ -121,7 +121,8 @@ export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>, 
   const seen = wiredInputs?.size ? { ...params, __wired: [...wiredInputs] } : params;
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
     if (p.type === 'json' || key === 'liveTick' || (key === 'session' && p.type === 'string')) continue;
-    if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired)) continue;
+    // (a setting with a wire of its own keeps its row)
+    if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired) && !wiredInputs.has(key)) continue;
     if (p.showWhenWired && ![p.showWhenWired].flat().some((w) => wiredInputs?.has(w as string))) continue;
     try {
       if (p.visibleIf && !p.visibleIf(seen)) continue;
@@ -149,7 +150,10 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
   const outputs: { port: string; label: string; type: SocketType }[] = [];
   if (def) {
     const wiredIo = new Set(view.wiredIo ?? []);
+    // an input the Visitor wire drives needs no row of its own (all rows shown brings it back)
+    const byVisitor = !view.expanded && wiredIo.has('in:visitor') && def.visitor ? def.visitor : null;
     const shown = (dir: 'in' | 'out', port: string, d: { visibleIf?: (p: Record<string, unknown>) => boolean }): boolean => {
+      if (dir === 'in' && byVisitor && port in byVisitor && !wiredIo.has(`in:${port}`)) return false;
       if (!d.visibleIf || wiredIo.has(`${dir}:${port}`)) return true;
       try {
         return d.visibleIf({ ...node.params, ...(node.showAdvanced ? { __advanced: true } : {}), ...(view.expanded ? { __expanded: true } : {}), __pinned: view.pinned ?? [], __wired: [...wiredIo] });
@@ -228,7 +232,11 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     const wiredAll = new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired, ...wiredIn]);
     const params = visibleParams(def, node.params, wiredAll).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
     const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced, wiredAll));
-    const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k) || stopWired.has(k));
+    // settings only the Visitor wire drives take no row, so the node stays small
+    const visitorB = paramVisitor(def);
+    const visitorOn = !!visitorB && wiredIn.includes(visitorB.port);
+    const onlyVisitor = (k: string) => visitorOn && !view.expanded && visitorB!.members.includes(k) && !wiredSet.has(k) && !paramBundles(def).some((b) => wiredSet.has(b.port) && b.members.includes(k));
+    const shown = params.filter(([k]) => view.expanded || ((pinnedSet.has(k) || wiredSet.has(k) || stopWired.has(k)) && !onlyVisitor(k)));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
     // Bundle sockets (one vector wire for an X / Y / Z group) take a row of their own right above their members, but only
     // while they are wired or every row is shown: an unused bundle costs the node nothing.
@@ -256,7 +264,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
       }
       if (!shown.some(([s]) => s === key)) continue;
       const socket = paramSocketType(def, key);
-      const via = wiredSet.has(key) ? undefined : [...bundles, ...(motionB ? [motionB] : [])].find((b) => wiredSet.has(b.port) && b.members.includes(key))?.port;
+      const via = wiredSet.has(key) ? undefined : [...bundles, ...(motionB ? [motionB] : [])].find((b) => wiredSet.has(b.port) && b.members.includes(key))?.port ?? (visitorOn && visitorB!.members.includes(key) ? visitorB!.port : undefined);
       const ss = p.type === 'palette' && p.stopSockets && !wiredSet.has(key) ? p.stopSockets : null;
       if (ss) {
         const list = node.params[key] ?? p.default;
@@ -394,7 +402,7 @@ export function bodyPins(def: AnyNodeDef, node: NodeInstance, legacy: string[] |
 
 /** `in:port` / `out:port` of the wires on a node, but only when the node has sockets that hide while unused or settings that go by a wire (otherwise empty, so layouts of other nodes stay as they were). */
 export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[]): string[] {
-  const hides = Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf)
+  const hides = !!def.visitor || Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf)
     || Object.values(def.params as Record<string, ParamDef>).some((p) => p.hideWhenWired || p.showWhenWired);
   if (!hides) return [];
   const out = new Set<string>();

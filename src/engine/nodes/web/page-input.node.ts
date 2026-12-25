@@ -1,6 +1,9 @@
 import { defineNode } from '../../define';
 import { atRest, timing, wrap } from '../../lib/fall/pace';
 import { pageSignal } from '../../lib/fall/page-signal';
+import type { VisitorValue } from '../../types';
+import { sectionProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 const advOut = (p: Record<string, unknown>): boolean => p.advOut === true;
 
@@ -51,15 +54,17 @@ export default defineNode({
   guide: {
     does: 'Turns the scroll and pointer of a web page into numbers you can wire into anything.',
     steps: [
-      'Add it. It plays a preview by itself: Position runs through the sections once per loop.',
-      'Wire Progress into Depth Flight, and Section into Media Switcher Index.',
+      'Wire Visitor into a page world such as Endless Road or Free Fall: it plays a preview by itself.',
+      'For your own picture, wire Progress into Depth Flight and Section into Media Switcher Index.',
       'Set Sections to how many parts your page has. Choose Preview By hand to hold one moment.',
-      'Choose Moves: Fall, Step by step, Turn pages, Drive, Fall and steer, Look round or Roam (for Flower Net). Advanced outputs has Lane to steer with, and Open for projects beside.',
+      'Choose Moves: Fall, Step by step, Turn pages, Drive, Fall and steer, Look round or Roam (for Flower Net). Advanced outputs shows single numbers.',
     ],
     seeAlso: ['media-pick', 'depth-flight', 'pointer-trail', 'page'],
   },
-  inputs: {},
+  projects: sectionProjects,
+  inputs: { list: listInput() },
   outputs: {
+    visitor: { type: 'visitor', label: 'Visitor', hint: 'Everything the visitor does, in one wire.' },
     section: { type: 'number', label: 'Section', hint: 'Which part of the page: 0, 1, 2.' },
     progress: { type: 'number', label: 'Progress', hint: 'How far through that part, 0 to 1.' },
     position: { type: 'number', label: 'Position', hint: 'Section and progress in one number, like 1.42.' },
@@ -98,7 +103,7 @@ export default defineNode({
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
-    sections: { type: 'number', default: 3, min: 1, max: 1000, softMax: 30, step: 1, integer: true, label: 'Sections', hint: 'How many parts the page has: one per picture.' },
+    sections: { type: 'number', hideWhenWired: 'list', default: 3, min: 1, max: 1000, softMax: 30, step: 1, integer: true, label: 'Sections', hint: 'How many parts the page has: one per picture.' },
     preview: {
       type: 'enum',
       default: 'time',
@@ -190,7 +195,7 @@ export default defineNode({
     },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project, Menu view, Page over it and Window height.' },
   },
-  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
+  summary: (p, wired) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${wired?.has('list') ? 'a section per project' : `${p.sections} sections`}, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
   render(ctx) {
     const p = ctx.params;
     const read = pageSignal(ctx.host, ctx.time.seconds);
@@ -224,6 +229,10 @@ export default defineNode({
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
     finger ??= [s.pointerX, s.pointerY];
-    return { ...side, ...hands, hover, drag, fingerX: finger[0], fingerY: finger[1], section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
+    const numbers = { ...side, ...hands, hover, drag, fingerX: finger[0], fingerY: finger[1], section, progress: s.position - section, position: s.position, speed: s.speed, pointerX: s.pointerX, pointerY: s.pointerY, press: s.press, restTime: s.rest };
+    // where Lane steers (Drive, Fall and steer), the pointer does not aim
+    const steers = p.moves === 'drive' || p.moves === 'steer';
+    const visitor: VisitorValue = { kind: 'visitor', numbers: { ...numbers, aim: steers ? 0 : s.pointerX, aimPress: steers ? 0 : s.press } };
+    return { visitor, ...numbers };
   },
 });
