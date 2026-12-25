@@ -18,7 +18,7 @@ import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { turnByScrolling } from '../../engine/lib/turn-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
-import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { setSmokeOnFire, turnIntoFireSmoke, turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { relightThis } from '../../engine/lib/relight-setup';
 import { formFromParticles } from '../../engine/lib/particle-reveal-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
@@ -2619,22 +2619,46 @@ export class Editor {
    * Returns its id (null on an error, which is a toast).
    */
   turnIntoSmoke(picId: string): string | null {
-    let out: { smokeId: string } | null = null;
+    return this.setUpAndShow((g) => {
+      const r = turnIntoSmoke(g, this.registry, picId);
+      return { graph: r.graph, show: r.smokeId };
+    });
+  }
+
+  /** "Turn into fire and smoke": the same with Depth Fire & Smoke. */
+  turnIntoFireSmoke(picId: string): string | null {
+    return this.setUpAndShow((g) => {
+      const r = turnIntoFireSmoke(g, this.registry, picId);
+      return { graph: r.graph, show: r.fireId };
+    });
+  }
+
+  /** "Set it on fire": a Depth Fire & Smoke beside this Depth Smoke, fed by the same wires, ONE undo step. Shows it. */
+  setSmokeOnFire(smokeId: string): string | null {
+    return this.setUpAndShow((g) => {
+      const r = setSmokeOnFire(g, this.registry, smokeId);
+      return { graph: r.graph, show: r.fireId };
+    });
+  }
+
+  /** One setup as one undo step, then select and view its node. Returns the node's id (null on an error, which is a toast). */
+  private setUpAndShow(setup: (g: GraphDoc) => { graph: GraphDoc; show: string }): string | null {
+    let show: string | null = null;
     try {
       this.editLevel((g) => {
-        const r = turnIntoSmoke(g, this.registry, picId);
-        out = r;
+        const r = setup(g);
+        show = r.show;
         return r.graph;
       });
     } catch (err) {
       this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
       return null;
     }
-    const r = out as { smokeId: string } | null;
-    if (!r) return null;
-    this.select([r.smokeId]);
-    this.setViewed(this.fullId(r.smokeId));
-    return r.smokeId;
+    const id = show as string | null;
+    if (!id) return null;
+    this.select([id]);
+    this.setViewed(this.fullId(id));
+    return id;
   }
 
   /**

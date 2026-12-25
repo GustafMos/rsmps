@@ -179,7 +179,7 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
         if (camera.projection !== 'orthographic' && camera.projection !== 'perspective') camera = { ...camera, projection: 'perspective' };
         subject = camera.target;
       } else if (host.kind === 'smoke') {
-        // Depth Smoke: Relight's camera, walked round with Turn, Tilt and Zoom like the smoke's own
+        // Depth Smoke and Depth Fire & Smoke: Relight's camera, walked round with Turn, Tilt and Zoom like the smoke's own
         const n = (k: string) => p[k] as number;
         camera = wiredCam ?? smokeLampCamera(lampSpace(Math.min(n('near'), n('far')), Math.max(n('near'), n('far')), n('relief'), null), n('turn'), n('tilt'), n('zoom'));
         if (camera.projection !== 'orthographic' && camera.projection !== 'perspective') camera = { ...camera, projection: 'perspective' };

@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (354)
+## Nodes that make picture (356)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -58,6 +58,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Path](../nodes/path-3d.md)
 - [Text on Path](../nodes/text-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
+- [Depth Fire & Smoke](../nodes/depth-fire-smoke.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
 - [Fluid 2D](../nodes/fluid-2d.md)
 - [Fog](../nodes/fog-3d.md)
@@ -205,6 +206,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Depth from Image](../nodes/depth-estimate.md)
 - [Live Depth](../nodes/depth-live.md)
 - [Depth Slice](../nodes/depth-slice.md)
+- [Depth Stabilizer](../nodes/depth-stabilizer.md)
 - [Inpaint](../nodes/inpaint.md)
 - [Paint Out](../nodes/paint-out.md)
 - [Parallax](../nodes/parallax.md)
@@ -371,7 +373,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
 
-## Nodes that take picture (310)
+## Nodes that take picture (312)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -417,6 +419,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Roto Shape](../nodes/polygon-mask.md)
 - [Text on Path](../nodes/text-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
+- [Depth Fire & Smoke](../nodes/depth-fire-smoke.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
 - [Fluid 2D](../nodes/fluid-2d.md)
 - [Fog](../nodes/fog-3d.md)
@@ -531,6 +534,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Depth from Image](../nodes/depth-estimate.md)
 - [Live Depth](../nodes/depth-live.md)
 - [Depth Slice](../nodes/depth-slice.md)
+- [Depth Stabilizer](../nodes/depth-stabilizer.md)
 - [Inpaint](../nodes/inpaint.md)
 - [Paint Out](../nodes/paint-out.md)
 - [Parallax](../nodes/parallax.md)
