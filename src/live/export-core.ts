@@ -27,6 +27,7 @@ import { mediaLists, roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
 import { packBook } from './shader-book';
+import { STILLS_HEAD, stillsOrder, type StillSet } from './stills';
 import type { Translator } from './translate';
 
 /** Node types that read what the visitor does: what they feed cannot be baked. */
@@ -38,6 +39,8 @@ const STILL_SIDE = 1280;
 /** The first picture, one wide and one upright: at most this long, and packed harder until it fits. */
 const FIRST_SIDE = 1280;
 const FIRST_BUDGET = 45_000;
+/** The longest side of the stills of the sections. */
+const STILL_LONG = { wide: 1280, tall: 1100 };
 /** Upright, a phone's shape (390 x 844 points, one and a half texels each). */
 const TALL = { width: 586, height: 1266 };
 /** The longest side of a picture's colours that travel inside the page (a few hundred bytes). */
@@ -104,6 +107,16 @@ export interface ExportedPage {
   baked: string[];
   notes: string[];
   modules: string[];
+}
+
+function join(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 const titleOf = (registry: Registry, n: NodeInstance) => n.label || registry.get(n.type)?.title || n.type;
@@ -250,12 +263,18 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
-  const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }) => {
-    let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
-    for (let round = 0; round < 16 && (await env.textPending?.()); round++) {
+  /** Pictures a node asked for at once and did not get yet. */
+  let missing: [string, number][] = [];
+  const draw = async (g: GraphDoc, node: string, port: string | undefined, quality: number, fit?: { side: number; bytes: number }, seconds = 0) => {
+    missing = [];
+    let res = await engine.evaluate({ graph: g, node, port, seconds });
+    for (let round = 0; round < 16; round++) {
+      const text = await env.textPending?.();
+      if (!text && !missing.length) break;
+      await Promise.all(missing.splice(0).map(([id, side]) => host.assetFrame(id, seconds, side)));
       engine.clear();
       forgetKept(env.device);
-      res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
+      res = await engine.evaluate({ graph: g, node, port, seconds });
     }
     await gpu.checkErrors();
     if (res.errors.size) throw new Error(`The picture does not render: ${[...res.errors.values()].join('; ')}`);
@@ -270,9 +289,16 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
   const asked = new Set<string>();
   const { assetFrame, assetFrameNow } = host;
   host.assetFrame = (id, ...rest) => (asked.add(id), assetFrame.call(host, id, ...rest));
-  if (assetFrameNow) host.assetFrameNow = (id, ...rest) => (asked.add(id), assetFrameNow.call(host, id, ...rest));
+  if (assetFrameNow)
+    host.assetFrameNow = (id, maxSide) => {
+      asked.add(id);
+      const got = assetFrameNow.call(host, id, maxSide);
+      if (!got) missing.push([id, maxSide]);
+      return got;
+    };
   const tall = 'poster-phone.webp';
   let places: { wide: string; tall: string } | undefined;
+  let stillSet: StillSet | undefined;
   let firstAsked: string[] = [];
   try {
     const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
@@ -305,6 +331,33 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
         }
       }
       places = made;
+      Object.assign(first, { aspect: width / height, position: start, scroll: Math.max(0, start) / sections });
+      engine.clear();
+    }
+    // a still of every section at rest: what the page shows until its live picture is there, and where it cannot be
+    if (sections > 1 && moves !== 'roam') {
+      const order = stillsOrder(sections, !!(pageInput?.params.loop ?? registry.get('page-input')?.params.loop?.default));
+      const made: Partial<StillSet> = {};
+      for (const shape of ['wide', 'tall'] as const) {
+        const side = STILL_LONG[shape];
+        const from = shape === 'wide' ? { width, height } : TALL;
+        const k = side / Math.max(from.width, from.height);
+        const size = { width: Math.round((from.width * k) / 2) * 2, height: Math.round((from.height * k) / 2) * 2 };
+        first.aspect = size.width / size.height;
+        const pieces: Uint8Array[] = [];
+        for (const [n, i] of order.entries()) {
+          check();
+          say('Drawing a still of each section\u2026', 0.5 + (0.05 * (n + (shape === 'tall' ? order.length : 0))) / (order.length * 2));
+          first.position = moves === 'leaf' ? i : i + restAt;
+          first.scroll = Number(first.position) / sections;
+          engine.clear();
+          pieces.push(await draw({ ...graph, project: { ...graph.project, ...size } }, output.node, output.port, 0.72, { side, bytes: FIRST_BUDGET }, 8));
+        }
+        const file = `stills-${shape === 'wide' ? 'desk' : 'phone'}.bin`;
+        files[file] = join([new TextEncoder().encode(STILLS_HEAD), ...pieces]);
+        made[shape] = { file, order, sizes: pieces.map((p) => p.length) };
+      }
+      stillSet = made as StillSet;
       Object.assign(first, { aspect: width / height, position: start, scroll: Math.max(0, start) / sections });
       engine.clear();
     }
@@ -515,6 +568,7 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
     ...(firstAsked.length ? { first: firstAsked.flatMap((a) => ids.get(a) ?? []) } : {}),
     ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
+    ...(stillSet ? { stills: stillSet } : {}),
     shaders: 'shaders.json',
   };
 

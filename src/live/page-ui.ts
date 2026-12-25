@@ -1351,13 +1351,16 @@ export function upAndDown(root: HTMLElement): void {
   for (const a of root.querySelectorAll('.pl-arrow')) a.setAttribute('aria-label', a.getAttribute('data-step') === '-1' ? 'Up to the previous project' : 'Down to the next project');
 }
 
-/** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
+/**
+ * The exported page: follow the running picture, or the stills that stand in for it (main.ts has then set `rsmpsLive`
+ * already). Without either (no WebGL2 and no stills) the page is left as a plain readable page.
+ */
 export function startPageUi(doc: Document = document): void {
   const root = doc.querySelector<HTMLElement>('.pl');
   if (!root) return;
   const view = doc.defaultView!;
   const canvas = doc.querySelector('canvas');
-  const supported = !!doc.createElement('canvas').getContext('webgl2');
+  const supported = !!(view as unknown as { rsmpsLive?: Run }).rsmpsLive || !!doc.createElement('canvas').getContext('webgl2');
   if (!supported || !canvas) return fillPictures(root);
   let run: Run | undefined;
   let last: number | undefined;

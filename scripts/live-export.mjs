@@ -70,7 +70,7 @@ try {
   let count = 0;
   console.log(`\nLive page in ${dir} (${r.modules.length} node types)`);
   for (const f of r.files) {
-    if (/^(media|fonts)\//.test(f)) {
+    if (/^((media|fonts)\/|stills-)/.test(f)) {
       media += statSync(join(dir, f)).size;
       count++;
       continue;

@@ -104,7 +104,7 @@ export function blobOfDataUrl(url: string): Blob | null {
 }
 
 export class LiveHost implements Host {
-  readonly input: PageInput = restingInput();
+  readonly input: PageInput;
   private entries = new Map<string, MediaEntry>();
   private blobs = new Map<string, Promise<Blob>>();
   private pictures = new Map<string, Held>();
@@ -144,7 +144,10 @@ export class LiveHost implements Host {
     private gpu: Gpu,
     media: MediaEntry[],
     private base = typeof document !== 'undefined' ? document.baseURI : '',
+    /** The visitor's numbers; a page that answers before the graphics are ready already holds them. */
+    input: PageInput = restingInput(),
   ) {
+    this.input = input;
     for (const m of media) this.entries.set(m.id, m);
     if (typeof createImageBitmap !== 'function') return;
     for (const m of media) {

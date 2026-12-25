@@ -545,7 +545,7 @@ export const LIVE_FRAME_CSS = `html, body { margin: 0; padding: 0; min-height: 1
 #live canvas { opacity: 0; transition: opacity 0.6s; }
 .live-on #live canvas { opacity: 1; }
 .live-on #live img { visibility: hidden; transition: visibility 0s 0.6s; }
-.live-on, .live-on body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
+.live-on, .live-on body, .live-stills, .live-stills body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
 .live-hold, .live-hold body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .live-hold .pl-page { -webkit-user-select: text; user-select: text; }
 `;

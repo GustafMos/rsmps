@@ -148,3 +148,17 @@ export class Refresh {
 
 /** The most time one frame may move a page on: a fall slows on a slow frame rather than jumps. */
 export const longestStep = (moves: unknown): number => (moves === 'fall' ? 0.05 : 0.1);
+
+/** A picture slower than this, also at the smallest size, is not shown: the page keeps its stills. */
+export const SLOW_PICTURE_MS = 400;
+
+/**
+ * Do these few timed pictures say the machine can draw the page? Two of one kind decide. With `hasty` (a smaller size is still
+ * to be tried) one far too slow does alone; the last word needs two, so that one stall does not settle it. Pure.
+ */
+export function judge(times: readonly number[], hasty = false): 'fast' | 'slow' | 'more' {
+  const slow = times.filter((t) => t > SLOW_PICTURE_MS).length;
+  if (times.length - slow >= 2) return 'fast';
+  if (slow >= 2 || (hasty && times.some((t) => t > SLOW_PICTURE_MS * 4))) return 'slow';
+  return 'more';
+}
