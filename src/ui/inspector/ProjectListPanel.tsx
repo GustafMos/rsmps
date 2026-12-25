@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { setParam } from '../../engine/graph';
 import { MAX_SECTIONS, MAX_TITLE } from '../../engine/lib/page-blocks';
 import {
-  MAX_PICTURES, MAX_TAGS, MAX_TAG, addPictures, addProject, duplicateProject, movePicture, moveProject, patchProject, readDrafts, removePicture, removeProject, writeDrafts,
+  MAX_PICTURES, MAX_TAGS, MAX_TAG, addPictures, addProject, duplicateProject, movePicture, moveProject, patchProject, setSubject, readDrafts, removePicture, removeProject, writeDrafts,
   type ProjectDraft,
 } from '../../engine/lib/project-list';
-import type { NodeInstance } from '../../engine/types';
+import type { Point } from '../../engine/lib/subject-points';
+import type { AssetInfo, NodeInstance } from '../../engine/types';
 import { TextField, Popover } from '../components/fields';
 import { Icon } from '../components/Icon';
 import { ACCEPT_ATTR, Thumb, fileMatches } from '../components/Thumb';
@@ -52,7 +53,7 @@ export function ProjectListPanel({ node }: { node: NodeInstance }) {
                   <button className="rs-btn" disabled={list.length >= MAX_SECTIONS} onClick={() => { setOpen(i + 1); step(duplicateProject(list, i)); }}>Duplicate</button>
                   <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={list.length <= 1} aria-label="Remove project" title="Remove" onClick={() => { setOpen(-1); step(removeProject(list, i)); }}><Icon name="trash" size={14} /></button>
                 </div>
-                <Pictures draft={d} add={(ids) => step(addPictures(list, i, ids))} remove={(k) => step(removePicture(list, i, k))} shift={(k, by) => step(movePicture(list, i, k, by))} />
+                <Pictures draft={d} add={(ids) => step(addPictures(list, i, ids))} remove={(k) => step(removePicture(list, i, k))} shift={(k, by) => step(movePicture(list, i, k, by))} aim={(k, at) => step(setSubject(list, i, k, at))} />
                 <ProjectFields item={d} patch={(p) => type(patchProject(list, i, p))} step={(p) => step(patchProject(list, i, p))} />
                 <TextField large value={d.tags} placeholder="Tags, with commas: Film, Edit" onChange={(v) => type(patchProject(list, i, { tags: v.slice(0, MAX_TAGS * MAX_TAG) }))} />
               </>
@@ -65,8 +66,8 @@ export function ProjectListPanel({ node }: { node: NodeInstance }) {
   );
 }
 
-/** The pictures of one project: add from files or the library; tap one to move or remove it. */
-function Pictures({ draft, add, remove, shift }: { draft: ProjectDraft; add(ids: string[]): void; remove(k: number): void; shift(k: number, by: number): void }) {
+/** The pictures of one project: add from files or the library; tap one to say where its subject is, to move or to remove it. */
+function Pictures({ draft, add, remove, shift, aim }: { draft: ProjectDraft; add(ids: string[]): void; remove(k: number): void; shift(k: number, by: number): void; aim(k: number, at: Point | null): void }) {
   const { io, ed } = useApp();
   const assets = useAssets();
   const byId = new Map(assets.map((a) => [a.id, a]));
@@ -105,6 +106,7 @@ function Pictures({ draft, add, remove, shift }: { draft: ProjectDraft; add(ids:
           ))}
         </div>
       )}
+      {k >= 0 && <SubjectPick asset={byId.get(draft.pictures[k])} at={draft.subjects[k] ?? null} set={(at) => aim(k, at)} />}
       {k >= 0 && (
         <div className="rs-page__head rs-projects__tools">
           <button className="rs-btn" disabled={k === 0} onClick={() => { shift(k, -1); setPicked(k - 1); }}>Earlier</button>
@@ -129,5 +131,48 @@ function Pictures({ draft, add, remove, shift }: { draft: ProjectDraft; add(ids:
         </Popover>
       )}
     </div>
+  );
+}
+
+const STEP: Record<string, Point> = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] };
+
+/** One picture, large: a tap (or the arrow keys) says where its subject is. Every crop and every flight into the picture keeps to that point. */
+function SubjectPick({ asset, at, set }: { asset: AssetInfo | undefined; at: Point | null; set(at: Point | null): void }) {
+  const { io } = useApp();
+  const [url, setUrl] = useState<string | null>(null);
+  const id = asset?.id;
+  useEffect(() => {
+    let live = true;
+    setUrl(null);
+    if (id) io.library.thumbnail(id).then((u) => live && setUrl(u)).catch(() => undefined);
+    return () => { live = false; };
+  }, [io, id]);
+  if (!url) return null;
+  const place = (x: number, y: number) => set([x, y].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000) as Point);
+  return (
+    <>
+      <button
+        className="rs-projects__subject"
+        aria-label={at ? `Subject at ${Math.round(at[0] * 100)}% across, ${Math.round(at[1] * 100)}% down` : 'Subject not set'}
+        onClick={(e) => {
+          if (!e.detail) return; // Enter and Space: the arrow keys move it
+          const r = e.currentTarget.getBoundingClientRect();
+          place((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+        }}
+        onKeyDown={(e) => {
+          const d = STEP[e.key];
+          if (!d) return;
+          e.preventDefault();
+          place((at?.[0] ?? 0.5) + d[0], (at?.[1] ?? 0.5) + d[1]);
+        }}
+      >
+        <img src={url} alt="" draggable={false} />
+        {at && <span className="rs-projects__dot" style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%` }} />}
+      </button>
+      <div className="rs-page__head rs-projects__tools">
+        <span className="rs-insp__hint rs-projects__name">{at ? 'Tap to move the point.' : 'Tap the main person or thing.'}</span>
+        {at && <button className="rs-btn rs-btn--ghost" onClick={() => set(null)}>Clear</button>}
+      </div>
+    </>
   );
 }

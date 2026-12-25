@@ -23,3 +23,6 @@ html[data-vp='phone'] .rs-page__head .rs-btn { min-width: var(--touch); }
 .rs-projects__pic { padding: 0; border: 2px solid transparent; background: none; border-radius: var(--r); }
 .rs-projects__pic.is-on { border-color: var(--accent); }
 .rs-projects__tools { flex-wrap: wrap; }
+.rs-projects__subject { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: var(--r); overflow: hidden; cursor: crosshair; touch-action: manipulation; }
+.rs-projects__subject img { display: block; width: 100%; height: auto; }
+.rs-projects__dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }

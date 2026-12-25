@@ -70,6 +70,27 @@ describe('Make a project list', () => {
     expect(flat.nodes.find((n) => n.id === world)!.params).toMatchObject({ pictures: ['a', 'b'], stills: ['c', 'd'], stillCounts: '2 0' });
   });
 
+  it('takes the stills of the page when the picture has no list, and their switcher goes', () => {
+    let g = createGraph('t');
+    const add = (type: string, params: Record<string, unknown> = {}) => {
+      const r = addNode(g, registry, type, { x: 100, y: 0 }, params);
+      g = r.graph;
+      return r.node.id;
+    };
+    const world = add('noise');
+    const long = add('media-pick', { assets: ['a', 'b', 'c'] });
+    const page = add('page', { blocks: [{ id: 's', type: 'sections', items: [{ title: 'One' }, { title: 'Two' }] }], stillCounts: '2 1', tileStills: '2 1', pictureFocus: '0.1 0.2, 0.3 0.4' });
+    const input = add('page-input', { sections: 7 });
+    for (const [a, ap, b, bp] of [[world, 'image', page, 'media1'], [long, 'image', page, 'stills']]) g = connect(g, registry, { node: a, port: ap }, { node: b, port: bp });
+    const r = makeProjectList(g, registry, page);
+    expect(r.graph.nodes.find((n) => n.id === r.nodeId)!.params).toMatchObject({ pictures: ['a', 'b', 'c'], subjects: '-, 0.1 0.2, 0.3 0.4' });
+    expect(r.graph.nodes.some((n) => n.id === long)).toBe(false);
+    // seven sections are not two projects: that number stays
+    expect(r.graph.edges.some((e) => e.to.node === input)).toBe(false);
+    const flat = inlineProjects(r.graph, registry);
+    expect(flat.nodes.find((n) => n.id === page)!.params).toMatchObject({ stillCounts: '2 1', pictureFocus: '0.1 0.2, 0.3 0.4' });
+  });
+
   it('is offered only to a Page with projects', () => {
     const made = addNode(createGraph('t'), registry, 'page');
     expect(canMakeProjectList(made.graph, made.node, registry)).toBe(false);

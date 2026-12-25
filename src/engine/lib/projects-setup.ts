@@ -13,7 +13,7 @@ import { defaultParams } from '../engine';
 import type { GraphDoc, NodeInstance } from '../types';
 import { parseProjects, projectsOf, countsOf } from './flower-net/graph';
 import { stillCounts, stillStart } from './gallery/layout';
-import { PAGE_TYPE, mediaPort, parseBlocks, type SectionItem } from './page-blocks';
+import { PAGE_TYPE, STILLS_PORT, mediaPort, parseBlocks, type SectionItem } from './page-blocks';
 import { MAX_PICTURES, writeDrafts, type ProjectDraft } from './project-list';
 import { LIST_PORT, PROJECT_LIST_TYPE } from './project-list-port';
 import { parsePoints, type Point } from './subject-points';
@@ -88,17 +88,52 @@ function draftsFor(items: readonly SectionItem[], world: NodeInstance | undefine
   return drafts;
 }
 
+/** The page's own long list of stills (one Media Switcher, cut up by Stills per project), when that is what its Stills wire brings. */
+function pageStills(g: GraphDoc, page: NodeInstance, projects: number): { wire: string; node: NodeInstance; own: Own[] } | null {
+  const wires = g.edges.filter((e) => e.to.node === page.id && e.to.port === STILLS_PORT);
+  const node = wires.length === 1 ? g.nodes.find((n) => n.id === wires[0].from.node) : undefined;
+  const counts = String(page.params.stillCounts ?? '').split(/[\s,]+/).filter(Boolean).map((v) => Math.max(0, Math.round(Number(v)) || 0));
+  if (node?.type !== 'media-pick' || counts.length !== projects || !listFree(g, node.id)) return null;
+  const ids = strings(node.params.assets);
+  if (!ids.length || counts.reduce((a, b) => a + b, 0) !== ids.length || counts.some((n) => n > MAX_PICTURES)) return null;
+  const focus = parsePoints(page.params.pictureFocus);
+  const tiles = String(page.params.tileStills ?? '').split(/[\s,;]+/).filter(Boolean);
+  let at = 0;
+  const own = counts.map((n, i) => {
+    const pictures = ids.slice(at, (at += n));
+    const tile = Math.max(0, (Number(tiles[i]) || 1) - 1);
+    return { pictures, at: pictures.map((_, k) => (k === tile ? (focus[i] ?? null) : null)) };
+  });
+  return { wire: wires[0].id, node, own };
+}
+
 export function makeProjectList(g: GraphDoc, registry: Registry, pageId: string): { graph: GraphDoc; nodeId: string } {
   const page = g.nodes.find((n) => n.id === pageId);
   if (!canMakeProjectList(g, page, registry)) throw new Error('Select a Page with projects whose Projects input is not wired yet.');
   const from = g.edges.find((e) => e.to.node === pageId && e.to.port === mediaPort(1));
   const feeding = g.nodes.find((n) => n.id === from?.from.node);
   const world = feeding && takesList(registry, feeding) && feeding.type !== 'page-input' && listFree(g, feeding.id) ? feeding : undefined;
+  // Flower Net lines with their own thread or size say more than a list can: that net keeps its text, and the list its pictures
+  const keeps = world?.type === 'flower-net' && String(world.params.projects ?? '').split('\n').some((l) => l.split('|').length > 3);
+  const items = sectionsOf(page!);
+  let drafts = draftsFor(items, world, registry);
+  const stills = pageStills(g, page!, items.length);
+  // a picture without the `projects` input (or without pictures): the list takes the page's stills
+  if (stills && !drafts.some((d) => d.pictures.length)) drafts = drafts.map((d, i) => ({ ...d, pictures: stills.own[i].pictures, subjects: stills.own[i].at }));
+  // the list brings the very same stills: their switcher has nothing left to do
+  const same = !!stills && drafts.every((d, i) => d.pictures.join('\n') === stills.own[i].pictures.join('\n'));
   const left = Math.min(...g.nodes.map((n) => n.x));
-  const made = addNode(g, registry, PROJECT_LIST_TYPE, { x: left - 340, y: page!.y }, writeDrafts(draftsFor(sectionsOf(page!), world, registry)) as unknown as Record<string, unknown>);
+  const made = addNode(g, registry, PROJECT_LIST_TYPE, { x: left - 340, y: page!.y }, writeDrafts(drafts) as unknown as Record<string, unknown>);
   let graph: GraphDoc = { ...made.graph, nodes: made.graph.nodes.map((n) => (n.id === made.node.id ? { ...n, label: 'Your projects' } : n)) };
+  if (same && stills) {
+    const edges = graph.edges.filter((e) => e.id !== stills.wire);
+    const idle = !edges.some((e) => e.from.node === stills.node.id);
+    graph = { ...graph, edges: idle ? edges.filter((e) => e.to.node !== stills.node.id) : edges, nodes: idle ? graph.nodes.filter((n) => n.id !== stills.node.id) : graph.nodes };
+  }
+  // a Page Input with another number of sections (a wall that turns every row) keeps it
+  const sections = (n: NodeInstance): number => Number(n.params.sections ?? registry.get(n.type)!.params.sections.default);
   const up = upstream(g, world?.id ?? pageId);
-  const inputs = g.nodes.filter((n) => n.type === 'page-input' && up.has(n.id) && listFree(g, n.id) && !g.edges.some((e) => e.to.node === n.id && e.to.port === 'sections'));
-  for (const to of [page!, ...(world ? [world] : []), ...inputs]) graph = connect(graph, registry, { node: made.node.id, port: 'projects' }, { node: to.id, port: LIST_PORT });
+  const inputs = g.nodes.filter((n) => n.type === 'page-input' && up.has(n.id) && listFree(g, n.id) && sections(n) === items.length && !g.edges.some((e) => e.to.node === n.id && e.to.port === 'sections'));
+  for (const to of [page!, ...(world && !keeps ? [world] : []), ...inputs]) graph = connect(graph, registry, { node: made.node.id, port: 'projects' }, { node: to.id, port: LIST_PORT });
   return { graph, nodeId: made.node.id };
 }

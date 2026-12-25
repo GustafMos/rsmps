@@ -7,7 +7,7 @@ import { buildSite } from '../../io/site/model';
 import { parseBlocks } from './page-blocks';
 import {
   addPictures, addProject, duplicateProject, fallProjects, galleryProjects, movePicture, moveProject, netProjects, parseProjectList, pickProjects, pointProjects, readDrafts,
-  removePicture, removeProject, roadProjects, sectionProjects, tvProjects, writeDrafts,
+  removePicture, removeProject, roadProjects, sectionProjects, setSubject, tvProjects, writeDrafts,
 } from './project-list';
 import { inlineProjects, stillsNodeId } from './project-list-inline';
 
@@ -87,6 +87,7 @@ describe('Project List: edits keep pictures, counts and subjects in step', () =>
   it('pictures add, move and go with their subjects', () => {
     expect(writeDrafts(addPictures(list, 1, ['x']))).toMatchObject({ pictures: ['a', 'b', 'x', 'c'], subjects: '0.1 0.2, -, -, 0.5 0.6' });
     expect(writeDrafts(movePicture(list, 0, 0, 1))).toMatchObject({ pictures: ['b', 'a', 'c'], subjects: '-, 0.1 0.2, 0.5 0.6' });
+    expect(writeDrafts(setSubject(list, 0, 1, [0.7, 0.8])).subjects).toBe('0.1 0.2, 0.7 0.8, 0.5 0.6');
     expect(writeDrafts(removePicture(list, 0, 0))).toMatchObject({ pictures: ['b', 'c'], subjects: '-, 0.5 0.6' });
   });
 });

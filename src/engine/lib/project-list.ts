@@ -90,7 +90,8 @@ export function firstPictures(items: readonly ProjectItem[]): { id: string; at: 
 }
 
 export function roadProjects(items: readonly ProjectItem[]): Record<string, unknown> {
-  const names = items.map((p, i) => (one(p.line) ? `${titleOf(p, i)}|${one(p.line)}` : titleOf(p, i))).join('\n');
+  // (a sign has room for the first line under the title)
+  const names = items.map((p, i) => [titleOf(p, i), one(p.line.split('\n')[0])].filter(Boolean).join('|')).join('\n');
   return { names, ...(hasPictures(items) ? { pictures: all(items), counts: counts(items) } : {}) };
 }
 
@@ -182,4 +183,10 @@ export function removePicture(list: readonly ProjectDraft[], i: number, k: numbe
 export function movePicture(list: readonly ProjectDraft[], i: number, k: number, by: number): ProjectDraft[] {
   const d = list[i];
   return d ? patchProject(list, i, { pictures: moved(d.pictures, k, k + by), subjects: moved(d.pictures.map((_, n) => d.subjects[n] ?? null), k, k + by) }) : [...list];
+}
+
+/** Where the subject of picture `k` is; null = not set. */
+export function setSubject(list: readonly ProjectDraft[], i: number, k: number, at: Point | null): ProjectDraft[] {
+  const d = list[i];
+  return d ? patchProject(list, i, { subjects: d.pictures.map((_, n) => (n === k ? at : (d.subjects[n] ?? null))) }) : [...list];
 }
