@@ -6,7 +6,7 @@ import type { ImageValue, NodeGpu, RoomValue, Spot } from '../../types';
 import { blit, buildMips, Frame, keptTexture, mipCount, once, pipe, type Tex } from '../fall/gpu';
 import { glassOf, mod, turn, viewProj, type Post, type View } from './camera';
 import { FLOATS } from './geo';
-import { figureItem, figureKey, SCREEN_SPOT, type Fig } from './live';
+import { figureItem, figureKey, SCREEN_SPOT, smooth, type Fig } from './live';
 import { GLASS, PIC, POST, ROOM, SCREEN } from './shaders';
 import { buildSet, place, standing, titleBox, type Built, type Shape } from './sets';
 
@@ -38,6 +38,8 @@ export interface Frame3 {
   phase: number;
   loopSeconds: number;
   grainSeed: number;
+  /** "Fade in": how far each thing has arrived, 0..1. Things then also fade when passed, and nothing snaps. */
+  fade?: (thing: string) => number;
   /** On a live page: figures pop and hop, a flash between screen pictures, and what can be clicked. */
   live?: { figures: Record<number, Fig>; cut: number; position: number; far: boolean };
 }
@@ -53,6 +55,8 @@ interface Pipes {
   pic: GPURenderPipeline;
   screen: GPURenderPipeline;
   glass: GPURenderPipeline;
+  /** The same for things that are partly see-through, drawn over what is there. */
+  soft: { room: GPURenderPipeline; pic: GPURenderPipeline; screen: GPURenderPipeline };
   sampler: GPUSampler;
 }
 
@@ -60,10 +64,12 @@ interface Pipes {
 export const MAX_ROOMS = 6;
 const MAX_TEXTURES = 96;
 const SAMPLES = 4;
-const caches = new WeakMap<GPUDevice, { sets: Map<string, Held>; textures: Map<string, Tex> }>();
+/** With "Fade in": this many room units before the eye a thing that stands free begins to go see-through. */
+const PASS = 1.3;
+const caches = new WeakMap<GPUDevice, { sets: Map<string, Held>; textures: Map<string, Tex>; last: Map<string, { key: string; tex: Tex }> }>();
 const cacheOf = (device: GPUDevice) => {
   let c = caches.get(device);
-  if (!c) caches.set(device, (c = { sets: new Map(), textures: new Map() }));
+  if (!c) caches.set(device, (c = { sets: new Map(), textures: new Map(), last: new Map() }));
   return c;
 };
 
@@ -116,6 +122,21 @@ export function mipped(gpu: NodeGpu, key: string, image: { texture: GPUTexture; 
   });
 }
 
+/** `mipped` for a named picture, remembered so that it can be held on to (see `heldPicture`). */
+export function mippedNamed(gpu: NodeGpu, name: string, key: string, image: { texture: GPUTexture; width: number; height: number }): Tex {
+  const tex = mipped(gpu, key, image);
+  cacheOf(gpu.device).last.set(name, { key: `${key}|${image.width}x${image.height}`, tex });
+  return tex;
+}
+
+/** The copy last made of this picture, for when the host has let the picture go while it is still in sight. */
+export function heldPicture(gpu: NodeGpu, name: string): Tex | null {
+  const c = cacheOf(gpu.device);
+  const had = c.last.get(name);
+  if (!had || c.textures.get(had.key) !== had.tex) return null;
+  return keepTexture(gpu, had.key, () => had.tex);
+}
+
 /** The same from premultiplied bytes (a painted title). */
 export function paintedTexture(gpu: NodeGpu, key: string, make: () => { data: Uint8ClampedArray; width: number; height: number } | null): Picture | null {
   const textures = cacheOf(gpu.device).textures;
@@ -143,7 +164,7 @@ function pipes(gpu: NodeGpu): Pipes {
     const picture = device.createBindGroupLayout({
       entries: [uniform(0), uniform(1), { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } }],
     });
-    const make = (code: string, layout: GPUBindGroupLayout, opts: { buffers?: GPUVertexBufferLayout[]; blend?: boolean } = {}) => {
+    const make = (code: string, layout: GPUBindGroupLayout, opts: { buffers?: GPUVertexBufferLayout[]; blend?: boolean; depth?: boolean } = {}) => {
       const module = device.createShaderModule({ label: 'rooms', code });
       const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' };
       return device.createRenderPipeline({
@@ -152,7 +173,7 @@ function pipes(gpu: NodeGpu): Pipes {
         vertex: { module, entryPoint: 'vs', buffers: opts.buffers ?? [] },
         fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm', ...(opts.blend ? { blend: { color: over, alpha: over } } : {}) }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: !opts.blend, depthCompare: 'less' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: opts.depth ?? !opts.blend, depthCompare: 'less' },
         multisample: { count: SAMPLES },
       });
     };
@@ -170,6 +191,12 @@ function pipes(gpu: NodeGpu): Pipes {
       pic: make(PIC, picture),
       screen: make(SCREEN, picture),
       glass: make(GLASS, scene, { blend: true }),
+      // (all made at once, so the export of a live page finds them; a solid moving thing keeps its own depth)
+      soft: {
+        room: make(ROOM, scene, { buffers: [{ arrayStride: FLOATS * 4, attributes }], blend: true, depth: true }),
+        pic: make(PIC, picture, { blend: true }),
+        screen: make(SCREEN, picture, { blend: true }),
+      },
       sampler: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 }),
     };
   });
@@ -193,7 +220,10 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
   const color = gpu.scratchTexture({ width, height, format: 'rgba8unorm', sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'rooms color' });
   const depth = gpu.scratchTexture({ width, height, format: 'depth24plus', sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'rooms depth' });
   const resolved = gpu.scratchTexture({ width, height, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'rooms scene' });
-  const fog = rooms[view.cur].data.light.fog;
+  // what shows where a room is open changes with the room you are in: with "Fade in" it turns over slowly
+  const here = rooms[view.cur].data.light.fog;
+  const after = rooms[mod(view.cur + 1, count)].data.light.fog;
+  const fog = f.fade ? here.map((v, i) => v + (after[i] - v) * view.u) : here;
   const encoder = device.createCommandEncoder({ label: 'rooms' });
   const rp = encoder.beginRenderPass({
     colorAttachments: [{ view: gpu.view(color), resolveTarget: gpu.view(resolved), loadOp: 'clear', storeOp: 'discard', clearValue: [fog[0], fog[1], fog[2], 1] }],
@@ -207,12 +237,14 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
     return { buffer: b, size: data.byteLength };
   };
   let scene: GPUBindingResource;
-  const draw = (pipeline: GPURenderPipeline, verts: number, o: { model?: Float32Array; pic?: V4; tint?: V4; crop?: V4 }, tex?: Tex | null) => {
+  const draw = (pipeline: GPURenderPipeline, verts: number, o: { model?: Float32Array; pic?: V4; tint?: V4; crop?: V4; opacity?: number }, tex?: Tex | null) => {
     const data = new Float32Array(28);
     data.set(o.model ?? IDENTITY, 0);
     data.set(o.pic ?? [0, 0, 0, 0], 16);
     data.set(o.tint ?? [0, 0, 0, 0], 20);
     data.set(o.crop ?? [1, 1, 0, 1], 24);
+    // crop.w: how solid it is
+    data[27] = o.opacity ?? 1;
     const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: scene }, { binding: 1, resource: uniform(data) }];
     if (tex !== undefined) entries.push({ binding: 2, resource: P.sampler }, { binding: 3, resource: gpu.view(tex ?? nothing) });
     rp.setPipeline(pipeline);
@@ -244,10 +276,30 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
     const next = rooms[mod(level.room + 1, count)].data;
     const isTarget = level.room === view.target;
 
+    const fade = f.fade;
+    const arrived = (thing: string) => (fade ? fade(`${level.room}:${thing}`) : 1);
+    /** With "Fade in", what stands free goes see-through as the camera reaches it, and is gone before the eye would cut it. */
+    const passing = (z: number, gone: number) => (fade ? smooth(Math.min(gone, 1), PASS, eye[2] - z) : 1);
+    // partly see-through things wait until the solid ones of this room are drawn
+    const later: { far: number; run: () => void }[] = [];
+    const front: (() => void)[] = [];
+    const thing = (opacity: number, far: number, run: (soft: boolean) => void, ducking = false) => {
+      if (opacity <= 0.002) return;
+      if (opacity >= 0.999) run(false);
+      else if (ducking) front.push(() => run(true));
+      else later.push({ far, run: () => run(true) });
+    };
+
     // where the figures stand, and the soft shadows of those on the floor
     const figures = data.figures.spots.flatMap((spot, i) => {
       const pic = pics?.figures[spot.picture - 1];
-      return pic ? [{ spot, pic, at: standing(spot, pic.aspect, shape, built.G), seed: i * 1.7 + level.room, index: i }] : [];
+      if (!pic) return [];
+      const at = standing(spot, pic.aspect, shape, built.G);
+      // anyone standing in front of the playing screen ducks out of the way
+      const ducking = isTarget && Math.abs(at.x) - at.w / 2 < view.rect.w / 2 + 0.15;
+      const came = arrived(`f${i}`);
+      const opacity = fade ? came * passing(at.z, at.w * 0.25 + 0.05) * (ducking ? 1 - smooth(0, 0.85, open) : 1) : 1;
+      return [{ spot, pic, at, seed: i * 1.7 + level.room, index: i, ducking, came, opacity }];
     });
     const u = new Float32Array(84);
     u.set(matrix, 0);
@@ -260,7 +312,7 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
     u.set([data.light.key[0] * 0.62, data.light.key[1] * 0.62, data.light.key[2] * 0.62, 0], 40);
     u.set([...eye, 0], 44);
     u.set([...data.light.fog, 0], 48);
-    figures.filter((g) => !g.spot.y).slice(0, 6).forEach((g, i) => u.set([g.at.x, g.at.z, g.at.w * 0.42 + 0.08, 0.62], 52 + i * 4));
+    figures.filter((g) => !g.spot.y).slice(0, 6).forEach((g, i) => u.set([g.at.x, g.at.z, g.at.w * 0.42 + 0.08, 0.62 * g.opacity], 52 + i * 4));
     scene = uniform(u);
     rp.setViewport(0, 0, width, height, L * 0.2, (L + 1) * 0.2);
 
@@ -282,8 +334,11 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
         rz = Math.sin(t(0.9)) * 0.1 * still;
       } else ry = t(0.15) * still;
       const m = place([x, y, z], 1, 1, ry, rz);
-      rp.setVertexBuffer(0, buffer, a.start * FLOATS * 4);
-      draw(P.room, a.count, { model: m });
+      const opacity = passing(z, 0.3);
+      thing(opacity, eye[2] - z, (soft) => {
+        rp.setVertexBuffer(0, buffer, a.start * FLOATS * 4);
+        draw(soft ? P.soft.room : P.room, a.count, { model: m, opacity });
+      });
     }
 
     if (live && L === near && open < 0.5) {
@@ -298,34 +353,38 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
       const pic = pics?.walls[i] ?? null;
       // cut to 16:9
       const a = pic ? pic.aspect / (16 / 9) : 1;
-      draw(P.pic, 6, { model, pic: [pic ? 1 : 0, 0.72, 0, 0], tint: [...tint, 1], crop: [a > 1 ? 1 / a : 1, a < 1 ? a : 1, 0, 1] }, pic?.tex ?? null);
+      draw(P.pic, 6, { model, pic: [pic ? arrived(`w${i}`) : 0, 0.72, 0, 0], tint: [...tint, 1], crop: [a > 1 ? 1 / a : 1, a < 1 ? a : 1, 0, 1] }, pic?.tex ?? null);
     });
     if (pics?.face?.tex && data.face) {
       const iw = built.ap.w * data.face.width;
       const ih = iw / pics.face.aspect;
       const model = place([built.ap.x + (0.5 - data.face.mouthX) * iw, built.ap.y + (data.face.mouthY - 0.5) * ih, -D + 0.03], iw, ih);
-      draw(P.pic, 6, { model, pic: [1, 0.8, 0, 2] }, pics.face.tex);
+      const tex = pics.face.tex;
+      const opacity = arrived('a');
+      thing(opacity, eye[2] + D, (soft) => draw(soft ? P.soft.pic : P.pic, 6, { model, pic: [1, 0.8, 0, 2], opacity }, tex));
     }
     for (const g of figures) {
-      if (!g.pic.tex) continue;
-      const { spot, at, seed } = g;
+      const tex = g.pic.tex;
+      if (!tex) continue;
+      const { spot, at, seed, opacity } = g;
       const ry = Math.min(0.6, Math.max(-0.6, Math.atan2(eye[0] - at.x, Math.max(eye[2] - at.z, 0.5)))) * 0.75;
       const breathe = 1 + Math.sin(t(2.1) + seed) * 0.008 * still;
-      // anyone standing in front of the playing screen ducks out of the way
-      const duck = isTarget && Math.abs(at.x) - at.w / 2 < view.rect.w / 2 + 0.15 ? 1 - open : 1;
+      const duck = !fade && g.ducking ? 1 - open : 1;
       if (duck <= 0.001) continue;
       const bob = spot.bob ? Math.sin(t(1.1) + seed) * 0.09 * still : 0;
       const fig = live?.figures[figureKey(level.room, g.index)];
-      const size = fig?.s ?? 1;
+      // with "Fade in" no spring of size: only a small rise while it comes
+      const size = fade ? 1 : (fig?.s ?? 1);
+      const rise = fade ? (g.came - 1) * at.h * 0.03 : 0;
       const hop = fig?.hop ?? 0;
       const rz = spot.bob ? Math.sin(t(0.7) + seed) * 0.09 * still : hop * 0.12 * Math.sin(seed);
       // it hops when tapped, squashed and stretched
-      const model = place([at.x, at.y + bob + Math.max(0, hop) * at.h * 0.45, at.z], at.w * size * (1 - hop * 0.35), at.h * size * breathe * (1 + hop * 0.5) * duck, ry, rz, 0, true);
-      if (live && L === near && open < 0.5) clickable(level, model, { item: figureItem(level.room, g.index), stay: true });
-      draw(P.pic, 6, { model, pic: [1, spot.unlit ? 1 : 0.42, spot.pix, 1], crop: [1, 1, spot.flip ? 1 : 0, 1] }, g.pic.tex);
+      const model = place([at.x, at.y + rise + bob + Math.max(0, hop) * at.h * 0.45, at.z], at.w * size * (1 - hop * 0.35), at.h * size * breathe * (1 + hop * 0.5) * duck, ry, rz, 0, true);
+      if (live && L === near && open < 0.5 && opacity > 0.3) clickable(level, model, { item: figureItem(level.room, g.index), stay: true });
+      thing(opacity, eye[2] - at.z, (soft) => draw(soft ? P.soft.pic : P.pic, 6, { model, pic: [1, spot.unlit ? 1 : 0.42, spot.pix, 1], crop: [1, 1, spot.flip ? 1 : 0, 1], opacity }, tex), g.ducking && open > 0);
     }
     // the wall title steps back while the set is playing
-    if (pics?.title && !(open > 0.5 && isTarget)) {
+    if (pics?.title && !(!fade && open > 0.5 && isTarget)) {
       const box = titleBox(data.title.at, built);
       let w = box.maxW;
       let h = w / pics.title.aspect;
@@ -334,12 +393,19 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
         w = h * pics.title.aspect;
       }
       const c = box.center;
-      draw(P.pic, 6, { model: place([c[0], c[1], c[2] + data.title.forward], w, h, 0, 0, box.tip), pic: [1, 0.92, 0, 1] }, pics.title.tex);
+      const z = c[2] + data.title.forward;
+      const free = data.title.at !== 'floor' && data.title.forward > 0.2;
+      const opacity = arrived('t') * (free ? passing(z, 0.05) : 1) * (fade && isTarget ? 1 - smooth(0.2, 0.8, open) : 1);
+      const tex = pics.title.tex;
+      const model = place([c[0], c[1], z], w, h, 0, 0, box.tip);
+      thing(opacity, eye[2] - z, (soft) => draw(soft ? P.soft.pic : P.pic, 6, { model, pic: [1, 0.92, 0, 1], opacity }, tex));
     }
+    later.sort((p, q) => q.far - p.far).forEach((p) => p.run());
 
     // glass: strongest on the screen you are about to go through
     const camZ = (view.eye[2] - level.pos[2]) / level.s;
-    const glass = glassOf(L, view.u, camZ, shape.d, open) * settings.glass;
+    // (with "Fade in" it thins out as the camera reaches it)
+    const glass = glassOf(L, view.u, camZ, shape.d, open) * settings.glass * (fade ? smooth(0, 0.8, camZ) : 1);
     if (glass > 0.01 && camZ > 0) draw(P.glass, 24 * 18 * 6, { tint: [glass, level.room * 0.22, 0, 0] });
 
     if (open > 0.01 && isTarget && L === view.targetLevel) {
@@ -352,8 +418,11 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
       const bezel: V4 = s[0] + s[1] + s[2] < 0.01 ? [0.067, 0.067, 0.067, 1] : [s[0], s[1], s[2], 1];
       const model = place([ap.x, lerp(ap.y, view.rect.y), lerp(-D + 0.12, view.rect.z)], sw, sh);
       if (live && open > 0.5) clickable(level, model, { item: level.room, only: true });
-      draw(P.screen, 6, { model, pic: [pic ? 1 : 0, live?.cut ?? 0, 0, 0], tint: bezel, crop: [sw, sh, pic?.aspect ?? 16 / 9, 0] }, pic?.tex ?? null);
+      // with "Fade in" the set comes up over the next room instead of covering it at once
+      const opacity = fade ? smooth(0, 0.35, open) : 1;
+      draw(opacity < 0.999 ? P.soft.screen : P.screen, 6, { model, pic: [pic ? 1 : 0, live?.cut ?? 0, 0, 0], tint: bezel, crop: [sw, sh, pic?.aspect ?? 16 / 9, 0], opacity }, pic?.tex ?? null);
     }
+    for (const run of front) run();
   }
   rp.end();
   device.queue.submit([encoder.finish()]);

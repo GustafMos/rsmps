@@ -6,7 +6,7 @@ import type { Gpu } from '../../gpu/gpu';
 import { balloonAdvance, arrange, arrangeWord, bitmapField, strokeField, MAX_LETTERS, TILE, TILE_RES, TILE_Y, type Field, type LetterSpec } from '../../lib/inflate';
 import {
   BLUR_WGSL, DATA_ROWS, DISTANCE_WGSL, FADE_WGSL, FLOOD_WGSL, INFLATE_WGSL, MAX_DENTS, MAX_DROPS, PYRAMID_W, PYRAMID_WGSL, ROW_DENTS, ROW_DROPS,
-  SEED_WGSL, SOFTEN_WGSL, MAX_STILLS, STILL_H, STILL_W, stillCells, stillsWgsl,
+  RIM_WGSL, SEED_WGSL, SOFTEN_WGSL, INFLATE_GEOMETRY_WGSL, INFLATE_SHADE_WGSL, MAX_STILLS, STILL_H, STILL_W, stillCells, stillsWgsl,
 } from '../../lib/inflate-wgsl';
 import { symbolField, symbolName, SYMBOL_NAMES } from '../../lib/inflate-symbols';
 import { lightDevice, livePage } from '../../lib/device-class';
@@ -417,6 +417,9 @@ export default defineNode({
     weight: { type: 'number', default: 800, min: 100, max: 900, step: 100, integer: true, label: 'Weight', visibleIf: (p) => p.lettering === 'font' },
     italic: { type: 'bool', default: false, label: 'Italic', visibleIf: (p) => p.lettering === 'font' },
     scale: { type: 'number', default: 1, min: 0.2, max: 2, step: 0.01, label: 'Size' },
+    tallScale: { type: 'number', default: 1, min: 0.2, max: 2, step: 0.01, label: 'Tall: size', advanced: true, hint: 'Multiplies Size in upright pictures, such as on a phone.' },
+    shift: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Up or down', hint: 'Moves everything up (above 0) or down, in half picture heights.' },
+    tallShift: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tall: up or down', advanced: true, hint: 'Added to Up or down in upright pictures, such as on a phone.' },
     thickness: { type: 'number', default: 1, min: 0.6, max: 1.5, step: 0.01, label: 'Thickness' },
     melt: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Melt', hint: '0 = letters, 1 = a pool. With Springy letters: rising, they pour into a puddle along the bottom; falling, they spring back up.' },
     motion: { type: 'number', default: 0, min: 0, max: 8, step: 1, unit: 'cycles', label: 'Motion', hint: 'Letters sway and drops circle, this many times. 0 = still.' },
@@ -587,8 +590,9 @@ export default defineNode({
     // words set one per line leave a little more room under them in an upright picture. Springy letters in a phone's tall
     // picture leave the room of the words under them, which is as wide as the phone, not as tall
     const roomy = perLine && p.poke === true && p.hands === true && W / H < 0.6 ? H - 0.641 * W : H * (perLine ? 0.71 : 0.8);
-    const ppu = (portrait ? Math.min(W / 2.75, roomy / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
-    const cy = H * (portrait ? 0.46 : 0.47);
+    const ppu = (portrait ? Math.min(W / 2.75, roomy / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale * (W / H < 0.8 ? p.tallScale : 1);
+    // everything that stands, floats or lies in the picture is placed from this height
+    const cy = H * ((portrait ? 0.46 : 0.47) - (p.shift + (W / H < 0.8 ? p.tallShift : 0)) / 2);
 
     // ---- springy letters: the finger, the change of words and everything that swings, kept from picture to picture
     let sim: BalloonSim | null = null;
@@ -893,10 +897,10 @@ export default defineNode({
     }
 
     // ---- the picture
-    // Automatic: a phone draws smaller and without the bounce between balloons and the reflection in the floor
+    // Automatic: shapes at half size, smoothed between (see the shaders); a phone goes without the bounce between balloons and the reflection in the floor
     const light = p.quality === 'auto' && lightDevice();
     const quality = p.quality === 'auto' ? (light ? 'auto-light' : 'auto') : p.quality;
-    const scaleDown = quality === 'low' ? 0.66 : light ? 0.76 : 1;
+    const scaleDown = quality === 'low' ? 0.66 : 1;
     const target = scaleDown === 1 ? frame : { width: Math.max(2, Math.round(W * scaleDown)), height: Math.max(2, Math.round(H * scaleDown)), unit: (frame.unit ?? 1) * scaleDown };
     const k = target.width / W;
     const tint = p.tint as ColorValue;
@@ -914,41 +918,52 @@ export default defineNode({
       [gelA, gelB, wash] = [blend(from.a, to.a), blend(from.b, to.b), from.wash + (to.wash - from.wash) * t];
     }
     const wave = turns ? turn : 0;
+    const letters = { atlas: atlasTex, data: gpu.dataTexture(data, 5, DATA_ROWS) };
+    const uniforms = {
+      centre: [target.width / 2, cy * k],
+      focal: ppu * 9 * k,
+      // under the whole puddle the letters are gone
+      counts: [sim?.paged && puddle > 0.9 ? 0 : bodies.length, drops, sim ? pushed.length : dents.length],
+      wob: sim ? [sim.wob, sim.time] : [0, 0],
+      grid: [cols, 1],
+      tileCentre,
+      melt: morph,
+      meltR,
+      seam: p.seam,
+      rough: p.roughness,
+      rainbow: p.rainbow,
+      wash,
+      tint: [tint[0], tint[1], tint[2]],
+      gelA,
+      gelB,
+      // the screens travel round with springy letters; otherwise they rock with the loop
+      drift: sim ? [sim.time * 0.01, sim.time * -0.016, sim.time * 0.022].map((v) => v % 1) : [1, -1.4, 1.9].map((k) => k * Math.sin(turn) * 0.05 * moving),
+      sway: sim ? Math.sin(sim.time * 0.23) * 0.05 : Math.sin(turn) * 0.1 * moving,
+      pool: sim ? [poolTop, puddle, -1] : [floorY + 0.14, pool, halfWidth + 0.2],
+      wave: sim ? [sim.time, 0] : [wave * 2, wave * 3],
+      floorY,
+      floorA: p.floor ? 1 - Math.min(1, sim ? puddle * 2 : pool * 1.6) : 0,
+      quality: quality === 'high' ? [76, 1, 1] : quality === 'medium' ? [60, 1, 0] : quality === 'low' ? [48, 0, 0] : light ? [72, 0, 0] : [72, 1, 1],
+      back,
+    };
+    // Automatic: hits and normals at half size first
+    const geo = p.quality === 'auto' ? gpu.pass({ label: 'inflate-shapes', size: { width: Math.ceil(target.width / 2), height: Math.ceil(target.height / 2), unit: (target.unit ?? 1) / 2 }, format: 'rgba16float', textures: letters, uniforms, wgsl: INFLATE_GEOMETRY_WGSL }) : null;
     let image = gpu.pass({
       label: 'inflate',
       size: target,
-      textures: { atlas: atlasTex, data: gpu.dataTexture(data, 5, DATA_ROWS), stills },
-      uniforms: {
-        centre: [target.width / 2, cy * k],
-        focal: ppu * 9 * k,
-        // under the whole puddle the letters are gone
-        counts: [sim?.paged && puddle > 0.9 ? 0 : bodies.length, drops, sim ? pushed.length : dents.length],
-        wob: sim ? [sim.wob, sim.time] : [0, 0],
-        grid: [cols, 1],
-        tileCentre,
-        melt: morph,
-        meltR,
-        seam: p.seam,
-        rough: p.roughness,
-        rainbow: p.rainbow,
-        wash,
-        tint: [tint[0], tint[1], tint[2]],
-        gelA,
-        gelB,
-        // the screens travel round with springy letters; otherwise they rock with the loop
-        drift: sim ? [sim.time * 0.01, sim.time * -0.016, sim.time * 0.022].map((v) => v % 1) : [1, -1.4, 1.9].map((k) => k * Math.sin(turn) * 0.05 * moving),
-        sway: sim ? Math.sin(sim.time * 0.23) * 0.05 : Math.sin(turn) * 0.1 * moving,
-        pool: sim ? [poolTop, puddle, -1] : [floorY + 0.14, pool, halfWidth + 0.2],
-        wave: sim ? [sim.time, 0] : [wave * 2, wave * 3],
-        floorY,
-        floorA: p.floor ? 1 - Math.min(1, sim ? puddle * 2 : pool * 1.6) : 0,
-        quality: quality === 'high' ? [76, 1, 1] : quality === 'medium' ? [60, 1, 0] : quality === 'low' ? [48, 0, 0] : light ? [72, 0, 0] : [72, 1, 1],
-        back,
-      },
-      wgsl: INFLATE_WGSL,
+      textures: geo ? { ...letters, stills, geo } : { ...letters, stills },
+      uniforms,
+      wgsl: geo ? INFLATE_SHADE_WGSL : INFLATE_WGSL,
     });
+    if (geo) gpu.recycle(geo);
     if (spare) gpu.recycle(stills);
     if (shapeImage) gpu.recycle(shapeImage);
+    // outlines are one hit or miss a pixel: soften only the pixels on them
+    if (geo) {
+      const hard = image;
+      image = gpu.pass({ label: 'inflate-rim', size: target, textures: { src: hard }, wgsl: RIM_WGSL });
+      gpu.recycle(hard);
+    }
     if (target !== frame) {
       const small = image;
       image = gpu.pass({ label: 'inflate-up', size: frame, textures: { src: small }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }' });
@@ -961,7 +976,7 @@ export default defineNode({
         const [hx, hy] = bodies[i].half;
         const x = (W / 2 + pose.x * persp * ppu) / W, y = (cy - pose.y * persp * ppu) / H;
         const w = (hx * 0.9 * ppu) / W, h = (hy * 0.9 * ppu) / H;
-        return { item: NO_ITEM, quad: [x - w, y - h, x + w, y - h, x + w, y + h, x - w, y + h] };
+        return { item: NO_ITEM, hold: true, quad: [x - w, y - h, x + w, y - h, x + w, y + h, x - w, y + h] };
       });
     }
     return { image };

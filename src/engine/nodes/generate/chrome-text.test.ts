@@ -4,7 +4,7 @@ import { arrange, arrangeWord, strokeField, TILE_RES } from '../../lib/inflate';
 import { SYMBOL_NAMES, symbolField, symbolName } from '../../lib/inflate-symbols';
 import { defineNode } from '../../define';
 import { goldenHost } from '../../../golden/golden-lib';
-import { setLivePage } from '../../lib/device-class';
+import { setLightDevice, setLivePage } from '../../lib/device-class';
 import { addNode, createGraph } from '../../graph';
 import type { ImageValue } from '../../types';
 import { LOOP_SEAM_OK, harness, type Harness } from '../../testing';
@@ -153,6 +153,50 @@ describe('inflated text', () => {
     expect(covered(await shot(t, { quality: 'low', transparent: true }))).toBeGreaterThan(0.05);
     expect(covered(await shot(t, { transparent: true }, {}, { project: { width: 90, height: 190 } }))).toBeGreaterThan(0.05);
     expect(covered(await shot(t, { transparent: true, text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEF' }))).toBeGreaterThan(0.03);
+  });
+
+  it('moves up or down, and in upright pictures moves and grows on its own', async () => {
+    const t = await harness();
+    const clear = { transparent: true, droplets: false };
+    const rows = SIZE.width * 4 * 12;
+    const at = await shot(t, clear);
+    const up = await shot(t, { ...clear, shift: 0.2 });
+    // 0.2 half heights of 120 are 12 rows: the same picture, that much higher
+    expect(differ(up.subarray(0, up.length - rows), at.subarray(rows))).toBeLessThan(0.5);
+    expect(differ(await shot(t, { ...clear, tallShift: 0.5, tallScale: 1.5 }), at)).toBe(0);
+    const tall = { project: { width: 90, height: 190 } };
+    const narrow = await shot(t, clear, {}, tall);
+    expect(covered(await shot(t, { ...clear, tallScale: 1.4 }, {}, tall))).toBeGreaterThan(covered(narrow) * 1.4);
+    const lower = await shot(t, { ...clear, shift: -0.1, tallShift: -0.1 }, {}, tall);
+    expect(differ(lower, await shot(t, { ...clear, shift: -0.2 }, {}, tall))).toBe(0);
+    expect(differ(lower, narrow)).toBeGreaterThan(1);
+  });
+
+  it('on Automatic draws at full size on a phone too', async () => {
+    const t = await harness();
+    const passes: [string, number][] = [];
+    const gpu = t.gpu as unknown as { pass: (o: { label?: string; size: { width: number } }) => unknown };
+    const real = gpu.pass.bind(t.gpu);
+    gpu.pass = (o) => (passes.push([o.label!, o.size.width]), real(o));
+    setLightDevice(true);
+    try {
+      await shot(t, {});
+    } finally {
+      setLightDevice(false);
+    }
+    expect(passes).toContainEqual(['inflate', SIZE.width]);
+    expect(passes).toContainEqual(['inflate-shapes', SIZE.width / 2]);
+    expect(passes.map((p) => p[0])).not.toContain('inflate-up');
+  });
+
+  it('smoothed between half-size shapes (Automatic) looks as when every pixel is marched', async () => {
+    const t = await harness();
+    const project = { project: { width: 480, height: 320 } };
+    for (const more of [{ text: 'SO' }, { text: 'SO', melt: 0.5 }]) {
+      const quick = await shot(t, more, {}, project);
+      const slow = await shot(t, { ...more, quality: 'high' }, {}, project);
+      expect(differ(quick, slow)).toBeLessThan(1);
+    }
   });
 
   it('takes the letters of a font (a stand-in one here: tests have no fonts)', async () => {
@@ -313,6 +357,13 @@ describe('inflated text: springy letters', () => {
     const back = await run(0, 2.5);
     expect(rows(back, 20, 80)).toBeGreaterThan(rows(letters, 20, 80) / 2);
     expect(rows(back, 114, 120)).toBeLessThan(0.1);
+  });
+
+  it('keeps the puddle at the bottom when everything is moved', async () => {
+    const { pixels } = await live({ shift: 0.4 });
+    let d = await pixels(1, { melt: 1 });
+    for (let s = 1; s < 3; s += 1 / 15) d = await pixels(s, { melt: 1 });
+    expect(covered(d.subarray(114 * SIZE.width * 4))).toBeGreaterThan(0.9);
   });
 
   it('gives the balloons to a live page as things the pointer can be over', async () => {

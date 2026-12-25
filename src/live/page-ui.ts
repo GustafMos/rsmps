@@ -1338,10 +1338,17 @@ interface Run {
   turn?(dir: number): void;
   stepAt?: number;
   free?: boolean;
+  upDown?: boolean;
   visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean, item?: number): void; onPlay?: (item: number) => boolean; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number; away?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
   quad?: LiveInfo['quad'];
+}
+
+/** A page that turns up and down (its sideways strokes count something else): the arrow buttons point and speak that way. */
+export function upAndDown(root: HTMLElement): void {
+  root.querySelector('.pl-arrows')?.classList.add('pl-updown');
+  for (const a of root.querySelectorAll('.pl-arrow')) a.setAttribute('aria-label', a.getAttribute('data-step') === '-1' ? 'Up to the previous project' : 'Down to the next project');
 }
 
 /** The exported page: follow the running picture. Without one (no WebGL2) the page is left as a plain readable page. */
@@ -1404,6 +1411,7 @@ export function startPageUi(doc: Document = document): void {
     if (!run) {
       run = (view as unknown as { rsmpsLive?: Run }).rsmpsLive;
       run?.pause(held);
+      if (run?.upDown) upAndDown(root);
       if (run?.visitor) {
         run.visitor.onPick = ui.pick;
         run.visitor.onWatch = (item) => ui.watch(item);

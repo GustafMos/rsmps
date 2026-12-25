@@ -886,3 +886,257 @@ describe('two faces: the open project', () => {
     expect(a.out.open).toBeGreaterThan(0.9);
   });
 });
+
+describe('step by step with Sideways counts and Hold to grab', () => {
+  // 1000 wide, 800 high
+  const at = (over: Partial<InputOptions> = {}) => make({ step: true, sideways: true, restAt: 0.3, autoFall: 0.1, ...over });
+  type A = ReturnType<typeof make>;
+  const finger = (a: A, type: string, x: number, y: number, t = 0, kind = 'touch') => a.fire(`pointer${type}`, { clientX: x, clientY: y, pointerId: 1, pointerType: kind, timeStamp: t });
+  /** A stroke of five moves over `ms`, starting at time `t0`. */
+  const stroke = (a: A, from: [number, number], to: [number, number], ms = 200, t0 = 0) => {
+    finger(a, 'down', ...from, t0);
+    for (let k = 1; k <= 5; k++) finger(a, 'move', from[0] + ((to[0] - from[0]) * k) / 5, from[1] + ((to[1] - from[1]) * k) / 5, t0 + (ms * k) / 5);
+    finger(a, 'up', ...to, t0 + ms);
+  };
+
+  it('the page follows the finger up and down without a jump, and settles back after a small slow drag', () => {
+    const a = at();
+    finger(a, 'down', 500, 600);
+    finger(a, 'move', 500, 591, 100);
+    expect(a.run(1 / 60).position).toBe(0.3);
+    finger(a, 'move', 500, 589, 200);
+    expect(a.run(1 / 60).position).toBeCloseTo(0.3 + (1 / 800) * 1.25, 6);
+    finger(a, 'move', 500, 390, 900);
+    expect(a.run(1 / 60).position).toBeCloseTo(0.3 + (200 / 800) * 1.25, 6);
+    finger(a, 'up', 500, 390, 2000);
+    expect(a.run(1).position).toBeCloseTo(0.3, 6);
+    // past half way it goes on
+    stroke(a, [500, 700], [500, 300], 2000);
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+  });
+
+  it('a flick goes one section either way, one at most', () => {
+    const a = at();
+    stroke(a, [500, 500], [500, 420]);
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+    stroke(a, [500, 100], [500, 790]);
+    expect(a.run(1).position).toBeCloseTo(0.3, 6);
+  });
+
+  it('the settle carries on at the speed of the finger and never passes the section', () => {
+    const a = at();
+    stroke(a, [500, 700], [500, 300], 100);
+    const lifted = a.run(1 / 60).position;
+    const next = a.run(1 / 60).position;
+    expect(next - lifted).toBeGreaterThan(0.02);
+    let most = 0;
+    for (let i = 0; i < 60; i++) most = Math.max(most, a.run(1 / 60).position);
+    expect(most).toBeLessThanOrEqual(1.3 + 1e-9);
+    expect(a.out.position).toBeCloseTo(1.3, 3);
+  });
+
+  it('a second swipe while it still settles starts from where the page is and goes one more', () => {
+    const a = at();
+    stroke(a, [500, 500], [500, 350], 100);
+    const mid = a.run(0.1).position;
+    expect(mid).toBeLessThan(1.25);
+    finger(a, 'down', 500, 500, 1000);
+    finger(a, 'move', 500, 488, 1016);
+    // 2 px past the slop: no jump back to a rest point
+    expect(a.run(1 / 60).position).toBeCloseTo(mid + (2 / 800) * 1.25, 6);
+    finger(a, 'move', 500, 400, 1060);
+    finger(a, 'up', 500, 400, 1100);
+    expect(a.run(1).position).toBeCloseTo(2.3, 6);
+  });
+
+  it('a sideways stroke counts, follows the finger in between and settles fast without overshoot', () => {
+    const a = at();
+    finger(a, 'down', 800, 400);
+    finger(a, 'move', 540, 400, 1000);
+    expect(a.run(1 / 60).side).toBeCloseTo(0.25, 6);
+    finger(a, 'up', 540, 400, 2000);
+    expect(a.run(0.6).side).toBe(0);
+    stroke(a, [800, 400], [340, 400], 2000);
+    let most = 0;
+    for (let i = 0; i < 21; i++) most = Math.max(most, a.run(1 / 60).side);
+    expect(a.out.side).toBeGreaterThan(0.97);
+    expect(most).toBeLessThanOrEqual(1);
+    // to the right counts down, below 0, with no end
+    stroke(a, [200, 400], [260, 400]);
+    a.run(1);
+    stroke(a, [200, 400], [260, 400]);
+    expect(a.run(1).side).toBe(-1);
+    // one at most per stroke
+    stroke(a, [990, 400], [0, 400]);
+    stroke(a, [990, 400], [0, 400]);
+    expect(a.run(1).side).toBe(1);
+    expect(a.out.position).toBe(0.3);
+  });
+
+  it('the first 10 px decide the way of a stroke and it stays that', () => {
+    const a = at();
+    finger(a, 'down', 500, 400);
+    finger(a, 'move', 488, 405);
+    finger(a, 'move', 290, 100);
+    const o = a.run(1 / 60);
+    expect([o.position, o.side]).toEqual([0.3, 0.2]);
+    finger(a, 'up', 290, 100, 2000);
+    expect(a.run(1).position).toBe(0.3);
+    finger(a, 'down', 500, 400);
+    finger(a, 'move', 505, 388);
+    finger(a, 'move', 100, 200);
+    expect(a.run(1 / 60).position).toBeGreaterThan(0.3);
+    expect(a.out.side).toBe(0);
+  });
+
+  it('a mouse drag sideways beside the letters counts, and with less motion it jumps', () => {
+    const a = at({ still: true });
+    finger(a, 'down', 700, 400, 0, 'mouse');
+    finger(a, 'move', 600, 400, 50, 'mouse');
+    finger(a, 'up', 600, 400, 100, 'mouse');
+    expect(a.run(1 / 60).side).toBe(1);
+  });
+
+  it('the wheel: clearly sideways counts one with the lock, else the page turns', () => {
+    const a = at();
+    a.fire('wheel', { deltaX: 100, deltaY: 10, timeStamp: 1000 });
+    for (let k = 1; k <= 10; k++) a.fire('wheel', { deltaX: 90 - k * 5, deltaY: 1, timeStamp: 1000 + k * 40 });
+    let o = a.run(1);
+    expect([o.side, o.position]).toEqual([1, 0.3]);
+    a.fire('wheel', { deltaX: -100, deltaY: 0, timeStamp: 3000 });
+    expect(a.run(1).side).toBe(0);
+    // not clearly sideways: the page, by deltaY
+    a.fire('wheel', { deltaX: 110, deltaY: 100, timeStamp: 5000 });
+    o = a.run(1);
+    expect([o.side, o.position]).toEqual([0, 1.3]);
+    a.fire('wheel', { deltaX: 3, deltaY: -100, timeStamp: 7000 });
+    expect(a.run(1).position).toBeCloseTo(0.3, 6);
+  });
+
+  it('Left and Right count, Up, Down and Space turn the page', () => {
+    const a = at();
+    a.fire('keydown', { key: 'ArrowRight' });
+    a.fire('keydown', { key: 'ArrowRight', repeat: true });
+    a.fire('keydown', { key: 'ArrowRight' });
+    expect(a.run(1).side).toBe(2);
+    a.fire('keydown', { key: 'ArrowLeft' });
+    expect(a.run(1).side).toBe(1);
+    expect(a.out.position).toBe(0.3);
+    a.fire('keydown', { key: 'ArrowDown' });
+    a.fire('keydown', { key: ' ' });
+    expect(a.run(1).position).toBeCloseTo(2.3, 6);
+    a.fire('keydown', { key: 'ArrowUp' });
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+  });
+
+  it('nothing counts while a project is open', () => {
+    const a = at();
+    a.v.project(1);
+    a.run(3);
+    stroke(a, [800, 400], [200, 400]);
+    a.fire('keydown', { key: 'ArrowRight' });
+    a.fire('wheel', { deltaX: 100, deltaY: 0, timeStamp: 9000 });
+    expect(a.run(1).side).toBe(0);
+  });
+
+  const onThing = (over: Partial<InputOptions> = {}) => {
+    const a = at({ holdGrabs: true, ...over });
+    a.v.hit = (x) => (x < 600 ? 1_000_003 : -1);
+    return a;
+  };
+
+  it('a finger that rests on a thing has grabbed it: the page and counter stay, Press stays 1', () => {
+    const a = onThing();
+    finger(a, 'down', 500, 400);
+    a.run(0.2);
+    finger(a, 'move', 200, 100, 250);
+    const o = a.run(0.5);
+    expect([o.position, o.side, o.hover]).toEqual([0.3, 0, 1_000_003]);
+    expect(o.press).toBeGreaterThan(0.9);
+    expect([o.fingerX, o.fingerY]).toEqual([-0.6, 0.75]);
+    finger(a, 'up', 200, 100, 800);
+    expect(a.run(1).position).toBe(0.3);
+    expect(a.out.taps).toBe(0);
+  });
+
+  it('a finger that moves sooner swipes the page or counter and lets the thing go at once', () => {
+    const a = onThing();
+    finger(a, 'down', 500, 500);
+    expect(a.run(0.1).press).toBeGreaterThan(0.5);
+    finger(a, 'move', 500, 440, 100);
+    expect(a.run(1 / 60).press).toBe(0);
+    finger(a, 'up', 500, 440, 130);
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+    stroke(a, [500, 400], [400, 400], 100);
+    expect(a.run(1).side).toBe(1);
+  });
+
+  it('on a slow page a stroke that moved at once swipes, though the page counted a rest', () => {
+    const a = onThing();
+    finger(a, 'down', 500, 400);
+    a.run(0.4); // the pictures took long; the finger's own clock says 60 ms
+    finger(a, 'move', 400, 400, 60);
+    finger(a, 'up', 400, 400, 90);
+    expect(a.run(1).side).toBe(1);
+  });
+
+  it('only a thing that lets itself be held is grabbed: any other moves with the page', () => {
+    const drag = (hold: boolean) => {
+      const a = onThing();
+      a.v.act = () => ({ hold });
+      finger(a, 'down', 500, 600, 0, 'mouse');
+      finger(a, 'move', 500, 500, 40, 'mouse');
+      finger(a, 'up', 500, 500, 80, 'mouse');
+      return a.run(1).position;
+    };
+    expect(drag(true)).toBe(0.3);
+    expect(drag(false)).toBeCloseTo(1.3, 6);
+  });
+
+  it('a quick tap on a thing is a poke, and the tap counts', () => {
+    const a = onThing();
+    finger(a, 'down', 500, 400);
+    a.run(0.05);
+    finger(a, 'up', 500, 400, 60);
+    const o = a.run(0.5);
+    expect([o.taps, o.tapItem, o.position, o.side]).toEqual([1, 1_000_003, 0.3, 0]);
+  });
+
+  it('a mouse grabs a thing at once, and drags the page beside one', () => {
+    const a = onThing();
+    finger(a, 'move', 500, 400, 0, 'mouse');
+    expect(a.v.cursor()).toBe('pointer');
+    finger(a, 'down', 500, 400, 0, 'mouse');
+    finger(a, 'move', 300, 400, 20, 'mouse');
+    expect(a.run(0.1).side).toBe(0);
+    expect(a.v.cursor()).toBe('grabbing');
+    finger(a, 'up', 300, 400, 40, 'mouse');
+    finger(a, 'move', 800, 400, 50, 'mouse');
+    expect(a.v.cursor()).toBe('grab');
+    stroke(a, [800, 600], [800, 500]);
+    expect(a.run(1).position).toBeCloseTo(1.3, 6);
+  });
+
+  it('a long press of a finger brings no menu', () => {
+    const a = onThing();
+    let stopped = 0;
+    finger(a, 'down', 500, 400);
+    a.fire('contextmenu', { preventDefault: () => stopped++ });
+    expect(stopped).toBe(1);
+  });
+
+  it('without the settings the page does what it did: sideways turns it and there is no count', () => {
+    const a = at({ sideways: false });
+    a.v.hit = () => 1_000_003;
+    stroke(a, [800, 400], [500, 400]);
+    const o = a.run(1.5);
+    expect([o.position, o.side]).toEqual([1.3, 0]);
+    let stopped = 0;
+    finger(a, 'down', 500, 400);
+    a.fire('contextmenu', { preventDefault: () => stopped++ });
+    a.run(0.3);
+    finger(a, 'move', 500, 200, 300);
+    expect(a.run(1 / 60).position).toBeGreaterThan(1.3);
+    expect(stopped).toBe(0);
+  });
+});

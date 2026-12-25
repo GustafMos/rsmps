@@ -32,6 +32,25 @@ export interface RoomState {
   look: number;
   lean: number;
   figs: Record<number, Fig>;
+  /** With "Fade in": for how long each thing has been there to be seen, seconds. */
+  shown: Record<string, number>;
+}
+
+/** Things do not all start together: up to this share of the fade time later. */
+const STAGGER = 0.35;
+/** As long as anything has been there for ever. */
+const FULL = 1e9;
+export const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** How far a thing has faded in, 0..1, `age` seconds after it could first be shown; each thing starts a little on its own. */
+export function arrival(age: number, thing: string, time: number): number {
+  let h = 2166136261;
+  for (let i = 0; i < thing.length; i++) h = Math.imul(h ^ thing.charCodeAt(i), 16777619);
+  const late = (((h >>> 0) % 997) / 997) * STAGGER * time;
+  return smooth(0, time, age - late);
 }
 
 export interface Now {
@@ -50,6 +69,8 @@ export interface Now {
   look: number;
   /** The figures that are there to be seen (figureKey). */
   figures: number[];
+  /** "Fade in": the things that can be shown (their pictures are here), and no size spring for figures. */
+  fade?: string[];
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -58,10 +79,12 @@ export function stepRooms(last: RoomState | null, now: Now): RoomState {
   const count = Math.max(1, now.count);
   const gi = mod(Math.floor(now.through), count);
   const state: RoomState = last
-    ? { ...last, seconds: now.seconds, taps: now.taps, picture: now.picture, figs: { ...last.figs } }
-    : { seconds: now.seconds, gi, rip: 0, ripAge: 0, fov: 0, fovV: 0, taps: now.taps, picture: now.picture, cut: 0, look: now.look, lean: 0, figs: {} };
+    ? { ...last, seconds: now.seconds, taps: now.taps, picture: now.picture, figs: { ...last.figs }, shown: {} }
+    : { seconds: now.seconds, gi, rip: 0, ripAge: 0, fov: 0, fovV: 0, taps: now.taps, picture: now.picture, cut: 0, look: now.look, lean: 0, figs: {}, shown: {} };
   let dt = 0;
   if (last) dt = now.seconds > last.seconds ? Math.min(0.1, now.seconds - last.seconds) : now.seconds < last.seconds ? 1 / 60 : 0;
+  // (kept only for what is still there; with time standing still a thing is there at once)
+  for (const k of now.fade ?? []) state.shown[k] = !dt ? FULL : last?.shown?.[k] !== undefined ? last.shown[k] + dt : 0;
   // with time standing still (less motion asked for) nothing is set off either
   if (!dt) {
     for (const k of now.figures) state.figs[k] ??= { s: 1, v: 0, hop: 0, hv: 0 };
@@ -76,7 +99,7 @@ export function stepRooms(last: RoomState | null, now: Now): RoomState {
     state.fovV += 46 * Math.sign(way);
     state.gi = gi;
   }
-  for (const k of now.figures) state.figs[k] ??= { s: 0, v: 0, hop: 0, hv: 0 };
+  for (const k of now.figures) state.figs[k] ??= { s: now.fade ? 1 : 0, v: 0, hop: 0, hv: 0 };
   if (last && now.taps > last.taps && now.tapped >= FIGURE && now.tapped < SCREEN_SPOT) {
     const f = state.figs[now.tapped - FIGURE];
     if (f) state.figs[now.tapped - FIGURE] = { ...f, hv: f.hv + 5.5 };

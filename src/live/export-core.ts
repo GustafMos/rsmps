@@ -23,7 +23,7 @@ import { packMedia, type MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
 import { depthSource, emptiestPlace } from './caption-place';
-import { roomAssets } from './media-plan';
+import { mediaLists, roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
 import { packBook } from './shader-book';
@@ -333,6 +333,12 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
     }
   };
   lists(graph.nodes);
+  // of a Picture Column, only the first group travels with the page
+  for (const list of mediaLists(graph)) {
+    if (!list.fit) continue;
+    for (const a of list.assets) listed.add(a);
+    for (const a of list.rooms![0]) atOnce.add(a.id);
+  }
   // of the rooms, only the first one's pictures travel with the page
   for (const n of graph.nodes) {
     if (n.type !== 'nested-rooms') continue;

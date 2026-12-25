@@ -214,13 +214,29 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 /* ------------------------------------------------------------------ the picture */
 
-export const INFLATE_WGSL = /* wgsl */ `
+/**
+ * The letters as a solid, shared by all passes. The picture is made in one of two ways: every pixel marched (INFLATE_WGSL), or a
+ * half-size pass of hits and normals (INFLATE_GEOMETRY_WGSL) and a full-size one that marches only near outlines and creases
+ * (INFLATE_SHADE_WGSL), which draws the same picture for far less.
+ */
+/** Half-size texels: a miss is stored from here on; how far a near miss is told apart, and how near makes the pixels round it march. */
+const MISS = 16;
+const MISS_FROM = 8;
+const CAP = 4;
+const NEAR = 3;
+/** How alike the normals round a pixel must be (cosine) for it to be smoothed instead of marched. */
+const AGREE = 0.9;
+/** Distance of the camera from the plane of the letters. */
+const CAMERA = 9;
+
+const SOLID = /* wgsl */ `
 var<private> B: array<vec4f, 120>;
 var<private> D: array<vec4f, 16>;
 var<private> E: array<vec4f, 8>;
 var<private> EP: array<f32, 8>;
 var<private> act: array<i32, 24>;
 var<private> nAct: i32;
+var<private> loaded: bool;
 
 fn smin(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 
@@ -359,9 +375,9 @@ fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
   return s;
 }
 
-// x = hit distance (-1 = missed), y = how close the ray came in pixels, z = where
-fn march(ro: vec3f, rd: vec3f, s: vec2f, px: f32) -> vec3f {
-  var t = s.x; var edge = 1.0; var tEdge = 0.0;
+// x = hit distance (-1 = missed), y = how close the ray came in pixels (no further than cap), z = where
+fn march(ro: vec3f, rd: vec3f, s: vec2f, px: f32, cap: f32) -> vec3f {
+  var t = s.x; var edge = cap; var tEdge = 0.0;
   let steps = i32(u.quality.x);
   for (var i = 0; i < steps; i++) {
     let d = map(ro + rd * t);
@@ -372,10 +388,26 @@ fn march(ro: vec3f, rd: vec3f, s: vec2f, px: f32) -> vec3f {
     if (t > s.y) { return vec3f(-1.0, edge, tEdge); }
   }
   // grazing rays that run out of steps sit on the rim
-  return vec3f(select(-1.0, tEdge, edge < 2.0), edge, tEdge);
+  return vec3f(select(-1.0, tEdge, edge < 1.0), edge, tEdge);
 }
 
-/* ---- the studio ---- */
+// all the floor's shadow needs, when it mirrors nothing: where the letters and drops are and how large (most of a picture is floor)
+fn loadFloor() {
+  if (loaded) { return; }
+  for (var i = 0; i < i32(u.counts.x); i++) { B[i * 5] = textureLoad(data, vec2i(0, i), 0); B[i * 5 + 4] = textureLoad(data, vec2i(4, i), 0); }
+  for (var i = 0; i < i32(u.counts.y); i++) { D[i] = textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
+}
+
+// the letters, drops and dents out of the data texture: only the pixels that walk a ray through them pay for it
+fn load() {
+  if (loaded) { return; }
+  loaded = true;
+  for (var i = 0; i < i32(u.counts.x); i++) { for (var j = 0; j < 5; j++) { B[i * 5 + j] = textureLoad(data, vec2i(j, i), 0); } }
+  for (var i = 0; i < i32(u.counts.y); i++) { D[i] = textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
+  for (var i = 0; i < i32(u.counts.z); i++) { E[i] = textureLoad(data, vec2i(0, ${ROW_DENTS} + i), 0); EP[i] = textureLoad(data, vec2i(1, ${ROW_DENTS} + i), 0).x; }
+}`;
+
+const STUDIO = /* wgsl */ `/* ---- the studio ---- */
 fn stillAt(cell: i32, uv: vec2f, level: i32) -> vec3f {
   let w = ${STILL_W} >> u32(level);
   let h = ${STILL_H} >> u32(level);
@@ -437,13 +469,9 @@ fn studio(r: vec3f, fw: f32) -> vec3f {
   let back = smoothstep(2.3 - fw, 2.3 + fw, abs(az)) * (1.0 - smoothstep(2.72 - fw, 2.72 + fw, abs(az)));
   col = mix(col, vec3f(0.03), back * (1.0 - smoothstep(0.8, 1.0, abs(el))));
   return col;
-}
+}`;
 
-fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
-  for (var i = 0; i < i32(u.counts.x); i++) { for (var j = 0; j < 5; j++) { B[i * 5 + j] = textureLoad(data, vec2i(j, i), 0); } }
-  for (var i = 0; i < i32(u.counts.y); i++) { D[i] = textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
-  for (var i = 0; i < i32(u.counts.z); i++) { E[i] = textureLoad(data, vec2i(0, ${ROW_DENTS} + i), 0); EP[i] = textureLoad(data, vec2i(1, ${ROW_DENTS} + i), 0).x; }
-
+const picture = (find: string): string => /* wgsl */ `fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
   let sc = vec2f(pxy.x - u.centre.x, u.centre.y - pxy.y) / u.focal;
   let ro = vec3f(0.0, 0.0, 9.0); let rd = normalize(vec3f(sc, -1.0));
   let px = 1.0 / u.focal;
@@ -451,22 +479,10 @@ fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
   var alpha = 0.0; var hitT = -1.0;
   var p = ro; var n = -rd; var r = vec3f(0.0, 0.0, 1.0);
   var ao = 1.0;
-  let s = bounds(ro, rd);
-  if (s.y > s.x) {
-    let m = march(ro, rd, s, px);
-    if (m.x > 0.0) { alpha = 1.0; hitT = m.x; }
-    else if (m.y < 1.0 && m.z > 0.0) { alpha = 1.0 - clamp(m.y, 0.0, 1.0); hitT = m.z; }
-    if (hitT > 0.0) {
-      p = ro + rd * hitT;
-      n = normalAt(p, max(0.003, px * hitT * 1.1));
-      if (dot(n, rd) > 0.0) { n = normalize(n - rd * (dot(n, rd) + 0.02)); }
-      r = reflect(rd, n);
-      ao = clamp(0.45 + 0.55 * map(p + n * 0.13) / 0.13, 0.0, 1.0);
-    }
-  }
-  var rr = r; var shade = 1.0;
+${find}  var rr = r; var shade = 1.0;
   if (hitT > 0.0) {
     if (u.quality.y > 0.5) {                       // one bounce off the other balloons
+      load();
       let s2 = bounds(p + n * 0.03, r);
       if (s2.y > s2.x) {
         var t2 = -1.0; var t = max(s2.x, 0.02); var near = 1.0;
@@ -509,6 +525,7 @@ fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
   // floor: contact shadow, coloured bounce, faint reflection
   var under = vec4f(0.0);
   if (alpha < 1.0 && u.floorA > 0.001 && rd.y < -0.0001) {
+    if (u.quality.z > 0.5) { load(); } else { loadFloor(); }
     let tf = (u.floorY - ro.y) / rd.y;
     let f = ro + rd * tf;
     if (tf > 0.0 && abs(f.z) < 2.0) {
@@ -555,4 +572,118 @@ fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
   }
   var o = vec4f(col * alpha, alpha) + under * (1.0 - alpha);
   return o + u.back * (1.0 - o.a);
+}`;
+
+export const INFLATE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`  load();
+  let s = bounds(ro, rd);
+  if (s.y > s.x) {
+    let m = march(ro, rd, s, px, 1.0);
+    if (m.x > 0.0) { alpha = 1.0; hitT = m.x; }
+    else if (m.y < 1.0 && m.z > 0.0) { alpha = 1.0 - clamp(m.y, 0.0, 1.0); hitT = m.z; }
+    if (hitT > 0.0) {
+      p = ro + rd * hitT;
+      n = normalAt(p, max(0.003, px * hitT * 1.1));
+      if (dot(n, rd) > 0.0) { n = normalize(n - rd * (dot(n, rd) + 0.02)); }
+      r = reflect(rd, n);
+      ao = clamp(0.45 + 0.55 * map(p + n * 0.13) / 0.13, 0.0, 1.0);
+    }
+  }
+`)}`;
+
+export const INFLATE_GEOMETRY_WGSL = `${SOLID}\n// half size: where each ray hits and which way the surface faces there, for the full-size pass to smooth between.
+// Hit: xyz = the normal, as long as 1 + the shade of its surroundings, w = distance from ${CAMERA}. Miss: w = ${MISS} + how close it came in full pixels.
+fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
+  load();
+  let sc = vec2f(pxy.x * 2.0 - u.centre.x, u.centre.y - pxy.y * 2.0) / u.focal;
+  let ro = vec3f(0.0, 0.0, ${CAMERA}.0); let rd = normalize(vec3f(sc, -1.0));
+  let px = 1.0 / u.focal;
+  let s = bounds(ro, rd);
+  if (s.y <= s.x) { return vec4f(0.0, 0.0, 0.0, ${MISS}.0 + ${CAP}.0); }
+  let m = march(ro, rd, s, px, ${CAP}.0);
+  if (m.x <= 0.0) { return vec4f(0.0, 0.0, 0.0, ${MISS}.0 + clamp(m.y, 0.0, ${CAP}.0)); }
+  let p = ro + rd * m.x;
+  var n = normalAt(p, max(0.003, px * m.x * 1.1));
+  if (dot(n, rd) > 0.0) { n = normalize(n - rd * (dot(n, rd) + 0.02)); }
+  let ao = clamp(0.45 + 0.55 * map(p + n * 0.13) / 0.13, 0.0, 1.0);
+  return vec4f(n * (1.0 + ao), m.x - ${CAMERA}.0);
+}`;
+
+export const INFLATE_SHADE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`  // the half-size picture of the shapes round this pixel: 4 x 4 texels
+  let g = pxy * 0.5 - 0.5; let i0 = floor(g); let f = g - i0; let f2 = f * f; let f3 = f2 * f;
+  var wt: array<vec2f, 4>;
+  wt[0] = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  wt[1] = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  wt[3] = f3 / 6.0;
+  wt[2] = 1.0 - wt[0] - wt[1] - wt[3];
+  let last = vec2i(textureDimensions(geo)) - 1;
+  var ns: array<vec3f, 16>;
+  var hits = 0; var close = false;
+  var sum = vec3f(0.0); var sumT = 0.0; var sumAo = 0.0; var t0 = 100.0; var t1 = -100.0;
+  // the four texels round the pixel first: if none of them is near the surface, neither is the pixel (most of the background)
+  var far = true;
+  for (var i = 0; i < 4; i++) {
+    if (textureLoad(geo, clamp(vec2i(i0) + vec2i(i & 1, i >> 1u), vec2i(0), last), 0).w < ${MISS + NEAR}.0) { far = false; break; }
+  }
+  for (var j = 0; j < 4 && !far; j++) {
+    for (var i = 0; i < 4; i++) {
+      let v = textureLoad(geo, clamp(vec2i(i0) + vec2i(i - 1, j - 1), vec2i(0), last), 0);
+      if (v.w < ${MISS_FROM}.0) {
+        let len = length(v.xyz); let w = wt[i].x * wt[j].y;
+        let nn = v.xyz / len;
+        ns[hits] = nn; hits++;
+        sum += w * nn; sumAo += w * (len - 1.0); sumT += w * v.w;
+        t0 = min(t0, v.w); t1 = max(t1, v.w);
+      } else if (v.w - ${MISS}.0 < ${NEAR}.0) { close = true; }
+    }
+  }
+  // smooth inside one surface: all hit, at about one depth, facing about one way
+  var smoothHere = hits == 16 && t1 - t0 < px * ${CAMERA}.0 * 20.0;
+  if (smoothHere) {
+    let mean = normalize(sum);
+    for (var i = 0; i < 16; i++) { if (dot(ns[i], mean) < ${AGREE}) { smoothHere = false; break; } }
+  }
+  if (smoothHere) {
+    alpha = 1.0; hitT = ${CAMERA}.0 + sumT;
+    p = ro + rd * hitT;
+    n = normalize(sum);
+    if (dot(n, rd) > 0.0) { n = normalize(n - rd * (dot(n, rd) + 0.02)); }
+    r = reflect(rd, n);
+    ao = sumAo;
+  } else if (hits > 0 || close) {
+    load();
+    let s = bounds(ro, rd);
+    if (s.y > s.x) {
+      let m = march(ro, rd, s, px, 1.0);
+      if (m.x > 0.0) { alpha = 1.0; hitT = m.x; }
+      else if (m.y < 1.0 && m.z > 0.0) { alpha = 1.0 - clamp(m.y, 0.0, 1.0); hitT = m.z; }
+      if (hitT > 0.0) {
+        p = ro + rd * hitT;
+        n = normalAt(p, max(0.003, px * hitT * 1.1));
+        if (dot(n, rd) > 0.0) { n = normalize(n - rd * (dot(n, rd) + 0.02)); }
+        r = reflect(rd, n);
+        ao = clamp(0.45 + 0.55 * map(p + n * 0.13) / 0.13, 0.0, 1.0);
+      }
+    }
+  }
+`)}`;
+
+/**
+ * Softens the letters' rim: where coverage changes across a pixel's neighbours, the pixel becomes a small weighted mean of them.
+ * Everything inside a letter stays as sharp as it was drawn.
+ */
+export const RIM_WGSL = /* wgsl */ `
+fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
+  let top = vec2i(textureDimensions(src)) - 1;
+  let p = vec2i(pxy);
+  let c = textureLoad(src, p, 0);
+  var sum = c * 0.0; var weight = 0.0; var low = c.a; var high = c.a;
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let v = textureLoad(src, clamp(p + vec2i(x, y), vec2i(0), top), 0);
+      let w = select(1.0, 2.0, x == 0) * select(1.0, 2.0, y == 0);
+      sum += v * w; weight += w;
+      low = min(low, v.a); high = max(high, v.a);
+    }
+  }
+  return mix(c, sum / weight, smoothstep(0.1, 0.5, high - low));
 }`;

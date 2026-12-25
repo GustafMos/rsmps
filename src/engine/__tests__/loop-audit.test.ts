@@ -332,6 +332,8 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'picture-column': 'still in the editor: it reads the clock only for a video file, and on a live page to fade a picture in: nodes/generate/picture-column.test.ts',
+  'look-slider': 'adds no motion of its own: it shows the looks wired in, which loop by themselves: nodes/composite/look-slider.test.ts',
   'media-pick': 'reads the clock only for a video file, which plays at its own length (like Media In); made-up and still pictures do not move: nodes/input/media-pick.test.ts',
   'snow-3d': 'flakes fall in open time, so the loop point shows a jump (a known limit); the same second gives the same picture: nodes/elements/snow-3d.test.ts',
   spirit: 'a one-off event that starts at Start and leaves: it does not repeat by itself; the same second gives the same picture: nodes/elements/spirit.test.ts',

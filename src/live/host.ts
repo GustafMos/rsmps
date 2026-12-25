@@ -35,6 +35,8 @@ export interface PageInput {
   hover: number;
   /** -1..1: how far the visitor has pulled the picture round sideways. */
   drag: number;
+  /** Sideways counts: 0, 1, 2 (also below 0), in between while a finger or the spring moves it. */
+  side: number;
   /** -1..1: the lane steered to (Drive). Holding gas / brake: 0 or 1. */
   lane: number;
   gas: number;
@@ -70,7 +72,7 @@ export interface PageInput {
   path: number[];
 }
 
-export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, pageOver: 0, windowHeight: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0, watch: 0, watchItem: 0 });
+export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, side: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, pageOver: 0, windowHeight: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0, watch: 0, watchItem: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;

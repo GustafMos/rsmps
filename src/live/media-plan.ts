@@ -4,6 +4,7 @@
  */
 import type { GraphDoc } from '../engine/types';
 import { SIDES } from '../engine/lib/rooms/sides';
+import { askSide, columnGroups, placeBox } from '../engine/lib/column/layout';
 
 export interface MediaList {
   node: string;
@@ -12,7 +13,10 @@ export interface MediaList {
   /** A picture of this list goes into a depth socket: it must never be shown from the tiny version. */
   depth: boolean;
   /** The pictures of each room of a Nested Rooms node: an item of this list is all of one room's, asked at these sizes. */
-  rooms?: { id: string; side: number }[][];
+  rooms?: { id: string; side: number; place?: number }[][];
+  /** The longest side asked for when it depends on the size of the picture drawn (a Picture Column: by the place it fills). */
+  fit?: (picture: { width: number; height: number }, canvas: { width: number; height: number }, place: number) => number;
+  place?: number;
   /** The longest side the node asks for, when it is not that of the picture. */
   side?: number;
   /** Only the one asked for last is fetched in full (a TV Wall: small pictures on all sets, the large one of the set you open). */
@@ -39,7 +43,7 @@ export function mediaLists(graph: GraphDoc): MediaList[] {
         index,
       };
     });
-  return [...picks, ...roomLists(graph), ...wallLists(graph), ...netLists(graph)];
+  return [...picks, ...columnLists(graph), ...roomLists(graph), ...wallLists(graph), ...netLists(graph)];
 }
 
 /** The longest side a TV Wall asks of the set you open (TV_SIDES.large). */
@@ -56,6 +60,37 @@ function netLists(graph: GraphDoc): MediaList[] {
   return graph.nodes
     .filter((n) => n.type === 'flower-net' && Array.isArray(n.params.pictures) && (n.params.pictures as string[]).length > 0)
     .map((n) => ({ node: n.id, assets: n.params.pictures as string[], fullRes: false, depth: false, side: 1600, openOnly: true, index: null }));
+}
+
+/** Does this number come from Page Input's Section or Position, also through Math nodes (a small shift keeps the section)? */
+function follows(graph: GraphDoc, node: string, port: string, depth = 0): boolean {
+  const from = graph.nodes.find((n) => n.id === node);
+  if (from?.type === 'page-input') return port === 'section' || port === 'position';
+  if (from?.type !== 'math' || depth > 4) return false;
+  return graph.edges.some((e) => e.to.node === node && follows(graph, e.from.node, e.from.port, depth + 1));
+}
+
+/** A Picture Column's groups, one list item each: only those near the page's section are fetched, at the size of their places. */
+function columnLists(graph: GraphDoc): MediaList[] {
+  const of = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]).filter(Boolean) : []);
+  return graph.nodes
+    .filter((n) => n.type === 'picture-column')
+    .flatMap((n) => {
+      const groups = columnGroups(of(n.params.pictures), of(n.params.stills), String(n.params.stillCounts ?? ''), Number(n.params.perGroup ?? 3));
+      if (!groups.length) return [];
+      // its number follows the page: the Visitor wire, or Position from Page Input
+      const wire = graph.edges.find((e) => e.to.node === n.id && e.to.port === 'position');
+      const paged = wire ? follows(graph, wire.from.node, wire.from.port) : graph.edges.some((e) => e.to.node === n.id && e.to.port === 'visitor');
+      const index = paged ? ('section' as const) : wire ? null : Number(n.params.position ?? 0) || 0;
+      const size = Number(n.params.size ?? 1) || 1;
+      const tallShape = String(n.params.tallShape ?? '4:5');
+      const fit: MediaList['fit'] = (picture, canvas, place) => {
+        const box = placeBox(canvas.width, canvas.height, place, size, tallShape, false, picture.width / picture.height);
+        return box ? askSide(box.w, box.h, picture.width / picture.height) : 256;
+      };
+      const rooms = groups.map((g) => g.ids.map((id, place) => ({ id, side: 0, place })));
+      return [{ node: n.id, assets: [...new Set(groups.flatMap((g) => g.ids))], rooms, fit, fullRes: false, depth: false, index }];
+    });
 }
 
 /** What each room wired into a Nested Rooms node shows, in wire order: wall pictures, figures and the face, with the sizes asked. Pure. */
@@ -104,9 +139,9 @@ export function preloadPlan(lists: MediaList[], section: number, speed: number, 
       const n = list.rooms?.length ?? list.assets.length;
       const at = list.openOnly ? asked(list) : list.index === 'section' ? section : (list.index ?? asked(list));
       const i = wrap(at + step, n);
-      const items = list.rooms ? list.rooms[i].map((a) => ({ id: a.id, list: { ...list, side: a.side } })) : [{ id: list.assets[i], list }];
+      const items = list.rooms ? list.rooms[i].map((a) => ({ id: a.id, list: { ...list, side: a.side || undefined, place: a.place } })) : [{ id: list.assets[i], list }];
       for (const item of items) {
-        const key = `${item.id}|${item.list.fullRes}|${item.list.side ?? ''}`;
+        const key = `${item.id}|${item.list.fullRes}|${item.list.side ?? item.list.place ?? ''}`;
         if (seen.has(key)) continue;
         seen.add(key);
         out.push(item);

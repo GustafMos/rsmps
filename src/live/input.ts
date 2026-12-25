@@ -1,7 +1,8 @@
 /**
  * What the visitor does, turned into the `page.input` numbers: wheel, swipe or drag, keys, tap and hold, with a fall by itself
  * that hangs at the rest point. `position` counts sections and the page itself does not scroll; with Loop round it counts for
- * ever (both ways) and the graph wraps it, else it stays between the first and the last section.
+ * ever (both ways) and the graph wraps it, else it stays between the first and the last section. Step by step with Sideways
+ * counts has a second number, `side`, that sideways strokes count.
  */
 import { WATCH_SPOT } from '../engine/lib/popup-book/spots';
 import { atRest, fallFactor, wrap } from '../engine/lib/fall/pace';
@@ -41,6 +42,10 @@ export interface InputOptions {
   turns?: boolean;
   /** Step by step: only a quick sideways swipe (or wheel, key, button) steps; a finger on the picture does not move the page. */
   flick?: boolean;
+  /** Step by step: sideways strokes, sideways wheel, Left and Right count `side` instead of turning the page. */
+  sideways?: boolean;
+  /** Step by step: a finger that rests on a thing of the picture grabs it (a mouse at once): the stroke is then the picture's. */
+  holdGrabs?: boolean;
   /** A way of moving from modes/ ('drive'); unset for the fall and step by step. */
   moves?: string;
   /** Relative length of each section; a missing one is 1. */
@@ -86,6 +91,26 @@ const MODES: Record<string, ModeMaker> = { leaf: leafMode, drive: driveMode, loo
 
 /** Seconds a step takes to reach the next rest point. */
 export const STEP_SECONDS = 0.9;
+/** Sideways counts: a stroke belongs to the page or the counter once it has gone this far, in pixels. */
+const SLOP = 10;
+/** Sideways counts: a section of the page is a window height over this of finger travel (the counter: one window width). */
+const PAGE_GAIN = 1.25;
+/** Sideways counts: stiffness of the critically damped springs that settle the page (about 0.5 s) and the counter (0.35 s). */
+const PAGE_SPRING = 12;
+const SIDE_SPRING = 17;
+/** Hold to grab: a finger resting this long on a thing has it, in seconds. */
+const GRAB_AFTER = 0.18;
+
+/** One step of a critically damped spring: the distance still to go (`x`, from the goal) and the speed. Exact for any `dt`. */
+function spring(x: number, v: number, w: number, dt: number): [number, number] {
+  const a = (v + w * x) * dt;
+  const k = Math.exp(-w * dt);
+  return [(x + a) * k, (v - w * a) * k];
+}
+
+/** A lift's speed for that spring, never so fast towards the goal (`d` away) that it would shoot past. */
+const aimed = (v: number, d: number, w: number): number => (v * d > 0 ? Math.sign(d) * Math.min(Math.abs(v), w * Math.abs(d)) : d === 0 ? 0 : v);
+
 /** After a wheel step the wheel does nothing for this long, in milliseconds. */
 const WHEEL_LOCK = 700;
 /** A project beside the picture shows its next picture this often, and keeps a chosen one this much longer. */
@@ -147,6 +172,14 @@ interface Press {
   /** Momentum: speed of the drag, sections per second, and when it last moved. */
   v: number;
   moved: number;
+  /** Hold to grab: the thing it went down on, and that it has it (the page does not move). */
+  thing?: number;
+  grabbed?: boolean;
+  /** It has moved since it was grabbed. */
+  pulled?: boolean;
+  /** Sideways counts: the pixels of the stroke that only decided its way, and the whole number it counts on from. */
+  slop?: number;
+  tally?: number;
 }
 
 export class Visitor {
@@ -180,7 +213,12 @@ export class Visitor {
   private turned = 0;
   private turnVel = 0;
   /** Step by step: the way being glided. */
-  private way: { from: number; to: number; t: number } | null = null;
+  /** (with `v` it is a spring, which keeps the speed of the hand) */
+  private way: { from: number; to: number; t: number; v?: number } | null = null;
+  /** Sideways counts: the counter, and the spring taking it to a whole number. */
+  private side = 0;
+  private sideWay: { to: number; v: number } | null = null;
+  private wheelAcross = false;
   private wheelSum = 0;
   private wheelLast = 0;
   private wheelSize = 0;
@@ -204,7 +242,7 @@ export class Visitor {
   /** Which clickable thing of the picture lies at this window point, or -1. Set by the page's runtime. */
   hit?: (x: number, y: number) => number;
   /** What the thing under this point does besides being clicked (Spot go, stay, only). Set by the page's runtime. */
-  act?: (x: number, y: number) => { go?: number; stay?: boolean; miss?: boolean };
+  act?: (x: number, y: number) => { go?: number; stay?: boolean; miss?: boolean; hold?: boolean };
   /** A tap or click on such a thing. Set by the page's words layer. */
   onPick?: (item: number) => void;
   /** Tap opens: the sharp picture was tapped; the page opens the project its caption names. */
@@ -322,6 +360,11 @@ export class Visitor {
           e.preventDefault();
           return;
         }
+        if (this.counts && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          if (!(e.repeat && this.sideWay)) this.tally(e.key === 'ArrowRight' ? 1 : -1);
+          e.preventDefault();
+          return;
+        }
         const up = this.opts.upForward ? 1 : -1;
         const dir = { ArrowDown: -up, ArrowRight: 1, PageDown: 1, ArrowUp: up, ArrowLeft: -1, PageUp: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
         if (e.key === 'Home') this.jump(0);
@@ -342,7 +385,9 @@ export class Visitor {
       this.mode?.key?.(e.key, false);
     });
     on('contextmenu', (e: Event) => {
-      if (this.mode?.noMenu && !this.stopped && !CONTROLS(e.target) && !this.inPanel(e.target)) e.preventDefault();
+      // (a long press of a finger that holds or strokes the picture brings no menu)
+      const held = !!this.down?.touch && (this.counts || this.grabs);
+      if ((this.mode?.noMenu || held) && !this.stopped && !CONTROLS(e.target) && !this.inPanel(e.target)) e.preventDefault();
     }, false);
     on('pointerdown', (e: PointerEvent) => {
       if (e.pointerType === 'touch') this.over = null;
@@ -369,6 +414,11 @@ export class Visitor {
       }
       this.onWords = !!(e.target as Element | null)?.closest?.('p, h1, h2, h3, li, a, button');
       this.down = { x: e.clientX, y: e.clientY, at: e.timeStamp, far: 0, held: 0, lastY: e.clientY, lastX: e.clientX, from: this.s, section: this.sectionNow(), id: e.pointerId, v: 0, moved: e.timeStamp, touch, link, cx: e.clientX, cy: e.clientY, age: 0, turnFrom: this.tx };
+      if (this.grabs && !this.sitting && !link) {
+        // (only what lets itself be held: a picture that opens a project moves with the page)
+        const thing = this.hit?.(e.clientX, e.clientY) ?? -1;
+        if (thing >= 0 && (!this.act || this.act(e.clientX, e.clientY).hold)) Object.assign(this.down, { thing, grabbed: !touch });
+      }
       // (momentum: a coast goes on until the finger moves)
       if (!this.sitting) this.mode?.down?.(this.down);
     });
@@ -385,6 +435,11 @@ export class Visitor {
       if (this.second === null && this.other(e) && this.single()) return;
       this.point(e.clientX, e.clientY, e.pointerType === 'touch');
       this.record(p ? MARK_DRAG : MARK_HOVER);
+      // (it rested long enough before it moved, though no frame has seen it yet)
+      if (p?.thing !== undefined && p.far < SLOP && e.timeStamp - p.at >= GRAB_AFTER * 1000) p.grabbed = true;
+      // (a slow page counted the rest longer than it was: by the finger's own clock it moved at once)
+      else if (p?.grabbed && p.touch && !p.pulled && Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP && e.timeStamp - p.at < GRAB_AFTER * 1000) p.grabbed = false;
+      if (p?.grabbed && Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP) p.pulled = true;
       if (!p) {
         if (e.pointerType === 'mouse' && !this.sitting && !CONTROLS(e.target)) this.mode?.hover?.(e.clientX, e.clientY);
         return;
@@ -395,7 +450,7 @@ export class Visitor {
         p.cy = e.clientY;
         const dx = Math.abs(e.clientX - p.x);
         const dy = Math.abs(e.clientY - p.y);
-        if (Math.max(dx, dy) > 8 && dy > dx * 1.2) p.scrolls = true;
+        if (!p.grabbed && Math.max(dx, dy) > 8 && dy > dx * 1.2) p.scrolls = true;
       }
       const two = this.second;
       if (two && (e.pointerId === two.id || e.pointerId === p.id)) {
@@ -406,7 +461,8 @@ export class Visitor {
       p.far = Math.max(p.far, Math.hypot(e.clientX - p.x, e.clientY - p.y));
       // (also with a project open)
       if (this.opts.headTurn && p.far > 4) this.tx = clamp((p.turnFrom ?? 0) - ((e.clientX - p.x) / view.innerWidth) * (p.touch ? 2.4 : 1.6) / 0.9, -1.78, 1.78);
-      if (this.sitting) return;
+      if (this.sitting || p.grabbed) return;
+      if (this.counts) return this.pull(p, e.clientX, e.clientY, e.timeStamp);
       if (this.opts.turns && this.turnStroke(p, e.clientX, e.clientY, e.timeStamp)) return;
       if (this.mode) return this.mode.move?.(p);
       if (this.opts.step) return this.drag(p, e.clientX, e.clientY);
@@ -449,6 +505,8 @@ export class Visitor {
         if (typeof open === 'number') this.tapped = open;
         return;
       }
+      // (a thing that was grabbed and pulled: the stroke was the picture's)
+      if (p.grabbed && p.far >= 9) return done(false);
       // a tap on a thing in the picture opens it, and does not move the page: however long, unless holding drives
       const still = p.far < 9 && (this.mode ? tapped : !this.holding(p));
       const hit = still ? (this.hit?.(e.clientX, e.clientY) ?? -1) : -1;
@@ -483,7 +541,7 @@ export class Visitor {
         this.tapped = item;
         // (a long touch brings no click)
         if (p.touch && ms >= 450) this.view.setTimeout?.(() => this.pick(), 350);
-        if (this.opts.step && !this.sitting) this.settle(this.sectionNow());
+        if (this.opts.step && !this.sitting) this.settle(this.counts ? this.heading() : this.sectionNow());
         return;
       }
       if (p.turning) {
@@ -530,8 +588,12 @@ export class Visitor {
       if (p?.touch && !this.opts.lookSwipe) this.tx = this.ty = 0;
       if (p && !this.sitting) this.mode?.up?.(p, false);
       if (this.mode) return;
-      if (p && this.opts.step && !this.sitting) this.settle(this.sectionNow());
-      else if (p?.caught && this.opts.snap && this.opts.momentum && !this.sitting) this.throwTo(0);
+      if (p && this.opts.step && !this.sitting) {
+        if (p.grabbed) return;
+        if (!this.counts) this.settle(this.sectionNow());
+        else if (p.axis === 'x') this.toSide(p.tally ?? 0);
+        else if (p.axis) this.settle(p.section);
+      } else if (p?.caught && this.opts.snap && this.opts.momentum && !this.sitting) this.throwTo(0);
     };
     on('pointercancel', drop);
     on('blur', () => {
@@ -557,6 +619,14 @@ export class Visitor {
       this.tx = lean(e.gamma - t.g, 24);
       this.ty = lean(t.b - e.beta, 30);
     });
+  }
+
+  private get counts(): boolean {
+    return !!(this.opts.step && this.opts.sideways);
+  }
+
+  private get grabs(): boolean {
+    return !!(this.opts.step && this.opts.holdGrabs);
   }
 
   private modeHost(): ModeHost {
@@ -612,7 +682,7 @@ export class Visitor {
 
   /** A second finger changes nothing: neither the press nor the page. */
   private single(): boolean {
-    return !this.pinches() && (!!this.mode || this.opts.pinch === 'off');
+    return !this.pinches() && (!!this.mode || this.opts.pinch === 'off' || this.counts || this.grabs);
   }
 
   private pick(): void {
@@ -760,8 +830,13 @@ export class Visitor {
     return Math.round(this.s - this.opts.restAt);
   }
 
-  /** Step by step: glide to the rest point of a section. */
-  private settle(section: number): void {
+  /** The section the page is on its way to, else the one it is at. */
+  private heading(): number {
+    return this.way ? Math.round(this.way.to - this.opts.restAt) : this.sectionNow();
+  }
+
+  /** Step by step: glide to the rest point of a section. With Sideways counts a spring that takes on the speed `v`. */
+  private settle(section: number, v = this.way?.v ?? 0): void {
     const { restAt, sections, loop, still } = this.opts;
     const to = (loop ? section : clamp(section, 0, sections - 1)) + restAt;
     this.target = null;
@@ -770,6 +845,9 @@ export class Visitor {
     if (still) {
       this.s = this.prevS = to;
       this.way = null;
+    } else if (this.counts) {
+      const speed = aimed(v, to - this.s, PAGE_SPRING);
+      this.way = Math.abs(to - this.s) < 1e-4 && Math.abs(speed) < 0.02 ? null : { from: this.s, to, t: 0, v: speed };
     } else this.way = Math.abs(to - this.s) < 1e-4 ? null : { from: this.s, to, t: 0 };
   }
 
@@ -816,11 +894,40 @@ export class Visitor {
     if (this.opts.snap && this.opts.momentum && !this.opts.step) return this.land(this.nearest(this.goal ?? this.s) + Math.sign(dir));
     if (!this.opts.step) return this.stepTo(dir);
     this.acted = true;
-    this.settle((this.way ? Math.round(this.way.to - this.opts.restAt) : this.sectionNow()) + Math.sign(dir));
+    this.settle(this.heading() + Math.sign(dir));
+  }
+
+  /** Sideways counts: go to this whole number. */
+  private toSide(to: number, v = this.sideWay?.v ?? 0): void {
+    this.acted = true;
+    this.frozen = false;
+    if (this.opts.still) {
+      this.side = to;
+      this.sideWay = null;
+    } else this.sideWay = { to, v: aimed(v, to - this.side, SIDE_SPRING) };
+  }
+
+  /** One on (1) or back (-1) from where the counter is heading. */
+  private tally(dir: number): void {
+    this.toSide((this.sideWay?.to ?? Math.round(this.side)) + dir);
+  }
+
+  private stepSideCount(dt: number): void {
+    const way = this.sideWay;
+    if (!way) return;
+    const [x, v] = spring(this.side - way.to, way.v, SIDE_SPRING, dt);
+    way.v = v;
+    this.side = way.to + x;
+    if (Math.abs(x) < 0.001 && Math.abs(v) < 0.02) {
+      this.side = way.to;
+      this.sideWay = null;
+    }
   }
 
   private wheelStep(e: WheelEvent): void {
-    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    // (with Sideways counts only a clearly sideways notch counts, and the page hears nothing of a little deltaX)
+    const across = Math.abs(e.deltaX) > Math.abs(e.deltaY) * (this.counts ? 1.2 : 1);
+    const raw = across ? e.deltaX : e.deltaY;
     const d = raw * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? this.view.innerHeight : 1);
     const gap = e.timeStamp - this.wheelLast;
     // a touchpad keeps sending a fading tail after a flick: that is still the same flick
@@ -828,10 +935,12 @@ export class Visitor {
     this.wheelLast = e.timeStamp;
     this.wheelSize = Math.abs(d);
     if (e.timeStamp < this.wheelLock || (tail && this.wheelSum === 0)) return;
-    if (gap > 250) this.wheelSum = 0;
+    if (gap > 250 || (this.counts && across !== this.wheelAcross)) this.wheelSum = 0;
+    this.wheelAcross = across;
     this.wheelSum += d;
     if (Math.abs(this.wheelSum) < 30) return;
-    this.turn(this.wheelSum);
+    if (this.counts && across) this.tally(Math.sign(this.wheelSum));
+    else this.turn(this.wheelSum);
     this.wheelSum = 0;
     this.wheelLock = e.timeStamp + WHEEL_LOCK;
   }
@@ -853,8 +962,60 @@ export class Visitor {
     p.lastY = y;
   }
 
+  /**
+   * Sideways counts: the first 10 px decide whether the stroke is the page's (up and down) or the counter's (sideways), and
+   * it stays that. The finger takes it from where it is, by one at most from where it was heading.
+   */
+  private pull(p: Press, x: number, y: number, at: number): void {
+    if (!p.axis) {
+      if (p.far < SLOP) return;
+      p.axis = Math.abs(x - p.x) > Math.abs(y - p.y) ? 'x' : 'y';
+      const first = p.axis === 'x' ? p.x - x : p.y - y;
+      p.slop = Math.sign(first) * Math.min(SLOP, Math.abs(first));
+      p.from = p.axis === 'x' ? this.side : this.s;
+      if (p.axis === 'x') p.tally = this.sideWay?.to ?? Math.round(this.side);
+      else p.section = this.heading();
+      p.v = 0;
+    }
+    const sideways = p.axis === 'x';
+    const size = sideways ? this.view.innerWidth : this.view.innerHeight / PAGE_GAIN;
+    const d = ((sideways ? p.x - x : p.y - y) - p.slop!) / size;
+    // one at most, and no jump if it is further than that behind already
+    const goal = sideways ? p.tally! : p.section + this.opts.restAt;
+    const to = clamp(p.from + d, Math.min(p.from, goal - 1), Math.max(p.from, goal + 1));
+    const before = sideways ? this.side : this.s;
+    if (sideways) {
+      this.sideWay = null;
+      this.side = to;
+    } else {
+      this.way = null;
+      this.s = this.bound(to);
+    }
+    this.acted = true;
+    this.frozen = false;
+    p.v = p.v * 0.4 + (((sideways ? this.side : this.s) - before) / (Math.max(8, at - p.moved) / 1000)) * 0.6;
+    p.moved = at;
+    p.lastX = x;
+    p.lastY = y;
+  }
+
+  /** Sideways counts: a flick goes on; else past 0.4 of the way (the page: half) goes on, less settles back. */
+  private release(p: Press, at: number): void {
+    if (!p.axis) return;
+    const sideways = p.axis === 'x';
+    const moved = sideways ? p.x - p.lastX : p.y - p.lastY;
+    const d = (moved - p.slop!) / (sideways ? this.view.innerWidth : this.view.innerHeight / PAGE_GAIN);
+    const flick = at - p.at < 600 && Math.abs(moved) > 30;
+    const step = flick ? Math.sign(moved) : Math.abs(d) > (sideways ? 0.4 : 0.5) ? Math.sign(d) : 0;
+    // (a finger that stopped before it lifted has no speed)
+    const v = at - p.moved < 90 ? p.v : 0;
+    if (sideways) this.toSide(p.tally! + step, v);
+    else this.settle(p.section + step, v);
+  }
+
   /** A quick swipe goes one section on; a slow drag lets go to the nearest. A tap stays. */
   private letGo(p: Press, at: number): void {
+    if (this.counts) return this.release(p, at);
     if (this.opts.flick) {
       // the hands of the picture are the finger's: only a clear sideways swipe turns the page
       const dx = p.x - p.lastX;
@@ -1006,6 +1167,8 @@ export class Visitor {
     this.clock = -0.4;
     this.vel = 0;
     this.way = null;
+    // (a counter a finger held half way goes to a whole number)
+    if (!this.sideWay && this.side % 1) this.toSide(Math.round(this.side), 0);
     this.target = null;
     this.down = null;
     this.second = null;
@@ -1092,6 +1255,7 @@ export class Visitor {
     this.s = this.prevS = this.bound(position);
     this.goal = this.s;
     this.way = null;
+    this.sideWay = null;
     this.vel = 0;
     this.target = null;
     this.idleHold = 4;
@@ -1121,6 +1285,10 @@ export class Visitor {
     // a step under way is finished behind the open page: nothing is left standing between two sections
     if (this.way) this.s = this.prevS = this.way.to;
     this.way = null;
+    if (this.sideWay) this.side = this.sideWay.to;
+    else if (this.counts && this.down?.axis === 'x') this.side = this.down.tally!;
+    if (this.counts && this.down?.axis === 'y') this.s = this.prevS = this.bound(this.down.section + this.opts.restAt);
+    this.sideWay = null;
     this.tx = this.px;
     this.ty = this.py;
     this.pvx = this.pvy = this.moved = this.pointerSpeed = this.press = this.speed = this.vel = 0;
@@ -1136,6 +1304,7 @@ export class Visitor {
     const p = this.down;
     this.time += dt;
     if (p && !this.stopped) p.age += dt;
+    if (p?.thing !== undefined && !this.stopped && p.far < SLOP && p.age >= GRAB_AFTER - 1e-6) p.grabbed = true;
     if (p?.touch && !this.stopped && !this.opts.lookSwipe && !this.mode?.ownsFinger && !this.opts.headTurn) {
       const points = !p.scrolls && (p.age > 0.12 || p.far > 10);
       this.tx = points ? clamp((p.cx / this.view.innerWidth) * 2 - 1, -1, 1) : 0;
@@ -1149,6 +1318,7 @@ export class Visitor {
       this.stepSide(dt);
       this.stepWatch(dt);
       this.stepZoom(dt);
+      this.stepSideCount(dt);
       if (this.sitting) {
         // the spring above holds the page on the project
       } else if (this.mode) {
@@ -1158,7 +1328,15 @@ export class Visitor {
         this.turnByItself(dt);
       } else if (this.opts.step) {
         const way = this.way;
-        if (way) {
+        if (way?.v !== undefined) {
+          const [x, v] = spring(this.s - way.to, way.v, PAGE_SPRING, dt);
+          way.v = v;
+          this.s = way.to + x;
+          if (Math.abs(x) < 0.001 && Math.abs(v) < 0.02) {
+            this.s = way.to;
+            this.way = null;
+          }
+        } else if (way) {
           way.t = Math.min(1, way.t + dt / STEP_SECONDS);
           this.s = way.from + (way.to - way.from) * ease(way.t);
           if (way.t >= 1) this.way = null;
@@ -1223,6 +1401,8 @@ export class Visitor {
       this.moved = 0;
       this.pointerSpeed += (hand - this.pointerSpeed) * (1 - Math.exp(-6 * dt));
       this.press += ((this.down ? 1 : 0) - this.press) * (1 - Math.exp(-10 * dt));
+      // Hold to grab: a stroke that moves the page or the counter lets go of the picture at once
+      if (this.grabs && this.down?.axis && !this.down.grabbed) this.press = 0;
     }
     this.prevS = this.s;
     const set = this.mode?.signals?.();
@@ -1260,6 +1440,7 @@ export class Visitor {
       picture: this.count,
       hover: this.hovered(),
       drag: Math.abs(this.turned) < 1e-3 ? 0 : this.turned,
+      side: this.side,
     };
     let changed = false;
     for (const [k, v] of Object.entries(next) as [keyof typeof next, number][]) {
@@ -1291,8 +1472,9 @@ export class Visitor {
 
   /** The thing under a hovering pointer, or -1 (no mouse, over a button, or a page lies over the picture). */
   private hovered(): number {
-    // a finger that rests on a thing is over it
+    // a finger that rests on a thing is over it, and a grabbed thing stays under the hand
     const p = this.down;
+    if (p?.grabbed && !this.stopped) return p.thing!;
     if (p?.touch && !this.stopped) return p.far < 9 && !p.link ? (this.hit?.(p.cx, p.cy) ?? -1) : -1;
     const o = this.over;
     if (this.picked >= 0 && !this.stopped) return this.picked;
@@ -1303,8 +1485,8 @@ export class Visitor {
   cursor(): string {
     if (this.stopped) return '';
     const o = this.over;
-    const drags = !this.sitting && (this.mode ? this.mode.drags : !!this.opts.turns || !(this.opts.step && this.opts.flick));
     const p = this.down;
+    const drags = !this.sitting && (this.mode ? this.mode.drags : !!this.opts.turns || this.counts || !!p?.grabbed || !(this.opts.step && this.opts.flick));
     if (p && !p.touch && drags && (p.far >= 9 || this.hovered() < 0)) return 'grabbing';
     if (this.hovered() >= 0 && !p?.touch) return 'pointer';
     return o && !o.control && drags ? 'grab' : '';

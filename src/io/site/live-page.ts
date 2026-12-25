@@ -463,11 +463,15 @@ function extraCss(page: SitePage & { hasMore: boolean; hasFoot: boolean }): stri
 .pl-side[data-step="1"] { right: 0; }
 .pl.ui.pl-open .pl-sides { visibility: hidden; }
 @container (max-width: 700px) { .pl-side { top: 70cqh; height: 14cqh; width: 32cqi; } }
+.pl-updown .pl-side.pl-side { left: 34cqi; right: auto; width: 32cqi; height: 14cqh; }
+.pl-updown .pl-side.pl-side[data-step="-1"] { top: 0; }
+.pl-updown .pl-side.pl-side[data-step="1"] { top: auto; bottom: 0; }
 `;
   } else if (w.arrows) {
     css += `.pl.ui .pl-arrows { display: flex; gap: 8px; z-index: 2; right: max(8px, 2cqi); bottom: calc(env(safe-area-inset-bottom) + 7cqh); }
 .pl-arrow { display: grid; place-items: center; width: 64px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
 .pl-arrow:hover svg { transform: scale(1.15); }
+.pl-updown .pl-arrow svg { width: 44px; height: 24px; rotate: 90deg; }
 .pl.ui.pl-open .pl-arrows { visibility: hidden; }
 .pl.ui.pl-at-bottom-right .pl-cap { bottom: calc(7cqh + 56px); }
 @container (max-width: 700px) { .pl.ui .pl-arrows { bottom: calc(env(safe-area-inset-bottom) + 18px); } .pl.ui .pl-cap { bottom: calc(env(safe-area-inset-bottom) + ${w.open ? 18 : 74}px) !important; } }
@@ -542,6 +546,8 @@ export const LIVE_FRAME_CSS = `html, body { margin: 0; padding: 0; min-height: 1
 .live-on #live canvas { opacity: 1; }
 .live-on #live img { visibility: hidden; transition: visibility 0s 0.6s; }
 .live-on, .live-on body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
+.live-hold, .live-hold body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.live-hold .pl-page { -webkit-user-select: text; user-select: text; }
 `;
 
 /** The words. `.ui` is set by page-ui.ts; without it everything flows as one readable page. */

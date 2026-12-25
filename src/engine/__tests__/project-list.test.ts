@@ -45,7 +45,7 @@ const WIRE: E = ['l', 'projects', 'w', 'list'];
 
 describe('the Projects wire', () => {
   it('is taken by these nodes, each with a `list` input', () => {
-    expect(takers.map((d) => d.id).sort()).toEqual(['disc-gallery', 'endless-road', 'flower-net', 'free-fall', 'media-pick', 'page-input', 'subject-point', 'tv-wall']);
+    expect(takers.map((d) => d.id).sort()).toEqual(['disc-gallery', 'endless-road', 'flower-net', 'free-fall', 'media-pick', 'page-input', 'picture-column', 'subject-point', 'tv-wall']);
     for (const d of takers) expect(validateDef(d), d.id).toEqual([]);
     expect(validateDef({ ...takers[0], inputs: {} } as AnyNodeDef).join()).toContain('needs an input');
   });

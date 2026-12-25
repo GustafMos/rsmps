@@ -6,7 +6,7 @@
 /** The keys of `VisitorValue.numbers`: every number output of Page Input, plus `aim` and `aimPress`. */
 export const VISITOR_NUMBERS = [
   'section', 'progress', 'position', 'speed', 'pointerX', 'pointerY', 'fingerX', 'fingerY', 'pointerSpeed', 'press', 'restTime',
-  'open', 'openItem', 'hover', 'picture', 'drag', 'lane', 'gas', 'brake', 'taps', 'tapX', 'tapY', 'tapItem', 'lookX', 'lookY',
+  'open', 'openItem', 'hover', 'picture', 'drag', 'side', 'lane', 'gas', 'brake', 'taps', 'tapX', 'tapY', 'tapItem', 'lookX', 'lookY',
   'panX', 'panY', 'zoom', 'grab', 'pointing', 'watch', 'watchItem', 'menuView', 'pageOver', 'windowHeight',
   // Pointer X and Press, but 0 while Page Input's Moves is Drive or Fall and steer (there Lane steers)
   'aim', 'aimPress',
