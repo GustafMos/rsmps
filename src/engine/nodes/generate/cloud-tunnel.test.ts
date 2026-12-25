@@ -35,4 +35,15 @@ describe('Cloud Tunnel', () => {
     expect(r.motion, r.text).toBeGreaterThan(0.05);
     expect(r.exactDiff, r.text).toBe(0);
   });
+
+  it('has its own sky drift and a tall place for the light, and still loops', async () => {
+    const t = await harness();
+    const at = async (params: Record<string, unknown>, size = project) => (await t.run('cloud-tunnel', params, {}, { project: size })).lightAt as number[];
+    const tall = { width: 90, height: 200 };
+    const here = { tallMoonAt: [0.3, 0.4] };
+    expect((await at(here))[0]).toBeCloseTo(0.74, 2);
+    expect((await at(here, tall))[0]).toBeCloseTo(0.3, 2);
+    const r = await t.loopCheck('cloud-tunnel', { skyDrift: 0.0045, moonWander: 1, moonSoft: 0.5 }, {}, { frames: 24, size: project, exact: true });
+    expect(r.exactDiff, r.text).toBe(0);
+  });
 });

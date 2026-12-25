@@ -22,6 +22,12 @@ export interface Spot {
   item: number;
   label?: string;
   quad: number[];
+  /** A tap on it on a live page flies this many sections on, instead of opening anything. */
+  go?: number;
+  /** A tap on it does not move the page: it only counts (Page Input Taps and Tapped thing). */
+  stay?: boolean;
+  /** While a project is open, only a tap on such a thing counts. */
+  only?: boolean;
 }
 
 /**
@@ -1755,6 +1761,11 @@ export interface Host {
    * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Camera Tracker node's process.
    */
   cameraTrack?: CameraTrackHost;
+  /**
+   * 1..0.3: how much of the finer extras a node should draw (particles and the like). A live web page lowers it on a machine that
+   * stays slow after the picture has already been made smaller. Absent or 1 = all of it. Nothing that changes what the picture says.
+   */
+  lightness?(): number;
 }
 
 /** Settings of one camera track (fixed choices only: nothing here reaches a command line as free text). */

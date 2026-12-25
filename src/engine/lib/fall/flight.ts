@@ -3,9 +3,10 @@
  * second picture and flown through. Everything is a pure function of Progress, the settings and the loop phase.
  */
 import type { ImageValue, NodeGpu } from '../../types';
-import { Frame, clamp01, depthBuffer, gridIndex, mix, noiseTexture, pipe, puffTexture, smooth, type Draw, type Tex } from './gpu';
+import { Frame, clamp01, depthBuffer, gridIndex, keptTexture, mix, noiseTexture, once, pipe, puffTexture, smooth, type Draw, type Tex } from './gpu';
 import type { Prepared } from './prepare';
 import { livePage } from '../device-class';
+import { isBlank, wakeOf } from './quiet';
 
 const TANH = 0.466;
 
@@ -83,7 +84,9 @@ struct U {
   e: vec4f,     // fly point u v, relief, has push map
   f: vec4f,     // light direction, is the main picture
   g: vec4f,     // the part of the picture the screen sees: u from, u width, streak lines, grid columns
-  h: vec4f,     // grid rows, pixel scale of the output, colour level offset, 0
+  h: vec4f,     // grid rows, pixel scale of the output, colour level offset, only the loose dust
+  o: vec4f,     // a project open beside: how far, how much the world curves, picture moved aside x, y
+  q: vec4f,     // how still the camera and the loose motes are, 0, 0, 0
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -115,13 +118,20 @@ fn zOf(d: f32) -> f32 {
   return 1.0 / mix(1.0 / ZF, 1.0 / ZN, clamp(0.5 + (d - 0.5) * u.e.z, 0.0, 1.0));
 }
 fn relief(uv: vec2f, d: f32) -> vec3f {
-  return vec3f((uv.x - u.look.z) * 2.0 * u.frame.x + u.frame.z, (0.5 - uv.y) * 2.0 * u.frame.y + u.frame.w, -1.0) * zOf(d);
+  var p = vec3f((uv.x - u.look.z) * 2.0 * u.frame.x + u.frame.z, (0.5 - uv.y) * 2.0 * u.frame.y + u.frame.w, -1.0) * zOf(d);
+  if (u.o.y > 0.001) {
+    // the world stops, flattens a little and curves round you like a wall
+    let x = p.x / -p.z;
+    p *= mix(1.0, 2.5 / -p.z, clamp(u.o.y * 0.7, 0.0, 0.6));
+    p.z *= 1.0 - u.o.y * 0.3 * min(x * x, 1.4);
+  }
+  return p;
 }
 /** The camera: x, y, z, roll. It turns to the fly point and passes through it. */
 fn camera() -> vec4f {
   let zT = zOf(depthAt(u.e.xy));
   let target_ = vec2f((u.e.x - u.look.z) * 2.0 * u.frame.x + u.frame.z, (0.5 - u.e.y) * 2.0 * u.frame.y + u.frame.w) * zT;
-  let z = mix(u.cam.x, -(zT + 0.5), u.cam.y);
+  let z = mix(mix(u.cam.x, -(zT + 0.5), u.cam.y), 0.12, u.o.x);
   return vec4f(target_ * u.cam.z * 0.92 + vec2f(u.look.x * 0.085, u.look.y * 0.06), z, u.cam.w);
 }
 fn project(p: vec3f, cam: vec4f) -> vec4f {
@@ -139,7 +149,7 @@ fn project(p: vec3f, cam: vec4f) -> vec4f {
   let n = 0.06;
   let f = 40.0;
   let w = -v.z;
-  return vec4f(v.x / u.proj.x, v.y / u.proj.y, f / (f - n) * w - f * n / (f - n), w);
+  return vec4f(v.x / u.proj.x + u.o.z * w, v.y / u.proj.y + u.o.w * w, f / (f - n) * w - f * n / (f - n), w);
 }
 /** The push map at a screen place: wake, velocity right, velocity up. */
 fn paintAt(clip: vec4f) -> vec3f {
@@ -218,17 +228,15 @@ struct V {
 }
 
 struct Surface { col: vec4f, w: f32 }
-/** Where and how much the relief covers this pixel, and the numbers the colour needs again. */
-struct Cover { uv: vec2f, gx: vec2f, gy: vec2f, n: f32, n1: f32, n2: f32, d: f32, alpha: f32, paint: vec3f, wake: f32, form: f32, torn: f32 }
+/** Plain textureSample, never textureSampleGrad: phones and software draw that one at a fraction of the speed. Where and how much the relief covers this pixel, and the numbers the colour needs again. */
+struct Cover { uv: vec2f, n: f32, n1: f32, n2: f32, d: f32, alpha: f32, paint: vec3f, wake: f32, form: f32, torn: f32 }
 
 fn cover(i: V) -> Cover {
   let uv = i.uvw.xy / i.uvw.z;
-  let gx = dpdx(uv);
-  let gy = dpdy(uv);
   let asp = vec2f(u.b.w, 1.0);
   let drift = vec2f(cos(u.c.x), sin(u.c.x)) * 0.012;
-  let n1 = textureSampleGrad(noise, rep, uv * asp * 0.9 + 0.13, gx * asp * 0.9, gy * asp * 0.9).b;
-  let n2 = textureSampleGrad(noise, rep, uv * asp * 3.1 + drift, gx * asp * 3.1, gy * asp * 3.1).a;
+  let n1 = textureSample(noise, rep, uv * asp * 0.9 + 0.13).b;
+  let n2 = textureSample(noise, rep, uv * asp * 3.1 + drift).a;
   let n = n1 * 0.65 + n2 * 0.35;
   let back = u.c.w > 0.5;
   var d: f32;
@@ -251,12 +259,12 @@ fn cover(i: V) -> Cover {
   if (u.a.z > 0.001) { alpha *= smoothstep(0.0, 0.07, torn); }
   alpha *= smoothstep(0.12, 0.7, i.clip.w + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.5);
   if (alpha < 0.012) { discard; }
-  return Cover(uv, gx, gy, n, n1, n2, d, alpha, paint, wake, form, torn);
+  return Cover(uv, n, n1, n2, d, alpha, paint, wake, form, torn);
 }
 
 fn surface(i: V) -> Surface {
   let cv = cover(i);
-  let uv = cv.uv; let gx = cv.gx; let gy = cv.gy; let n = cv.n; let n1 = cv.n1; let n2 = cv.n2; let d = cv.d;
+  let uv = cv.uv; let n = cv.n; let n1 = cv.n1; let n2 = cv.n2; let d = cv.d;
   let alpha = cv.alpha; let paint = cv.paint; let wake = cv.wake; let form = cv.form; let torn = cv.torn;
   let asp = vec2f(u.b.w, 1.0);
   let back = u.c.w > 0.5;
@@ -277,10 +285,10 @@ fn surface(i: V) -> Surface {
     col = textureSampleLevel(bg, smp, uv, 0.0).rgb;
     if (u.b.y > 0.001) { col = mix(col, textureSampleLevel(color2, smp, uv, 4.5 + u.h.z).rgb, u.b.y); }
   } else {
-    col = textureSampleGrad(color1, smp, uv, gx, gy).rgb;
+    col = textureSample(color1, smp, uv).rgb;
     if (u.b.y > 0.001) {
       let m = clamp(u.b.y * 2.2 - (1.0 - textureSampleLevel(depth1, smp, uv, 0.0).r) * 1.2 + (n - 0.5) * 0.5 * (1.0 - u.b.y), 0.0, 1.0);
-      col = mix(col, textureSampleGrad(color2, smp, uv, gx, gy).rgb, m) + fog * m * (1.0 - m) * 0.5;
+      col = mix(col, textureSample(color2, smp, uv).rgb, m) + fog * m * (1.0 - m) * 0.5;
     }
   }
   let g = gain();
@@ -430,16 +438,23 @@ const DISC = COMMON + PARTICLE + GAP + /* wgsl */ `
 
 /** The same relief again as fine dust; 'streaks' draws the last of it as short lines. */
 const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
+/** The numbers of the loose motes, 256 to a row. */
+@group(0) @binding(13) var looseList: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> P {
   let line = u.g.z > 0.5;
-  let part = particle(ii);
+  var id = ii;
+  if (u.h.w > 0.5) {
+    let t = vec3u(textureLoad(looseList, vec2i(i32(ii % 256u), i32(ii / 256u)), 0).rgb * 255.0 + 0.5);
+    id = t.r + t.g * 256u + t.b * 65536u;
+  }
+  let part = particle(id);
   let uv = part.uv;
   let r = part.a;
   // once the picture stands (and nothing tears or pushes it) only the few loose motes and what still gathers can be seen
   let least = clamp(u.a.x * 1.75 - 0.5 - r.x * 0.3, 0.0, 1.0);
   let gathered = least * least * (3.0 - 2.0 * least);
   // (with a push map only those under its trail are worked out)
-  if (u.a.z <= 0.0 && (r.w < 0.93 || u.b.z >= 1.0) && (1.0 - gathered) * 0.55 + (1.0 - u.b.x) * 0.41 < 0.012 && (u.e.w < 0.5 || paintAt(project(relief(uv, depthAt(uv)), camera())).x < 0.01)) {
+  if (u.a.z <= 0.0 && (r.w < 0.93 || u.q.x >= 1.0) && (1.0 - gathered) * 0.55 + (1.0 - u.b.x) * 0.41 < 0.012 && (u.e.w < 0.5 || paintAt(project(relief(uv, depthAt(uv)), camera())).x < 0.01)) {
     return P(vec4f(2.0, 2.0, 2.0, 1.0), vec4f(0.0), vec2f(0.0), vec2f(0.0));
   }
   let d = depthAt(uv);
@@ -453,7 +468,7 @@ const DUST = COMMON + PARTICLE + PLASTER('0.05') + /* wgsl */ `
   p += vec3f(curl * (0.012 + 0.2 * (1.0 - e) * e), 0.0);
   let lag = select(0.0, 0.2, line && (vi & 1u) == 1u);
   let t = clamp((u.a.z - lag) * 1.9 - d * 0.6 - r.y * 0.35 + 0.1 * (1.0 - u.b.z), 0.0, 1.0);
-  let loose = step(0.93, r.w) * (1.0 - u.b.z);
+  let loose = step(0.93, r.w) * (1.0 - u.q.x);
   p += vec3f(curl * 1.7 + R3.xy * 0.35, 2.2 + r.z * 1.8) * t * t;
   p += vec3f(curl * 0.22, sin(u.c.x + r.x * 30.0) * 0.16) * loose;
   var c = project(p, camera());
@@ -511,6 +526,39 @@ struct U { a: vec4f }
 }
 `;
 
+function hashU(n: number): number {
+  let h = (Math.imul(n >>> 0, 747796405) + 2891336453) >>> 0;
+  h = Math.imul(((h >>> ((h >>> 28) + 4)) ^ h) >>> 0, 277803737) >>> 0;
+  return ((h >>> 22) ^ h) >>> 0;
+}
+
+/** The particles with a number below `count` that the dust shader counts as loose (its fourth random number), in order. */
+export function looseParticles(count: number): number[] {
+  const out: number[] = [];
+  const least = Math.fround(0.93);
+  for (let i = 0; i < count; i++) {
+    let h = hashU(i * 4 + 7);
+    for (let k = 1; k <= 3; k++) h = hashU(h + k);
+    if ((h >>> 8) / 16777216 >= least) out.push(i);
+  }
+  return out;
+}
+
+/** The most dust particles any picture draws. */
+const MOST_DUST = 2 * 560 * Math.round(560 * 0.643);
+
+function looseTable(gpu: NodeGpu, most: number): { texture: Tex; list: number[] } {
+  return once(gpu, `loose ${most}`, () => {
+    const list = looseParticles(most);
+    const rows = Math.max(1, Math.ceil(list.length / 256));
+    const data = new Uint8Array(256 * rows * 4);
+    list.forEach((n, i) => data.set([n & 255, (n >> 8) & 255, (n >> 16) & 255, 255], i * 4));
+    const texture = keptTexture(gpu, 256, rows);
+    gpu.device.queue.writeTexture({ texture }, data, { bytesPerRow: 1024 }, [256, rows]);
+    return { texture, list };
+  });
+}
+
 export interface FlightSettings {
   progress: number;
   lookX: number;
@@ -534,6 +582,12 @@ export interface FlightSettings {
   light: boolean;
   /** 0..1: below 1 the form is not complete yet. */
   gathered?: number;
+  /** 0..1: at the sharp moment the camera goes on swaying and the loose motes stay. */
+  restLife?: number;
+  /** 0..1: a project is open beside the picture: the world flattens, curves and moves aside. */
+  open?: number;
+  /** 1..0.3: a slow machine draws fewer particles. */
+  share?: number;
 }
 
 export interface FlightInput {
@@ -572,10 +626,16 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const main = p >= 0;
   const framing = frameOf(input.aspect, A, s.focus, s.whole);
   const phase = s.phase * Math.PI * 2;
-  const sway = s.sway * (1 - m.still);
-  const lx = Math.sin(phase) * 0.35 * sway + s.lookX;
-  const ly = Math.cos(phase) * 0.3 * sway + s.lookY;
-  const roll = m.roll + Math.sin(phase + s.point[0] * 9) * 0.022 * sway;
+  const resting = m.still * (1 - clamp01(s.restLife ?? 0));
+  const sway = s.sway * (1 - resting);
+  const open = clamp01(s.open ?? 0);
+  const tall = A < 0.85;
+  const held = 1 - open * 0.6;
+  const lx = (Math.sin(phase) * 0.35 * sway + s.lookX) * held;
+  const ly = (Math.cos(phase) * 0.3 * sway + s.lookY) * held;
+  const roll = (m.roll + Math.sin(phase + s.point[0] * 9) * 0.022 * sway) * (1 - open);
+  const real = m.real * (1 - open);
+  const cut = m.cut * (1 - clamp01(open * 2));
   const breaths = Math.max(1, Math.round((1.1 * s.loopSeconds) / (Math.PI * 2)));
   const moonL = Math.sin(phase);
   const moon = [0.55 + moonL * 0.25, 0.55, 0.62];
@@ -586,7 +646,12 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   const u0 = clamp01(fu + (-half * 1.25 - ox) / (2 * hx));
   const u1 = clamp01(fu + (half * 1.25 - ox) / (2 * hx));
   const light = s.light || W * H < 500_000;
-  const share = mix(0.55, 1, smooth(-0.3, 0, p));
+  // a live page draws the picture that waits behind with fewer of both (as soon as it is the main one it has them all)
+  const gathering = mix(0.55, 1, smooth(-0.3, 0, p));
+  const slow = Math.min(1, Math.max(0.3, s.share ?? 1));
+  const discShare = (live ? (main ? 1 : 0.6) : gathering) * slow;
+  const dustShare = (live ? (main ? 1 : 0.5) : gathering) * slow;
+  const phoneLive = live && s.light;
   const scale = H / 900;
   const melt = s.melt ?? m.melt;
   const second = input.second && melt > 0 ? input.second : null;
@@ -609,31 +674,37 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
     input.first.tint,
     input.first.near,
   ];
-  const uni = (o: { back?: number; alpha?: number; px?: number; count?: number; line?: number; gx: number; gy: number }) =>
+  // a push map with no wake in it pushes nothing: it is not read
+  const wake = input.push ? wakeOf(input.push) : 0;
+  const pushed = input.push && wake > 0;
+  const uni = (o: { back?: number; alpha?: number; px?: number; count?: number; line?: number; loose?: boolean; gx: number; gy: number }) =>
     new Float32Array([
       hx, hy, ox, oy,
       m.camZ, m.through, m.toPoint, roll,
-      lx, ly, fu, m.cut,
+      lx, ly, fu, cut,
       TANH * A, TANH, W, H,
-      m.form * (s.gathered ?? 1), m.colorR, m.tear, o.alpha ?? m.alpha,
-      m.real, second ? melt : 0, m.still, input.aspect,
+      open > 0.5 ? 1 : m.form * (s.gathered ?? 1), mix(m.colorR, 4, open), m.tear * (1 - open), o.alpha ?? mix(m.alpha, 1, open),
+      real, second ? melt : 0, resting, input.aspect,
       phase, breaths, s.softEdge, o.back ?? 0,
       o.px ?? 0, o.count ?? 0, s.cloud, s.dust,
-      s.point[0], s.point[1], s.relief, input.push ? 1 : 0,
+      s.point[0], s.point[1], s.relief, pushed ? 1 : 0,
       moon[0] * k, moon[1] * k, moon[2] * k, main ? 1 : 0,
       u0, u1 - u0, o.line ?? 0, o.gx,
-      o.gy, scale, lodOffset, 0,
+      o.gy, scale, lodOffset, o.loose ? 1 : 0,
+      open, Math.min(1.1, open) * (tall ? 0.55 : 0.9), tall ? 0 : -0.5 * open, tall ? 0.5 * open : 0,
+      resting, 0, 0, 0,
     ]);
 
   const spec = { textures: textures.length, format: image.texture.format, depth: { write: true }, blend: true };
   const meshPipe = pipe(gpu, { key: 'flight mesh', code: MESH, vs: 'vs', fs: 'fs', ...spec });
   const discPipe = pipe(gpu, { key: 'flight disc', code: DISC, vs: 'vs', fs: 'fs', ...spec, depth: { write: false } });
-  const dustPipe = pipe(gpu, { key: 'flight dust', code: DUST, vs: 'vs', fs: 'fs', ...spec, depth: { write: false } });
-  const linePipe = pipe(gpu, { key: 'flight streaks', code: DUST, vs: 'vs', fs: 'fs', ...spec, depth: { write: false }, topology: 'line-list' });
+  const dustSpec = { ...spec, textures: textures.length + 1, depth: { write: false } };
+  const dustPipe = pipe(gpu, { key: 'flight dust', code: DUST, vs: 'vs', fs: 'fs', ...dustSpec });
+  const linePipe = pipe(gpu, { key: 'flight streaks', code: DUST, vs: 'vs', fs: 'fs', ...dustSpec, topology: 'line-list' });
   const zbuf = depthBuffer(gpu, W, H);
 
   // the far layer first; while the picture is still a grey ghost only the figure stands in the fog
-  const behind = smooth(0.06, 0.2, p);
+  const behind = smooth(0.06, 0.2, p) * (1 - open) + (p > 0.06 ? open : 0);
   // whole-screen copies share the particles' pass: the picture given as Behind, and on a live page the far layer
   const under = (key: string, texture: Tex, blend: boolean): Draw => ({
     pipe: pipe(gpu, { key, code: UNDER, vs: 'vs', fs: 'fs', textures: 1, format: image.texture.format, depth: { write: false }, blend }),
@@ -641,13 +712,13 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
     textures: [texture],
     verts: 3,
   });
-  const first: Draw[] = input.behind ? [under('flight behind', input.behind.texture, false)] : [];
+  const first: Draw[] = input.behind && !isBlank(input.behind) ? [under('flight behind', input.behind.texture, false)] : [];
   // on a live page the far layer (soft colours, seen through gaps only) is drawn at half size and laid in first
   let far: ImageValue | null = null;
   let zFar: Tex | null = null;
   let started = false;
   if (behind > 0.01) {
-    const draw: Draw = { pipe: meshPipe, uniforms: uni({ back: 1, alpha: m.alpha * behind, gx: 128, gy: 72 }), textures, verts: backGrid.count, index: backGrid.buffer };
+    const draw: Draw = { pipe: meshPipe, uniforms: uni({ back: 1, alpha: mix(m.alpha, 1, open) * behind, gx: 128, gy: 72 }), textures, verts: backGrid.count, index: backGrid.buffer };
     if (live) {
       far = gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2);
       zFar = depthBuffer(gpu, far.width, far.height);
@@ -662,14 +733,19 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
   // a new depth buffer: the far layer only ever shows through gaps, it can never stand in front of the picture
   const draws: Draw[] = [...first, { pipe: meshPipe, uniforms: uni({ gx: nx, gy: ny }), textures, verts: grid.count, index: grid.buffer }];
 
-  const maxDiscs = light ? (live ? 9000 : 13000) : live ? 22000 : 34000;
-  const discs = Math.floor(maxDiscs * share);
+  const maxDiscs = light ? 13000 : live ? 22000 : 34000;
+  const discs = Math.floor(maxDiscs * discShare);
+  // At the sharp moment no disc can be seen: the picture is solid, nothing tears, pushes or has been pulled apart. (Seen at most
+  // as far as the camera has moved: the biggest a depth step could open, the same sum as gapAt.)
+  const moved = Math.hypot(lx * 0.085, ly * 0.06) + Math.max(0, -m.camZ) * Math.hypot(2 * hx * Math.max(fu, 1 - fu) + Math.abs(ox), hy + Math.abs(oy)) + 2 * Math.hypot(lx * 0.05, ly * 0.035);
+  const gaps = cut > 0 && (m.toPoint > 0.001 || moved * s.relief * (1 / 1.55 - 1 / 5.6) > 0.7 * 0.018 * hx);
+  const discsSeen = open <= 0.97 && !(real >= 1 && m.tear <= 0 && m.still > 0.375 && wake <= 0.1 && !gaps);
   const area = (((u1 - u0) * hx) / half) * W * (hy / TANH) * H;
   // the puffs are soft and lie over each other many times: a phone's live page draws them at half size, behind the surface's depth
   let puffs: ImageValue | null = null;
   let zPuffs: Tex | null = null;
-  if (s.cloud > 0.01) {
-    const puff: Draw = { pipe: discPipe, uniforms: uni({ px: Math.sqrt(area / Math.max(1, discs)) * 2.1, count: discs, gx: nx, gy: ny }), textures, verts: 3, instances: discs };
+  if (s.cloud > 0.01 && discsSeen) {
+    const puff: Draw = { pipe: discPipe, uniforms: uni({ px: Math.sqrt(area / Math.max(1, discs)) * 2.1, count: discs, alpha: m.alpha * (1 - open), gx: nx, gy: ny }), textures, verts: 3, instances: discs };
     if (live && s.light) {
       puffs = gpu.alloc(Math.max(1, W >> 1), Math.max(1, H >> 1), size.unit / 2);
       zPuffs = depthBuffer(gpu, puffs.width, puffs.height);
@@ -678,20 +754,39 @@ export function drawFlight(gpu: NodeGpu, size: { width: number; height: number; 
       draws.push(under('flight puffs', puffs.texture, true));
     } else draws.push(puff);
   }
-  const columns = Math.min(light ? (live ? 210 : 250) : live ? 400 : 560, Math.max(64, Math.round(W * 0.39)));
+  const columns = Math.min(light ? (live ? 225 : 250) : live ? 400 : 560, Math.max(64, Math.round(W * 0.39)));
   const all = columns * Math.round(columns * 0.643);
-  const count = Math.floor(all * share * Math.min(2, Math.max(0, s.dust)));
-  if (count > 0) {
-    const spacing = ((((u1 - u0) * hx) / half) * W) / columns;
-    const px = (spacing * 1.75) / Math.sqrt(Math.max(1, s.dust));
-    draws.push({ pipe: dustPipe, uniforms: uni({ px, count, gx: nx, gy: ny }), textures, verts: 3, instances: count });
-    if (m.tear > 0.01) draws.push({ pipe: linePipe, uniforms: uni({ px, count: count >> 2, line: 1, gx: nx, gy: ny }), textures, verts: 2, instances: count >> 2 });
+  const amount = Math.min(2, Math.max(0, s.dust));
+  const count = open > 0.97 ? 0 : Math.floor(all * dustShare * amount);
+  // around the sharp moment only the loose motes can be seen, and once the picture stands still not even those
+  const least = smooth(0, 1, clamp01(m.form * (s.gathered ?? 1) * 1.75 - 0.8));
+  const quiet = m.tear <= 0 && open <= 0 && wake < 0.01 && (1 - least) * 0.55 + (1 - real) * 0.41 < 0.012;
+  if (count > 0 && !(quiet && resting >= 1)) {
+    const spacing = (((u1 - u0) * hx) / half) * W;
+    // a phone's live page: a particle covers as much as 250 columns at 1.75 times their spacing, whatever the count
+    const px = phoneLive ? ((spacing / 250) * 1.75 * Math.sqrt(2 / Math.max(1, s.dust))) / Math.sqrt(slow) : ((spacing / columns) * 1.75) / Math.sqrt(Math.max(1, s.dust)) / Math.sqrt(slow);
+    const table = looseTable(gpu, MOST_DUST);
+    const withList = [...textures, table.texture];
+    let instances = count;
+    if (quiet) {
+      let lo = 0;
+      let hi = table.list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (table.list[mid] < count) lo = mid + 1;
+        else hi = mid;
+      }
+      instances = lo;
+    }
+    const alpha = m.alpha * (1 - open);
+    if (instances > 0) draws.push({ pipe: dustPipe, uniforms: uni({ px, count, alpha, loose: quiet, gx: nx, gy: ny }), textures: withList, verts: 3, instances });
+    if (m.tear * (1 - open) > 0.01) draws.push({ pipe: linePipe, uniforms: uni({ px, count: count >> 2, alpha, line: 1, gx: nx, gy: ny }), textures: withList, verts: 2, instances: count >> 2 });
   }
   frame.pass(image, draws, { depth: zbuf, clear: !started });
   if (depthImage) {
     const depthPipe = pipe(gpu, { key: 'flight depth', code: MESH, vs: 'vs', fs: 'fsDepth', textures: textures.length, format: depthImage.texture.format, depth: { write: true } });
     const zHalf = depthBuffer(gpu, depthImage.width, depthImage.height);
-    frame.pass(depthImage, [{ pipe: depthPipe, uniforms: uni({ gx: nx, gy: ny }), textures, verts: grid.count, index: grid.buffer }], { depth: zHalf });
+    frame.pass(depthImage, [{ pipe: depthPipe, uniforms: uni(live ? { gx: 128, gy: 72 } : { gx: nx, gy: ny }), textures, verts: (live ? backGrid : grid).count, index: (live ? backGrid : grid).buffer }], { depth: zHalf });
     frame.submit();
     gpu.releaseScratchTexture(zHalf);
   }

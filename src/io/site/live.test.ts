@@ -20,7 +20,15 @@ import type { GraphDoc } from '../../engine/types';
 
 const registry = new Registry();
 registerBuiltins(registry);
-const template = () => templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!);
+/** The portfolio template as a bare live page: these tests add each look themselves, so its own finish and About page are taken off. */
+const template = (): GraphDoc => {
+  const g = templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!);
+  return {
+    ...g,
+    nodes: g.nodes.filter((n) => n.id !== 'about').map((n) => (n.id === 'site' ? { ...n, params: { title: n.params.title, layout: 'live', blocks: n.params.blocks } } : n)),
+    edges: g.edges.filter((e) => e.from.node !== 'about' && e.to.node !== 'about'),
+  };
+};
 const withBlocks = (blocks: unknown, params: Record<string, unknown> = {}): GraphDoc => {
   const g = template();
   return { ...g, nodes: g.nodes.map((n) => (n.id === 'site' ? { ...n, params: { ...n.params, blocks, ...params } } : n)) };
@@ -149,6 +157,16 @@ describe('the live page', () => {
     expect(css).toContain('font-family: PageBody; src:');
     for (const s of ['.pl-foot', '.pl-side', '.pl-at-low', '.pl-cap p small']) expect(css).toContain(s);
   });
+  it('writes the soft panel and the top hint only when asked, and sets a starred paragraph apart', () => {
+    const items = [{ title: 'A', text: 'Editor\n\n* A prize\n\nMore words' }];
+    const plain = withBlocks([{ type: 'sections', items }], { projects: 'beside', hint: 'Swipe' });
+    expect(doc(plain) + liveCss(buildSite(plain, 'site')!.pages[0], [], buildSite(plain, 'site')!)).not.toMatch(/pl-soft|pl-hint-top|pl-aside/);
+    const g = withBlocks([{ type: 'sections', items }], { projects: 'beside', hint: 'Swipe', panelLook: 'soft', hintPlace: 'top' });
+    const site = buildSite(g, 'site')!;
+    expect(doc(g)).toContain('<p class="pl-aside">A prize</p>');
+    expect(doc(g)).toContain('pl-soft pl-hint-top');
+    expect(liveCss(site.pages[0], [], site)).toContain('.pl.ui.pl-hint-top .pl-hint');
+  });
   it('writes the looks only when asked, with each project its own colours and nothing unescaped', () => {
     const nasty = '"><img src=x onerror=alert(1)>';
     const items = [{ title: 'A', color: '#f0a000' }, { title: nasty, color: 'red;} body{display:none', ink: 'url(x)' }, { title: 'C', color: '#07080f', ink: '#e9ecff' }];
@@ -267,6 +285,15 @@ describe('how a project opens', () => {
     const { html, css } = out({ projects: 'beside' });
     for (const word of ['pl-disc', 'pl-onpic', 'pl-big', 'pl-tag', 'pl-noname', 'pl-tight', 'pl-mid']) expect(html + css, word).not.toContain(word);
   });
+  it('leaves a section that only leads to a page out of the two-faces index rows', () => {
+    const listed = (params: Record<string, unknown>) => {
+      const own = [{ title: 'Me', links: [{ label: 'About', link: '#about' }] }, { title: 'Work' }];
+      const html = doc(withBlocks([{ type: 'sections', items: own }], { layout: 'live', ...params }));
+      return html.slice(html.indexOf('pl-index'), html.indexOf('</main>'));
+    };
+    expect(listed({ indexLook: 'rows', buttons: 'faces' })).not.toContain('>Me<');
+    expect(listed({ indexLook: 'rows' })).toContain('Me');
+  });
   it('builds a disc menu, with its own words, escaped and with no video before a click', () => {
     const { html, css } = out({ projects: 'disc', menuWords: 'Go, Pics', titleFonts: ['a.woff2'] });
     expect(html).toContain('pl-discwork');
@@ -297,5 +324,66 @@ describe('how a project opens', () => {
     const off = out({});
     expect(liveVars(off.page, [])).not.toMatch(/pl-chromed|pl-cinema|pl-lens|pl-onlyphone/);
     expect(off.html).not.toMatch(/pl-liquid|pl-lensed|pl-fly/);
+  });
+});
+
+describe('a printed look: bold words, plain paper pages, facts and a list', () => {
+  const items = [
+    { title: 'Door', line: 'Words', text: '', links: [{ label: 'About', link: '#about' }] },
+    { title: 'One', line: 'By Someone, 2024', text: 'Roles\n\nWhat was done.', links: [{ label: 'Watch', link: 'https://example.com/film' }] },
+  ];
+  const out = (params: Record<string, unknown>) => {
+    const g = withBlocks([{ type: 'heading', text: 'A Name' }, { type: 'media', slot: 1 }, { type: 'sections', items }], { layout: 'live', ...params });
+    const site = buildSite(g, 'site')!;
+    return { html: doc(g), css: liveCss(site.pages[0], [], site) };
+  };
+  it('writes nothing of it unasked', () => {
+    const { html, css } = out({});
+    for (const word of ['pl-paper', 'pl-words-bold', 'pl-factual', 'pl-ix-list', 'data-cover']) expect(html + css, word).not.toContain(word);
+  });
+  it('sets out the project as facts and the index as a list of the works', () => {
+    const { html, css } = out({ wordsStyle: 'bold', openPages: 'paper', workLayout: 'facts', indexLook: 'list', keepLive: true, watchText: 'Watch' });
+    expect(html).toContain('<div class="pl-cols"><div class="pl-lead"><p>Roles</p></div>');
+    expect(html).toContain('<span>By Someone</span><i>2024</i>');
+    expect(html).not.toContain('data-item="0"');
+    expect(html).toContain('data-item="1"');
+    expect(html).toContain('pl-play" data-tab href="https://example.com/film"');
+    expect(html).toContain('data-cover');
+    expect(css).toContain('.pl-paper');
+  });
+});
+
+describe('the list of projects: its order, wide tiles, tile stills and subjects', () => {
+  const items = [{ title: 'One' }, { title: 'Two' }, { title: 'Three', text: 'Role\n\nDid.\n\nMore.' }];
+  const stills = new Map([['one', ['s/1a.webp', 's/1b.webp']], ['two', ['s/2a.webp']], ['three', ['s/3a.webp']]]);
+  const build = (params: Record<string, unknown>) => {
+    const site = buildSite(withBlocks([{ type: 'sections', items }], { layout: 'live', indexLook: 'dream', ...params }), 'site')!;
+    return { body: liveBody(site, { stills, media: () => null }), css: liveVars(site.pages[0], [], site) };
+  };
+  const order = (body: string) => [...body.split('pl-index')[1].matchAll(/class="pl-tile[^"]*" href="#([a-z]+)"/g)].map((m) => m[1]);
+
+  it('writes nothing of it unasked', () => {
+    const { body, css } = build({});
+    expect(order(body)).toEqual(['one', 'two', 'three']);
+    expect(body).not.toContain('pl-wide');
+    expect(body).not.toMatch(/pl-f\d/);
+    expect(css).not.toContain('img.pl-f');
+  });
+  it('follows the numbers given, the rest after them', () => {
+    const { body } = build({ indexOrder: '3 3 9 x 2', wideTiles: '2' });
+    expect(order(body)).toEqual(['three', 'two', 'one']);
+    expect(body).toContain('<ul class="pl-wall pl-own-wide">');
+    expect(body).toMatch(/<li class="pl-wide"><a class="pl-tile" href="#two"/);
+  });
+  it('shows the chosen still and keeps its subject in view', () => {
+    const { body, css } = build({ tileStills: '2 1 1', pictureFocus: '0.4 0.48, , 7 -1' });
+    expect(body.split('pl-index')[1]).toContain('data-src="s/1b.webp" class="pl-f0"');
+    expect(css).toContain('.pl img.pl-f0 { object-position: 25% 45%; }');
+    expect(css).toContain('.pl img.pl-f2 { object-position: 100% 0%; }');
+    expect(css).not.toContain('pl-f1 {');
+  });
+  it('in a soft panel marks what was done apart from the longer words', () => {
+    const { body } = build({ projects: 'beside', panelLook: 'soft' });
+    expect(body).toContain('<p class="pl-did">Did.</p><p class="pl-text">More.</p>');
   });
 });

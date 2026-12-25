@@ -7,8 +7,8 @@ Drops a figure through the sky, past your pictures.
 ## How to use
 
 1. Add it: a made-up figure is already falling. Wire a cut-out of a person into Figure, add your own to Pictures.
-2. For a web page wire Page Input Position into Position and turn Fall by itself off.
-3. Wire Page Input Open, Open project and Hover too: a click on a picture turns to face it.
+2. For a web page set Page Input Moves to Fall and steer, wire Position and turn Fall by itself off.
+3. Wire Lane, Taps, Tap X and Tap Y too; Open and Open project turn to a picture. Opening scene adds a title.
 
 ## In more detail
 
@@ -25,6 +25,15 @@ A person falls through a sky of drifting clouds, past stacks of your pictures th
 - **Speed**: Projects per second: longer streaks, a trail. Wire Page Input Scroll speed. Starts at 0. Goes from -60 to 60.
 - **Steer**: Moves the figure left and right. Wire Page Input Pointer X. Starts at 0. Goes from -1 to 1.
 - **Kick**: 1 jolts the figure and shakes the view. Wire Page Input Press: a tap or a held finger does it. Starts at 0. Goes from 0 to 1.
+- **Lane**: Where the visitor has steered. Wire Page Input Lane: the figure banks and overshoots on a live page. Starts at 0. Goes from -1 to 1.
+- **Taps**: Each new tap kicks the figure and swats what is under the finger. Wire Page Input Taps. Starts at 0. At least 0.
+- **Tap X** _(advanced)_: Wire Page Input Tap X. Starts at 0. Goes from -1 to 1.
+- **Tap Y** _(advanced)_: Wire Page Input Tap Y. Starts at 0. Goes from -1 to 1.
+- **Opening scene**: At the top the figure is huge and shrinks as the fall begins, under your title. Needs Fall by itself off. A switch, off to start with.
+- **Title**: Big words in the sky at the start, a line for each line. Text.
+- **Line under title**: A few words at the bottom of the start. Text.
+- **Title font** _(advanced)_: Your own files: drop them on the node or choose them here.
+- **Full world**: More things in the air by sky, drifting clouds, streaming stars and a tunnel in a spiral sky. A switch, off to start with.
 - **Hover**: The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover. Starts at -1. Goes from -1 to 1000, whole numbers only.
 - **Open**: 1 = facing the picture of one project. Starts at 0. Goes from 0 to 1.
 - **Open project**: Which project Open turns to, 0 = the first. Starts at 0. Goes from 0 to 1000, whole numbers only.

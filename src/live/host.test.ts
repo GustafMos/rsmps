@@ -54,6 +54,13 @@ describe('LiveHost pictures', () => {
     expect(h.idle).toBe(true);
   });
 
+  it('fetches what the first picture needs side by side, the middle size where there is one', () => {
+    hold = () => true;
+    const h = host([entry('a', true), entry('b')]);
+    h.prefetch(['a', 'b', 'missing']);
+    expect(fetched).toEqual(['a-m', 'b-l']);
+  });
+
   it('never draws a depth map from the tiny file: it waits before the first picture, stays flat afterwards', async () => {
     const h = host([entry('d'), entry('e')]);
     h.depthIds.add('d').add('e');
@@ -141,5 +148,23 @@ describe('pictures of nested rooms', () => {
     const plan = preloadPlan(lists, 3, 0, () => 0, 1);
     expect(plan.map((p) => p.id)).toEqual(['four-a', 'four-b', 'four-f', 'one-a', 'one-b', 'one-f']);
     expect(plan.map((p) => p.list.side)).toEqual([640, 640, 1024, 640, 640, 1024]);
+  });
+
+  it('once the page moves never waits for a depth map, whatever its size of file', async () => {
+    const h = host([entry('m', true)]);
+    h.depthIds.add('m');
+    h.blocking = false;
+    hold = () => true;
+    let upgrades = 0;
+    h.onUpgrade = () => upgrades++;
+    const flat = await h.assetFrame('m', 0, 0);
+    await h.assetFrame('m', 0, 0);
+    expect(flat!.width).toBe(2);
+    await settle();
+    hold = null;
+    waiting.forEach((go) => go());
+    await settle();
+    expect(upgrades).toBe(1);
+    expect((await h.assetFrame('m', 0, 0))!.width).toBe(1000);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { addNode, createGraph } from '../../graph';
 import { harness } from '../../testing';
-import type { Host } from '../../types';
+import type { AnyNodeDef, Host } from '../../types';
 import { previewState } from './page-input.node';
 
 const hostWith = (values: Record<string, number>): Host => ({ assetInfo: () => null, assetFrame: async () => null, signal: (id, name) => (id === 'page.input' ? (values[name] ?? 0) : 0) });
@@ -26,6 +27,11 @@ describe('Page Input', () => {
     const t = await harness([], hostWith({ present: 1, position: 5.25, speed: -0.5, pointerX: 0.3, pointerY: -0.2, press: 1 }));
     const out = await t.run('page-input', { sections: 8 });
     expect([out.section, out.progress, out.position, out.speed, out.pointerX, out.pointerY, out.press]).toEqual([5, 0.25, 5.25, -0.5, 0.3, -0.2, 1]);
+  });
+
+  it('gives the speed of the pointer for a picture that stirs', async () => {
+    const t = await harness([], hostWith({ present: 1, pointerSpeed: 1.5 }));
+    expect((await t.run('page-input', {})).pointerSpeed).toBe(1.5);
   });
 
   it('hangs at the rest point in the preview and still repeats with the loop', () => {
@@ -62,4 +68,41 @@ describe('Page Input', () => {
     const auto = await t.run('page-input', { open: 0.5, picture: 3 });
     expect([auto.open, auto.picture]).toEqual([0, 0]);
   });
+
+  it('gives what the hand does on a live page, and rests in the editor and the preview', async () => {
+    const hands = { lane: -0.5, gas: 1, brake: 1, taps: 3, tapX: 0.2, tapY: -0.4, tapItem: 2, lookX: 0.1, lookY: 0.2, panX: 0.3, panY: 0.4, zoom: 0.6 };
+    const live = await (await harness([], hostWith({ present: 1, position: 1.5, ...hands }))).run('page-input', { sections: 4, advOut: true });
+    for (const [k, v] of Object.entries(hands)) expect(live[k], k).toBe(v);
+    const still = await (await harness()).run('page-input', { sections: 4, moves: 'drive' });
+    for (const k of Object.keys(hands)) expect(still[k], k).toBe(k === 'tapItem' ? -1 : 0);
+  });
+
+  it('keeps every new setting at what the page did before', async () => {
+    const def = (await harness()).registry.get('page-input')!;
+    const d = (k: string) => def.params[k].default;
+    expect(['moves', 'tilt', 'lengths', 'parkAt', 'advance', 'pinch', 'tapFront', 'lookSwipe'].map(d)).toEqual(['fall', true, '', -1, 0, 'move', false, false]);
+    expect(['throwDrag', 'throwMost', 'throwStiff', 'wheelPush', 'dragSpan', 'dragAxis'].map(d)).toEqual([2.7, 14, 6, 0.034, 0.28, 'both']);
+  });
+});
+
+describe('smooth time on a live page', () => {
+  const trail: AnyNodeDef = { id: 'test-trail', title: 'trail', category: 'math', description: 'test', inputs: {}, outputs: { out: { type: 'number' } }, params: {}, usesPrevious: true, render: (ctx) => ({ out: ctx.time.seconds }) };
+  const at = async (type: string, seconds: number, smooth: boolean, extra = false, port = 'seconds') => {
+    const t = await harness([trail]);
+    let graph = createGraph('t');
+    graph.project = { ...graph.project, fps: 30 };
+    const added = addNode(graph, t.registry, type, { x: 0, y: 0 });
+    graph = added.graph;
+    if (extra) graph = addNode(graph, t.registry, 'test-trail', { x: 0, y: 0 }).graph;
+    return (await t.engine.evaluate({ graph, node: added.node.id, port, seconds, smooth })).value as number;
+  };
+
+  it('is not rounded to the frame rate, unless the editor asks or a node reads earlier frames', async () => {
+    expect(await at('time', 0.51, true)).toBeCloseTo(0.51, 4);
+    expect(await at('time', 0.51, false)).toBeCloseTo(15 / 30, 6);
+    expect(await at('time', 0.51, true, true)).toBeCloseTo(15 / 30, 6);
+    // what counts in frames still counts whole ones
+    expect(await at('time', 0.51, true, false, 'frame')).toBe(15);
+  });
+
 });

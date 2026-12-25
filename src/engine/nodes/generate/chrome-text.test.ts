@@ -4,6 +4,9 @@ import { arrange, arrangeWord, strokeField, TILE_RES } from '../../lib/inflate';
 import { SYMBOL_NAMES, symbolField, symbolName } from '../../lib/inflate-symbols';
 import { defineNode } from '../../define';
 import { goldenHost } from '../../../golden/golden-lib';
+import { setLivePage } from '../../lib/device-class';
+import { addNode, createGraph } from '../../graph';
+import type { ImageValue } from '../../types';
 import { LOOP_SEAM_OK, harness, type Harness } from '../../testing';
 import { ballRadius, sideDroplets, swapCurve, wordAt, wordColors } from './chrome-text.node';
 
@@ -264,5 +267,64 @@ describe('inflated text: one word per line', () => {
     expect(differ(await shot(t, p, inputs), await shot(t, p, { reflections: [red] }))).toBe(0);
     // near the end of the change the next pictures are the ones mirrored
     expect(differ(await shot(t, { ...p, index: 0.9 }, inputs), await shot(t, { ...p, index: 0.9 }, { reflections: [red] }))).toBeGreaterThan(1);
+  });
+});
+
+describe('inflated text: springy letters', () => {
+  const p = { perLine: true, poke: true, hands: true, text: 'OK\n:heart:', droplets: false, floor: false, transparent: true };
+  /** One node that stays, asked again and again: its letters keep swinging from one picture to the next. */
+  async function live(params: Record<string, unknown> = {}) {
+    const t = await harness();
+    const graph = createGraph('test');
+    graph.project = { ...graph.project, ...SIZE };
+    const added = addNode(graph, t.registry, 'chrome-text', { x: 0, y: 0 }, { ...p, ...params });
+    const at = async (seconds: number, more: Record<string, unknown> = {}) => {
+      const g = { ...added.graph, nodes: added.graph.nodes.map((n) => ({ ...n, params: { ...n.params, ...more } })) };
+      return (await t.evalGraph(g, added.node.id, { seconds })) as ImageValue;
+    };
+    return { t, at, pixels: async (seconds: number, more: Record<string, unknown> = {}) => (await t.pixels(await at(seconds, more))).data };
+  }
+
+  it('a change of words is not thrown away when the same moment is asked twice', async () => {
+    const once = await live();
+    for (const [s, index] of [[1, 0], [1.1, 0.2], [1.2, 0.6]]) await once.at(s, { index });
+    const smooth = await once.pixels(1.3, { index: 1 });
+    const twice = await live();
+    for (const [s, index] of [[1, 0], [1.1, 0.2], [1.1, 0.3], [1.2, 0.5], [1.2, 0.6]]) await twice.at(s, { index });
+    const doubled = await twice.pixels(1.3, { index: 1 });
+    expect(differ(smooth, doubled)).toBeLessThan(1);
+    // still on the way: not the second word standing at rest
+    expect(differ(doubled, await (await live()).pixels(1.3, { index: 1 }))).toBeGreaterThan(3);
+  });
+
+  it('melts into a puddle along the bottom and springs back', async () => {
+    const { pixels } = await live();
+    const rows = (d: Uint8ClampedArray, y0: number, y1: number) => covered(d.subarray(y0 * SIZE.width * 4, y1 * SIZE.width * 4));
+    let s = 1;
+    const run = async (melt: number, seconds: number) => {
+      let d = await pixels(s, { melt });
+      for (const end = s + seconds; s < end; s += 1 / 15) d = await pixels(s, { melt });
+      return d;
+    };
+    const letters = await run(0, 0.2);
+    const pool = await run(1, 2);
+    expect(rows(pool, 20, 80)).toBeLessThan(0.01);
+    expect(rows(pool, 114, 120)).toBeGreaterThan(0.9);
+    const back = await run(0, 2.5);
+    expect(rows(back, 20, 80)).toBeGreaterThan(rows(letters, 20, 80) / 2);
+    expect(rows(back, 114, 120)).toBeLessThan(0.1);
+  });
+
+  it('gives the balloons to a live page as things the pointer can be over', async () => {
+    const { t, at } = await live();
+    expect((await at(1)).spots).toBeUndefined();
+    setLivePage(t.gpu.device, true);
+    try {
+      const spots = (await at(1.1)).spots!;
+      expect(spots.length).toBe(2);
+      expect(spots[0].quad[0]).toBeLessThan(spots[1].quad[0]);
+    } finally {
+      setLivePage(t.gpu.device, false);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from '../../testing';
-import { layoutOf, makeCloud, momentOf } from '../../lib/turning-discs';
+import { layoutOf, makeCloud, momentOf, staged } from '../../lib/turning-discs';
 import type { ImageValue } from '../../types';
 
 const N = 200;
@@ -107,5 +107,17 @@ describe('Turning Discs', () => {
     expect(await spots({ progress: 0 })).toBeUndefined();
     expect(await spots({ progress: 0, opens: 3 })).toEqual([{ item: 3, quad: [0, 0, 1, 0, 1, 1, 0, 1] }]);
     expect(await spots({ progress: 0.5, opens: 3 })).toBeUndefined();
+  });
+});
+
+describe('the open stage', () => {
+  const home = { cx: 0.5, cy: 0.5, sideA: 0.4, sideB: 0.4, a: [1, 1] as [number, number], b: [1, 1] as [number, number] };
+  const to = (amount: number) => staged(home, 2, 1, { amount, x: 0.4, y: 0.1, w: 0.5, h: 0.8 });
+  it('goes from where it was to the box, keeping the shape of the picture', () => {
+    expect(to(0)).toMatchObject({ cx: 0.5, cy: 0.5, sideA: 0.4 });
+    const open = to(1);
+    expect(open.cx).toBeCloseTo(0.65, 6);
+    expect(open.cy).toBeCloseTo(0.5, 6);
+    expect(open.a).toEqual([0.5, 0.25]);
   });
 });

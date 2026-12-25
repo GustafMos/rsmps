@@ -3,6 +3,8 @@
  * scripts/live-export. Traces the shaders the picture uses, bakes the branches that cannot run on a page, packs the media and
  * writes the HTML, CSS and shaders. What differs between the two (files, codecs, the program files) comes in as `ExportEnv`.
  */
+import { forgetKept } from '../engine/lib/fall/gpu';
+import { restingInput } from './host';
 import './gpu-constants';
 import { setLivePage } from '../engine/lib/device-class';
 import { Engine } from '../engine/engine';
@@ -19,6 +21,7 @@ import { escapeHtml, type PageMedia } from '../io/site/html';
 import { packMedia, type MediaEntry } from './media';
 import type { LiveData } from './runtime';
 import { START_POSITION } from './input';
+import { depthSource, emptiestPlace } from './caption-place';
 import { roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
@@ -176,6 +179,12 @@ const dataUrl = (data: Uint8Array): string => {
 const extOf = (name: string): string => /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1].toLowerCase() ?? 'bin';
 const FONT_FORMAT: Record<string, FontFile['format']> = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' };
 
+/** One list of pictures cut into a part for each project: `counts[i]` of them for project i. */
+export function splitCounts<T>(all: readonly T[], counts: readonly number[], projects: number): T[][] {
+  let at = 0;
+  return Array.from({ length: projects }, (_, i) => all.slice(at, (at += counts[i] ?? 0)));
+}
+
 export async function exportLive(env: ExportEnv, project: GraphDoc, opts: ExportOptions): Promise<ExportedPage> {
   const { registry } = env;
   const check = () => {
@@ -231,9 +240,10 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   const autoFall = opts.autoFall ?? Number(graph.nodes.find((n) => n.type === 'page-input')?.params.autoFall ?? registry.get('page-input')?.params.autoFall?.default ?? 0);
   const moves = pageInput?.params.moves ?? 'fall';
   const restAt = Number(pageInput?.params.restAt ?? registry.get('page-input')?.params.restAt?.default ?? 0.5);
-  const start = moves === 'step' ? restAt : autoFall > 0 ? START_POSITION : 0;
-  const first: Record<string, number> = { present: 1, aspect: width / height, position: start, scroll: start / sections };
-  host.signal = (node, name) => (node === 'page.input' ? (first[name] ?? 0) : 0);
+  // (a book starts shut: -1, one before its first section; a net starts with nothing open)
+  const start = moves === 'roam' || moves === 'leaf' ? -1 : moves === 'step' ? restAt : autoFall > 0 && moves !== 'drive' ? START_POSITION : 0;
+  const first: Record<string, unknown> = { ...restingInput(), present: 1, aspect: width / height, position: start, scroll: Math.max(0, start) / sections };
+  host.signal = (node, name) => (node === 'page.input' && typeof first[name] === 'number' ? (first[name] as number) : 0);
   const gpu = new Gpu(env.device);
   const engine = new Engine(gpu, registry, host);
   const files: Record<string, Uint8Array | string> = {};
@@ -241,6 +251,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     let res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     for (let round = 0; round < 16 && (await env.textPending?.()); round++) {
       engine.clear();
+      forgetKept(env.device);
       res = await engine.evaluate({ graph: g, node, port, seconds: 0 });
     }
     await gpu.checkErrors();
@@ -253,17 +264,50 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   };
   setLivePage(env.device, true); // drawn as the page will draw it
   const still = 'poster-desk.webp';
+  const asked = new Set<string>();
+  const { assetFrame, assetFrameNow } = host;
+  host.assetFrame = (id, ...rest) => (asked.add(id), assetFrame.call(host, id, ...rest));
+  if (assetFrameNow) host.assetFrameNow = (id, ...rest) => (asked.add(id), assetFrameNow.call(host, id, ...rest));
   const tall = 'poster-phone.webp';
+  let places: { wide: string; tall: string } | undefined;
+  let firstAsked: string[] = [];
   try {
     const fit = { side: FIRST_SIDE, bytes: FIRST_BUDGET };
     files[still] = await draw(graph, output.node, output.port, 0.72, fit);
     first.aspect = TALL.width / TALL.height;
     engine.clear();
     files[tall] = await draw({ ...graph, project: { ...graph.project, ...TALL } }, output.node, output.port, 0.72, fit);
+    firstAsked = [...asked];
     first.aspect = width / height;
     engine.clear();
+    // where the caption finds room on each section's picture
+    if (page?.words.captionPlace && projects.length) {
+      say('Finding room for the captions\u2026', 0.5);
+      const depth = depthSource(graph, registry);
+      const made = { wide: '', tall: '' };
+      for (const shape of ['wide', 'tall'] as const) {
+        const k = 320 / Math.max(width, height);
+        const size = shape === 'wide' ? { width: Math.round(width * k), height: Math.round(height * k) } : { width: 148, height: 320 };
+        first.aspect = size.width / size.height;
+        for (let i = 0; i < projects.length; i++) {
+          check();
+          // the picture at rest in this section, long after the page has started
+          first.position = moves === 'leaf' ? i : i + restAt;
+          first.scroll = Math.max(0, Number(first.position)) / sections;
+          engine.clear();
+          const res = await engine.evaluate({ graph: { ...graph, project: { ...graph.project, ...size } }, node: depth ?? output.node, port: depth ? 'depth' : output.port, seconds: 8 });
+          await gpu.checkErrors();
+          const image = res.value as ImageValue | undefined;
+          made[shape] += image && !res.errors.size ? emptiestPlace(await gpu.read(image), image.width, image.height, !!depth, shape === 'tall') : '.';
+        }
+      }
+      places = made;
+      Object.assign(first, { aspect: width / height, position: start, scroll: Math.max(0, start) / sections });
+      engine.clear();
+    }
   } finally {
     setLivePage(env.device, false);
+    Object.assign(host, { assetFrame, assetFrameNow });
   }
 
   // media: short names; the tiny pictures the first section needs travel inside the page
@@ -350,7 +394,29 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   // the stills of each project's own page, from whatever is wired into Stills
   const stills = new Map<string, string[]>();
   const made = new Map<string, string>();
-  if (page && projects.length) {
+  // one long list, split by the counts: every project its own number of pictures
+  const counts = page?.words.stillCounts;
+  if (page && counts && projects.length) {
+    const all = page.stills.flatMap((source) => {
+      const node = project.nodes.find((n) => n.id === source.node);
+      return node && MEDIA_PICKERS.has(node.type) && Array.isArray(node.params.assets) ? (node.params.assets as string[]) : [];
+    });
+    for (const [i, list] of splitCounts(all, counts, projects.length).entries()) {
+      for (const asset of list) {
+        check();
+        if (env.info(asset)?.kind !== 'image') continue;
+        let path = made.get(asset) ?? large.get(asset);
+        if (!path) {
+          path = `media/s${made.size + 1}.webp`;
+          files[path] = (await env.picture(asset, STILL_SIDE, 0.8)).data;
+          made.set(asset, path);
+        }
+        const have = stills.get(projects[i].slug) ?? [];
+        stills.set(projects[i].slug, [...have, path]);
+      }
+    }
+  }
+  if (page && projects.length && !counts) {
     for (const source of page.stills) {
       const node = project.nodes.find((n) => n.id === source.node);
       if (!node) continue;
@@ -437,6 +503,7 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
     ...(output.port ? { port: output.port } : {}),
     sections,
     media: media.map(packMedia) as MediaEntry[],
+    ...(firstAsked.length ? { first: firstAsked.flatMap((a) => ids.get(a) ?? []) } : {}),
     ...(Object.keys(smalls).length ? { smalls: 'media/small.json' } : {}),
     ...(opts.autoFall !== undefined ? { autoFall: opts.autoFall } : {}),
     shaders: 'shaders.json',
@@ -446,8 +513,9 @@ export async function exportLive(env: ExportEnv, project: GraphDoc, opts: Export
   if (site && page) {
     files['style.css'] = liveCss(page, fonts, site);
     files['index.html'] = liveDocument({
+      free: moves === 'roam',
       site: { pages: [{ ...page, title }, ...site.pages.slice(1)] },
-      words: { stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
+      words: { places, stills, media: (s) => pageMedia.get(`${s.node}|${s.port}`) ?? null },
       still,
       tall,
       data,

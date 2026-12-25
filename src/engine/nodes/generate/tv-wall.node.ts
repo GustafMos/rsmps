@@ -4,6 +4,8 @@ import { rgb } from '../../lib/tvwall/models';
 import { autoSets, framing, parseSets, placeSets } from '../../lib/tvwall/layout';
 import { drawWall, have, mipped, neonSign, painted, type SetState } from '../../lib/tvwall/render';
 import { plan } from '../../lib/tvwall/play';
+import { stepWall, type WallState } from '../../lib/tvwall/feel';
+import { pageSignal } from '../../lib/fall/page-signal';
 import type { ColorValue, ImageValue } from '../../types';
 
 /** Longest side of the small pictures on all tubes, of the open set's, and of its depth picture. */
@@ -38,6 +40,8 @@ export default defineNode({
   },
   inputs: {},
   outputs: { image: { type: 'image', label: 'Image' } },
+  keepsState: true,
+  keepsStateAcrossLoop: true,
   defaultPins: ['pictures', 'sets', 'open'],
   params: {
     pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The stills of every project, one project after the other.' },
@@ -50,6 +54,16 @@ export default defineNode({
     pointerX: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer X', hint: 'Looks left and right. Wire Page Input Pointer X.' },
     pointerY: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer Y', hint: 'Looks up and down.' },
     turn: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Turn', hint: 'Walks round the pile, to the towers at the sides.' },
+    turnReach: { type: 'number', default: 0.44, min: 0, max: 1.2, step: 0.01, label: 'Turn reach', hint: 'How far Turn 1 goes round, in radians.', advanced: true },
+    lift: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Lift', hint: 'Raises or lowers the camera. Wire Page Input Look Y.' },
+    fingerX: { type: 'number', default: -1, min: -1, max: 1, step: 0.01, label: 'Finger X', hint: 'Wire Page Input Finger X and Finger Y: Open flies into the very set that was tapped.', advanced: true },
+    fingerY: { type: 'number', default: -1, min: -1, max: 1, step: 0.01, label: 'Finger Y', advanced: true },
+    taps: { type: 'number', default: 0, min: 0, max: 1000000, softMax: 10, step: 1, integer: true, label: 'Taps', hint: 'Wire Page Input Taps, Tap X and Tap Y for Tap fixes roll.', advanced: true },
+    tapX: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap X', advanced: true },
+    tapY: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap Y', advanced: true },
+    repair: { type: 'bool', default: false, label: 'Tap fixes roll', hint: 'On a web page the first tap on a rolling set only steadies its picture.', advanced: true },
+    menuView: { type: 'number', default: 0, min: 0, max: 4, step: 1, integer: true, label: 'Menu view', hint: 'Wire Page Input Menu view: scenes and credits darken, one scene shows whole.', advanced: true },
+    shades: { type: 'string', default: '', label: 'Shade per item', hint: 'Text shade of each project: left bottom ends all none. Empty = Text shade for all.', advanced: true },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 flies into one set until its picture fills the frame.' },
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open item', hint: 'Which project Open flies into, 0 = the first.' },
@@ -89,7 +103,17 @@ export default defineNode({
     const { phase, loopSeconds, loopFrames, seconds } = ctx.time;
 
     const openItem = Math.round(clamp(p.openItem, 0, 1000));
-    const open = clamp(p.open, 0, 1);
+    const raw = clamp(p.open, 0, 1);
+    const read = pageSignal(ctx.host, seconds);
+    const present = read('present') > 0.5;
+    const feel = stepWall(present ? (ctx.lastState<WallState>()?.state ?? null) : null, {
+      present,
+      seconds,
+      open: raw,
+      item: openItem % Math.max(1, items),
+      count: slots.length,
+    });
+    const open = feel.open;
     const show = plan(slots, {
       phase,
       loopSeconds,
@@ -99,6 +123,7 @@ export default defineNode({
       assets: assets.length,
       counts,
       items,
+      ...(present ? { age: feel.state.age } : {}),
     });
 
     /* pictures: the small one of every set, never holding up a live frame */
@@ -147,12 +172,12 @@ export default defineNode({
       const letter = s.letter ? { color: s.letter.color, glyph: word('glyph', slot.letter!, screenFont, 196, 700, 256) } : null;
       const name = names[slot.item] || '';
       const title = name ? word('name', name.length > 26 ? `${name.slice(0, 25)}\u2026` : name, screenFont, 34, 400) : null;
-      states.push({ slot, tex: pic?.tex ?? null, aspect: pic?.aspect ?? 0, hue, letter, title, osd: s.zap && name ? 1 : 0, tear: s.tear, roll: s.roll, light: s.light });
+      states.push({ slot, tex: pic?.tex ?? null, aspect: pic?.aspect ?? 0, hue, letter, title, osd: s.zap && name && !(p.hover >= 0) ? 1 : 0, tear: s.tear, roll: s.roll, light: s.light });
     }
 
     // the open set: the first one showing that project
     let openSet = -1;
-    if (open > 0) openSet = Math.max(0, show.primary.get(openItem % Math.max(1, items)) ?? 0);
+    if (open > 0) openSet = feel.state.set >= 0 && feel.state.set < slots.length && slots[feel.state.set].item === openItem % Math.max(1, items) ? feel.state.set : Math.max(0, show.primary.get(openItem % Math.max(1, items)) ?? 0);
     const hoverItem = Math.round(clamp(p.hover, -1, 1000, -1));
     let large: Pic | null = null;
     let depth: Pic | null = null;
@@ -181,20 +206,38 @@ export default defineNode({
     }
 
     const k = clamp(open / 0.85, 0, 1);
-    const { image, spots } = drawWall(ctx.gpu, {
+    // the set that rolls until it is hit
+    const roller = p.repair && present ? slots.findIndex((q) => q.roll) : -1;
+    if (roller >= 0) feel.repair(roller, states[roller], { taps: p.taps, at: [clamp(p.tapX, -1, 1, 0) * 0.5 + 0.5, 0.5 - clamp(p.tapY, -1, 1, 0) * 0.5] });
+    const hoverSet = open > 0.02 ? -1 : hoverItem;
+    feel.hit(states);
+    const view_ = Math.round(clamp(p.menuView, 0, 4, 0));
+    const shades = String(p.shades).split(/[\s,]+/).filter(Boolean);
+    const shadeName = openSet < 0 ? String(p.shade) : view_ === 2 ? 'none' : view_ > 0 ? 'all' : shades[slots[openSet].item % Math.max(1, shades.length)] || String(p.shade);
+    // a slow machine sheds, step by step
+    const light = present ? (ctx.host.lightness?.() ?? 1) : 1;
+    const { image, spots, opened, quads } = drawWall(ctx.gpu, {
+      lift: clamp(p.lift, -1, 1, 0),
+      lean: present ? feel.state.lean : undefined,
+      dim: present ? feel.state.dim : undefined,
+      shake: feel.shake(),
+      find: feel.opening ? { item: openItem % Math.max(1, items), at: [clamp(p.fingerX, -1, 1, -1) * 0.5 + 0.5, 0.5 - clamp(p.fingerY, -1, 1, -1) * 0.5] } : undefined,
+      whole: view_ === 2,
+      samples: light < 1 ? 1 : 4,
+
       width,
       height,
       unit,
       sets: states,
       frame: view,
       tall,
-      hoverItem: open > 0.02 ? -1 : hoverItem,
+      hoverItem: hoverSet,
       pointer: [clamp(p.pointerX, -1, 1, 0) * 0.5 + 0.5, 0.5 - clamp(p.pointerY, -1, 1, 0) * 0.5],
       primary: show.primary,
       open: openSet,
       fly: smooth(k),
       tube: smooth(clamp((open - 0.82) / 0.18, 0, 1)),
-      yaw: clamp(p.turn, -1, 1, 0) * 0.44 + clamp(p.pointerX, -1, 1, 0) * 0.085,
+      yaw: clamp(p.turn, -1, 1, 0) * clamp(p.turnReach, 0, 1.2, 0.44) + clamp(p.pointerX, -1, 1, 0) * 0.085,
       pitch: clamp(p.pointerY, -1, 1, 0) * 0.035,
       phase,
       loopSeconds,
@@ -203,19 +246,24 @@ export default defineNode({
       signColor: straight(p.signColor as ColorValue),
       signLit: show.signLit,
       tint: straight(p.room as ColorValue),
-      reflection: p.reflection,
-      bloom: clamp(p.bloom, 0, 2, 1),
-      dust: p.dust,
+      reflection: p.reflection && light >= 0.6,
+      bloom: light >= 0.6 ? clamp(p.bloom, 0, 2, 1) : 0,
+      dust: p.dust && light >= 1,
       cables: p.cables,
       picture: { tex: large?.tex ?? null, aspect: large?.aspect ?? 0, depth: depth?.tex ?? null, hue: openHue },
-      shade: ['none', 'left', 'bottom', 'all', 'ends'].indexOf(String(p.shade)),
-      collapse: clamp(p.collapse, 0, 1),
+      shade: Math.max(0, ['none', 'left', 'bottom', 'all', 'ends'].indexOf(shadeName)),
+      collapse: Math.max(clamp(p.collapse, 0, 1), feel.collapse),
       // one css pixel of a page about 800 high
       css: Math.min(width, height) / 800,
     });
     const out: ImageValue = image;
-    if (open < 0.5) out.spots = spots.map((s) => ({ ...s, label: names[s.item] || `Item ${s.item + 1}` }));
-    return { image: out };
+    if (feel.opening) feel.state.set = opened;
+    // the pointer's set springs toward you from the next picture on
+    feel.lean(hoverSet < 0 ? -1 : hoverSet, quads, slots, show.primary, [clamp(p.pointerX, -1, 1, 0) * 0.5 + 0.5, 0.5 - clamp(p.pointerY, -1, 1, 0) * 0.5]);
+    // (a set that still rolls opens nothing: a tap on it is a tap, which steadies it)
+    const still = roller >= 0 && !feel.state.fixed ? quads[roller] : null;
+    if (open < 0.5) out.spots = spots.map((s) => ({ ...s, item: s.quad === still ? -1 : s.item, label: names[s.item] || `Item ${s.item + 1}` }));
+    return present ? { image: out, state: feel.state } : { image: out };
   },
 });
 

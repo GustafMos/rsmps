@@ -275,6 +275,7 @@ fn box(p: vec2f, b: vec2f, r: f32) -> f32 { let q = abs(p) - b + r; return lengt
     c *= 0.94 + 0.06 * sin(v.uv.y * size.y * 260.0);
     c *= 1.0 - 0.25 * pow(length(q) * 1.5, 4.0);
     c += ss(0.12, 0.0, abs(q.x * 0.6 + q.y - 0.34)) * 0.05;
+    c += o.pic.y * 0.12;
   }
   return vec4f(c, 1.0);
 }

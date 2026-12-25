@@ -56,8 +56,10 @@ export interface Step {
   /** Half the width of the picture, world units, and whether it is upright. */
   halfW: number;
   portrait: boolean;
-  /** Where the floor stands for the word now shown. */
-  floor: number;
+  /** 0..1 from outside: rising, the letters melt into a puddle along the bottom; falling, they spring back. */
+  melt?: number;
+  /** World height of the bottom edge of the picture (where the puddle's letters sink to). */
+  bottom?: number;
   /** A live page greets the visitor. */
   greet: boolean;
 }
@@ -127,6 +129,15 @@ export class BalloonSim {
   private spinTo = 0;
   private lastIndex: number;
   floor = 0;
+  /** Where the floor is gliding to: under the word last dressed. */
+  private floorAim = 0;
+  /** The word the change now running started from. */
+  from = 0;
+  /** The puddle: how much of it there is (a spring, 0..1.08), and whether the letters are in it. */
+  pool = 0;
+  private vpool = 0;
+  paged = false;
+  private meltIn = 0;
   private bodies: Body[] = [];
   private homes: Home[] = [];
   private drops: Drop[] = [];
@@ -138,10 +149,31 @@ export class BalloonSim {
   private greeted = false;
 
   constructor(index: number, homes: Home[], floor: number) {
-    this.film = this.shown = Math.round(index);
+    this.film = this.shown = this.from = Math.round(index);
     this.lastIndex = index;
-    this.floor = floor;
+    this.floor = this.floorAim = floor;
     this.dress(homes, false);
+  }
+
+  /** How far the pictures and colours have gone over to the new word (1 when no change runs). */
+  get mix(): number {
+    if (!this.trans) return 1;
+    const t = clamp((this.trans.t - 0.28) / 0.55, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  /** No change of words is running. */
+  get settled(): boolean {
+    return !this.trans;
+  }
+
+  /** Stand in (or out of) the puddle at once: a picture that does not move in time shows the Melt as it is. */
+  rest(melt: number, bottom: number): void {
+    this.meltIn = melt;
+    this.paged = melt >= 0.5;
+    this.pool = this.melt = this.paged ? 1 : 0;
+    this.vpool = this.vmelt = 0;
+    if (this.paged) this.bodies.forEach((b, i) => Object.assign(b, { x: (i - (this.bodies.length - 1) / 2) * 0.5, y: bottom - 0.25, z: 0 }));
   }
 
   /** New letters. After a change of words they start in a knot in the middle and spring apart. */
@@ -252,8 +284,14 @@ export class BalloonSim {
   }
 
   /** The finger: dents, pulls, pokes and flicks. */
-  private hand(f: Finger, dt: number): void {
+  private hand(f: Finger, dt: number, s: Step): void {
     const g = this.grab;
+    if (this.paged) {
+      // over an open page the balloons are not there to be touched
+      if (g.dent) g.dent.held = false;
+      Object.assign(g, { down: f.down, on: false, dent: null, moved: 1, vx: 0, vy: 0 });
+      return;
+    }
     if (f.down && !g.down) {
       const h = this.trans ? null : this.pick(f.x, f.y, 0.1);
       Object.assign(g, { down: true, on: !!h, body: h ? h.b : -1, sx: f.x, sy: f.y, lx: f.x, ly: f.y, t0: this.time, vx: 0, vy: 0, dx: 0, dy: 0, moved: 0, dent: null, trail: 0 });
@@ -293,7 +331,9 @@ export class BalloonSim {
       g.dent = null;
       this.lifted = { at: this.time, vx: g.vx, vy: g.vy };
       const speed = Math.hypot(g.vx, g.vy);
-      const sideways = Math.abs(f.x - g.sx) > 0.42 && Math.abs(f.x - g.sx) > Math.abs(f.y - g.sy) * 1.2 && this.time - g.t0 < 0.9;
+      // about 55 screen pixels, as the page's own swipe: a swipe turns the word and throws no drops of its own
+      const far = Math.abs(f.x - g.sx);
+      const sideways = far > (s.portrait ? 0.4 : 0.26) && far > Math.abs(f.y - g.sy) * 1.2 && (this.time - g.t0 < 0.9 || far > s.halfW * 0.8);
       if (sideways) return;
       if (g.moved > 0.3 && speed > 5) {
         this.burst(f.x, f.y, clamp(g.vx, -6, 6) * 0.6, clamp(g.vy, -6, 6) * 0.6, 5);
@@ -322,24 +362,37 @@ export class BalloonSim {
     this.lastIndex = index;
     if (index === this.film) return this.film;
     const up = index > last || (index === last && index > this.film);
-    return up ? Math.ceil(index - 0.04) : Math.floor(index + 0.04);
+    return up ? Math.ceil(index - 0.004) : Math.floor(index + 0.004);
   }
 
   private change(to: number): void {
+    this.from = this.shown;
     const dir = Math.sign(to - this.film);
     this.film = to;
     this.trans = { t: 0, dir, swapped: false };
     this.spinTo += dir * Math.PI * 2;
     this.wob = Math.max(this.wob, 0.025);
     const thrown = this.time - this.lifted.at < 0.6 ? this.lifted : { vx: dir * 3, vy: 0 };
-    this.burst(dir * -0.5, 0, clamp(thrown.vx || dir * 3, -7, 7), clamp(thrown.vy, -4, 4), 5);
+    if (!this.paged) this.burst(dir * -0.5, 0, clamp(thrown.vx || dir * 3, -7, 7), clamp(thrown.vy, -4, 4), 5);
   }
 
   /**
    * Advance. `homesOf` gives the letters of a word number (asked when the old letters have melted away).
    */
   step(s: Step, homesOf: (film: number) => { homes: Home[]; floor: number }): void {
-    const total = Math.min(s.dt, 0.1);
+    // no time, no step: the same moment asked twice changes nothing
+    if (!(s.dt > 0)) return;
+    const total = Math.min(s.dt, 0.05);
+    const inMelt = s.melt ?? 0;
+    const was = this.paged;
+    if (inMelt <= 0.001 || inMelt < this.meltIn - 1e-4) this.paged = false;
+    else if (inMelt >= 0.999 || inMelt > this.meltIn + 1e-4) this.paged = true;
+    this.meltIn = inMelt;
+    if (was && !this.paged) {
+      // the page closes: they jump back up
+      this.wob = 0.035;
+      for (const b of this.bodies) b.vy += 3;
+    }
     const n = Math.max(1, Math.ceil(total / (1 / 60) - 1e-6));
     const to = this.heading(unwound(s.index, this.film, s.count));
     if (to !== this.film) this.change(to);
@@ -358,28 +411,30 @@ export class BalloonSim {
 
   private advance(dt: number, s: Step, homesOf: (film: number) => { homes: Home[]; floor: number }): void {
     this.time += dt;
-    this.hand(s.finger, dt);
+    this.hand(s.finger, dt, s);
     const trans = this.trans;
-    let floorAim = s.floor;
     if (trans) {
       trans.t += dt;
       if (!trans.swapped && trans.t > 0.52) {
         trans.swapped = true;
         this.shown = this.film;
         const next = homesOf(this.film);
-        floorAim = next.floor;
+        this.floorAim = next.floor;
         this.dress(next.homes, true);
       }
       if (trans.t > 1.15) this.trans = null;
     }
     const melting = !!this.trans && !this.trans.swapped;
-    const aim = melting ? 1 : 0;
+    const paged = this.paged;
+    const aim = melting || paged ? 1 : 0;
     this.vmelt += ((aim - this.melt) * (aim ? 70 : 90) - this.vmelt * (aim ? 15 : 11.5)) * dt;
     this.melt = clamp(this.melt + this.vmelt * dt, -0.06, 1);
     this.vspin += ((this.spinTo - this.spin) * 22 - this.vspin * 7.2) * dt;
     this.spin += this.vspin * dt;
     this.wob *= Math.exp(-dt * 2.6);
-    this.floor += (floorAim - this.floor) * Math.min(1, dt * 7);
+    this.vpool += (((paged ? 1 : 0) - this.pool) * 46 - this.vpool * 11) * dt;
+    this.pool = clamp(this.pool + this.vpool * dt, 0, 1.08);
+    this.floor += (this.floorAim - this.floor) * Math.min(1, dt * 7);
 
     const count = this.bodies.length;
     const g = this.grab;
@@ -393,12 +448,17 @@ export class BalloonSim {
         ty = Math.sin(a * 1.3) * 0.18;
         tz = Math.sin(a) * 0.2;
       }
+      if (paged) {
+        tx = (i - (count - 1) / 2) * 0.5;
+        ty = (s.bottom ?? -3) - 0.25;
+        tz = 0;
+      }
       const held = g.on && g.body === i;
       if (held) {
         tx += g.dx * 0.75;
         ty += g.dy * 0.75;
       }
-      const k = held ? 140 : 62, c = 8.2;
+      const k = paged ? 30 : held ? 140 : 62, c = paged ? 9 : 8.2;
       b.vx += ((tx - b.x) * k - b.vx * c) * dt;
       b.vy += ((ty - b.y) * k - b.vy * c) * dt;
       b.vz += ((tz - b.z) * k - b.vz * c) * dt;
@@ -452,7 +512,7 @@ export class BalloonSim {
   /** The drops in the air, and the three little ones that never quite leave. */
   balls(portrait: boolean): Ball[] {
     const out: Ball[] = this.drops.filter((d) => d.on).map((d) => ({ x: d.x, y: d.y, z: d.z, r: d.r }));
-    MOONS.forEach((o, k) => {
+    if (!this.paged && this.pool < 0.05) MOONS.forEach((o, k) => {
       const a = o.a + this.time * o.sp;
       const ax = portrait ? 1.22 : 2.55 * o.rx, ay = portrait ? 2.15 * o.ry : 1.02 * o.ry;
       out.push({ x: Math.cos(a) * ax, y: Math.sin(a) * ay, z: Math.sin(a * 2 + k) * 0.4, r: o.r * (portrait ? 0.9 : 1) });

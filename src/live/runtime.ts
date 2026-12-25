@@ -8,15 +8,16 @@ import { Engine } from '../engine/engine';
 import type { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
 import { setLightDevice, setLivePage } from '../engine/lib/device-class';
+import { parseLengths } from '../engine/lib/road/scene';
 import { mediaMaxSide } from '../engine/lib/media-time';
 import type { GraphDoc, ImageValue } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
-import { Pace, Refresh } from './pace';
+import { longestStep, Pace, Refresh } from './pace';
 import { mountReport } from './report';
-import { coverPoint, hitSpot, itemBox, type ItemBox, type Spot } from './spots';
+import { coverPoint, hitSpot, inQuad, itemBox, type ItemBox, type Spot } from './spots';
 import type { MediaEntry } from './media';
 import type { ShaderBook } from './shader-book';
 import { createLiveDevice } from './webgl-device';
@@ -28,6 +29,8 @@ export interface LiveData {
   port?: string;
   sections: number;
   media: MediaEntry[];
+  /** The pictures the first frame is made of, in the order it asks for them. */
+  first?: string[];
   /** One file with the tiny pictures that are not inside the page, by id; fetched after the first picture. */
   smalls?: string;
   /** Longest side of the picture in texels, on a computer and on a phone (a phone is sized by its points first). */
@@ -42,11 +45,15 @@ export interface LiveRun {
   turn(dir: number): void;
   /** Set when the page moves step by step: the progress at which it rests. */
   stepAt?: number;
+  /** Moves Roam: the position says what is open, -1 nothing. */
+  free?: boolean;
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
   /** Where the picture's item stands in the window, for the words that ride on it. */
   box(item: number): ItemBox | null;
+  /** The four corners of a thing of the picture, in window pixels. */
+  quad(item: number): number[] | null;
   /** What the picture is doing: how far a project is open, sections per second, and the thing under the mouse. */
   input: { open: number; speed: number; hover: number };
   /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
@@ -78,11 +85,12 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const device = createLiveDevice(gl, { program: (key) => book[key] });
   setLivePage(device, true);
   device.warm(Object.values(book));
-  await device.compiled();
   const gpu = new Gpu(device);
   gpu.limits.idleBytes = (phone ? 96 : 192) * 1024 * 1024;
   gpu.limits.scratchBytes = (phone ? 96 : 128) * 1024 * 1024;
   const host = new LiveHost(gpu, data.media);
+  if (data.first) host.prefetch(data.first);
+  await device.compiled();
   host.budget = (phone ? 192 : 384) * 1024 * 1024;
   const lists = mediaLists(data.graph);
   // on a metered or slow line nothing beyond the next section is fetched
@@ -101,14 +109,38 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   const def = registry.get('page-input');
   const own = data.graph.nodes.find((n) => n.type === 'page-input')?.params ?? {};
   const setting = <T,>(name: string, fallback: T) => (own[name] ?? def?.params[name]?.default ?? fallback) as T;
+  const moves = setting<string>('moves', 'fall');
+  const momentum = moves === 'fall' && setting<string>('feel', 'gentle') === 'momentum';
+  const snap = momentum && setting('snap', false);
+  const lengths = parseLengths(String(setting('lengths', '')));
   const visitor = new Visitor({
     sections: Math.max(1, data.sections),
     autoFall: data.autoFall ?? setting('autoFall', 0.05),
-    step: setting<string>('moves', 'fall') === 'step',
-    momentum: setting<string>('feel', 'gentle') === 'momentum',
-    snap: setting('snap', false),
+    step: moves === 'step',
+    moves,
+    momentum,
+    snap,
+    lengths: lengths.length ? lengths : undefined,
+    parkAt: setting('parkAt', -1),
+    tilt: setting('tilt', true),
+    advance: setting('advance', 0),
+    throwDrag: setting('throwDrag', 2.7),
+    throwMost: setting('throwMost', 14),
+    throwStiff: setting('throwStiff', 6),
+    wheelPush: setting('wheelPush', 0.034),
+    dragSpan: setting('dragSpan', 0.28),
+    dragAxis: setting<'both' | 'up' | 'locked'>('dragAxis', 'both'),
+    dragBy: setting<'height' | 'width'>('dragBy', 'height'),
+    tapFront: setting('tapFront', false),
+    tapOpens: setting('tapOpens', false),
+    pinch: setting<'move' | 'zoom' | 'off'>('pinch', 'move'),
+    lookSwipe: setting('lookSwipe', false),
+    headTurn: setting('headTurn', false),
+    upForward: setting('upForward', false),
     stay: setting('stay', false),
     hold: setting('hold', 0),
+    tour: String(setting('tour', '')).split(/[\s,]+/).filter(Boolean).map(Number).filter((v) => v >= 0 && v < data.sections),
+    tourEvery: setting('tourEvery', 2.9),
     visit: setting('visit', false),
     // a wired Drag: a sideways stroke turns the picture instead of moving the page
     turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
@@ -125,9 +157,30 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
     return hitSpot(spots, at.x, at.y);
   };
-  let hand = false;
+  visitor.act = (x, y) => {
+    if (!spots?.length) return {};
+    const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
+    const hit = [...spots].reverse().find((s) => inQuad(s.quad, at.x, at.y));
+    return { go: hit?.go, stay: hit?.stay, miss: !hit && spots.some((s) => s.only) };
+  };
+  visitor.things = () => {
+    const box = canvas.getBoundingClientRect();
+    return [...new Set((spots ?? []).map((s) => s.item))].flatMap((item) => {
+      const b = item < 0 ? null : itemBox(spots, item, box, canvas.width, canvas.height);
+      return b ? [{ item, x: b.left + b.width / 2, y: b.top + b.height / 2 }] : [];
+    });
+  };
+  let cursor = '';
   const live = liveNodeIds(data.graph, registry);
-  const run: LiveRun = { visitor, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(setting<string>('moves', 'fall') === 'step' || (setting<string>('feel', 'gentle') === 'momentum' && setting('snap', false)) ? { stepAt: setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const quad = (item: number) => {
+    const spot = spots?.find((s) => s.item === item);
+    if (!spot) return null;
+    const b = canvas.getBoundingClientRect();
+    const k = Math.max(b.width / Math.max(1, canvas.width), b.height / Math.max(1, canvas.height));
+    const [w, h] = [canvas.width * k, canvas.height * k];
+    return spot.quad.map((v, i) => (i % 2 ? b.top + (b.height - h) / 2 + v * h : b.left + (b.width - w) / 2 + v * w));
+  };
+  const run: LiveRun = { visitor, quad, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || moves === 'leaf' || snap ? { stepAt: moves === 'leaf' ? 0 : setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -185,7 +238,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     try {
       if (resized) {
         graph = { ...data.graph, project: { ...data.graph.project, width: run.state.width, height: run.state.height } };
-        engine.clear();
+        // the pictures go, what nodes remember stays: a car does not start over because the picture got smaller
+        engine.clear({ demote: true });
         gpu.trim();
         resized = false;
       }
@@ -195,7 +249,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
         upgraded = false;
       }
       const { width, height } = graph.project;
-      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview' });
+      const res = await engine.evaluate({ graph: stampLive(graph, live, ++tick), node: data.output, port: data.port, seconds, quality: 'preview', smooth: true });
       await gpu.checkErrors();
       const failed = [...res.errors.values()][0];
       if (failed) {
@@ -242,6 +296,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     visitor.hold(position);
     run.state.settled = 0;
     pace.reset();
+    host.quality = 1;
     resize();
     dirty = true;
   }
@@ -258,7 +313,13 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     if (!shown || pinned) return;
     const floor = Math.min(1, (phone ? GOOD_RATIO.phone : GOOD_RATIO.computer) / fullRatio);
     const bottom = Math.min(floor, (phone ? LEAST_RATIO.phone : LEAST_RATIO.computer) / fullRatio);
-    if (pace.sample(ms, rate, steady, floor, bottom)) resize();
+    if (pace.sample(ms, rate, steady, floor, bottom)) {
+      resize();
+      if (host.quality !== pace.lightness) {
+        host.quality = pace.lightness;
+        dirty = true;
+      }
+    }
   }
 
   /** Has the graphics card room for another picture? Asked, never waited for. */
@@ -316,19 +377,21 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
   function loop(now: number): void {
     if (stopped) return;
     frame = requestAnimationFrame(loop);
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const dt = Math.min(longestStep(moves), Math.max(0, (now - last) / 1000));
     rate = refresh.add(now - last);
     last = now;
     if (document.hidden) {
       startedAt = 0;
       return;
     }
+    // until the first picture is on the page, time and what moves by itself stand still
+    const passed = shown ? dt : 0;
     if (held !== null) seconds = held;
-    else if (!visitor.paused && (!still || pinned)) seconds += dt;
-    if (visitor.step(dt, host.input)) dirty = true;
+    else if (!visitor.paused && (!still || pinned)) seconds += passed;
+    if (visitor.step(passed, host.input)) dirty = true;
     run.state.position = host.input.position;
-    const over = host.input.hover >= 0;
-    if (over !== hand) document.documentElement.style.cursor = (hand = over) ? 'pointer' : '';
+    const want = visitor.cursor();
+    if (want !== cursor) document.documentElement.style.cursor = cursor = want;
     fetchAhead();
     // with less motion asked for, a new picture is drawn only when something changed
     const idle = shown && !dirty && !upgraded && (visitor.paused || (still && !pinned));

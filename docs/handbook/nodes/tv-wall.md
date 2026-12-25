@@ -26,6 +26,16 @@ A pile of old tube televisions in a dim shop, each playing its own pictures and 
 - **Pointer X**: Looks left and right. Wire Page Input Pointer X. Starts at 0. Goes from -1 to 1.
 - **Pointer Y**: Looks up and down. Starts at 0. Goes from -1 to 1.
 - **Turn**: Walks round the pile, to the towers at the sides. Starts at 0. Goes from -1 to 1.
+- **Turn reach** _(advanced)_: How far Turn 1 goes round, in radians. Starts at 0.44. Goes from 0 to 1.2.
+- **Lift**: Raises or lowers the camera. Wire Page Input Look Y. Starts at 0. Goes from -1 to 1.
+- **Finger X** _(advanced)_: Wire Page Input Finger X and Finger Y: Open flies into the very set that was tapped. Starts at -1. Goes from -1 to 1.
+- **Finger Y** _(advanced)_: Starts at -1. Goes from -1 to 1.
+- **Taps** _(advanced)_: Wire Page Input Taps, Tap X and Tap Y for Tap fixes roll. Starts at 0. At least 0.
+- **Tap X** _(advanced)_: Starts at 0. Goes from -1 to 1.
+- **Tap Y** _(advanced)_: Starts at 0. Goes from -1 to 1.
+- **Tap fixes roll** _(advanced)_: On a web page the first tap on a rolling set only steadies its picture. A switch, off to start with.
+- **Menu view** _(advanced)_: Wire Page Input Menu view: scenes and credits darken, one scene shows whole. Starts at 0. Goes from 0 to 4, whole numbers only.
+- **Shade per item** _(advanced)_: Text shade of each project: left bottom ends all none. Empty = Text shade for all. Text.
 - **Hover**: The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover. Starts at -1. Goes from -1 to 1000, whole numbers only.
 - **Open**: 1 flies into one set until its picture fills the frame. Starts at 0. Goes from 0 to 1.
 - **Open item**: Which project Open flies into, 0 = the first. Starts at 0. Goes from 0 to 1000, whole numbers only.

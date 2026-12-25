@@ -4,7 +4,7 @@ import { Frame, buildMips, keptTexture, mipCount, once, pipe, type Draw, type Te
 import { cover } from '../road/draw';
 import { cloudArt, figureArt, treeArt, type Art } from './art';
 import { type Fall, type Figure, type Screen, type Sprite, type V3 } from './scene';
-import { BATCH, CUTOUT, SCREEN, SHARDS, SKY, SPRITES } from './shaders';
+import { BATCH, CUTOUT, SCREEN, SHARDS, SKY, SPRITES, TUNNEL } from './shaders';
 
 export interface Pic {
   tex: Tex;
@@ -42,10 +42,18 @@ export interface Look3d {
   things: (Pic | null)[];
   phase: number;
   loopSeconds: number;
+  /** The opening scene's words, made by the node. */
+  title?: Pic & { width: number; height: number };
+  tag?: Pic & { width: number; height: number };
+  /** The stars stream with the fall. */
+  lively?: boolean;
+  /** The picture on the walls of the tunnel a spiral sky has. */
+  tunnel?: Pic | null;
 }
 
 export function drawFreeFall(gpu: NodeGpu, o: Look3d): ImageValue {
-  const { width, height, fall, phase } = o;
+  const { width, height, fall } = o;
+  const phase = fall.phase;
   const { camera, air } = fall;
   const target = gpu.alloc(width, height, o.unit, FORMAT);
   const head = new Float32Array(32);
@@ -64,8 +72,13 @@ export function drawFreeFall(gpu: NodeGpu, o: Look3d): ImageValue {
   // the sky's rays and spiral move by the fall itself
   const period = 17;
   const draws: Draw[] = [
-    { pipe: sky, uniforms: new Float32Array([width, height, width / height, 1 / period, fall.vanish[0], fall.vanish[1], fall.D, phase, ...air.deep, air.stars, ...air.mid, air.spiral, ...air.out, TAU / period]), textures: [], verts: 3 },
+    { pipe: sky, uniforms: new Float32Array([width, height, width / height, 1 / period, fall.vanish[0], fall.vanish[1], fall.D, phase, ...air.deep, air.stars, ...air.mid, air.spiral, ...air.out, TAU / period, o.lively ? 1 : 0, 0, 0, 0]), textures: [], verts: 3 },
   ];
+
+  if (o.tunnel && air.spiral > 0.02) {
+    const wall = pipe(gpu, { ...spec, key: 'freefall tunnel', code: TUNNEL, textures: 1 });
+    draws.push({ pipe: wall, uniforms: new Float32Array([...head, fall.D, Math.min(0.9, (air.spiral / 0.55) * 0.9), phase * o.loopSeconds, 0]), textures: [o.tunnel.tex], verts: 240 });
+  }
 
   /** Small things, far to near, as few draws as the pictures they need allow. */
   const small = (list: Sprite[]) => {
@@ -99,17 +112,17 @@ export function drawFreeFall(gpu: NodeGpu, o: Look3d): ImageValue {
     const shape = s.w / s.h;
     return {
       pipe: screen,
-      uniforms: new Float32Array([...head, ...s.m, s.w, s.h, s.curve, s.broken, ...s.hit, pics.bright, 0, ...cover(pics.pic.aspect, shape), s.fade, s.item * 3 + s.k, 0, (phase * Math.max(1, Math.round(o.loopSeconds / 6)) + s.item * 0.3 + s.k * 0.21) % 1]),
+      uniforms: new Float32Array([...head, ...s.m, s.w, s.h, s.curve, s.broken, ...s.hit, pics.bright, 0, ...cover(pics.pic.aspect, shape), s.fade, s.item * 3 + s.k + (s.show ?? 0) * 0.37, fall.life && !s.opened ? 1 : 0, (phase * Math.max(1, Math.round(o.loopSeconds / 6)) + s.item * 0.3 + s.k * 0.21) % 1]),
       textures: [pics.pic.tex],
       verts: SHARDS[0] * SHARDS[1] * 6,
     };
   };
 
   /* the arms swing at a rate that fits the loop a whole number of times */
-  const beat = phase * TAU * Math.max(1, Math.round((6.5 * o.loopSeconds) / TAU));
-  const cut = (m: number[], tex: Tex, cells: number, flail: number, alpha: number, tint: Figure['tint']): Draw => ({
+  const beat = fall.beat ?? phase * TAU * Math.max(1, Math.round((6.5 * o.loopSeconds) / TAU));
+  const cut = (m: number[], tex: Tex, cells: number, flail: number, alpha: number, tint: Figure['tint'], mouth = 0): Draw => ({
     pipe: cutout,
-    uniforms: new Float32Array([...head, ...m, cells, flail, beat, alpha, ...tint, 0, 0, 1, 1]),
+    uniforms: new Float32Array([...head, ...m, cells, flail, beat, alpha, ...tint, 0, 0, 1, 1, mouth, 0.55, 0.36, 0]),
     textures: [tex],
     verts: cells * cells * 6,
   });
@@ -126,10 +139,18 @@ export function drawFreeFall(gpu: NodeGpu, o: Look3d): ImageValue {
   });
   for (const a of fall.actors) {
     const t = o.things[a.thing];
-    if (t) big.push({ d: at(a.m), draw: [cut(a.m, t.tex, 1, 0, a.alpha, [0, 0, 0, 0])] });
+    if (t) big.push({ d: at(a.m), draw: [cut(a.m, t.tex, 1, 0, a.alpha, [0, 0, 0, 0], a.mouth)] });
   }
   const f = fall.figure;
   big.push({ d: at(f.m), draw: [...[...fall.ghosts].reverse().map((g) => cut(g.m, o.figure.tex, NET, g.flail, g.alpha, g.tint)), cut(f.m, o.figure.tex, NET, f.flail, f.alpha, f.tint)] });
+  /** A flat picture of words, facing the camera, one picture pixel to `pixel` metres. */
+  const words = (at: { at: V3; pixel: number; right: V3; up: V3 }, p: NonNullable<Look3d['title']>, alpha: number): Draw => {
+    const { right: r, up: u, at: c, pixel } = at;
+    const w = p.width * pixel;
+    const h = p.height * pixel;
+    return cut([r[0] * w, u[0] * h, 0, c[0], r[1] * w, u[1] * h, 0, c[1], r[2] * w, u[2] * h, 0, c[2]], p.tex, 1, 0, alpha, [0, 0, 0, 0]);
+  };
+  if (fall.title && o.title) big.push({ d: dist(fall.title.at), draw: [words(fall.title, o.title, 1)] });
   big.sort((a, b) => b.d - a.d);
   let from = 0;
   for (const b of big) {
@@ -141,6 +162,7 @@ export function drawFreeFall(gpu: NodeGpu, o: Look3d): ImageValue {
   }
   small(fall.mid.slice(from));
   small(fall.near);
+  if (fall.tag && o.tag) draws.push(words(fall.tag, o.tag, fall.tag.alpha));
 
   const frame = new Frame(gpu);
   frame.pass({ texture: target.texture }, draws);

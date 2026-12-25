@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlurLow as gaussianBlur } from '../../lib/blur-low';
-import { livePage } from '../../lib/device-class';
+import { lightDevice, livePage } from '../../lib/device-class';
 import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
@@ -37,21 +37,31 @@ export default defineNode({
     const p = ctx.params;
     if (p.intensity <= 0 || p.radius < 0.5) return { image: ctx.in.image };
     // a live page works the glow (all soft) out at half size
-    const k = livePage(ctx.gpu.device) ? 2 : 1;
+    // (a phone's live page at a quarter, with one blur chain)
+    const live = livePage(ctx.gpu.device);
+    const small = live && lightDevice();
+    const k = small ? 4 : live ? 2 : 1;
     const bright = ctx.gpu.pass({
       label: 'bloom-bright',
-      size: k === 1 ? ctx.in.image : { width: Math.max(1, ctx.in.image.width >> 1), height: Math.max(1, ctx.in.image.height >> 1), unit: ctx.in.image.unit / 2 },
+      size: k === 1 ? ctx.in.image : { width: Math.max(1, Math.floor(ctx.in.image.width / k)), height: Math.max(1, Math.floor(ctx.in.image.height / k)), unit: ctx.in.image.unit / k },
       textures: { src: ctx.in.image },
       uniforms: { threshold: p.threshold, knee: Math.max(0.001, p.softness * 0.5) },
       wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let s = textureSampleLevel(src, ${k === 1 ? 'smpNearest' : 'smp'}, uv, 0.0);
+  ${
+    k === 4
+      ? `// four taps cover the whole block of sixteen
+  let o = 1.0 / vec2f(textureDimensions(src));
+  let s = (textureSampleLevel(src, smp, uv - o, 0.0) + textureSampleLevel(src, smp, uv + o, 0.0) + textureSampleLevel(src, smp, uv + vec2f(o.x, -o.y), 0.0) + textureSampleLevel(src, smp, uv + vec2f(-o.x, o.y), 0.0)) * 0.25;`
+      : `let s = textureSampleLevel(src, ${k === 1 ? 'smpNearest' : 'smp'}, uv, 0.0);`
+  }
   let w = smoothstep(u.threshold - u.knee, u.threshold + u.knee, luma(unpremul(s).rgb));
   return s * w;
 }`,
     });
-    const tight = gaussianBlur(ctx.gpu, bright, p.radius / k);
-    const wide = gaussianBlur(ctx.gpu, bright, (p.radius * 2.5) / k);
+    // one chain: a radius between the two, with their weight together
+    const tight = gaussianBlur(ctx.gpu, bright, (p.radius * (small ? 1.8 : 1)) / k);
+    const wide = small ? tight : gaussianBlur(ctx.gpu, bright, (p.radius * 2.5) / k);
     const cs = colorSources(ctx, ['tint']);
     const image = ctx.gpu.pass({
       label: 'bloom-add',

@@ -2,6 +2,12 @@
 export const TRAIL_SIZE = 72;
 const N = TRAIL_SIZE * TRAIL_SIZE;
 
+/** The page records where the pointer went: this many places are kept, each as x, y (-1..1, up positive) and one of these kinds. */
+export const MARKS = 64;
+export const MARK_DOWN = 0;
+export const MARK_DRAG = 1;
+export const MARK_HOVER = 2;
+
 export interface Trail {
   wake: Float32Array;
   vx: Float32Array;
@@ -47,13 +53,43 @@ export function fade(t: Trail, dt: number, speed: number): void {
   }
 }
 
+export interface Brush {
+  radius: number;
+  strength: number;
+  speed: number;
+  aspect: number;
+  press: number;
+}
+
+/** A finger moves about this far (picture heights) between two of its events at 60 a second. */
+const EVENT_STEP = 0.03;
+
+/**
+ * The way from `from` to `to`, drawn as the finger's own events would have drawn it: a long jump (few events on a busy
+ * phone) is cut into short steps, so the mark is the whole way and not only where it ended.
+ */
+export function trace(t: Trail, from: [number, number], to: [number, number], o: Brush): void {
+  const n = Math.min(24, Math.max(1, Math.ceil(Math.hypot((to[0] - from[0]) * o.aspect, to[1] - from[1]) / EVENT_STEP)));
+  let a = from;
+  for (let i = 1; i <= n; i++) {
+    const b: [number, number] = [from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n];
+    draw(t, a, b, o);
+    a = b;
+  }
+}
+
 /** One step: fade, then draw the way from `from` to `to` (0..1, from the bottom left). */
-export function stroke(t: Trail, from: [number, number], to: [number, number], dt: number, o: { radius: number; strength: number; speed: number; aspect: number; press: number }): void {
+export function stroke(t: Trail, from: [number, number], to: [number, number], dt: number, o: Brush): void {
   fade(t, dt, o.speed);
+  draw(t, from, to, o);
+}
+
+function draw(t: Trail, from: [number, number], to: [number, number], o: Brush): void {
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
   const dist = Math.hypot(dx * o.aspect, dy);
-  if (dist <= 0.001 && o.press <= 0) return;
+  // a finger that stands still adds nothing
+  if (dist <= 0.001) return;
   const radius = o.radius * (1 + o.press * 0.3);
   stamp(t, to[0], to[1], clamp(dx, -0.1, 0.1), clamp(dy, -0.1, 0.1), radius, clamp(dist * (o.press > 0 ? 9 : 5), 0.04, 0.6) * o.strength, o.aspect);
 }

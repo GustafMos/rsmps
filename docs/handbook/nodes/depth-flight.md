@@ -36,6 +36,8 @@ A picture as a relief of its depth map that you fall through: soft cloud gathers
 - **Gathered** _(advanced)_: Below 1 the shape has not fully formed yet. Ramp it up to make the first picture gather out of particles. Starts at 1. Goes from 0 to 1.
 - **Second comes** _(advanced)_: Choices: With Progress (Melts in just after the sharp moment); By Second mix (Melts in as far as Second mix says, for example after a long rest). Starts as With Progress.
 - **Second mix** _(advanced)_: How much of the second picture has melted in. Starts at 0. Goes from 0 to 1.
+- **Alive at rest** _(advanced)_: 0 = the sharp picture holds still. 1 = the camera keeps swaying and loose dust stays. Starts at 0. Goes from 0 to 1.
+- **Open** _(advanced)_: Wire Page Input Open: the world flattens, curves and moves aside while a project is open. Starts at 0. Goes from 0 to 1.
 - **Tall screen focus** _(advanced)_: On a tall screen: which column of a wide picture stays in view. Starts at 0.5. Goes from 0 to 1.
 - **Tall: show whole** _(advanced)_: On a tall screen: 1 makes a wide picture smaller until all of it shows, for lettering and screenshots. Starts at 0. Goes from 0 to 1.
 
@@ -60,10 +62,11 @@ A picture as a relief of its depth map that you fall through: soft cloud gathers
 - [Media Switcher](media-pick.md)
 - [Depth from Image](depth-estimate.md)
 - [Particle Reveal](particle-reveal.md)
+- [Subject Points](subject-point.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
 - **Fall through pictures** (template): Scroll down and fall through your pictures: cloud gathers, each turns sharp, and you fly through it into the next.
-- **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each and an index. Press Export website.
+- **Live portfolio page** (template): A whole portfolio website you fall through: your name, your projects over the moving pictures, a page for each, a drifting index and an About page. Press Export website.

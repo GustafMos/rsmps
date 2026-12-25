@@ -35,9 +35,38 @@ export interface PageInput {
   hover: number;
   /** -1..1: how far the visitor has pulled the picture round sideways. */
   drag: number;
+  /** -1..1: the lane steered to (Drive). Holding gas / brake: 0 or 1. */
+  lane: number;
+  gas: number;
+  brake: number;
+  /** Counts taps on the picture that opened nothing; where the last was (-1..1); the thing tapped last, or -1. */
+  taps: number;
+  tapX: number;
+  tapY: number;
+  tapItem: number;
+  /** -1..1: the view dragged round, and the picture panned (window heights). Modes that do not drag it leave them at 0. */
+  lookX: number;
+  /** Which view a disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing. */
+  menuView: number;
+  lookY: number;
+  panX: number;
+  panY: number;
+  /** 0..1: pinched in (Roam: how much closer, -0.25..2). */
+  zoom: number;
+  /** Roam: the thing being pulled or pressed (-1 none), and whether a mouse or finger is on the picture. */
+  grab: number;
+  pointing: number;
+  /** Seconds since the page started; never wraps. */
+  clock: number;
+  /** 0..1 as the view goes to the moving picture being watched, and whose it is. */
+  watch: number;
+  watchItem: number;
+  /** The way the mouse or finger went, for a trail: how many places it has recorded so far, and the last MARKS of them as x, y, kind. */
+  marks: number;
+  path: number[];
 }
 
-export const restingInput = (): PageInput => ({ scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0 });
+export const restingInput = (): PageInput => ({ marks: 0, path: [], scroll: 0, position: 0, speed: 0, pointerX: 0, pointerY: 0, fingerX: 0, fingerY: 0, pointerSpeed: 0, press: 0, present: 1, aspect: 1, rest: 0, open: 0, openItem: 0, picture: 0, hover: -1, drag: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, menuView: 0, panX: 0, panY: 0, zoom: 0, grab: -1, pointing: 0, clock: 0, watch: 0, watchItem: 0 });
 
 /** How good a held picture is. */
 const TINT = -1;
@@ -82,6 +111,10 @@ export class LiveHost implements Host {
   private flat: ImageValue | null = null;
   private tick = 0;
   private held = 0;
+  /** 1..0.3, set by the runtime from its pace (pace.ts): how much of the finer extras nodes should draw. */
+  quality = 1;
+  /** Depth maps on their way that a flat one stands in for. */
+  private awaited = new Set<string>();
   /** Counts pictures decoded and put on the graphics card. */
   arrivals = 0;
   /** Pictures a graph reads as depth maps: never shown from the tiny version. */
@@ -119,6 +152,14 @@ export class LiveHost implements Host {
     return m ? { id, name: m.name, kind: m.kind, width: m.width, height: m.height, duration: m.duration ?? 0, fps: m.fps ?? (m.kind === 'video' ? 30 : 0), hasAudio: false } : null;
   }
 
+  /** Fetch what the first picture needs side by side: asked one after another they would each wait for the line. */
+  prefetch(ids: string[]): void {
+    for (const id of ids) {
+      const m = this.entries.get(id);
+      if (m?.kind === 'image') void this.fetchBlob(m.medium ?? m.large).catch(() => undefined);
+    }
+  }
+
   /** Counts the times a picture that was already drawn got better; part of the engine's cache key of the node that shows it. */
   assetVersion(id: string): number {
     return this.versions.get(id) ?? 0;
@@ -129,8 +170,16 @@ export class LiveHost implements Host {
     return m ? this.fetchBlob(m.large).then((b) => b.arrayBuffer(), () => null) : null;
   }
 
+  lightness(): number {
+    return this.quality;
+  }
+
   signal(node: string, name: string): number {
-    return node === 'page.input' ? (this.input[name as keyof PageInput] ?? 0) : 0;
+    if (node !== 'page.input') return 0;
+    // (`mark:7` reads one number of the finger's path)
+    if (name.startsWith('mark:')) return this.input.path[Number(name.slice(5))] ?? 0;
+    const v = this.input[name as keyof PageInput];
+    return typeof v === 'number' ? v : 0;
   }
 
   /** Nothing is being fetched or decoded. */
@@ -305,13 +354,19 @@ export class LiveHost implements Host {
     let held = this.pictures.get(key) ?? this.tinted(m, w, h);
     if (!held) {
       const tier = this.firstTier(m, depth);
-      const wait = this.load(id, w, h, tier);
-      // a depth map is never drawn small: if only the full one will do and the page already moves, stay flat until it is here
-      if (depth && tier === LARGE && !this.blocking && !this.fetched.has(m.large)) {
-        void wait.then((got) => got && this.upgraded(id));
+      // the page already moves: a depth map is never waited for, the relief stays flat until it is here
+      if (depth && !this.blocking) {
+        const running = `${key}|${tier}`;
+        if (!this.failed.has(running) && !this.awaited.has(running)) {
+          this.awaited.add(running);
+          void this.load(id, w, h, tier).then((got) => {
+            this.awaited.delete(running);
+            if (got) this.upgraded(id);
+          });
+        }
         return this.flatImage();
       }
-      held = await wait;
+      held = await this.load(id, w, h, tier);
     }
     if (!held) return null;
     held.used = ++this.tick;

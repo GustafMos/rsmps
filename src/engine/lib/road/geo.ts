@@ -83,6 +83,28 @@ export function ico(r: number, detail = 0): V[] {
   });
 }
 
+const balloon = (g: Mesh, col: string): void => {
+  g.add(ico(0.62, 1), col, { p: [0, 2.3, 0], s: [1, 1.2, 1], fx: 1 }).add(cone(0.12, 0.2, 5), col, { p: [0, 1.48, 0], fx: 1 }).add(box(0.025, 1.5, 0.025), '#f4f0ff', { p: [0, 0.75, 0], fx: 1 }).add(box(0.4, 0.14, 0.4), '#2a2030', { p: [0, 0.06, 0] });
+};
+
+/** Two placements (three rows each), `b` applied first. */
+export function times(a: number[], b: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) out.push(a[i * 4] * b[j] + a[i * 4 + 1] * b[4 + j] + a[i * 4 + 2] * b[8 + j] + (j === 3 ? a[i * 4 + 3] : 0));
+  return out;
+}
+
+/** Turn (x, y, z as matrices) and move, as three rows; `then` is applied first. */
+export function rows(p: V, r: V, then?: number[]): number[] {
+  const [cx, sx, cy, sy, cz, sz] = [Math.cos(r[0]), Math.sin(r[0]), Math.cos(r[1]), Math.sin(r[1]), Math.cos(r[2]), Math.sin(r[2])];
+  const m = [
+    cy * cz, -cy * sz, sy, p[0],
+    cx * sz + sx * sy * cz, cx * cz - sx * sy * sz, -sx * cy, p[1],
+    sx * sz - cx * sy * cz, sx * cz + cx * sy * sz, cx * cy, p[2],
+  ];
+  return then ? times(m, then) : m;
+}
+
 /** The roadside shapes by name, and how many of each a frame holds at most. */
 export function propMeshes(): Record<string, { data: Float32Array; cap: number }> {
   const m = (cap: number, build: (g: Mesh) => void) => {
@@ -140,6 +162,10 @@ export function propMeshes(): Record<string, { data: Float32Array; cap: number }
         for (const s of [-1, 1]) for (const w of [-1.2, 1.2]) g.add(cyl(0.34, 0.34, 0.25, 8), '#141218', { p: [x + s * 0.85, 0.34, z + w], r: [0, 0, Math.PI / 2] });
       }
     }),
+    cone: m(52, (g) => g.add(cyl(0, 0.38, 1.1, 8), '#ff6a12', { p: [0, 0.6, 0], fx: 1 }).add(cyl(0.2, 0.26, 0.22, 8), '#ffffff', { p: [0, 0.58, 0], fx: 1 }).add(box(0.82, 0.09, 0.82), '#2a2030', { p: [0, 0.05, 0] })),
+    balloonA: m(32, (g) => balloon(g, '#ff3a6a')),
+    balloonB: m(32, (g) => balloon(g, '#ffd21a')),
+    ramp: m(6, (g) => g.add(box(3.4, 0.2, 3.2), '#ffd21a', { p: [0, 0.34, 0], r: [0.2, 0, 0], fx: 1 }).add(box(0.5, 0.22, 3.3), '#20202a', { p: [-0.7, 0.35, 0], r: [0.2, 0, 0] }).add(box(0.5, 0.22, 3.3), '#20202a', { p: [0.7, 0.35, 0], r: [0.2, 0, 0] })),
     block: m(200, (g) => g.add(box(1, 1, 1), '#2c2648')),
     bulb: m(60, (g) => g.add(box(1, 1, 1), '#fff0c4', { fx: 2 })),
   };

@@ -9,9 +9,10 @@ import {
   SEED_WGSL, SOFTEN_WGSL, MAX_STILLS, STILL_H, STILL_W, stillCells, stillsWgsl,
 } from '../../lib/inflate-wgsl';
 import { symbolField, symbolName, SYMBOL_NAMES } from '../../lib/inflate-symbols';
-import { lightDevice } from '../../lib/device-class';
+import { lightDevice, livePage } from '../../lib/device-class';
 import { rasterPad } from '../../lib/letters';
 import { rateClock } from '../../lib/rate-clock';
+import { stillKey } from '../../lib/still-picture';
 import { toHalf } from '../../lib/sky';
 import { wordAt } from '../../lib/word-at';
 import type { ColorValue, Host, ImageValue, NodeGpu } from '../../types';
@@ -20,6 +21,9 @@ import type { ColorValue, Host, ImageValue, NodeGpu } from '../../types';
  * Inflated Text: balloon letters of liquid chrome. Every letter is a flat distance field (lib/inflate.ts) that the shader
  * (lib/inflate-wgsl.ts) blows up into a tube with a foil seam, and mirrors in a studio hung with the pictures wired into Reflections.
  */
+
+/** The item of the balloons' spots: past any page's list, so a tap on one opens nothing. */
+const NO_ITEM = 1_000_000;
 
 /** Tile size of a wired picture used as the shape. */
 const SHAPE_RES = 512;
@@ -30,6 +34,62 @@ interface Hands {
   at: number;
   press: number;
   down: boolean;
+  /** A press that no step has seen yet. */
+  tap: boolean;
+  index: number;
+  /** The stills that stood round the word at rest, by their name in the kept ones. */
+  rest: string;
+  baked: number;
+  bakeAt: number;
+}
+
+// ---------- the stills around the studio, kept while the very same pictures come ----------
+const stillsKept = new WeakMap<GPUDevice, Map<string, ImageValue>>();
+/** Sets of stills held at once: the word shown, the one it came from, the ones next to it. */
+const STILLS_KEPT = 4;
+
+function keptStills(gpu: NodeGpu): Map<string, ImageValue> {
+  let c = stillsKept.get(gpu.device);
+  if (!c) stillsKept.set(gpu.device, (c = new Map()));
+  return c;
+}
+
+/** A name for these pictures at this height, or '' when one of them may change in place (a video). */
+function stillsName(pictures: ImageValue[], tall: number): string {
+  const keys = pictures.map(stillKey);
+  return keys.every((k) => k !== null) ? `${tall}|${pictures.length}|${keys.join(',')}` : '';
+}
+
+/** The stills atlas with its smaller copies. Kept ones must not be recycled by the caller: `own` says whether to. */
+function stillsOf(gpu: NodeGpu, pictures: ImageValue[], tall: number): { image: ImageValue; own: boolean } {
+  const name = stillsName(pictures, tall);
+  const cache = keptStills(gpu);
+  const hit = name ? cache.get(name) : undefined;
+  if (hit) {
+    cache.delete(name);
+    cache.set(name, hit);
+    return { image: hit, own: false };
+  }
+  const sources: Record<string, ImageValue> = {};
+  pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
+  const base = gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: tall, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
+  const image = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
+  gpu.recycle(base);
+  if (!name) return { image, own: true };
+  // a texture of its own holds it for later (the pass's goes back to the pool)
+  const texture = gpu.createTexture({ label: 'inflated-text stills', size: [PYRAMID_W, tall], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'texture');
+  const enc = gpu.device.createCommandEncoder();
+  enc.copyTextureToTexture({ texture: image.texture }, { texture }, [PYRAMID_W, tall]);
+  gpu.device.queue.submit([enc.finish()]);
+  gpu.recycle(image);
+  const held: ImageValue = { ...image, texture };
+  cache.set(name, held);
+  if (cache.size > STILLS_KEPT) {
+    const [oldest, old] = cache.entries().next().value as [string, ImageValue];
+    cache.delete(oldest);
+    gpu.destroyTexture(old.texture);
+  }
+  return { image: held, own: false };
 }
 
 /** Seconds of the press history a dent is made from, and samples per second. */
@@ -355,7 +415,7 @@ export default defineNode({
     italic: { type: 'bool', default: false, label: 'Italic', visibleIf: (p) => p.lettering === 'font' },
     scale: { type: 'number', default: 1, min: 0.2, max: 2, step: 0.01, label: 'Size' },
     thickness: { type: 'number', default: 1, min: 0.6, max: 1.5, step: 0.01, label: 'Thickness' },
-    melt: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Melt', hint: '0 = letters, 1 = a pool.' },
+    melt: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Melt', hint: '0 = letters, 1 = a pool. With Springy letters: rising, they pour into a puddle along the bottom; falling, they spring back up.' },
     motion: { type: 'number', default: 0, min: 0, max: 8, step: 1, unit: 'cycles', label: 'Motion', hint: 'Letters sway and drops circle, this many times. 0 = still.' },
     tint: { type: 'color', default: [1, 1, 1, 1], label: 'Tint', group: 'Material', hint: 'White is plain chrome. Gold, pink or blue make coloured foil.' },
     roughness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Material', hint: '0 = mirror, higher = brushed.' },
@@ -521,12 +581,16 @@ export default defineNode({
     }
 
     // ---- where everything stands
-    // words set one per line leave a little more room under them in an upright picture
-    const ppu = (portrait ? Math.min(W / 2.75, (H * (perLine ? 0.71 : 0.8)) / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
+    // words set one per line leave a little more room under them in an upright picture. Springy letters in a phone's tall
+    // picture leave the room of the words under them, which is as wide as the phone, not as tall
+    const roomy = perLine && p.poke === true && p.hands === true && W / H < 0.6 ? H - 0.641 * W : H * (perLine ? 0.71 : 0.8);
+    const ppu = (portrait ? Math.min(W / 2.75, roomy / 4.7) : Math.min(W / 5.7, H / 3.55)) * p.scale;
     const cy = H * (portrait ? 0.46 : 0.47);
 
     // ---- springy letters: the finger, the change of words and everything that swings, kept from picture to picture
     let sim: BalloonSim | null = null;
+    let kept: Hands | null = null;
+    const m01 = Math.min(1, Math.max(0, p.melt));
     if (hands) {
       const list = perLine ? words : [String(p.text)];
       const made = new Map<number, Scene | null>();
@@ -555,26 +619,49 @@ export default defineNode({
       };
       const press = await value('press');
       const fx = await value('fingerX', px), fy = await value('fingerY', py);
-      const state = once<Hands>(ctx.gpu, `balloon hands ${ctx.nodeId}`, () => ({ sim: null, key: '', at: 0, press: 0, down: false }));
+      const state = once<Hands>(ctx.gpu, `balloon hands ${ctx.nodeId}`, () => ({ sim: null, key: '', at: 0, press: 0, down: false, tap: false, index: 0, rest: '', baked: 0, bakeAt: 0 }));
       const key = `${p.text}|${p.lettering}|${p.font}|${p.thickness}|${portrait}|${perLine}`;
       const now = ctx.time.seconds;
-      const dt = now - state.at;
+      let dt = now - state.at;
+      // on a live page the clock never takes the visitor back: one picture's time passes
+      if (dt < 0 && livePage(ctx.gpu.device)) dt = 1 / 60;
       const index = perLine ? p.index : 0;
-      // time went back or jumped (a scrub, another picture on its own): everything stands at rest again
-      if (!state.sim || state.key !== key || dt < 0 || dt > 2 || (dt === 0 && state.sim.film !== Math.round(unwound(index, state.sim.film, list.length)))) {
+      const bottom = -(H - cy) / ppu;
+      const old = state.sim;
+      // time went back or jumped (a scrub, another picture on its own): everything stands at rest again. The same moment asked
+      // again changes nothing, unless the word has jumped; a picture that never moved in time shows the word it is asked for.
+      const jumped = !!old && dt === 0 && (old.time === 0 ? old.film !== Math.round(unwound(index, old.film, list.length)) : Math.abs(unwound(index, state.index, list.length) - state.index) >= 0.999);
+      if (!old || state.key !== key || dt < 0 || dt > 2 || jumped) {
         const first = homesOf(Math.round(index));
         state.sim = new BalloonSim(index, first.homes, first.floor);
-        Object.assign(state, { key, press: 0, down: false });
-      }
+        state.sim.rest(m01, bottom);
+        Object.assign(state, { key, press: 0, down: false, tap: false, rest: '', baked: 0, bakeAt: 0 });
+      } else if (old.time === 0 && dt === 0 && old.paged !== m01 >= 0.5) old.rest(m01, bottom);
       // the page's Press is eased: while it rises the finger is down, while it falls it has lifted
-      if (press > state.press + 1e-4) state.down = true;
-      else if (press < state.press - 1e-4 || press <= 0.05) state.down = false;
+      if (press > state.press + 1e-4) {
+        state.down = true;
+        state.tap = true;
+      } else if (press < state.press - 1e-4 || press <= 0.05) state.down = false;
       state.press = press;
       state.at = now;
-      sim = state.sim;
+      state.index = index;
+      sim = state.sim!;
+      kept = state;
       if (dt > 0 && dt <= 2) {
-        const finger = { x: (fx * W) / 2 / ppu, y: (cy - ((1 - fy) / 2) * H) / ppu, down: state.down };
-        sim.step({ dt, index, count: list.length, finger, tiltX: px, tiltY: py, halfW: W / 2 / ppu, portrait, floor: sim.floor, greet: true }, homesOf);
+        // a press shorter than the time between two steps is still felt once
+        const finger = { x: (fx * W) / 2 / ppu, y: (cy - ((1 - fy) / 2) * H) / ppu, down: state.down || state.tap };
+        state.tap = false;
+        sim.step({ dt, index, count: list.length, finger, tiltX: px, tiltY: py, halfW: W / 2 / ppu, portrait, melt: m01, bottom, greet: true }, homesOf);
+        // the shapes of the other words are made ahead, one now and then, the neighbours first
+        if (perLine && sim.time > 2.5 && sim.time >= state.bakeAt && sim.settled && !state.down && state.baked < list.length - 1) {
+          const k = ++state.baked;
+          const next = sceneOf(sim.film + (k % 2 ? (k + 1) / 2 : -k / 2));
+          if (next && k <= 2) {
+            const unique = new Map(next.letters.map((l) => [l.id, l.field]));
+            atlasOf(ctx.gpu, `${p.lettering}|${thick}|${[...unique.keys()].join(' ')}`, [...unique.values()]);
+          }
+          state.bakeAt = sim.time + 0.12;
+        }
       }
       scene = sceneOf(sim.shown);
       if (!scene) {
@@ -647,10 +734,13 @@ export default defineNode({
       morph = change.melt;
     }
 
+    const puddle = sim ? Math.min(1, sim.pool) : 0;
     if (sim) {
       morph = sim.melt;
-      meltR = portrait ? 0.62 : 0.6;
+      meltR = (portrait ? 0.62 : 0.6) * (1 - 0.45 * puddle);
     }
+    // the springy letters' puddle: its height, a band along the bottom (about 46 screen pixels on a phone, 58 on a computer)
+    const poolTop = sim ? -(H - cy) / ppu - 0.5 + puddle * (0.5 + (H * (portrait ? 0.055 : 0.072)) / ppu - 0.17) : 0;
 
     const data = new Float32Array(5 * DATA_ROWS * 4);
     const put = (row: number, col: number, ...v: number[]) => data.set(v, (row * 5 + col) * 4);
@@ -705,6 +795,13 @@ export default defineNode({
     };
     const textHalf = Math.max(0.5, -floorY - 0.3);
     if (sim) {
+      if (puddle > 0.001) {
+        // swells in the puddle
+        for (let k = 0; k < 6; k++) {
+          const x = (((k + 0.5) / 6 - 0.5) * W) / ppu + Math.sin(sim.time * 0.5 + k * 2.2) * 0.2;
+          drop(x, poolTop + 0.02 + Math.sin(sim.time * 1.3 + k * 1.7) * 0.1, 0, 0.07 + (0.06 * (k % 3)) / 2);
+        }
+      }
       for (const d of sim.balls(portrait)) if (p.droplets) drop(d.x, d.y, d.z, d.r);
     } else if (p.droplets && pool < 0.05) {
       // with words that change, the two droplets stay small: they are company, not letters
@@ -750,26 +847,53 @@ export default defineNode({
     const coming = perLine ? wiredPictures(ctx.in.reflectionsNext) : [];
     // one height for both ends of a change, so they can be faded into each other
     const tall = STILL_H * stillCells(Math.max(pictures.length, coming.length));
-    const stillsBase = (pictures: ImageValue[]) => {
-      const sources: Record<string, ImageValue> = {};
-      pictures.forEach((pic, i) => (sources[`s${i}`] = pic));
-      return gpu.pass({ label: 'inflate-stills', size: { width: STILL_W, height: tall, unit: 1 }, textures: sources, wgsl: stillsWgsl(pictures.length) });
-    };
-    const fade = swap && coming.length ? swap.mix : 0;
-    let base = stillsBase(fade >= 1 ? coming : pictures);
-    if (fade > 0 && fade < 1) {
-      const a = base;
-      const b = stillsBase(coming);
-      base = gpu.pass({ label: 'inflate-stills-fade', size: { width: STILL_W, height: tall, unit: 1 }, textures: { a, b }, uniforms: { t: fade }, wgsl: FADE_WGSL });
-      gpu.recycle(a);
-      gpu.recycle(b);
+    let stills: ImageValue, spare: boolean;
+    if (sim && kept && perLine) {
+      // the change of the springy letters runs on its own clock, not on the word number: each end's pictures are found by
+      // where the number stands now, and the old word's are the ones kept from when it stood still
+      const count = words.length;
+      const round = (n: number) => ((n % count) + count) % count;
+      const setOf = (film: number) => (round(film) === at.word ? pictures : round(film) === at.next && coming.length ? coming : null);
+      const to = stillsOf(gpu, setOf(sim.film) ?? pictures, tall);
+      const t = sim.mix;
+      const before = setOf(sim.from);
+      const from = t >= 1 ? null : before ? stillsOf(gpu, before, tall) : keptStills(gpu).has(kept.rest) ? { image: keptStills(gpu).get(kept.rest)!, own: false } : null;
+      if (from && from.image.height === tall) {
+        stills = gpu.pass({ label: 'inflate-stills-fade', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { a: from.image, b: to.image }, uniforms: { t }, wgsl: FADE_WGSL });
+        spare = true;
+        if (from.own) gpu.recycle(from.image);
+        if (to.own) gpu.recycle(to.image);
+      } else {
+        stills = to.image;
+        spare = to.own;
+      }
+      if (t >= 1) {
+        kept.rest = stillsName(setOf(sim.film) ?? pictures, tall);
+        // the next word's pictures are ready before it is asked for
+        if (coming.length && sim.settled && sim.time > 1 && at.f === 0) {
+          const ahead = stillsOf(gpu, coming, tall);
+          if (ahead.own) gpu.recycle(ahead.image);
+        }
+      }
+    } else {
+      const fade = swap && coming.length ? swap.mix : 0;
+      const a = stillsOf(gpu, fade >= 1 ? coming : pictures, tall);
+      stills = a.image;
+      spare = a.own;
+      if (fade > 0 && fade < 1) {
+        const b = stillsOf(gpu, coming, tall);
+        stills = gpu.pass({ label: 'inflate-stills-fade', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { a: a.image, b: b.image }, uniforms: { t: fade }, wgsl: FADE_WGSL });
+        spare = true;
+        if (a.own) gpu.recycle(a.image);
+        if (b.own) gpu.recycle(b.image);
+      }
     }
-    const stills = gpu.pass({ label: 'inflate-stills-mips', size: { width: PYRAMID_W, height: tall, unit: 1 }, textures: { base }, wgsl: PYRAMID_WGSL });
-    gpu.recycle(base);
 
     // ---- the picture
-    const quality = p.quality === 'auto' ? (lightDevice() ? 'low' : 'high') : p.quality;
-    const scaleDown = quality === 'low' ? 0.66 : 1;
+    // Automatic: a phone draws smaller and without the bounce between balloons and the reflection in the floor
+    const light = p.quality === 'auto' && lightDevice();
+    const quality = p.quality === 'auto' ? (light ? 'auto-light' : 'auto') : p.quality;
+    const scaleDown = quality === 'low' ? 0.66 : light ? 0.76 : 1;
     const target = scaleDown === 1 ? frame : { width: Math.max(2, Math.round(W * scaleDown)), height: Math.max(2, Math.round(H * scaleDown)), unit: (frame.unit ?? 1) * scaleDown };
     const k = target.width / W;
     const tint = p.tint as ColorValue;
@@ -781,7 +905,8 @@ export default defineNode({
         const c = wordColors(String(p.colors), word);
         return { a: c?.a ?? gelA, b: c?.b ?? gelB, wash: c?.wash ?? p.wash };
       };
-      const from = of(at.word), to = of(swap ? at.next : at.word), t = swap ? swap.mix : 0;
+      const own = (film: number) => ((film % words.length) + words.length) % words.length;
+      const from = of(sim ? own(sim.from) : at.word), to = of(sim ? own(sim.film) : swap ? at.next : at.word), t = sim ? sim.mix : swap ? swap.mix : 0;
       const blend = (x: number[], y: number[]) => x.map((v, i) => v + (y[i] - v) * t);
       [gelA, gelB, wash] = [blend(from.a, to.a), blend(from.b, to.b), from.wash + (to.wash - from.wash) * t];
     }
@@ -793,7 +918,8 @@ export default defineNode({
       uniforms: {
         centre: [target.width / 2, cy * k],
         focal: ppu * 9 * k,
-        counts: [bodies.length, drops, sim ? pushed.length : dents.length],
+        // under the whole puddle the letters are gone
+        counts: [sim?.paged && puddle > 0.9 ? 0 : bodies.length, drops, sim ? pushed.length : dents.length],
         wob: sim ? [sim.wob, sim.time] : [0, 0],
         grid: [cols, 1],
         tileCentre,
@@ -806,22 +932,34 @@ export default defineNode({
         tint: [tint[0], tint[1], tint[2]],
         gelA,
         gelB,
-        drift: Math.sin(turn) * 0.05 * moving,
-        pool: [floorY + 0.14, pool, halfWidth + 0.2],
-        wave: [wave * 2, wave * 3],
+        // the screens travel round with springy letters; otherwise they rock with the loop
+        drift: sim ? [sim.time * 0.01, sim.time * -0.016, sim.time * 0.022].map((v) => v % 1) : [1, -1.4, 1.9].map((k) => k * Math.sin(turn) * 0.05 * moving),
+        sway: sim ? Math.sin(sim.time * 0.23) * 0.05 : Math.sin(turn) * 0.1 * moving,
+        pool: sim ? [poolTop, puddle, -1] : [floorY + 0.14, pool, halfWidth + 0.2],
+        wave: sim ? [sim.time, 0] : [wave * 2, wave * 3],
         floorY,
-        floorA: p.floor ? 1 - Math.min(1, pool * 1.6) : 0,
-        quality: quality === 'high' ? [76, 1, 1] : quality === 'medium' ? [60, 1, 0] : [48, 0, 0],
+        floorA: p.floor ? 1 - Math.min(1, sim ? puddle * 2 : pool * 1.6) : 0,
+        quality: quality === 'high' ? [76, 1, 1] : quality === 'medium' ? [60, 1, 0] : quality === 'low' ? [48, 0, 0] : light ? [72, 0, 0] : [72, 1, 1],
         back,
       },
       wgsl: INFLATE_WGSL,
     });
-    gpu.recycle(stills);
+    if (spare) gpu.recycle(stills);
     if (shapeImage) gpu.recycle(shapeImage);
     if (target !== frame) {
       const small = image;
       image = gpu.pass({ label: 'inflate-up', size: frame, textures: { src: small }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }' });
       gpu.recycle(small);
+    }
+    // on a live page the balloons turn the pointer into a hand (an item no page belongs to: a tap on one opens nothing)
+    if (sim && !sim.paged && livePage(ctx.gpu.device)) {
+      image.spots = poses!.slice(0, bodies.length).map((pose, i) => {
+        const persp = CAMERA / (CAMERA - pose.z);
+        const [hx, hy] = bodies[i].half;
+        const x = (W / 2 + pose.x * persp * ppu) / W, y = (cy - pose.y * persp * ppu) / H;
+        const w = (hx * 0.9 * ppu) / W, h = (hy * 0.9 * ppu) / H;
+        return { item: NO_ITEM, quad: [x - w, y - h, x + w, y - h, x + w, y + h, x - w, y + h] };
+      });
     }
     return { image };
   },

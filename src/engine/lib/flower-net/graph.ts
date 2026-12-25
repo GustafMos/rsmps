@@ -7,6 +7,10 @@ export interface Project {
   name: string;
   tags: string[];
   color: string;
+  /** Projects with the same thread word are tied in pairs by a thin cord (a year, a series). */
+  thread?: string;
+  /** Size of the bud, 0 = from the number of tags. */
+  size?: number;
 }
 
 export const PALETTE = ['#ffc21a', '#ff6ad5', '#5ab6ff', '#5cf07c', '#c89bff', '#1fd9c8', '#ff8a1c', '#aede3c', '#ff7d90', '#46aeff', '#ffe733', '#bb9bff', '#3ed1b4', '#ff9242', '#86d0e0', '#ffb98a'];
@@ -37,7 +41,7 @@ export const hex = (h: string): [number, number, number] => {
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
 
-/** One project per line: Name | tag, tag | #colour (colour optional). */
+/** One project per line: Name | tag, tag | #colour | thread | size (all but the name optional). */
 export function parseProjects(text: string): Project[] {
   return text
     .split('\n')
@@ -45,8 +49,8 @@ export function parseProjects(text: string): Project[] {
     .filter(Boolean)
     .slice(0, MAX_PROJECTS)
     .map((line, i) => {
-      const [name = '', tags = '', color = ''] = line.split('|').map((s) => s.trim());
-      return { name, tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))], color: /^#?[0-9a-f]{6}$/i.test(color) ? (color.startsWith('#') ? color : `#${color}`) : PALETTE[i % PALETTE.length] };
+      const [name = '', tags = '', color = '', thread = '', size = ''] = line.split('|').map((s) => s.trim());
+      return { ...(thread ? { thread } : {}), ...(Number(size) > 0 ? { size: clamp(Number(size), 0.4, 2) } : {}), name, tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))], color: /^#?[0-9a-f]{6}$/i.test(color) ? (color.startsWith('#') ? color : `#${color}`) : PALETTE[i % PALETTE.length] };
     });
 }
 
@@ -82,8 +86,8 @@ export interface NetNode {
 export interface Edge {
   a: number;
   b: number;
-  /** 0 the first tag of a project (strong), 1 another tag, 2 project to project. */
-  kind: 0 | 1;
+  /** 0 the first tag of a project (strong), 1 another tag, 2 a thread from project to project. */
+  kind: 0 | 1 | 2;
   label: string;
   /** Shown only while its project is open. */
   extra: boolean;
@@ -100,7 +104,7 @@ export interface Net {
 
 export function netOf(projects: readonly Project[]): Net {
   const films = projects.length;
-  const nodes: NetNode[] = projects.map((p, i) => ({ film: i, label: p.name, color: p.color, r: Math.min(1.3, 0.8 + 0.06 * p.tags.length + 0.05 * ((i * 7) % 4)), main: false, members: [] }));
+  const nodes: NetNode[] = projects.map((p, i) => ({ film: i, label: p.name, color: p.color, r: p.size ?? Math.min(1.3, 0.8 + 0.06 * p.tags.length + 0.05 * ((i * 7) % 4)), main: false, members: [] }));
   const hubs = new Map<string, { label: string; members: number[]; main: boolean }>();
   projects.forEach((p, i) =>
     p.tags.forEach((tag, k) => {
@@ -125,9 +129,24 @@ export function netOf(projects: readonly Project[]): Net {
     sorted.forEach((k, n) => edges.push({ a: i, b: k.at, kind: k.main ? 0 : 1, label: k.label, extra: n >= 2 }));
     relations.push(mine.map((k) => ({ to: k.at, label: k.label })));
   });
+  // threads: pairs along each word, and from an open project to the next of its own
+  const threads = new Map<string, number[]>();
+  projects.forEach((p, i) => {
+    if (p.thread) threads.set(p.thread, [...(threads.get(p.thread) ?? []), i]);
+  });
+  const tied = (a: number, b: number) => edges.some((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+  for (const [word, ids] of threads) {
+    for (let k = 1; k < ids.length; k += 2) edges.push({ a: ids[k - 1], b: ids[k], kind: 2, label: word, extra: false });
+    ids.forEach((i, k) => {
+      if (ids.length < 2) return;
+      const to = ids[(k + 1) % ids.length];
+      relations[i].push({ to, label: word });
+      if (!tied(i, to)) edges.push({ a: i, b: to, kind: 2, label: word, extra: true });
+    });
+  }
   const related = projects.map((_, i) =>
     projects
-      .map((__, j) => ({ j, score: j === i ? 0 : knots.reduce((s, k) => (k.members.includes(i) && k.members.includes(j) ? s + 10 / k.members.length + 1 + (k.main ? 100 : 0) : s), 0) }))
+      .map((q, j) => ({ j, score: j === i ? 0 : knots.reduce((s, k) => (k.members.includes(i) && k.members.includes(j) ? s + 10 / k.members.length + 1 + (k.main ? 100 : 0) : s), q.thread && q.thread === projects[i].thread ? 1 : 0) }))
       .filter((s) => s.score > 0)
       .sort((a, b) => b.score - a.score || a.j - b.j)
       .slice(0, 4)
@@ -162,7 +181,7 @@ export function layoutOf(g: Net, tall: boolean): Layout {
         f[j][0] -= dx * k; f[j][1] -= dy * k; f[j][2] -= dz * k;
       }
     for (const e of g.edges) {
-      const w = e.kind === 0 ? 0.16 : 0.035;
+      const w = e.kind === 0 ? 0.16 : e.kind === 1 ? 0.035 : 0.012;
       for (let k = 0; k < 3; k++) {
         const d = (q[e.b][k] - q[e.a][k]) * w;
         f[e.a][k] += d;
