@@ -5,6 +5,7 @@ import { liveScene, type LiveState } from '../../lib/flower-net/live';
 import { sceneOf } from '../../lib/flower-net/scene';
 import { pageSignal } from '../../lib/fall/page-signal';
 import { once } from '../../lib/fall/gpu';
+import { parsePoints, pointAt } from '../../lib/subject-points';
 import { loadPic } from '../../lib/gallery/pictures';
 import { painted } from '../../lib/tvwall/render';
 
@@ -61,6 +62,8 @@ export default defineNode({
     clear: { advanced: true, type: 'vec2', default: [0.26, 0.24], min: 0, max: 0.6, step: 0.01, unit: 'norm', label: 'Words corner', hint: 'Keeps the names out of the bottom left corner, where the words of a page sit: share of the width and height.' },
     ground: { advanced: true, type: 'string', default: '#ff5a4e', label: 'Closed colour', hint: 'The ground while nothing is open, like #ff5a4e.', visibleIf: own },
     bigName: { advanced: true, type: 'string', default: '', label: 'Big name', hint: 'Written large behind the buds while nothing is open, one word a line, up to three.', multiline: true, visibleIf: own },
+    nameAway: { ...hand('Hide big name', '1 takes the big name away. Wire Page Input Page over it.') },
+    focus: { type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). Every crop keeps it in view. Subject Points sets them by tapping.', advanced: true },
     fingerX: hand('Finger X', 'Where the mouse or finger is, -1 to 1. Page Input has it.'),
     fingerY: hand('Finger Y', 'Page Input has it.'),
     pointing: hand('Pointing', '1 while a mouse is over the picture or a finger touches it.'),
@@ -151,6 +154,7 @@ export default defineNode({
     const seconds = () => ctx.time.seconds;
     // at most MAX_CELLS on the sheet: fewer stills each when there are many
     const most = Math.max(1, Math.floor(MAX_CELLS / films));
+    const subjects = parsePoints(p.focus);
     const cells: number[][] = [];
     const list: CellPic[] = [];
     let got = '';
@@ -163,7 +167,7 @@ export default defineNode({
         // the size is part of it: a tiny picture that arrives first is drawn again when the good one is there
         got += pic ? `${pic.tex.width}.` : '0.';
         mine.push(list.length);
-        list.push({ tex: pic?.tex ?? null, aspect: pic?.aspect ?? 1.6, tint: colors[i], seed: i * 5 + j * 2.3 });
+        list.push({ tex: pic?.tex ?? null, aspect: pic?.aspect ?? 1.6, tint: colors[i], seed: i * 5 + j * 2.3, at: subjects.length ? pointAt(subjects, (starts[i] + j) % Math.max(1, ids.length)) : null });
       }
       if (!mine.length) {
         mine.push(list.length);
@@ -173,18 +177,18 @@ export default defineNode({
       cells.push(mine);
     }
     const assetKey = ids.map((id) => `${id}.${ctx.host.assetVersion?.(id) ?? 0}`).join(',');
-    const sheet = sheetOf(ctx.gpu, ctx.nodeId, `${assetKey}|${got}|${colors.join(',')}|${cells.map((c) => c.length).join('')}`, list);
+    const sheet = sheetOf(ctx.gpu, ctx.nodeId, `${assetKey}|${got}|${colors.join(',')}|${p.focus}|${cells.map((c) => c.length).join('')}`, list);
     const faceId = (i: number) => (ids.length && counts[i] > 0 ? ids[starts[i] % ids.length] : null);
     const aspects = projects.map((_, i) => {
       const info = faceId(i) ? ctx.host.assetInfo(faceId(i)!) : null;
       return info?.width && info.height ? info.width / info.height : 1.6;
     });
-    const faces = new Map<number, { tex: GPUTexture; aspect: number }>();
+    const faces = new Map<number, { tex: GPUTexture; aspect: number; at?: readonly [number, number] | null }>();
     const face = async (i: number) => {
       const id = faceId(i);
       const large = i === main;
       const pic = id ? (await loadPic(ctx.gpu, ctx.host, id, large, seconds)) ?? (await loadPic(ctx.gpu, ctx.host, id, false, seconds)) : null;
-      faces.set(i, pic ?? { tex: madeUp(ctx.gpu, i * 5, colors[i]), aspect: 1.6 });
+      faces.set(i, pic ? { ...pic, at: subjects.length ? pointAt(subjects, starts[i] % ids.length) : null } : { tex: madeUp(ctx.gpu, i * 5, colors[i]), aspect: 1.6 });
     };
 
     /* words, painted by the host (a browser); a run without one has none */
@@ -235,6 +239,7 @@ export default defineNode({
         ground: String(p.ground),
         seconds,
         name: String(p.bigName).split('\n').map((v) => v.trim()).filter(Boolean),
+        nameAway: num(p.nameAway) > 0.5,
         measure,
       });
     };

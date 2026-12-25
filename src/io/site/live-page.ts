@@ -117,6 +117,43 @@ const colored = (s: SiteSection, i: number): string => (s.color || s.ink ? ` pl-
 /** The place (from 0) of the still on a project's tile. */
 const tileStill = (w: SitePage['words'] | null, item: number, count: number): number => Math.max(0, Math.min(count, w?.tileStills?.[item] ?? 1) - 1);
 
+/** The words a project shares with others: who it was made for, and the jobs (its first paragraph). */
+const tiesOf = (s: SiteSection): { who: string; year: string; jobs: string[] } => {
+  const line = splitLine(s.line)[0];
+  const [, who, year] = /^(.*?)(?:,\s*((?:19|20)\d\d))?$/.exec(line) ?? ['', line, ''];
+  const jobs = s.text.split(/\n\s*\n/)[0].split(',').map((x) => x.trim()).filter((x) => x && x.length < 40);
+  return { who: who.trim(), year: year ?? '', jobs };
+};
+
+/** Up to four projects that share the most with one: the same maker first, then the rarest shared jobs, then the year. */
+export function relatedTo(all: SiteSection[], i: number): { at: number; why: string }[] {
+  const ties = all.map(tiesOf);
+  const how = (job: string) => ties.filter((t) => t.jobs.includes(job)).length;
+  const mine = ties[i];
+  return ties
+    .map((t, at) => {
+      if (at === i || doorOf(all[at])) return { at, score: 0, why: '' };
+      const jobs = mine.jobs.filter((j) => t.jobs.includes(j)).sort((a, b) => how(a) - how(b));
+      const same = !!t.who && t.who === mine.who;
+      const year = !!t.year && t.year === mine.year;
+      return { at, score: (same ? 100 : 0) + jobs.reduce((n, j) => n + 10 / how(j) + 1, 0) + (year ? 1 : 0), why: same ? t.who : (jobs[0] ?? t.year) };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map(({ at, why }) => ({ at, why }));
+}
+
+/** The projects that share something with this one, as round pictures with what they share. */
+function relatedHtml(all: SiteSection[], i: number, words: LiveWords, w: SitePage['words']): string {
+  const tiles = relatedTo(all, i).map(({ at, why }) => {
+    const theirs = words.stills.get(all[at].slug) ?? [];
+    const src = theirs[tileStill(w, at, theirs.length)];
+    return `<li><a class="pl-kin${colored(all[at], at)}" href="#${escapeHtml(all[at].slug)}"><span class="pl-cloud">${src ? later(w.focus?.[at] ? `pl-f${at}` : '', escapeHtml(src), '', false) : ''}</span><span><b>${escapeHtml(all[at].title)}</b><i>${escapeHtml(why)}</i></span></a></li>`;
+  });
+  return tiles.length ? `<ul class="pl-related" aria-label="Related projects">${tiles.join('')}</ul>` : '';
+}
+
 function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveWords, w: SitePage['words']): string {
   const beside = !!w.beside;
   const watched = watchLinks(s, w.watch);
@@ -143,8 +180,10 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   let more = links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : '';
   // (the soft panel puts the video right under what was done, before the longer words)
   const card = w.buttons === 'falling';
-  let said = w.panelSoft || card ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
-  if (w.panelSoft || card) {
+  // (the tags: the video hangs right under the jobs, then what was done)
+  const tags = w.buttons === 'tags';
+  let said = w.panelSoft || card || tags ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  if (w.panelSoft || card || tags) {
     // several videos stand under a word that says what they are
     if (w.panelSoft && after.startsWith('<div class="pl-several">')) after = `<p class="pl-which">${escapeHtml(w.watch || 'Play')}</p>${after}`;
     // what was done (the first plain paragraph after the roles) reads larger than the longer words after it
@@ -158,7 +197,12 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
         after += more;
         more = '';
       }
-      if (after) parts.splice(at + 1, 0, after);
+      if (tags) {
+        parts[0] = parts[0].replace('<p>', '<p class="pl-kind">');
+        after += more;
+        more = '';
+      }
+      if (after) parts.splice(tags ? 1 : at + 1, 0, after);
       said = parts.join('');
       after = '';
     }
@@ -167,10 +211,10 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // facts and grid: the first paragraph stands beside the rest
   const [lead, ...rest] = s.text.split(/\n\s*\n/).filter((x) => x.trim());
   const words_ = w.facts ? `<div class="pl-cols"><div class="pl-lead">${rest.length ? paragraphs(lead) : ''}</div><div>${paragraphs(rest.length ? rest.join('\n\n') : (lead ?? ''))}${after}</div></div>` : said + after;
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}${w.related ? relatedHtml(all, i, words, w) : ''}</article>`;
 }
 
-function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list, own: SitePage['words'] | null = null, roles = false): string {
+function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list, own: SitePage['words'] | null = null, roles = false, top = '', foot = ''): string {
   /** The line under a title; in a list the year stands on its own at the right. */
   const said = (s: SiteSection): string => {
     const first = s.line ? splitLine(s.line)[0] : '';
@@ -195,14 +239,16 @@ function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: b
       return `<li${wide?.includes(i + 1) ? ' class="pl-wide"' : ''}><a class="pl-tile${colored(s, i)}" href="#${escapeHtml(s.slug)}" data-item="${i}"${more.length > 1 ? ` data-flick="${escapeHtml(more.join(' '))}"` : ''}><span class="pl-cloud">${src ? later(own?.focus?.[i] ? `pl-f${i}` : '', escapeHtml(src), '', false) : ''}</span><span class="pl-name"><b>${escapeHtml(s.title)}</b>${said(s)}</span></a></li>`;
     })
     .join('');
-  return `<section class="pl-page pl-index" id="index" data-route="index"><h2 class="pl-unseen">Index</h2><ul class="pl-wall${wide ? ' pl-own-wide' : ''}">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}</section>`;
+  return `<section class="pl-page pl-index" id="index" data-route="index">${top}<h2 class="pl-unseen">Index</h2><ul class="pl-wall${wide ? ' pl-own-wide' : ''}">${tiles}</ul>${after ? `<div class="pl-after">${after}</div>` : ''}${foot}</section>`;
 }
 
 const arrow = (dir: -1 | 1, label: string): string =>
   `<button type="button" class="pl-arrow" data-step="${dir}" aria-label="${label}"><svg viewBox="0 0 44 24" width="54" height="30" aria-hidden="true"><path d="${dir < 0 ? 'M42 12H3M13 3 3 12l10 9' : 'M2 12h39M31 3l10 9-10 9'}" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>`;
 
 /** A page about a person: the first picture as a portrait; lists as chips, a question large; mail and social buttons. */
-function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = false): string {
+function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = false, titled = false, petals = ''): string {
+  // (teletext: the first heading is the bar over both columns)
+  const title = titled ? p.blocks.find((b) => b.type === 'heading') : undefined;
   const pic = p.blocks.find((b) => b.type === 'media');
   let said = '';
   let social: string[] = [];
@@ -215,7 +261,7 @@ function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = fa
     social = [];
   };
   for (const b of p.blocks) {
-    if (b === pic) continue;
+    if (b === pic || b === title) continue;
     if (b.type === 'button' && b.href && !/^mailto:/i.test(b.href)) {
       social.push(linkHtml(b.label.trim() || 'Link', b.href, 'pl-word'));
       continue;
@@ -237,7 +283,7 @@ function aboutHtml(p: SitePage, html: (blocks: SiteBlock[]) => string, soft = fa
     } else said += b.type === 'button' ? html([b]).replace(/^<p[^>]*>/, '<p class="pl-door">') : html([b]);
   }
   flush();
-  return `<div class="pl-both">${pic ? `<div class="pl-pic">${html([pic])}</div>` : ''}<div class="pl-said">${said}</div></div>`;
+  return `${title ? html([title]) : ''}<div class="pl-both">${pic ? `<div class="pl-pic">${petals}${html([pic])}</div>` : ''}<div class="pl-said">${said}</div></div>`;
 }
 
 /** Everything inside the page, apart from the picture. */
@@ -270,17 +316,26 @@ export function liveBody(site: Site, words: LiveWords): string {
   const moved = root.words.less ? site.pages.slice(1).flatMap((p, i) => (p.foot ? [`<a class="pl-word" href="#${routes[i]}">${escapeHtml(p.title)}</a>`] : [])).join('') : '';
   const extra = `${quiet ? `<p class="pl-links pl-quiet">${quiet}</p>` : ''}${moved ? `<p class="pl-links pl-onlyphone">${moved}</p>` : ''}`;
   const listed = site.pages.slice(1).some((p) => !p.unlisted);
+  // teletext: a line with the page number, the name and a short word at the top, two keys at the bottom
+  const tele = root.words.index === 'teletext';
+  const short = root.blocks.find((b) => b.type === 'text' && b.text.trim().length <= 24);
+  const firstHead = root.blocks.find((b) => b.type === 'heading');
+  const teleTop = (n: number) => (tele ? `<div class="pl-ttop"><span>P${n}</span><span>${escapeHtml(firstHead?.type === 'heading' && firstHead.text.trim() ? firstHead.text.trim().split('\n')[0] : root.title)}</span><span>${short?.type === 'text' ? escapeHtml(short.text.trim()) : ''}</span></div>` : '');
+  const about = site.pages.slice(1).findIndex((p) => !p.unlisted);
+  const teleFoot = (to: string, label: string) => (tele ? `<nav class="pl-tfoot" aria-label="Keys">${to ? `<a href="#${to}">${escapeHtml(label)}</a>` : ''}<button type="button" class="pl-shut">Close</button></nav>` : '');
   const subs = site.pages
     .slice(1)
     .map((p: SitePage, i) => {
       const html = (blocks: SiteBlock[]) => blocks.map((b) => blockHtml(b, words, routes, 'h2')).join('');
       const title = p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`;
-      const end = p.unlisted ? '' : extra;
+      const end = `${p.unlisted ? '' : extra}${teleFoot(all.length ? 'index' : '', 'Index')}`;
       // (the road sign page names its boards at the top)
       const named = root.words.buttons === 'signs' || root.words.buttons === 'falling' ? ` data-title="${escapeHtml(p.title)}"` : '';
-      const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}"${named}>`;
+      const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}"${named}>${teleTop((i + 2) * 100)}`;
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
-      if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft)}${end}</article>`;
+      // (the tags: a flower of ten petals in the colours of the projects opens behind the portrait)
+      const petals = root.words.buttons === 'tags' ? Array.from({ length: 10 }, (_, k) => `<i class="pl-petal${colored(all[(k * 3) % Math.max(1, all.length)] ?? ({} as SiteSection), (k * 3) % Math.max(1, all.length))}"></i>`).join('') : '';
+      if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft, tele, petals)}${end}</article>`;
       if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;
       const head = p.blocks[0]?.type === 'heading' ? p.blocks.slice(0, 1) : [];
       const said = p.blocks.filter((b) => b !== pic && !head.includes(b));
@@ -306,7 +361,7 @@ export function liveBody(site: Site, words: LiveWords): string {
     w.openAs === 'disc'
       ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}${w.menuLooks ? ` pl-m-${w.menuLooks[i % w.menuLooks.length]}` : ''}`)
       : projectHtml(s, i, all, words, w).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext', w.index === 'list' || (w.index === 'rows' && w.buttons === 'faces'), w, w.index === 'boards') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w, words.places)}`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext', w.index === 'list' || (w.index === 'rows' && w.buttons === 'faces'), w, w.index === 'boards', teleTop(100), teleFoot(about >= 0 ? routes[about] : '', site.pages[about + 1]?.title ?? '')) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w, words.places)}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */
@@ -549,7 +604,7 @@ export const LIVE_WORDS_CSS = `.pl { position: relative; z-index: 1; container-t
 .pl img[data-src] { visibility: hidden; }
 
 /* the live overlay */
-.pl.ui { position: fixed; inset: 0; min-height: 0; overflow: hidden; container-type: size; }
+.pl.ui { position: fixed; inset: 0; min-height: 0; overflow: hidden; overflow: clip; container-type: size; }
 .pl.ui > * { position: absolute; }
 .pl.ui .pl-me, .pl.ui .pl-cap { z-index: 2; isolation: isolate; }
 .pl.ui .pl-nav::before { content: ''; position: absolute; inset: -22px -60px; z-index: -1; pointer-events: none; opacity: var(--pl-halo-on); background: radial-gradient(closest-side, rgb(var(--pl-halo) / 0.5) 20%, rgb(var(--pl-halo) / 0.28) 60%, rgb(var(--pl-halo) / 0)); }

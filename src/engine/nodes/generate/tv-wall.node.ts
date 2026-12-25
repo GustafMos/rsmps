@@ -6,6 +6,7 @@ import { drawWall, have, mipped, neonSign, painted, type SetState } from '../../
 import { plan } from '../../lib/tvwall/play';
 import { stepWall, type WallState } from '../../lib/tvwall/feel';
 import { pageSignal } from '../../lib/fall/page-signal';
+import { parsePoints, pointAt } from '../../lib/subject-points';
 import type { ColorValue, ImageValue } from '../../types';
 
 /** Longest side of the small pictures on all tubes, of the open set's, and of its depth picture. */
@@ -62,7 +63,8 @@ export default defineNode({
     tapX: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap X', advanced: true },
     tapY: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap Y', advanced: true },
     repair: { type: 'bool', default: false, label: 'Tap fixes roll', hint: 'On a web page the first tap on a rolling set only steadies its picture.', advanced: true },
-    menuView: { type: 'number', default: 0, min: 0, max: 4, step: 1, integer: true, label: 'Menu view', hint: 'Wire Page Input Menu view: scenes and credits darken, one scene shows whole.', advanced: true },
+    menuView: { type: 'number', default: 0, min: 0, max: 4, step: 1, integer: true, label: 'Menu view', hint: 'Wire Page Input Menu view: scenes and credits darken, one scene shows clear.', advanced: true },
+    windowHeight: { type: 'number', default: 0, min: 0, max: 100000, softMax: 1200, step: 1, label: 'Window height', hint: 'Wire Page Input Window height: the case round an open set fits the words of the page. 0 = guessed.', advanced: true },
     shades: { type: 'string', default: '', label: 'Shade per item', hint: 'Text shade of each project: left bottom ends all none. Empty = Text shade for all.', advanced: true },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 flies into one set until its picture fills the frame.' },
@@ -79,6 +81,7 @@ export default defineNode({
     shade: { type: 'enum', default: 'none', label: 'Text shade', hint: 'Darkens part of an open picture, under words laid over it.', options: [{ value: 'none', label: 'None' }, { value: 'left', label: 'Left' }, { value: 'bottom', label: 'Bottom' }, { value: 'all', label: 'All over' }, { value: 'ends', label: 'Top and bottom' }], advanced: true },
     collapse: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Switch off', hint: 'Folds the open picture to a line.', advanced: true },
     depths: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Depth pictures', hint: 'One per picture, white = near: the open picture sways in depth.', advanced: true },
+    focus: { type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). An open set crops to it. Subject Points sets them by tapping.', advanced: true },
     framing: { type: 'string', default: '', label: 'Framing', hint: 'Width, height, middle height, sign height, sign width. Empty = fitted to the pile.', advanced: true },
     tallFraming: { type: 'string', default: '', label: 'Tall framing', advanced: true },
     letterFont: { type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Screen font', hint: 'For letters and names (.woff2 or .ttf).', advanced: true },
@@ -182,6 +185,7 @@ export default defineNode({
     let large: Pic | null = null;
     let depth: Pic | null = null;
     let openHue = 0;
+    let subject: readonly [number, number] = [0.5, 0.5];
     if (openSet >= 0) {
       const slot = slots[openSet];
       const at = show.of(slot.item, Math.round(clamp(p.picture, 0, 1e6)));
@@ -189,6 +193,7 @@ export default defineNode({
         large = demo((slot.item + Math.round(p.picture)) % 3);
         openHue = states[openSet].hue;
       } else {
+        subject = pointAt(parsePoints(p.focus), at);
         large = (await load(assets[at], TV_SIDES.large)) ?? (await load(assets[at], TV_SIDES.small));
         depth = await load((p.depths as string[])[at], TV_SIDES.depth);
       }
@@ -222,7 +227,6 @@ export default defineNode({
       dim: present ? feel.state.dim : undefined,
       shake: feel.shake(),
       find: feel.opening ? { item: openItem % Math.max(1, items), at: [clamp(p.fingerX, -1, 1, -1) * 0.5 + 0.5, 0.5 - clamp(p.fingerY, -1, 1, -1) * 0.5] } : undefined,
-      whole: view_ === 2,
       samples: light < 1 ? 1 : 4,
 
       width,
@@ -250,11 +254,11 @@ export default defineNode({
       bloom: light >= 0.6 ? clamp(p.bloom, 0, 2, 1) : 0,
       dust: p.dust && light >= 1,
       cables: p.cables,
-      picture: { tex: large?.tex ?? null, aspect: large?.aspect ?? 0, depth: depth?.tex ?? null, hue: openHue },
+      picture: { tex: large?.tex ?? null, aspect: large?.aspect ?? 0, depth: depth?.tex ?? null, hue: openHue, at: subject },
       shade: Math.max(0, ['none', 'left', 'bottom', 'all', 'ends'].indexOf(shadeName)),
       collapse: Math.max(clamp(p.collapse, 0, 1), feel.collapse),
-      // one css pixel of a page about 800 high
-      css: Math.min(width, height) / 800,
+      // one css pixel; unwired, that of a page about 800 high
+      css: p.windowHeight > 0 ? height / p.windowHeight : Math.min(width, height) / 800,
     });
     const out: ImageValue = image;
     if (feel.opening) feel.state.set = opened;

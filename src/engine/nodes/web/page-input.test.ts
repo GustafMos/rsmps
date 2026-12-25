@@ -59,6 +59,12 @@ describe('Page Input', () => {
     expect(ends.section).toBe(2);
   });
 
+  it('plays Show by itself in the editor: closed first, then one after another', async () => {
+    const t = await harness();
+    const at = async (seconds: number) => (await t.run('page-input', { sections: 8, moves: 'roam', tour: '4 2', tourEvery: 1 }, {}, { seconds })).position;
+    expect([await at(0.5), await at(1.5), await at(2.5)]).toEqual([-1, 4, 2]);
+  });
+
   it('hands on an open project, and plays it by hand in the editor', async () => {
     const live = await (await harness([], hostWith({ present: 1, position: 2.3, open: 0.8, openItem: 2, picture: 5 }))).run('page-input', { sections: 8 });
     expect([live.open, live.openItem, live.picture]).toEqual([0.8, 2, 5]);

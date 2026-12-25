@@ -10,6 +10,7 @@ import { registerBuiltins } from '../../nodes';
 import { harness } from '../../testing';
 import type { Host, ImageValue } from '../../types';
 import { liveScene, type LiveIn, type LiveState } from './live';
+import { coverCrop, cropShift } from './draw';
 import { DEMO_TEXT, between, choreograph, countsOf, flowerOf, focusOf, layoutOf, netOf, parseProjects, projectsOf, spring, type Seen } from './graph';
 
 const project = { width: 320, height: 200, fps: 25, duration: 4, loop: true };
@@ -57,6 +58,15 @@ describe('Flower Net numbers', () => {
   });
 });
 
+it('a crop moves to the subject and stays inside the picture', () => {
+  const crop = coverCrop(1.6, 1);
+  expect(crop).toEqual([0.625, 1]);
+  expect(cropShift(crop, null)).toEqual([0, 0]);
+  expect(cropShift(crop, [0.6, 0.2])[0]).toBeCloseTo(0.1);
+  expect(cropShift(crop, [0.6, 0.2])[1]).toBeCloseTo(0);
+  expect(cropShift(crop, [0, 0.5])[0]).toBeCloseTo(-0.1875);
+});
+
 describe('Flower Net with its own springs', () => {
   const net = netOf(parseProjects('One | Red, Blue | #112233 | 2020\nTwo | Blue | | 2020\nThree | Red'));
   const base: LiveIn = { net, layout: layoutOf(net, false), W: 1440, H: 900, tall: false, focus: -1, open: 0, openItem: 0, aspects: [1.6, 1.6, 1.6], dt: 1 / 60, px: 0, py: 0, pointing: false, press: 0, grab: -1, panX: 0, panY: 0, yaw: 0, pitch: 0, zoom: 1, sway: 0, clear: [0.3, 0.1], ground: '#ff5a4e', name: ['A', 'B'], measure: (t, s) => t.length * s * 0.5 };
@@ -76,6 +86,7 @@ describe('Flower Net with its own springs', () => {
     expect(shut.scene.screens).toEqual([]);
     expect(shut.scene.title!.map((t) => t.text)).toEqual(['A', 'B']);
     expect(shut.scene.words.map((w) => w.text).sort()).toEqual(['Blue', 'Red']);
+    expect(go(shut.state, 1.5, { nameAway: true }).scene.title).toEqual([]);
     const open = go(shut.state, 1.5, { focus: 1 });
     expect(open.state.bodies[1].o).toBeCloseTo(1, 1);
     expect(open.scene.screens.map((s) => s.film)).toContain(1);

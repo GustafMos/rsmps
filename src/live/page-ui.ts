@@ -15,6 +15,8 @@ export interface PageUiOptions {
   routing: boolean;
   /** True when a page opens over the picture, false when it closes: the picture stands still in between. */
   hold?(on: boolean): void;
+  /** The index or another page (not a project) lies over the picture, or no longer does. */
+  away?(on: boolean): void;
   /** One section on (1) or back (-1): the arrow buttons. */
   turn?(dir: number): void;
   /** A project opens beside the picture (its number), or closes (null): the picture stays live. */
@@ -62,6 +64,9 @@ export interface PageUi {
  * When the current project's words show: while its picture is sharp. With Loop round the position counts for ever both ways,
  * so the section wraps by `sections`; the intro is only there on the first pass. Pure.
  */
+/** How long the picture goes on moving behind a page that opened (ms), so that it sees the page come. */
+const REST_AFTER = 700;
+
 export function wordsAt(position: number, sections = 0, stepAt?: number): { section: number; intro: boolean; shown: boolean } {
   if (stepAt !== undefined) {
     // step by step: the words belong to the nearest rest point, and leave while the picture is on the way
@@ -205,13 +210,13 @@ function idleSaver(root: HTMLElement, word: string, menu: () => boolean): { stop
     b.textContent = word;
     root.append(box);
     const still = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const speed = Math.max(70, Math.min(150, root.clientWidth * 0.16));
-    let [x, y, vx, vy, n, last] = [root.clientWidth * 0.2, root.clientHeight * 0.3, speed, speed * 0.78, 3, 0];
+    const speed = Math.max(70, Math.min(150, box!.clientWidth * 0.16));
+    let [x, y, vx, vy, n, last] = [box!.clientWidth * 0.2, box!.clientHeight * 0.3, speed, speed * 0.78, 3, 0];
     const move = (t: number) => {
       const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
       last = t;
-      const w = Math.max(0, root.clientWidth - b.offsetWidth);
-      const h = Math.max(0, root.clientHeight - b.offsetHeight);
+      const w = Math.max(0, box!.clientWidth - b.offsetWidth);
+      const h = Math.max(0, box!.clientHeight - b.offsetHeight);
       x += still ? 0 : vx * dt;
       y += still ? 0 : vy * dt;
       if (x < 0 || x > w) [vx, x, n] = [-vx, Math.min(w, Math.max(0, x)), n + 1];
@@ -486,7 +491,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         line.append(small);
       }
       // a quiet caption: the button only where there is something to watch or visit
-      if (openLink && root.classList.contains('pl-at-low')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
+      if (openLink && root.classList.contains('pl-at-low') && !root.classList.contains('pl-btn-tags')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
       if (openLink) cap.classList.toggle('pl-has-go', !openLink.hidden);
       if (root.classList.contains('pl-at-low') && !big) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
       if (faces && openLink) twoFaces(openLink);
@@ -527,7 +532,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   }
 
   function show(route: string): void {
-    const name = routes.has(route) ? route : '';
+    // (the address of a menu that only leads to a page opens that page)
+    const door = disc ? works.find((p) => p.dataset.route === route)?.dataset.door : undefined;
+    const name = door && routes.has(door) ? door : routes.has(route) ? route : '';
     if (name === shownRoute) return;
     const was = shownRoute;
     shownRoute = name;
@@ -538,6 +545,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     const item = works.findIndex((p) => p.dataset.route === name);
     const work = item >= 0;
     const side = flying && work;
+    o.away?.(!!name && !work);
     // the panel keeps its words while it slides away
     if (beside && name) root.classList.toggle('pl-panel', work);
     const leaving = !name && root.classList.contains('pl-panel');
@@ -589,7 +597,9 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         if (onPicture) tint(works[item]);
       } else {
         if (flying) o.project?.(null);
-        o.hold?.(!keeps);
+        // (the picture still sees the page come, then rests behind it)
+        if (keeps) o.hold?.(false);
+        else view.setTimeout(() => shownRoute === name && o.hold?.(true), REST_AFTER);
       }
     } else {
       o.hold?.(false);
@@ -1308,7 +1318,7 @@ interface Run {
   turn?(dir: number): void;
   stepAt?: number;
   free?: boolean;
-  visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean, item?: number): void; onPlay?: (item: number) => boolean; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number };
+  visitor?: { watch?(item: number | null): void; readonly watches?: number; onWatch?: (item: number) => void; cover?(on: boolean, item?: number): void; onPlay?: (item: number) => boolean; project(item: number | null): void; picture(n: number): void; count: number; every?: number; onPick?: (item: number) => void; onClose?: () => void; onOpen?: () => void; goTo?(position: number): void; menuView?: number; away?: number };
   input?: { open: number; speed: number; hover: number };
   box?: LiveInfo['box'];
   quad?: LiveInfo['quad'];
@@ -1328,6 +1338,8 @@ export function startPageUi(doc: Document = document): void {
   let held = false;
   let item: number | null = null;
   let covered = false;
+  /** A page other than a project lies over the picture. */
+  let over = false;
   let stands: number | undefined;
   let shownPicture = 0;
   let every: number | undefined;
@@ -1357,6 +1369,10 @@ export function startPageUi(doc: Document = document): void {
     view: (n) => {
       if (run?.visitor) run.visitor.menuView = n;
     },
+    away: (on) => {
+      over = on;
+      if (run?.visitor) run.visitor.away = on ? 1 : 0;
+    },
     hold: (on) => {
       held = on;
       run?.pause(on);
@@ -1377,6 +1393,7 @@ export function startPageUi(doc: Document = document): void {
       }
       if (item !== null) run?.visitor?.project(item);
       if (covered) run?.visitor?.cover?.(true, stands);
+      if (over && run?.visitor) run.visitor.away = 1;
       if (every !== undefined && run?.visitor) run.visitor.every = every;
     }
     if (item !== null && run?.visitor && run.visitor.count !== shownPicture) ui.picture((shownPicture = run.visitor.count));
