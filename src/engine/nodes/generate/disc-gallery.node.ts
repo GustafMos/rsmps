@@ -6,6 +6,7 @@ import { drawGallery, spotsOf, visible, type Pic } from '../../lib/gallery/draw'
 import { STAGE, fit, frameCount, galleryScene, isTall, mod, stagePanel, stillCounts, stillStart, trailFrame, type GalleryLayout, type GalleryScene, type Panel } from '../../lib/gallery/layout';
 import { DEMO_ASPECTS, demoPic, loadPic } from '../../lib/gallery/pictures';
 import { colorOf } from '../../lib/rooms/looks';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 const wall = (p: Record<string, unknown>): boolean => p.layout === 'wall';
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
@@ -37,11 +38,13 @@ export default defineNode({
     steps: [
       'Add it. It shows made-up pictures; add your own to Pictures.',
       'Choose River, Wall or Ring and drag Position.',
-      'Wire Page Input Position into Position and Scroll speed into Speed. On a Page with projects a click opens one.',
+      'Wire Page Input Visitor in. On a Page with projects a click opens one.',
     ],
     seeAlso: ['page-input', 'page', 'turning-discs', 'media-pick'],
   },
+  visitor: { position: 'position', speed: 'speed', pointerX: 'pointerX', pointerY: 'pointerY', hover: 'hover', open: 'open', openItem: 'openItem', openStill: 'picture' },
   inputs: {
+    visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT },
     backdrop: { type: 'image', label: 'Backdrop', visibleIf: (p) => p.__expanded === true || p.__advanced === true },
   },
   outputs: { image: { type: 'image', label: 'Image' } },

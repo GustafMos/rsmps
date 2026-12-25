@@ -6,6 +6,7 @@ import { mod, stillCounts, stillStart } from '../../lib/gallery/layout';
 import { loadPic } from '../../lib/gallery/pictures';
 import { drawDiscs, type DiscSettings } from '../../lib/turning-discs';
 import type { ImageValue } from '../../types';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 const tilting = (p: Record<string, unknown>): boolean => p.tilt === true;
 const repels = (p: Record<string, unknown>): boolean => p.repel === true;
@@ -36,12 +37,14 @@ export default defineNode({
     steps: [
       'Wire a picture into Picture A. Without Picture B it turns into its own mirror image.',
       'Drag Progress: 0 is A sharp, 1 is B sharp, in between the cloud turns.',
-      'Wire Page Input Progress into Progress to turn it by scrolling.',
+      'To turn it by scrolling wire Page Input Progress into Progress. Page Input Visitor adds speed and pointer.',
     ],
     needs: [{ input: 'image', hint: 'Wire the first picture.' }],
     seeAlso: ['media-pick', 'page-input', 'depth-flight'],
   },
+  visitor: { speed: 'speed', open: 'open', openItem: 'openItem', picture: 'picture', pointerX: 'pointerX', pointerY: 'pointerY', fingerX: 'fingerX', fingerY: 'fingerY', press: 'press', stir: 'pointerSpeed' },
   inputs: {
+    visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT },
     image: { type: 'image', required: true, label: 'Picture A' },
     next: { type: 'image', label: 'Picture B' },
     behind: { type: 'image', label: 'Behind', visibleIf: (p) => p.__expanded === true || p.__advanced === true },

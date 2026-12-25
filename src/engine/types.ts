@@ -15,7 +15,13 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room';
+/** What a visitor of a web page does, on one wire (Page Input's `visitor`). The keys are `VISITOR_NUMBERS` (lib/visitor.ts). */
+export interface VisitorValue {
+  kind: 'visitor';
+  numbers: Record<string, number>;
+}
+
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page' | 'surface' | 'room' | 'visitor';
 
 /** A clickable thing in a picture: which item it is, and its corners (x,y four times, 0..1 of the picture, top left origin). */
 export interface Spot {
@@ -1093,6 +1099,7 @@ export interface SocketValueMap {
   color: ColorValue;
   vector: VectorValue;
   motion: MotionValue;
+  visitor: VisitorValue;
   audio: AudioValue;
   regions: RegionsValue;
   camera: CameraValue;
@@ -2389,6 +2396,12 @@ export interface NodeDef<
   previewOutput?: string;
   /** The settings shown on the node body before the user pins any (default: the first few). `[]` = a bare node: title, sockets and summary only. */
   defaultPins?: readonly string[];
+  /**
+   * The Visitor wire (docs/ENGINE.md): for each setting or number input it drives, the key of `VisitorValue.numbers` it takes, or
+   * `{ is: value }` for a fixed value while the wire carries something. The node declares an input `visitor` of type `visitor`.
+   * A wire of the setting's own wins.
+   */
+  visitor?: Record<string, string | { is: unknown }>;
   /**
    * The inspector shows each X / Y / Z bundle (Position, Rotation) as ONE row of three number fields with one dot for the whole vector wire,
    * instead of three separate rows. Presentation only: the settings keep their names and each still takes its own wire.

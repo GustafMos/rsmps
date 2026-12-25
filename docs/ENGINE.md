@@ -909,6 +909,15 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   and on every node while a vector wire is being placed by tapping (touch). Dropping a vector wire on a node body offers the bundles in the socket picker. The inspector
   shows one slim row per bundle above its members (a drop target like every wireable row); members driven by the bundle read "from <node>". Test: `__tests__/vector-sockets.test.ts`,
   `ui/lib/bundle-sockets.test.ts`.
+- **The Visitor wire: everything a web page visitor does, on one wire.** Socket type `visitor`, value `{ kind: 'visitor', numbers }`
+  (Page Input's `visitor` output; the keys are `VISITOR_NUMBERS` in `lib/visitor.ts`). No conversion to or from any other kind. A node
+  that follows the visitor declares an input `visitor` of that type and `NodeDef.visitor`: setting or number input -> key of
+  `numbers`, or `{ is: value }` for a fixed value while the wire carries something (`drive` off). The kernel fills them in as ordinary
+  wired numbers: a wire of the setting's own (or on a vector bundle that holds it) wins, a wired but empty Visitor changes nothing, and
+  the Visitor wire itself is not part of the node's cache key (the values it gives are). `ctx.pull` and `ctx.inputVaries` of a filled
+  number input answer as if a number wire were there. `aim` and `aimPress` are Pointer X and Press, but 0 while Moves is Drive or Fall
+  and steer. The UI shows these settings "from <node>" and gives them no row on the node while only this wire drives them
+  (`paramVisitor`); `lib/visitor-setup.ts` is the one-step "Follow the visitor".
 
 - **SDF scenes (`sdf` socket, category `sdf`, `lib/sdf-scene.ts`, `lib/sdf-render.ts`).** Modelling with signed distance fields is a tree of plain data on a wire: `SdfValue { kind: 'sdf', root, picture? }`,
   where a tree node is a `shape` (kind, position, rotation, half sizes, scale, colour), a `combine` (union / subtract / intersect, smoothness, ordered children), a `move` (position, rotation, scale) or a

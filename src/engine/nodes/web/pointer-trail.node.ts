@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { pageSignal } from '../../lib/fall/page-signal';
 import { MARKS, MARK_DOWN, MARK_DRAG, TRAIL_SIZE, copyTrail, emptyTrail, fade, madeUpTrail, stamp, stroke, trace, trailBytes, type Trail } from '../../lib/fall/trail';
 import { markWake } from '../../lib/fall/quiet';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 interface State {
   trail: Trail;
@@ -27,11 +28,12 @@ export default defineNode({
     steps: [
       'Add it. A gentle made-up stroke moves by itself in the editor.',
       'Wire Push map into the Push map of Cloud Tunnel or Depth Flight.',
-      'Raise Size or Strength if the push is hard to see.',
+      'Raise Size or Strength if the push is hard to see. On a web page wire Page Input Visitor in for taps.',
     ],
     seeAlso: ['page-input', 'cloud-tunnel', 'depth-flight'],
   },
-  inputs: {},
+  visitor: { tap: 'taps', tapX: 'tapX', tapY: 'tapY' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
   outputs: { map: { type: 'image', label: 'Push map' } },
   keepsState: true,
   keepsStateAcrossLoop: true,

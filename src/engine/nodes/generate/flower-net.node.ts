@@ -8,6 +8,7 @@ import { once } from '../../lib/fall/gpu';
 import { parsePoints, pointAt } from '../../lib/subject-points';
 import { loadPic } from '../../lib/gallery/pictures';
 import { painted } from '../../lib/tvwall/render';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 const own = (p: Record<string, unknown>): boolean => p.motion === 'own';
@@ -37,12 +38,13 @@ export default defineNode({
     steps: [
       'Add it: made-up projects appear. Drag Position to open the next one.',
       'Write your own in Projects, one per line: Name | tags | #colour. Add their pictures to Pictures.',
-      'For a web page wire Page Input Position, Hover, Open and Open project, then its picture into a Page.',
-      'To pull, turn and zoom it: set Movement to Its own springs, Page Input Moves to Roam, and wire the same-named outputs (Grab, Pan, Look into Turn, Zoom, Finger, Press, Pointing).',
+      'For a web page wire Page Input Visitor in, then its picture into a Page.',
+      'To pull, turn and zoom it: set Movement to Its own springs and Page Input Moves to Roam.',
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery'],
   },
-  inputs: {},
+  visitor: { position: 'position', fingerX: 'fingerX', fingerY: 'fingerY', pointing: 'pointing', press: 'press', grab: 'grab', panX: 'panX', panY: 'panY', turnX: 'lookX', turnY: 'lookY', zoom: 'zoom', open: 'open', openItem: 'openItem', nameAway: 'pageOver', hover: 'hover', pointerX: 'pointerX', pointerY: 'pointerY' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,
@@ -109,7 +111,8 @@ export default defineNode({
     const picked = loose ? Math.round(num(p.position, -1)) : 0;
     const position = loose ? Math.max(0, picked < films ? picked : 0) : num(p.position);
     let { a, b, t } = focusOf(position, films);
-    const over = Math.round(num(p.hover, -1));
+    // (with its own springs the finger decides: a mouse resting on a bud is felt by the net itself)
+    const over = loose ? -1 : Math.round(num(p.hover, -1));
     const open = Math.min(1, Math.max(0, num(p.open)));
     const memory = once<Memory>(ctx.gpu, `flower net memory ${ctx.nodeId}`, () => ({ item: -1, from: 0, since: 0, at: -1, position, over: -1, moving: false }));
     const now = ctx.time.seconds;

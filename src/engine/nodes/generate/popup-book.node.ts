@@ -8,6 +8,7 @@ import { clamp, smooth } from '../../lib/popup-book/mech';
 import { DEMO_TEXT, autoSpread, parseSpreads, type SpreadSpec } from '../../lib/popup-book/spreads';
 import { copied, trim, written } from '../../lib/popup-book/kept';
 import { colorOf } from '../../lib/rooms/looks';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 const SIDE = 640;
@@ -47,11 +48,12 @@ export default defineNode({
     steps: [
       'Add it: a made-up book appears. Drag Position to turn the pages.',
       'Add files to Pictures, or write Spreads: a line "spread Title | By", then one line per paper part.',
-      'For a web page wire Page Input Position, Open and Open project, set Start page to 1, then its picture into a Page.',
+      'For a web page wire Page Input Visitor in, set Start page to 1, then its picture into a Page.',
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery'],
   },
-  inputs: {},
+  visitor: { position: 'position', pointerX: 'pointerX', pointerY: 'pointerY', hover: 'hover', open: 'watch', openItem: 'watchItem', aside: 'open', pull: 'brake', fingerX: 'fingerX', fingerY: 'fingerY', press: 'press', taps: 'taps', tapX: 'tapX', tapY: 'tapY' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['position'],
   // on a live page the paper remembers: springs, the pull tab, spun wheels

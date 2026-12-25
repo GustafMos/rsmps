@@ -16,6 +16,7 @@ import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { turnByScrolling } from '../../engine/lib/turn-setup';
+import { followVisitor } from '../../engine/lib/visitor-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
@@ -2710,6 +2711,19 @@ export class Editor {
   turnByScrolling(nodeId: string): boolean {
     try {
       this.editLevel((g) => turnByScrolling(g, this.registry, nodeId).graph);
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return false;
+    }
+    this.select([nodeId]);
+    this.setViewed(this.fullId(nodeId));
+    return true;
+  }
+
+  /** "Follow the visitor" on a page world: its Visitor input wired to a Page Input (added if there is none), ONE undo step. */
+  followVisitor(nodeId: string): boolean {
+    try {
+      this.editLevel((g) => followVisitor(g, this.registry, nodeId).graph);
     } catch (err) {
       this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
       return false;

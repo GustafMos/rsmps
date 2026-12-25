@@ -8,6 +8,7 @@ import { stepWall, type WallState } from '../../lib/tvwall/feel';
 import { pageSignal } from '../../lib/fall/page-signal';
 import { parsePoints, pointAt } from '../../lib/subject-points';
 import type { ColorValue, ImageValue } from '../../types';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 /** Longest side of the small pictures on all tubes, of the open set's, and of its depth picture. */
 export const TV_SIDES = { small: 384, large: 1280, depth: 512 };
@@ -35,11 +36,12 @@ export default defineNode({
     steps: [
       'Add it: a made-up pile appears. Drag Open to fly into one set.',
       'Add your files to Pictures. Per item says how many belong to each project.',
-      'For a web page wire Page Input Hover, Open, Open project and Picture number, then its picture into a Page.',
+      'For a web page wire Page Input Visitor in, then its picture into a Page.',
     ],
     seeAlso: ['page', 'page-input'],
   },
-  inputs: {},
+  visitor: { position: 'position', turn: 'lookX', lift: 'lookY', fingerX: 'fingerX', fingerY: 'fingerY', taps: 'taps', tapX: 'tapX', tapY: 'tapY', menuView: 'menuView', pointerX: 'pointerX', pointerY: 'pointerY', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', windowHeight: 'windowHeight' },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,

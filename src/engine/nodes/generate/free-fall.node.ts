@@ -6,6 +6,7 @@ import type { Life } from '../../lib/freefall/life';
 import { fallScene, fallSpots, mod, parsePlaced } from '../../lib/freefall/scene';
 import { tagPicture, titlePicture } from '../../lib/freefall/words';
 import { pageSignal } from '../../lib/fall/page-signal';
+import { VISITOR_HINT } from '../../lib/visitor';
 
 const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
@@ -23,14 +24,15 @@ export default defineNode({
     does: 'Drops a figure through the sky, past your pictures.',
     steps: [
       'Add it: a made-up figure is already falling. Wire a cut-out of a person into Figure, add your own to Pictures.',
-      'For a web page set Page Input Moves to Fall and steer, wire Position and turn Fall by itself off.',
-      'Wire Lane, Taps, Tap X and Tap Y too; Open and Open project turn to a picture. Opening scene adds a title.',
+      'Wire Page Input Visitor in for a web page. Set its Moves to Fall and steer to let visitors steer.',
+      'A click on a picture turns to it. Opening scene adds a title.',
     ],
     seeAlso: ['page-input', 'page', 'endless-road', 'disc-gallery'],
   },
   keepsState: true,
   keepsStateAcrossLoop: true,
-  inputs: { figure: { type: 'image', label: 'Figure' } },
+  visitor: { position: 'position', speed: 'speed', steer: 'aim', kick: 'aimPress', lane: 'lane', tap: 'taps', tapX: 'tapX', tapY: 'tapY', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', drive: { is: false } },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, figure: { type: 'image', label: 'Figure' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['pictures', 'position', 'open'],
   params: {
@@ -39,7 +41,7 @@ export default defineNode({
     names: { type: 'string', multiline: true, default: '', label: 'Names', hint: 'One line per project: its name, shown under the pointer.' },
     things: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Things', hint: 'Cut-outs with a see-through background that fly past. Empty = made-up ones.' },
     position: { type: 'number', default: 0, min: -100000, max: 100000, softMax: 6, step: 0.01, label: 'Position', wire: 'basic', hint: 'How many projects have gone past. Wire Page Input Position.' },
-    drive: { type: 'bool', default: true, label: 'Fall by itself', hint: 'Falls one project length in each loop. Turn off when Position moves it.' },
+    drive: { type: 'bool', hideWhenWired: 'visitor', default: true, label: 'Fall by itself', hint: 'Falls one project length in each loop. Turn off when Position moves it.' },
     speed: { type: 'number', default: 0, min: -60, max: 60, softMax: 3, step: 0.05, label: 'Speed', hint: 'Projects per second: longer streaks, a trail. Wire Page Input Scroll speed.' },
     steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Moves the figure left and right. Wire Page Input Pointer X.' },
     kick: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Kick', hint: '1 jolts the figure and shakes the view. Wire Page Input Press: a tap or a held finger does it.' },

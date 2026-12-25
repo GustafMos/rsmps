@@ -178,6 +178,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   surface: 'which places of a 3D model are worn, dirty or overgrown (edges, corners, tops), worked out from its shape on whatever model it reaches',
   page: 'a web page, from a Page node (wire it into another Page to make it a sub page)',
   room: 'one room as settings, from a Room Set (wire it into Nested Rooms)',
+  visitor: 'everything the visitor of a web page does, from Page Input (scroll, pointer, taps, open projects), on one wire',
   plane: 'where a flat surface (a screen, a wall) is in a video frame, from Planar Track',
   audio: 'sound',
   midi: 'musical notes (MIDI)',
