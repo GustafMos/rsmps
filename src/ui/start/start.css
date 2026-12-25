@@ -55,7 +55,7 @@
 .rs-start__betatag { color: var(--yellow); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-right: var(--s-1); }
 
 /* the two ways to begin with nothing: first and largest, so they are not hunted for among the templates */
-.rs-start__hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--s-3); margin-bottom: var(--s-4); }
+.rs-start__hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s-3); margin-bottom: var(--s-4); }
 .rs-start__big { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--s-3); row-gap: 2px; align-items: center; text-align: left; min-height: 96px; padding: var(--s-4); background: var(--bg-2); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); cursor: pointer; box-shadow: var(--shadow-hard-sm); }
 .rs-start__big > svg { grid-row: 1 / span 2; }
 .rs-start__big:hover { background: var(--bg-3); border-color: var(--accent-hi); }

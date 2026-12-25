@@ -7,7 +7,7 @@ import type { GraphDoc } from '../../engine/types';
 import type { HeldNode } from '../../io/remote-hold';
 import type { ShareKind, ShareReport } from '../../io/share';
 
-export type FeatureDialog = 'share' | 'queue' | 'templates' | 'stopmotion' | 'golive' | 'vcam' | 'newgame' | null;
+export type FeatureDialog = 'share' | 'queue' | 'templates' | 'stopmotion' | 'golive' | 'vcam' | 'newgame' | 'newsite' | null;
 
 export interface IncomingShare {
   /** A decoded and sanitized shared graph waiting for the user's yes. */

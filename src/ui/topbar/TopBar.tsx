@@ -75,6 +75,7 @@ export function TopBar() {
   const fileItems: MenuItem[] = [
     { label: 'New project (new tab)', onClick: () => void newBlankTab(ed), shortcut: 'Ctrl+Alt+T' },
     { label: 'New game…', onClick: () => openFeature('newgame') },
+    { label: 'New website…', onClick: () => openFeature('newsite') },
     { label: 'New scan (photos of printed sheets)', onClick: () => void ed.newScanTab() },
     { label: 'Print blank sheets…', onClick: () => ed.openDialog('blankSheets') },
     { label: 'New from template…', onClick: () => openFeature('templates') },

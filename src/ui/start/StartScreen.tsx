@@ -4,7 +4,7 @@ import { bugReportUrl } from '../lib/bugReport';
 import { useEffect, useRef, useState } from 'react';
 import type { OpenProject } from '../../io/api';
 import type { GraphDoc } from '../../engine/types';
-import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateTabs, type Template, type TemplateTab } from '../../io/templates';
+import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateTab, templateTabs, type Template, type TemplateTab } from '../../io/templates';
 import { Icon } from '../components/Icon';
 import { usePluginHost } from '../plugins/hooks';
 import { makePluginEditor } from '../plugins/runtime';
@@ -301,6 +301,21 @@ export function NewGameDialog() {
   );
 }
 
+/** New website: a look to start from. Every one is a whole page with made-up projects; the person's own go into its Project List. */
+export function NewWebsiteDialog() {
+  const app = useApp();
+  const close = () => openFeature(null);
+  const sites = availableTemplates(app.io.registry).filter((t) => templateTab(t) === 'Websites');
+  return (
+    <Dialog title="Start a website" onClose={close} width={760} footer={<button className="rs-btn" onClick={close}>Cancel</button>}>
+      <p className="rs-insp__hint">Pick a look. Then put your own projects in, and press Export website.</p>
+      <div className="rs-start__grid">
+        {sites.map((t) => <Tile key={t.id} t={t} onOpen={() => { close(); void openTemplate(app, t); }} />)}
+      </div>
+    </Dialog>
+  );
+}
+
 /** File > New from template…: the same gallery in a dialog. */
 export function TemplatesDialog() {
   const close = () => openFeature(null);
@@ -397,6 +412,11 @@ export function StartScreen() {
           <Icon name="keyboard" size={phone ? 22 : 28} />
           <span className="rs-start__bigtitle">A game</span>
           <span className="rs-start__bigdesc">Pick an empty game or a ready one to change. You get a Play button.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => openFeature('newsite')} title="Pick a look for your page and put your own projects in.">
+          <Icon name="frame" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A website</span>
+          <span className="rs-start__bigdesc">Pick a look and put your own projects in. You export a page anyone can open.</span>
         </button>
         <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but an Output: for generators, text, 3D or sound.">
           <Icon name="export" size={phone ? 22 : 28} />

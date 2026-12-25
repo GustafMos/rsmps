@@ -21,4 +21,8 @@ export const SHOT_DESCRIPTION =
 
 export const WEBSITE_INSTRUCTIONS = `
 Websites
-A web page is a Page Input node (what the visitor does) wired into moving pictures, and a Page node (the words) with those pictures in its media1. Start from a look in the group "Web pages" (get_look "live-portfolio" for a portfolio you fall through), change the words with edit_graph set_params (describe_node "page" gives the format of "blocks": send the whole list), and keep the graph in a file with save_to. render_picture shows the picture only, never the words: to see the page use export_website, then screenshot_website at "1440x900" and at "360x780".`;
+1. get_look a look from the group "Web pages" (such as "road-trip").
+2. edit_projects: titles, words, tags and the pictures of each project (change one, add, remove, reorder).
+3. Looks of the page are the small "Parts" nodes around the Page and the moving picture: describe_node lists what each sets, edit_graph changes them. The other words of the page are the Page's "blocks" (describe_node "page").
+4. Keep it with save_to ending in .rsmps.zip (the pictures stay in it) and send that path to the next tool.
+5. export_website, then screenshot_website at "1440x900" and at "360x780" (render_picture never shows the words).`;
