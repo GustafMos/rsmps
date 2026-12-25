@@ -65,12 +65,12 @@ describe.runIf(!!env.GAS_STILLS)('Depth Fire & Smoke stills', () => {
       const last = shot.frame ?? 24;
       let graphs = [g];
       if (shot.hand) {
-        const speed = 0.9;
-        const at = (f: number) => -0.55 + (speed * f) / FPS;
+        const speed = 0.7;
+        const at = (f: number) => -0.3 + (speed * f) / FPS;
         graphs = [];
         for (let f = 0; f <= last; f++) {
-          const src = h.source(h.fromFn(W >> 1, H >> 1, (x, y) => {
-            const d = Math.round(handDepth(x * 2 + 1, y * 2 + 1, at(f)) * 255);
+          const src = h.source(h.fromFn(W, H, (x, y) => {
+            const d = Math.round(handDepth(x, y, at(f)) * 255);
             return [d, d, d, 255];
           }));
           const s = addNode(node.graph, h.registry, src, { x: 0, y: 0 });

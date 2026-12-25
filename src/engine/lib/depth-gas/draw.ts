@@ -117,7 +117,7 @@ fn billow(p: vec3f) -> vec4f {
   let drift = vec3f(0.0, -u.time * 0.55, u.time * 0.2) + u.seed * 0.37;
   let a = noise(p * 30.0 + drift);
   let b = noise(p * 71.0 + drift * 1.9 + 11.0);
-  let off = (a.rgb - 0.5) * 0.022 + (b.rgb - 0.5) * 0.01;
+  let off = (a.rgb - 0.5) * 0.018 + (b.rgb - 0.5) * 0.008;
   // puffs: round bulges with sharp creases between them
   let puff = (1.0 - abs(2.0 * a.a - 1.0)) * 0.65 + (1.0 - abs(2.0 * b.a - 1.0)) * 0.35;
   return vec4f(off, (puff - 0.62) * 2.0);
@@ -128,7 +128,14 @@ fn bodyAt(p: vec3f) -> f32 {
   let q = p + w.xyz;
   let uv = uvOf(q, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
-  return depthInside(q, uv, b) + w.w * 0.004;
+  // the outline counts from further out than the gas's own, so it can fade out softly
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.3) { return -1.0; }
+  return min(min(q.z - b.r, b.g - q.z) + w.w * 0.004, (b.b - 0.2) * 0.12);
+}
+/** The flames' light at p, held to a soft limit so it stays the flames' colour. */
+fn glowAt(p: vec3f) -> vec3f {
+  let g = textureSampleLevel(glowTex, smp, tc(p), 0.0).rgb;
+  return g / (1.0 + 1.6 * max(g.r, max(g.g, g.b)));
 }
 fn skyAt(p: vec3f) -> f32 {
   return exp(-1.3 * textureSampleLevel(softTex, smp, tc(p), 0.0).g);
@@ -154,7 +161,7 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   let slope = -vec3f(gx, gy, gz);
   // flat places (a step in depth, the middle of a billow) have no slope: toward the eye then
   var n = select(-rd, slope / max(length(slope), 1e-6), length(slope) > 1e-5);
-  let front = smoothstep(0.06, 0.015, abs(q.z - b.r)) * smoothstep(0.75, 0.98, b.b);
+  let front = smoothstep(0.06, 0.015, abs(q.z - b.r)) * smoothstep(0.6, 0.95, b.b);
   let own = textureSampleLevel(normalTex, smp, uv, 0.0).xyz;
   n = normalize(mix(n, own, front) - rd * 0.02);
   // the billows' own little faces
@@ -178,18 +185,18 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   let edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5) * smoothstep(0.25, 0.9, dot(rd, L));
   c += base * lit * edge * 2.2;
   if (u.fire > 0.0) {
-    c += base * textureSampleLevel(glowTex, smp, tc(p + n * 0.02), 0.0).rgb * (0.7 * (1.0 + 0.5 * cav));
+    c += base * glowAt(p + n * 0.02) * (2.4 * (1.0 + 0.6 * cav));
     // the burning skin itself: dark cracks and glowing patches that creep upward
     let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
     if (ig > 0.01) {
       let f = noise(p * 38.0 + vec3f(0.0, -u.time * 9.0, 3.0));
       let g = noise(p * 90.0 + vec3f(5.0, -u.time * 17.0, 0.0));
-      let hot = ig * smoothstep(0.42, 0.85, f.r * 0.7 + g.g * 0.3);
-      c = c * (1.0 - 0.45 * ig) + flameColor(hot) * hot * 1.1;
+      let hot = ig * smoothstep(0.5, 0.8, f.r * 0.65 + g.g * 0.35);
+      c = c * (1.0 - 0.8 * ig) + flameColor(hot * 0.75) * hot * 1.2;
     }
   }
   // the outline is soft, like cotton
-  let cover = smoothstep(0.15, 0.85, b.b);
+  let cover = smoothstep(0.2, 0.85, b.b);
   return vec4f(c, clamp(u.amount * 1.1, 0.0, 1.0) * mix(0.55, 1.0, u.keep) * cover);
 }
 /** The dark floor: the lamps' pool with the smoke's shadow on it. */
@@ -214,7 +221,7 @@ fn floorAt(p: vec3f) -> vec3f {
   var c = sum * 0.6 + vec3f(0.005);
   if (u.fire > 0.0) {
     let q = vec3f(p.x, FLOOR + 0.04, p.z);
-    if (all(tc(q) >= vec3f(0.0)) && all(tc(q) <= vec3f(1.0))) { c += textureSampleLevel(glowTex, smp, tc(q), 0.0).rgb * 0.5; }
+    if (all(tc(q) >= vec3f(0.0)) && all(tc(q) <= vec3f(1.0))) { c += textureSampleLevel(glowTex, smp, tc(q), 0.0).rgb * 0.35; }
   }
   // a fine grain, so the floor reads as a floor
   c *= 0.9 + 0.2 * noise(p * 60.0).r;
@@ -272,9 +279,11 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       }
       before = sd;
       beforeT = t;
+      // short steps while the surface may be near, so a grazing ray does not skip its outline by chance
+      let pace = select(ds, ds * 0.6, close && !shaded && sd > -0.035);
       if (textureSampleLevel(softTex, smp, tc(p), 0.0).r < 0.012) {
         // nothing round here: a longer stride, shorter near the body so its surface is not passed by
-        t += select(ds * 4.0, ds, close);
+        t += select(ds * 4.0, pace, close);
         continue;
       }
       // the gas, looked up a little aside so its edges curl finer than the grid
@@ -285,7 +294,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       var dens = g.r;
       // round the surface and inside the body the grid gives way to the picture's own shape
       if (b.b > 0.02) {
-        let near = smoothstep(-0.17, -0.07, p.z - b.r) * smoothstep(-0.06, 0.0, b.g - p.z) * smoothstep(0.02, 0.6, b.b);
+        let near = smoothstep(-0.28, -0.12, p.z - b.r) * smoothstep(-0.06, 0.0, b.g - p.z) * smoothstep(0.02, 0.6, b.b);
         dens *= 1.0 - near * u.keep * 0.95;
       }
       // thin air stays clear, smoke gets a firm edge
@@ -299,8 +308,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         if (a > 0.01) { lit *= mix(1.0, nearShade(q, L) * 1.25, 0.75); }
         let sky = u.ambient * skyAt(p);
         light = u.smoke * (lit * phase + vec3f(sky));
-        if (u.fire > 0.0) { light += u.smoke * textureSampleLevel(glowTex, smp, tc(p), 0.0).rgb * 0.75; }
-        col += tr * a * light;
+        // smoke in and just over flames is sooty
+        if (u.fire > 0.0) { light = light * (1.0 - 0.7 * smoothstep(0.03, 0.35, g.g)) + u.smoke * glowAt(p) * 2.4; }
+        col += tr * (1.0 - pow(1.0 - a, pace / ds)) * light;
       }
       if (u.fire > 0.0) {
         // flames: their own light, torn upward
@@ -308,14 +318,17 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         let heat = textureSampleLevel(S, smp, tc(fq), 0.0).g;
         var x = flameHeat(heat);
         if (x > 0.0) {
-          let lick = noise(p * vec3f(48.0, 22.0, 48.0) + vec3f(0.0, -u.time * 24.0, 0.0)).g;
-          x = clamp(x * (0.45 + 1.15 * lick), 0.0, 1.0);
-          col += tr * flameColor(x) * (pow(x, 1.7) * 20.0 * ds);
-          tr *= exp(-x * 5.0 * ds);
+          // tongues: tall thin shapes that race upward
+          let lick = noise(p * vec3f(44.0, 17.0, 44.0) + vec3f(0.0, -u.time * 20.0, 0.0)).g * 0.7 + noise(p * vec3f(95.0, 40.0, 95.0) + vec3f(7.0, -u.time * 47.0, 0.0)).r * 0.3;
+          x = clamp(x * (0.15 + 2.2 * smoothstep(0.3, 0.72, lick)), 0.0, 1.0);
+          col += tr * flameColor(x * 0.85) * (pow(x, 1.3) * 21.0 * pace);
+          tr *= exp(-x * 7.0 * pace);
         }
       }
+      // the gas of a short step counts for that much less
+      a = 1.0 - pow(1.0 - a, pace / ds);
       tr *= 1.0 - a;
-      t += ds;
+      t += pace;
     }
   }
   var alpha = 1.0 - tr;
@@ -363,7 +376,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     // most of the dust is near the stage
     sum += got * ds * exp(-2.0 * dot(p, p));
   }
-  textureStore(out, gid.xy, vec4f(sum * (0.085 * u.beam), 1.0));
+  textureStore(out, gid.xy, vec4f(sum * (0.18 * u.beam), 1.0));
 }
 `;
 

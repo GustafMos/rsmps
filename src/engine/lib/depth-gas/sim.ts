@@ -163,7 +163,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   if (sd > -0.06) {
     let m = textureSampleLevel(motionTex, smp, uv, 0.0);
     let k = (EYE + p.z) / EYE;
-    let v = vec3f(m.x * k, -m.y * k, -m.z * u.relief) * m.w;
+    // (Drag 1.5, the usual, carries the smoke a little faster than the body: it is thrown ahead)
+    let v = vec3f(m.x * k, -m.y * k, -m.z * u.relief) * (m.w * 0.75);
     // the way out of the body, for a little push
     let e = 0.02;
     let ex = vec2f(e / u.aspect, 0.0);
@@ -351,6 +352,7 @@ const K_EMIT = /* wgsl */ `
 @group(0) @binding(7) var igniteTex: texture_2d<f32>;
 @group(0) @binding(8) var noiseTex: texture_3d<f32>;
 @group(0) @binding(9) var out: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(10) var motionTex: texture_2d<f32>;
 ${CARRY}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
@@ -386,8 +388,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   // burning: fuel turns into heat and a little smoke
   let burn = fuel * (1.0 - exp(-7.0 * dt));
   fuel -= burn;
-  heat = heat * exp(-4.2 * dt) + burn * 1.7;
-  dens += burn * 0.22;
+  heat = heat * exp(-4.5 * dt) + burn * 1.25;
+  dens += burn * 0.1;
   dens *= exp(-dt / max(u.life, 0.1) * 1.2);
   let uv = uvOf(p, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
@@ -398,12 +400,16 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let puff = smoothstep(0.54, 0.7, n.r);
     let skin = smoothstep(0.008, 0.028, sd) * (0.4 + 0.45 * smoothstep(0.3, 0.6, n.g));
     let out1 = smoothstep(-0.05, -0.022, sd) * puff;
-    dens = max(dens, max(skin, out1 * 1.3) * 1.1);
+    var ig = 0.0;
+    if (u.fire > 0.0) { ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r; }
+    // where it burns there is flame instead of smoke
+    // a moving thing leaves its smoke behind all the way: it gives less at each place, so it is not buried in it
+    let fast = smoothstep(0.1, 0.9, length(textureSampleLevel(motionTex, smp, uv, 0.0).xy));
+    dens = max(dens, max(skin, out1 * 1.3) * 1.1 * (1.0 - 0.75 * ig) * (1.0 - 0.55 * fast));
     if (u.fire > 0.0) {
-      let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
       let shell = smoothstep(-0.03, -0.008, sd) * (1.0 - smoothstep(0.012, 0.035, sd));
-      let flick = smoothstep(0.3, 0.65, textureSampleLevel(noiseTex, rep, p * (16.0 / 32.0) + vec3f(0.3, -u.time * 0.9, 0.1), 0.0).b);
-      fuel = max(fuel, ig * shell * (0.25 + 1.3 * flick));
+      let flick = smoothstep(0.42, 0.68, textureSampleLevel(noiseTex, rep, p * (16.0 / 32.0) + vec3f(0.3, -u.time * 0.9, 0.1), 0.0).b);
+      fuel = max(fuel, ig * shell * (0.05 + 1.3 * flick));
     }
   }
   // nothing comes in or piles up at the open sides and the top
@@ -618,7 +624,7 @@ export class GasRun {
     run('project', [V1, P0, V0], box.half);
     run('advv', [V0, V1], box.half);
     run('advs', [V1, S, Hat], box.n);
-    run('emit', [V1, S, Hat, body.body, body.ignite, this.noise, Sn], box.n);
+    run('emit', [V1, S, Hat, body.body, body.ignite, this.noise, Sn, body.motion], box.n);
     // V1 now holds the carried flow: it becomes the flow of the next step
     this.V = [V1, V0];
     pass.end();

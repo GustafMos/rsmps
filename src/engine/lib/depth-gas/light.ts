@@ -84,7 +84,7 @@ struct U {
 /** Blackbody-like ramp of the flame colours (lib/gas/render.ts `flameRamp`), in display values. Needs u.fA..fD. */
 export const FLAME_WGSL = /* wgsl */ `
 /** How hot a cell looks, 0..1. */
-fn flameHeat(t: f32) -> f32 { return clamp((t - 0.22) / 1.0, 0.0, 1.0); }
+fn flameHeat(t: f32) -> f32 { return clamp((t - 0.2) / 1.5, 0.0, 1.0); }
 fn flameColor(x: f32) -> vec3f {
   var c = mix(u.fA.rgb, u.fB.rgb, smoothstep(0.0, 0.4, x));
   c = mix(c, u.fC.rgb, smoothstep(0.3, 0.75, x));
@@ -206,7 +206,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     o[i / 2] = select(-k, k, (i & 1) == 1);
     sum += textureLoad(F, clamp(c + o, vec3i(0), d - 1), 0).rgb;
   }
-  textureStore(out, c, vec4f(textureLoad(E, c, 0).rgb * 1.6 + sum * (0.93 / 6.0), 1.0));
+  textureStore(out, c, vec4f(textureLoad(E, c, 0).rgb * 1.3 + sum * (0.93 / 6.0), 1.0));
 }
 `;
 

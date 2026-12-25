@@ -136,7 +136,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   let p = vec2f(uv.x * u.aspect, uv.y) * 9.0 + vec2f(0.0, u.time * 1.1);
   let n = igNoise(p) * 0.68 + igNoise(p * 2.3 + vec2f(4.0, u.time * 1.7)) * 0.32;
-  let start = mix(0.95, -0.2, u.fire);
+  let start = mix(0.86, -0.2, u.fire);
   var ig = src * smoothstep(start, start + 0.16, n) * smoothstep(0.0, 0.12, u.fire);
   ${burn ? 'ig *= textureSampleLevel(burnHere, smp, uv, 0.0).r;' : ''}
   return vec4f(ig, ig, ig, 1.0);
