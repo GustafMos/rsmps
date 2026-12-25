@@ -491,7 +491,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         line.append(small);
       }
       // a quiet caption: the button only where there is something to watch or visit
-      if (openLink && root.classList.contains('pl-at-low') && !root.classList.contains('pl-btn-tags')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
+      if (openLink && root.classList.contains('pl-at-low') && !root.classList.contains('pl-btn-tags') && !root.classList.contains('pl-btn-paper')) openLink.hidden = !work.querySelector('.pl-video, .pl-links a[target]');
       if (openLink) cap.classList.toggle('pl-has-go', !openLink.hidden);
       if (root.classList.contains('pl-at-low') && !big) root.classList.toggle('pl-same', title.trim() === (me?.querySelector('h1')?.textContent ?? '').trim());
       if (faces && openLink) twoFaces(openLink);
@@ -572,6 +572,11 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (!was) lastFocus = (root.getRootNode() as Document).activeElement;
       sheet.scrollTop = 0;
       if (work && root.classList.contains('pl-soft')) fitWords(works[item]);
+      const page = pages.find((q) => q.dataset.route === name);
+      if (page && !disc) {
+        wholeWord(page);
+        void doc.fonts?.ready.then(() => wholeWord(page));
+      }
       watchPage(name);
       if (name === 'index' && !masked) {
         masked = true;
@@ -586,6 +591,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
       if (side) {
         if (cfg.flash !== undefined && farFrom(at[0], at[1] || works.length, item)) flash(root);
         o.hold?.(false);
+        if (cfg.behind !== undefined) o.cover?.(false);
         o.project?.(item);
         picture(0);
         o.every?.(nextAfter);
@@ -596,12 +602,16 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
         }
         if (onPicture) tint(works[item]);
       } else {
-        if (flying) o.project?.(null);
+        // (beside the open sheet stands the section that leads to this page)
+        const behind = cfg.behind !== undefined ? works.findIndex((p) => p.querySelector('.pl-links a')?.getAttribute('href') === `#${name}`) : -1;
+        if (flying) o.project?.(behind < 0 ? null : behind);
+        if (cfg.behind !== undefined) o.cover?.(true);
         // (the picture still sees the page come, then rests behind it)
         if (keeps) o.hold?.(false);
         else view.setTimeout(() => shownRoute === name && o.hold?.(true), REST_AFTER);
       }
     } else {
+      if (cfg.behind !== undefined) o.cover?.(false);
       o.hold?.(false);
       if (flying) o.project?.(null);
       (lastFocus as HTMLElement | null)?.focus?.({ preventScroll: true });
@@ -737,6 +747,17 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     void doc.fonts?.ready.then(set);
   }
   /** A title that is too long for two lines gets smaller. */
+  /** A long word in the page's title is made smaller, never cut in two. */
+  function wholeWord(page: HTMLElement): void {
+    const h = page.querySelector<HTMLElement>('h1, h2');
+    if (!h?.clientWidth) return;
+    h.style.fontSize = '';
+    h.style.overflowWrap = 'normal';
+    const size = parseFloat(view.getComputedStyle(h).fontSize);
+    const wide = h.scrollWidth;
+    if (wide > h.clientWidth + 1) h.style.fontSize = `${Math.max(18, Math.floor((size * h.clientWidth) / wide))}px`;
+    h.style.overflowWrap = '';
+  }
   function fitTitle(work: HTMLElement): void {
     const h = work.querySelector<HTMLElement>('.pl-view-main h2');
     if (!h) return;
@@ -905,8 +926,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     top = named ? (win.height - big.offsetHeight) / 2 : box.bottom - big.offsetHeight + size * 0.1;
     big.style.transform = `translate(${box.left}px, ${Math.round(Math.max(named ? 0 : (nav?.offsetHeight ?? 0) + 8, top))}px)`;
     // (and it leaves while the picture flies into a project)
-    // (the name on the two-faces wall stands through the flight, as a sign does)
-    big.style.opacity = String((faces && named ? 1 : info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
+    big.style.opacity = String((info.hover >= 0 && tag ? 0.1 : titleFade(info.speed)) * Math.max(0, 1 - info.open * 2));
   }
 
   function placeTag(info: LiveInfo): void {

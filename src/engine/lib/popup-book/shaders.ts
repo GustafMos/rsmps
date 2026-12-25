@@ -152,6 +152,27 @@ fn shapeAt(p: vec2f, W: f32, H: f32) -> S {
     let r = u.kind.z;
     let hole = min(oval(p, vec2f(W * 0.5, H * 0.64), vec2f(W * 0.5 * r, H * 0.62 * r)), box(p, vec2f(W * 0.5, H * 0.86), vec2f(W * 0.5 * r, H * 0.22), 0.0));
     s = put(s, max(outer, -hole), A);
+  } else if (k == 18) { // a paper wheel: a rim, six light rays, three stars and a pin in the middle
+    let q = (p - vec2f(W, H) * 0.5) * 520.0 / min(W, H);
+    let e = min(W, H) / 520.0;
+    s = put(s, (length(q) - 252.0) * e, vec3f(1.0, 0.98, 0.94));
+    let turn = atan2(q.y, q.x) / TAU + 1.0;
+    s = put(s, (length(q) - 236.0) * e, select(B, A, (i32(floor(turn * 12.0)) & 1) == 1));
+    var at = array<vec2f, 3>(vec2f(-150.0, 140.0), vec2f(-20.0, 180.0), vec2f(110.0, 140.0));
+    for (var i = 0; i < 3; i++) { s = put(s, starD(q - at[i], 26.0, 5.0, 0.45) * e, vec3f(1.0)); }
+    s = put(s, (length(q) - 26.0) * e, C);
+  } else if (k == 19) { // three arms winding outwards on a dark disc
+    let q = (p - vec2f(W, H) * 0.5) * 600.0 / min(W, H);
+    let e = min(W, H) / 600.0;
+    let r = length(q);
+    s = put(s, (r - 296.0) * e, vec3f(0.094, 0.035, 0.247));
+    let arm = 46.5; // from one arm to the next
+    let along = (r - 8.0) / arm - atan2(q.y, q.x) / TAU * 3.0;
+    let n = i32(floor(along + 0.5));
+    let d = max(abs(along - floor(along + 0.5)) * arm - 17.0, r - 292.0);
+    let which = ((n % 3) + 3) % 3;
+    var col = A; if (which == 1) { col = B; } else if (which == 2) { col = C; }
+    s = put(s, d * e, col);
   } else if (k == 13) { // striped band
     var col = A; if (uv.y > 0.667) { col = C; } else if (uv.y > 0.333) { col = B; }
     s = put(s, box(p, vec2f(W, H) * 0.5, vec2f(W * 0.5 - 1.0, H * 0.5 - 1.0), 0.0), col);
@@ -166,6 +187,11 @@ fn maskAt(p: vec2f, W: f32, H: f32, i: f32) -> f32 {
   if (m == 2) { return oval(p, c, h); }
   if (m == 3) { return starD(p - c, min(h.x, h.y), 14.0, 0.86); }
   if (m == 4) { let q = p - c; return box(p, c, h - 8.0, 14.0) - 8.0 * abs(sin(q.x / 22.0)) * step(abs(q.x), h.x - 12.0) - 8.0 * abs(sin(q.y / 22.0)) * step(abs(q.y), h.y - 12.0); }
+  if (m == 5) { // a carriage: a tall round-topped side with one window
+    let r = W * 0.42;
+    if (i < 3.0) { return box(p, vec2f(c.x, c.y + r * 0.5), vec2f(h.x, H * 0.5 - i + r * 0.5), r); }
+    return box(p, vec2f(c.x, H * 0.36), vec2f(c.x - W * 0.08, H * 0.305), W * 0.38);
+  }
   return box(p, c, h, 18.0);
 }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -191,15 +217,19 @@ fn maskAt(p: vec2f, W: f32, H: f32, i: f32) -> f32 {
     return vec4f(c, step(0.4, a));
   }
   if (k == 15) { // a picture glued on a coloured mat
-    let c = p - inner * 0.5;
+    let carriage = i32(u.kind.y + 0.5) == 5;
+    var c = p - inner * 0.5;
+    if (carriage) { c.y += inner.y * 0.14; }
     let pad = min(inner.x, inner.y) * 0.07;
-    let asp = inner.x / inner.y;
-    var q = c / inner;
+    let box2 = select(inner, inner * vec2f(0.84, 0.61), carriage);
+    let asp = box2.x / box2.y;
+    var q = c / box2;
     if (u.kind.z > asp) { q.x *= asp / u.kind.z; } else { q.y *= u.kind.z / asp; }
     let t = textureSample(pic, smp, q * 1.04 + 0.5);
     d = maskAt(p, inner.x, inner.y, 2.0);
     let dIn = maskAt(p, inner.x, inner.y, pad);
-    let mat = u.a.rgb * (1.0 - 0.07 * dots(p, 11.0));
+    var mat = u.a.rgb * (1.0 - 0.07 * dots(p, 11.0));
+    if (carriage && abs(c.x) < inner.x * 0.41 && p.y > inner.y * 0.7 && fract((p.y / inner.y - 0.7) / 0.067) < 0.32) { mat = vec3f(1.0, 0.965, 0.88); }
     col = mix(mat, mix(u.b.rgb, t.rgb + u.b.rgb * (1.0 - t.a), u.kind.w), clamp(0.5 - dIn, 0.0, 1.0));
   } else {
     let s = shapeAt(p, inner.x, inner.y);
@@ -247,7 +277,7 @@ fn word(t: texture_2d<f32>, r: vec4f, p: vec2f) -> f32 {
   if (g == 6) { if (((i32(floor(p.x / 90.0)) + i32(floor(p.y / 90.0))) & 1) == 1) { c = mix(c, u.label.rgb, 0.16); } }
   if (g == 7) { c = mix(c, u.ink.rgb, clamp(5.0 - abs(box(p, vec2f(W, H) * 0.5, vec2f(W, H) * 0.5 - 29.0, 22.0)), 0.0, 1.0)); }
   c *= 1.0 - 0.05 * dots(p, 13.0);
-  // the label cards, with a shadow and a printed rule
+  // the label cards, with a shadow
   var cards = array<vec4f, 1>(u.card0);
   for (var i = 0; i < 1; i++) {
     let r = cards[i];
@@ -257,7 +287,6 @@ fn word(t: texture_2d<f32>, r: vec4f, p: vec2f) -> f32 {
     c *= 1.0 - 0.25 * clamp(0.5 - sh / 6.0, 0.0, 1.0);
     let d = box(p, r.xy + h, h, 26.0);
     c = mix(c, u.label.rgb * (1.0 - 0.07 * dots(p, 11.0)), clamp(0.5 - d, 0.0, 1.0));
-    c = mix(c, u.ink.rgb, clamp(1.5 - abs(box(p, r.xy + h, h - 14.0, 16.0)), 0.0, 1.0) * 0.8);
   }
   if (u.card1.z >= 1.0) {
     let h = u.card1.zw * 0.5;

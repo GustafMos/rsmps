@@ -77,8 +77,8 @@ export function SectionsEditor({ block, live, sources, stills, type, step, addSt
                 </div>
               ))}
               <button className="rs-btn" disabled={s.links.length >= MAX_SECTION_LINKS} onClick={() => step(items.map((x, k) => (k === i ? { ...x, links: [...x.links, { label: '', link: '' }] } : x)))}><Icon name="plus" size={14} /> Link</button>
-              {(['color', 'ink'] as const).map((key) => {
-                const label = key === 'color' ? 'Panel color' : 'Panel text color';
+              {(['color', 'ink', 'edge'] as const).map((key) => {
+                const label = key === 'color' ? 'Panel color' : key === 'ink' ? 'Panel text color' : 'Panel edge color';
                 const value = s[key];
                 const rgb = value ? rgbOf(value) : null;
                 return rgb ? (
@@ -87,7 +87,7 @@ export function SectionsEditor({ block, live, sources, stills, type, step, addSt
                     <button className="rs-btn rs-btn--icon rs-btn--ghost" aria-label={`Remove ${label.toLowerCase()}`} title="Remove" onClick={() => step(items.map((x, k) => (k === i ? { ...x, [key]: undefined } : x)))}><Icon name="trash" size={14} /></button>
                   </div>
                 ) : (
-                  <button key={key} className="rs-btn" onClick={() => step(items.map((x, k) => (k === i ? { ...x, [key]: key === 'color' ? DEFAULT_ACCENT : '#ffffff' } : x)))}><Icon name="plus" size={14} /> {label}</button>
+                  <button key={key} className="rs-btn" onClick={() => step(items.map((x, k) => (k === i ? { ...x, [key]: key === 'ink' ? '#ffffff' : DEFAULT_ACCENT } : x)))}><Icon name="plus" size={14} /> {label}</button>
                 );
               })}
               <label className="rs-page__still">

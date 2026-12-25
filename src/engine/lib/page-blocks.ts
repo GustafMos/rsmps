@@ -15,7 +15,7 @@ export interface ButtonBlock { id: string; type: 'button'; label: string; link: 
 export interface MusicBlock { id: string; type: 'music' }
 export interface SectionLink { label: string; link: string }
 /** One project of a Sections block. `video` is a YouTube or video file address; `still` is which item of the Stills wires (1 = the first, 0 = the same number as the project). */
-export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number; color?: string; ink?: string; videoName?: string; videos?: SectionLink[] }
+export interface SectionItem { title: string; line: string; text: string; links: SectionLink[]; video: string; still: number; color?: string; ink?: string; edge?: string; videoName?: string; videos?: SectionLink[] }
 /** A list of projects, one per part of a live page. One per page. */
 export interface SectionsBlock { id: string; type: 'sections'; items: SectionItem[] }
 export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock | SectionsBlock;
@@ -89,7 +89,7 @@ export function parseSections(raw: unknown): SectionItem[] {
       l && typeof l === 'object' ? [{ label: str((l as Record<string, unknown>).label, MAX_LABEL), link: str((l as Record<string, unknown>).link, MAX_LINK) }] : [],
     );
     const videoName = str(s.videoName, MAX_LABEL);
-    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0, ...(isColor(s.color) ? { color: s.color } : {}), ...(isColor(s.ink) ? { ink: s.ink } : {}), ...(videoName ? { videoName } : {}), ...(videos.length ? { videos } : {}) });
+    out.push({ title: str(s.title, MAX_TITLE), line: str(s.line, MAX_TITLE * 2), text: str(s.text, MAX_TEXT), links, video: str(s.video, MAX_LINK), still: still >= 1 && still <= 10000 ? still : 0, ...(isColor(s.color) ? { color: s.color } : {}), ...(isColor(s.ink) ? { ink: s.ink } : {}), ...(isColor(s.edge) ? { edge: s.edge } : {}), ...(videoName ? { videoName } : {}), ...(videos.length ? { videos } : {}) });
   }
   return out;
 }

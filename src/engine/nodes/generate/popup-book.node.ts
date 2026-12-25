@@ -118,6 +118,17 @@ export default defineNode({
       return tex ? { tex, w: tex.width, h: tex.height } : null;
     };
 
+    // the largest letters that fit the label in at most two lines ; one long word stays on one line
+    const pageWidth = PAGE_W - (width / height < 0.82 ? 74 : 0);
+    const heading = (value: string): Words | null => {
+      let best: Words | null = null;
+      for (const size of [128, 108, 92, 78, 66]) {
+        best = word(value, titleFont, size, value.includes(' ') ? pageWidth - 130 : PAGE_W * 2);
+        if (!best || (best.w <= pageWidth - 110 && best.h <= size * 2.5)) break;
+      }
+      return best;
+    };
+
     const picture = async (id: string): Promise<Pic | null> => {
       const info = ctx.host.assetInfo(id);
       if (!info?.width || !info.height) return null;
@@ -159,8 +170,8 @@ export default defineNode({
         spec,
         i,
         pics: await picsOf(i - 1),
-        words: { // one long word stays on one line and is made to fit ; a year goes under the name
-          title: word(spec.title, titleFont, 84, spec.title.includes(' ') ? PAGE_W - 150 : PAGE_W * 2), by: word(spec.by.replace(/, (\d{4})$/, '\n$1'), textFont, 46, PAGE_W - 140), open: word(String(p.openWord), titleFont, 40) },
+        words: { // a year goes under the name
+          title: heading(spec.title), by: word(spec.by.replace(/, (\d{4})$/, '\n$1'), textFont, 46, pageWidth - 150), open: word(String(p.openWord), titleFont, 52) },
         titleSmall: word(spec.title, titleFont, 40),
       });
     }

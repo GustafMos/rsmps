@@ -32,8 +32,8 @@ export interface Words {
 /* ---------- printed art ---------- */
 
 /** The natural box of each shape, in printed pixels. */
-const BOX: Record<string, [number, number]> = { sunburst: [900, 480], mountains: [900, 340], hills: [900, 260], wave: [900, 150], arrow: [260, 190], gate: [720, 470], pagoda: [300, 420], cloud: [420, 220], star: [220, 220], flame: [240, 380], tree: [220, 340], moon: [420, 420], disc: [220, 220], sun: [480, 480], heart: [160, 150], band: [900, 90] };
-const PHOTO: Record<string, [number, number]> = { rect: [380, 250], arch: [360, 460], circle: [420, 420], star: [400, 400], scallop: [520, 340] };
+const BOX: Record<string, [number, number]> = { sunburst: [900, 480], mountains: [900, 340], hills: [900, 260], wave: [900, 150], arrow: [260, 190], gate: [720, 470], pagoda: [300, 420], cloud: [420, 220], star: [220, 220], flame: [240, 380], tree: [220, 340], moon: [420, 420], disc: [220, 220], sun: [480, 480], heart: [160, 150], band: [900, 90], wheel: [520, 520], spiral: [600, 600] };
+const PHOTO: Record<string, [number, number]> = { rect: [380, 250], arch: [360, 460], circle: [420, 420], star: [400, 400], scallop: [520, 340], carriage: [250, 660] };
 
 export function naturalAspect(part: PartSpec, pic: Pic | null): number {
   if (part.shape === 'picture') return pic?.aspect ?? 1;
@@ -98,10 +98,13 @@ function pageOf(gpu: NodeGpu, s: SpreadSpec, side: -1 | 1, words: PageWords, ins
       const k = Math.min(1, (rect[2] - 36) / w.w, (rect[3] - 24) / w.h);
       return [rect[0] + (rect[2] - w.w * k) / 2, rect[1] + (rect[3] - w.h * k) / 2, w.w * k, w.h * k];
     };
-    const c0 = side < 0 ? card(s.title, 730, 164) : card(s.by, 726, 180);
+    // a label is as tall as its words, and stands on the page's lower edge
+    const lines = Math.min(300, (side < 0 ? words.title : words.by)?.h ?? 90);
+    const tall = side < 0 ? lines + 60 : lines + (words.open ? 126 : 48);
+    const c0 = card(side < 0 ? s.title : s.by, 912 - tall, tall);
     // the second card holds who and when, and a pill to open it under them
-    const open = side > 0 && words.open && c0[2] ? [x0 + width / 2 - 196, 832, 300, 60] : none;
-    const text = open[2] ? [c0[0], c0[1] + 6, c0[2], 104] : c0;
+    const open = side > 0 && words.open && c0[2] ? [x0 + width / 2 - 196, 912 - 98, 300, 78] : none;
+    const text = open[2] ? [c0[0], c0[1] + 6, c0[2], lines + 24] : c0;
     const u = new Float32Array([...rgb(s.paper), 1, ...rgb(s.label), 1, ...rgb(s.ink), 1, GROUNDS.indexOf(s.ground), side, PAGE_W, PAGE_H, ...c0, ...open, ...put(side < 0 ? words.title : words.by, text), ...put(words.open, open), ...none]);
     const frame = new Frame(gpu);
     const first = side < 0 ? words.title : words.by;

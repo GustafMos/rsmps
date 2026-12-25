@@ -329,6 +329,15 @@ describe('how a project opens', () => {
     expect(page.words.corner).toBe(true);
     expect(out({ wordsAt: 'low-centre' }).page.words).toMatchObject({ wordsAt: 'low', middle: true });
   });
+  it('gives a section that only leads to a page its own address, so the page keeps its name', () => {
+    const items = [
+      { title: 'One', line: '', text: '', links: [], video: '', still: 0 },
+      { title: 'About', line: '', text: '', links: [{ label: 'About', link: '#about' }], video: '', still: 0 },
+    ];
+    const blocks = [{ id: 'h', type: 'heading', text: 'Name' }, { id: 'm', type: 'media', slot: 1 }, { id: 's', type: 'sections', items }];
+    const site = buildSite(withBlocks(blocks, { layout: 'live', projects: 'on' }), 'site')!;
+    expect(JSON.stringify(site)).toContain('about-part');
+  });
   it('adds the chrome words, lens, flight, trailer, bold name and phone rules only when asked', () => {
     const out = (params: Record<string, unknown>) => {
       const blocks = JSON.stringify([{ id: 'h', type: 'heading', text: 'Name' }, { id: 'm', type: 'media', slot: 1 }]);

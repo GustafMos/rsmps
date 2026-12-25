@@ -33,6 +33,8 @@ export interface SiteSection {
   /** The project's own colour and the text on it. */
   color?: string;
   ink?: string;
+  /** A second colour beside the panel's own: its pocket and its mark in the list. */
+  edge?: string;
 }
 
 /** How a live page sets its words. */
@@ -329,7 +331,9 @@ function uniqueSlugs(pages: SitePage[]): SitePage[] {
     for (const b of p.blocks) {
       if (b.type !== 'sections') continue;
       for (const s of b.items) {
-        const base = s.slug || 'project';
+        // (a section that only leads to #about leaves that name to the page)
+        const door = !s.video && !s.videos?.length && s.links[0]?.href === `#${s.slug}`;
+        const base = door ? `${s.slug}-part` : s.slug || 'project';
         let name = base;
         for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
         used.add(name);
@@ -362,6 +366,7 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
   still: s.still > 0 ? s.still - 1 : i,
   ...(s.color ? { color: s.color } : {}),
   ...(s.ink ? { ink: s.ink } : {}),
+  ...(s.edge ? { edge: s.edge } : {}),
 });
 
 const stillsOf = (graph: GraphDoc, node: string): SiteSource[] =>
