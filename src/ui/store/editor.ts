@@ -16,6 +16,7 @@ import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { turnByScrolling } from '../../engine/lib/turn-setup';
+import { makeProjectList } from '../../engine/lib/projects-setup';
 import { followVisitor } from '../../engine/lib/visitor-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
@@ -2731,6 +2732,23 @@ export class Editor {
     this.select([nodeId]);
     this.setViewed(this.fullId(nodeId));
     return true;
+  }
+
+  /** "Make a project list" on a Page: a Project List with its projects, wired to the Page, its world and Page Input, ONE undo step. */
+  makeProjectList(pageId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = makeProjectList(g, this.registry, pageId);
+        made = r.nodeId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (made) this.select([made]);
+    return made;
   }
 
   /**

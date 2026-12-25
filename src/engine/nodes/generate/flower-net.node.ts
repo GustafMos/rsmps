@@ -9,6 +9,8 @@ import { parsePoints, pointAt } from '../../lib/subject-points';
 import { loadPic } from '../../lib/gallery/pictures';
 import { painted } from '../../lib/tvwall/render';
 import { VISITOR_HINT } from '../../lib/visitor';
+import { netProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 const own = (p: Record<string, unknown>): boolean => p.motion === 'own';
@@ -43,18 +45,19 @@ export default defineNode({
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery'],
   },
+  projects: netProjects,
   visitor: { position: 'position', fingerX: 'fingerX', fingerY: 'fingerY', pointing: 'pointing', press: 'press', grab: 'grab', panX: 'panX', panY: 'panY', turnX: 'lookX', turnY: 'lookY', zoom: 'zoom', open: 'open', openItem: 'openItem', nameAway: 'pageOver', hover: 'hover', pointerX: 'pointerX', pointerY: 'pointerY' },
-  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput() },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,
   defaultPins: ['position'],
   params: {
-    pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The stills of every project, one project after the other. The first of each is its face.' },
-    projects: { type: 'string', multiline: true, default: '', label: 'Projects', hint: 'One line per project: Name | tags, with commas | #colour | thread | size. Projects with the same tag are tied through a knot; with the same thread word (a year) by a thin cord. Colour, thread and size are optional.' },
+    pictures: { type: 'assets', hideWhenWired: 'list', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'The stills of every project, one project after the other. The first of each is its face.' },
+    projects: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Projects', hint: 'One line per project: Name | tags, with commas | #colour | thread | size. Projects with the same tag are tied through a knot; with the same thread word (a year) by a thin cord. Colour, thread and size are optional.' },
     motion: { type: 'enum', default: 'position', label: 'Movement', options: [{ value: 'position', label: 'Follows Position' }, { value: 'own', label: 'Its own springs' }], optionHints: { position: 'The flower is exactly where Position says.', own: 'Position picks what is open (-1 nothing, past the last project a knot) and the net swings there by itself, with loose cords.' } },
     position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 0.01, label: 'Position', hint: 'Which project is open, 0 = the first. Between two, the flower moves over.' },
-    perItem: { advanced: true, type: 'string', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = shared out evenly.' },
+    perItem: { advanced: true, type: 'string', hideWhenWired: 'list', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = shared out evenly.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 curls the petals round the edge and the picture gets large.' },
     openItem: { advanced: true, type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open picture', hint: 'Which project Open makes large, 0 = the first.' },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project under the mouse, -1 for none. Page Input has it.' },
@@ -65,7 +68,7 @@ export default defineNode({
     ground: { advanced: true, type: 'string', default: '#ff5a4e', label: 'Closed colour', hint: 'The ground while nothing is open, like #ff5a4e.', visibleIf: own },
     bigName: { advanced: true, type: 'string', default: '', label: 'Big name', hint: 'Written large behind the buds while nothing is open, one word a line, up to three.', multiline: true, visibleIf: own },
     nameAway: { ...hand('Hide big name', '1 takes the big name away. Wire Page Input Page over it.') },
-    focus: { type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). Every crop keeps it in view. Subject Points sets them by tapping.', advanced: true },
+    focus: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). Every crop keeps it in view. Subject Points sets them by tapping.', advanced: true },
     fingerX: hand('Finger X', 'Where the mouse or finger is, -1 to 1. Page Input has it.'),
     fingerY: hand('Finger Y', 'Page Input has it.'),
     pointing: hand('Pointing', '1 while a mouse is over the picture or a finger touches it.'),

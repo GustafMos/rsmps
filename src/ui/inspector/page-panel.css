@@ -16,3 +16,10 @@ html[data-vp='phone'] .rs-page__head .rs-btn { min-width: var(--touch); }
 .rs-page__link { flex-direction: row; flex-wrap: wrap; }
 .rs-page__link > :not(button):not(.rs-page__warn) { flex: 1 1 120px; min-width: 0; }
 .rs-page__still { display: flex; align-items: center; gap: 8px; }
+.rs-projects__head { display: flex; align-items: center; gap: var(--s-2); justify-content: flex-start; min-width: 0; min-height: var(--touch); }
+.rs-projects__name { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rs-projects__pics { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-projects__grid { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.rs-projects__pic { padding: 0; border: 2px solid transparent; background: none; border-radius: var(--r); }
+.rs-projects__pic.is-on { border-color: var(--accent); }
+.rs-projects__tools { flex-wrap: wrap; }

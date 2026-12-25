@@ -7,6 +7,8 @@ import { STAGE, fit, frameCount, galleryScene, isTall, mod, stagePanel, stillCou
 import { DEMO_ASPECTS, demoPic, loadPic } from '../../lib/gallery/pictures';
 import { colorOf } from '../../lib/rooms/looks';
 import { VISITOR_HINT } from '../../lib/visitor';
+import { galleryProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 const wall = (p: Record<string, unknown>): boolean => p.layout === 'wall';
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
@@ -42,23 +44,25 @@ export default defineNode({
     ],
     seeAlso: ['page-input', 'page', 'turning-discs', 'media-pick'],
   },
+  projects: galleryProjects,
   visitor: { position: 'position', speed: 'speed', pointerX: 'pointerX', pointerY: 'pointerY', hover: 'hover', open: 'open', openItem: 'openItem', openStill: 'picture' },
   inputs: {
     visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT },
+    list: listInput(),
     backdrop: { type: 'image', label: 'Backdrop', visibleIf: (p) => p.__expanded === true || p.__advanced === true },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['position'],
   params: {
     layout: { type: 'enum', default: 'river', label: 'Layout', options: [{ value: 'river', label: 'River' }, { value: 'wall', label: 'Wall' }, { value: 'ring', label: 'Ring' }] },
-    pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures' },
+    pictures: { type: 'assets', hideWhenWired: 'list', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures' },
     position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 0.01, label: 'Position', hint: 'Which picture is in the middle. The wall turns every tile to its next still.' },
     speed: { type: 'number', default: 0, min: -60, max: 60, softMin: -12, softMax: 12, step: 0.1, label: 'Speed', hint: 'How fast it moves: the discs stream and melt.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: 'One picture becomes the large one.' },
     openItem: { type: 'number', default: 0, min: 0, max: 100000, softMax: 12, step: 1, integer: true, label: 'Open picture', hint: 'Which one opens: 0 is the first.' },
     hover: { type: 'number', default: -1, min: -1, max: 100000, softMax: 12, step: 1, integer: true, label: 'Hover', hint: 'The picture under the mouse, -1 for none. Page Input has it.' },
     openStill: { advanced: true, type: 'number', default: 0, min: 0, max: 100000, softMax: 12, step: 1, integer: true, label: 'Open still', hint: 'Which still of the open picture shows: 0 is the picture itself. Page Input Picture number counts it up. A change turns the discs.' },
-    stills: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Stills', hint: 'More pictures of each one, in one list: the wall turns to them, the ring shows one on its back.' },
+    stills: { type: 'assets', hideWhenWired: 'list', default: [] as string[], accept: 'image-video', batch: false, label: 'Stills', hint: 'More pictures of each one, in one list: the wall turns to them, the ring shows one on its back.' },
     stillsPer: { type: 'number', default: 0, min: 0, max: 100, softMax: 8, step: 1, integer: true, label: 'Stills per picture', hint: '0 = shared out evenly.', visibleIf: (p) => (p.stills as string[])?.length > 0 },
     pointerX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer X' },
     pointerY: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer Y', hint: 'Tips the ring.' },
@@ -72,8 +76,8 @@ export default defineNode({
     tallSize: { advanced: true, type: 'vec2', default: [0.94, 0.45], min: 0.1, max: 1, step: 0.005, unit: 'norm', label: 'Tall: open size' },
     firstBig: { advanced: true, type: 'bool', default: false, label: 'Big first one', hint: 'The first picture stands larger in the river and the ring.' },
     tile: { advanced: true, type: 'color', default: colorOf('#2b2723'), label: 'Tile colour', hint: 'Behind see-through pictures on the wall.', visibleIf: wall },
-    stillCounts: { advanced: true, type: 'string', default: '', label: 'Still counts', hint: 'How many stills each picture has, in order, like 3 4 2.' },
-    focus: { advanced: true, type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, then in each still, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). The tiles of the wall crop to it.', visibleIf: wall },
+    stillCounts: { advanced: true, type: 'string', hideWhenWired: 'list', default: '', label: 'Still counts', hint: 'How many stills each picture has, in order, like 3 4 2.' },
+    focus: { advanced: true, type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, then in each still, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). The tiles of the wall crop to it.', visibleIf: wall },
     wallPlan: { advanced: true, type: 'string', multiline: true, default: '', label: 'Wall plan', hint: 'First line: columns rows. Then one line per picture: column row width height, from 0.', visibleIf: wall },
     tallPlan: { advanced: true, type: 'string', multiline: true, default: '', label: 'Tall wall plan', visibleIf: wall },
   },

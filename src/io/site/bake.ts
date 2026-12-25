@@ -11,6 +11,7 @@ import type { GraphDoc, ImageValue, NodeInstance } from '../../engine/types';
 import type { ExportRequest, ExportedFile, Io } from '../api';
 import { hashString, throwIfAborted, totalFramesOf } from '../util';
 import { SITE_CSS, pageDocument, pageFileNames, slug, type PageMedia } from './html';
+import { inlineProjects } from '../../engine/lib/project-list-inline';
 import { buildSite, type Site, type SiteSource } from './model';
 import { zipSite } from './zip';
 
@@ -133,7 +134,8 @@ async function isMoving(deps: BakeDeps, g: GraphDoc, out: string, opts: BakeOpti
   return false;
 }
 
-export async function bakeSite(deps: BakeDeps, graph: GraphDoc, rootId: string, opts: BakeOptions): Promise<BakedSite> {
+export async function bakeSite(deps: BakeDeps, project: GraphDoc, rootId: string, opts: BakeOptions): Promise<BakedSite> {
+  const graph = inlineProjects(project, deps.registry);
   const site = buildSite(graph, rootId);
   if (!site) throw new Error('Pick a Page node to export.');
   const { registry } = deps;

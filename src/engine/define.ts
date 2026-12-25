@@ -69,6 +69,7 @@ export function validateDef(def: AnyNodeDef): string[] {
       if (typeof from === 'string' && !(VISITOR_NUMBERS as readonly string[]).includes(from)) problems.push(`visitor: "${from}" is not a number on the Visitor wire`);
     }
   }
+  if (def.projects && (def.inputs as Record<string, { type: string }> | undefined)?.list?.type !== 'projects') problems.push('projects: needs an input "list" of type projects');
   return problems;
 }
 

@@ -6,6 +6,11 @@ import { DEMO_TEXT as SPREADS_TEXT, parseSpreads } from '../engine/lib/popup-boo
 import { DEMO_TEXT } from '../engine/lib/flower-net/graph';
 import type { GraphDoc } from '../engine/types';
 
+/** The one place a website template's projects are written: "Your projects", wired to Page Input, the page world and the Page. */
+const projectList = (items: readonly object[], at: [number, number]) => ({ id: 'projects', type: 'project-list', at, label: 'Your projects', params: { items: items.map((x) => ({ tags: '', ...x, count: 0 })) } });
+/** The list's wires to the nodes that take it. */
+const fromList = (...nodes: string[]): string[] => nodes.map((n) => `projects.projects>${n}.list`);
+
 const smoothCurve = (keys: [number, number][]) => ({ keys: keys.map(([t, v]) => ({ t, v, interp: 'smooth' })) });
 
 export function fallThroughGraph(): GraphDoc {
@@ -70,7 +75,7 @@ export function fallThroughGraph(): GraphDoc {
 const SAMPLE_PROJECTS = [
   { title: 'Paper Lanterns', line: 'Music video, 2025', text: 'A made-up project to show the shape of a page. Write what it is, what you did and who you did it with.', links: [{ label: 'Website', link: 'https://example.com' }], video: '', still: 0 },
   { title: 'Slow Tide', line: 'Short film, 2024', text: 'Put your own words here. Paste a YouTube address into Video and a Play button appears.', links: [], video: '', still: 0 },
-  { title: 'Night Market', line: 'Installation, 2023', text: 'Add as many projects as you like, and set Sections on Scroll and pointer to the same number.', links: [], video: '', still: 0 },
+  { title: 'Night Market', line: 'Installation, 2023', text: 'Add as many projects as you like in Your projects, each with its own pictures.', links: [], video: '', still: 0 },
 ];
 
 /**
@@ -83,7 +88,7 @@ export function livePortfolioGraph(): GraphDoc {
     { id: 'b1', type: 'heading', text: 'Your Name' },
     { id: 'b2', type: 'text', text: 'What you make, and where you are.' },
     { id: 'b3', type: 'media', slot: 1 },
-    { id: 'b4', type: 'sections', items: SAMPLE_PROJECTS },
+    { id: 'b4', type: 'sections', items: [] },
   ];
   const aboutBlocks = [
     { id: 'a1', type: 'heading', text: 'Your Name' },
@@ -93,7 +98,9 @@ export function livePortfolioGraph(): GraphDoc {
     { id: 'a5', type: 'button', label: 'Instagram', link: 'https://example.com' },
     { id: 'a6', type: 'button', label: 'YouTube', link: 'https://example.com' },
   ];
+  const list = projectList(SAMPLE_PROJECTS, [0, 0]);
   const added = [
+    { id: list.id, type: list.type, x: -340, y: 300, label: list.label, params: list.params },
     { id: 'deps', type: 'media-pick', x: 0, y: 1500, label: 'Your depth maps', params: { blank: 'depth' } },
     { id: 'points', type: 'subject-point', x: 320, y: 1500, label: 'Tap the subject', params: {} },
     { id: 'portrait', type: 'media-pick', x: 2240, y: 760, label: 'Your portrait', params: {} },
@@ -118,6 +125,7 @@ export function livePortfolioGraph(): GraphDoc {
     'grain>site.media1',
     'pics>site.stills',
     'portrait>about.media1',
+    ...fromList('page', 'pics', 'site'),
     'about.page>site.pages1',
   ];
   const edges = wires.map((w, i) => {
@@ -129,9 +137,9 @@ export function livePortfolioGraph(): GraphDoc {
   return {
     ...g,
     name: 'Live portfolio page',
-    nodes: [...g.nodes, ...added.map((n) => ({ ...n, frame: 'steps' }))],
+    nodes: [...g.nodes.map((n) => (n.id === 'pics' ? { ...n, label: 'Project pictures' } : n)), ...added.map((n) => ({ ...n, frame: 'steps' }))],
     edges: [...g.edges.filter((e) => !moved.has(`${e.from.node}>${e.to.node}`)), ...edges],
-    frames: [{ id: 'steps', label: '1 Add pictures and depth maps.  2 Tap each subject.  3 Write the words, set Sections.  4 Export website.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Write your projects and add their pictures in Your projects.  2 Add depth maps.  3 Tap each subject.  4 Export website.', color: '#8ab4ff' }],
   };
 }
 
@@ -188,17 +196,18 @@ export function pictureRiverGraph(): GraphDoc {
     'Picture river',
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, loop: true, throwDrag: 2.7, throwMost: 30, throwStiff: 6, wheelPush: 0.034, dragAxis: 'up' } },
-      { id: 'river', type: 'disc-gallery', label: 'Your pictures', params: { openAt: [0.73, 0.53], openSize: [0.48, 0.8], tallAt: [0.5, 0.27], tallSize: [0.93, 0.37] } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#b52d16', bodyFont: 'sans', projects: 'on', bigTitle: 'picture', wordsAt: 'low-centre', opening: 'corner', halo: 0.6, haloShape: 'letters', buttons: 'faces', indexLook: 'rows', openText: 'Watch', watchText: 'Watch', flyIn: true, keepLive: true, captionMove: 'fade', captionHide: 4, nameLink: 'home', lessOnPhone: true, textSize: 0.9, titleSize: 1.05, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: RIVER_PROJECTS }] } },
+      { id: 'river', type: 'disc-gallery', label: 'The river', params: { openAt: [0.73, 0.53], openSize: [0.48, 0.8], tallAt: [0.5, 0.27], tallSize: [0.93, 0.37] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#b52d16', bodyFont: 'sans', projects: 'on', bigTitle: 'picture', wordsAt: 'low-centre', opening: 'corner', halo: 0.6, haloShape: 'letters', buttons: 'faces', indexLook: 'rows', openText: 'Watch', watchText: 'Watch', flyIn: true, keepLive: true, captionMove: 'fade', captionHide: 4, nameLink: 'home', lessOnPhone: true, textSize: 0.9, titleSize: 1.05, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
       { id: 'out', type: 'image-out', at: [520, 340] },
+      projectList(RIVER_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>river.visitor', 'river>site.media1', 'river>out'],
+    ['page.visitor>river.visitor', 'river>site.media1', 'river>out', ...fromList('page', 'river', 'site')],
     { duration: 18, loop: true },
   );
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: the pictures flow past.  2 Add your own to Your pictures, set Sections on Scroll and pointer to how many, and write their names in the Page panel.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: the pictures flow past.  2 Write your projects and add their pictures in Your projects.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
 
@@ -235,17 +244,18 @@ export function tvWallGraph(): GraphDoc {
     'TV wall',
     [
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: WALL_WORDS.length, moves: 'step', start: 0, restAt: 0, autoFall: 0 } },
-      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { names: WALL_WORDS.join('\n'), shade: 'all' } },
+      { id: 'wall', type: 'tv-wall', at: [360, 0], params: { shade: 'all' } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', opening: 'none', wordsAt: 'none', hint: 'Pick a set', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', projects: 'disc', opening: 'none', wordsAt: 'none', hint: 'Pick a set', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      projectList(items, [-340, 0]),
     ],
-    ['page.visitor>wall.visitor', 'page.drag>wall.turn', 'wall>out', 'wall>site.media1'],
+    ['page.visitor>wall.visitor', 'page.drag>wall.turn', 'wall>out', 'wall>site.media1', ...fromList('page', 'wall', 'site')],
     { duration: 30, loop: true },
   );
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Add your pictures to TV Wall.  2 Change the project words on the Page.  3 Press Export website.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Write your projects and add their pictures in Your projects.  2 Press Export website.', color: '#8ab4ff' }],
   };
 }
 
@@ -258,17 +268,18 @@ export function roadTripGraph(): GraphDoc {
     'Road trip',
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07, hold: 0.12 } },
-      { id: 'road', type: 'endless-road', label: 'Your pictures', params: { names: ROAD_PROJECTS.map((p) => `${p.title}|${p.line}`).join('\n') } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: ROAD_PROJECTS }] } },
+      { id: 'road', type: 'endless-road', label: 'The road' },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to drive', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
       { id: 'out', type: 'image-out', at: [520, 340] },
+      projectList(ROAD_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>road.visitor', 'road>site.media1', 'road>out'],
+    ['page.visitor>road.visitor', 'road>site.media1', 'road>out', ...fromList('page', 'road', 'site')],
     { duration: 30, loop: true },
   );
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: the car drives past the billboards.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: the car drives past the billboards.  2 Write your projects and add their pictures in Your projects.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
 
@@ -281,17 +292,18 @@ export function freeFallGraph(): GraphDoc {
     'Free fall',
     [
       { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', restAt: 0, rest: 0, autoFall: 0.07 } },
-      { id: 'fall', type: 'free-fall', label: 'Your pictures', params: { names: FALL_PROJECTS.map((p) => p.title).join('\n') } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: FALL_PROJECTS }] } },
+      { id: 'fall', type: 'free-fall', label: 'The fall' },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', projects: 'beside', opening: 'corner', hint: 'Scroll to fall', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
       { id: 'out', type: 'image-out', at: [520, 340] },
+      projectList(FALL_PROJECTS, [-340, 0]),
     ],
-    ['page.visitor>fall.visitor', 'fall>site.media1', 'fall>out'],
+    ['page.visitor>fall.visitor', 'fall>site.media1', 'fall>out', ...fromList('page', 'fall', 'site')],
     { duration: 30, loop: true },
   );
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: the figure falls past the pictures.  2 Add your own to Your pictures, one project per line in Names, and set Sections on Scroll and pointer to how many.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: the figure falls past the pictures.  2 Write your projects and add their pictures in Your projects.  3 Press Export website on the Page node.', color: '#8ab4ff' }],
   };
 }
 
@@ -330,16 +342,17 @@ export function flowerNetGraph(): GraphDoc {
     'Flower net',
     [
       { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'roam', tour: '1 4 0', restAt: 0, loop: false } },
-      { id: 'net', type: 'flower-net', at: [360, 0], label: 'Your projects', params: { projects: DEMO_TEXT, motion: 'own', bigName: 'Your\nName', clear: [0.34, 0.12] } },
+      { id: 'net', type: 'flower-net', at: [360, 0], label: 'The net', params: { motion: 'own', bigName: 'Your\nName', clear: [0.34, 0.12] } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#ffd60a', font: 'sans', bodyFont: 'sans', opening: 'corner', halo: 0.9, wordsAt: 'low-centre', hint: 'Hover a bud', touchHint: 'Tap a bud', hintPlace: 'top', captionMove: 'fade', openText: 'Open', watchText: 'Watch', projects: 'beside', buttons: 'tags', indexLook: 'list', related: true, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#ffd60a', font: 'sans', bodyFont: 'sans', opening: 'corner', halo: 0.9, wordsAt: 'low-centre', hint: 'Hover a bud', touchHint: 'Tap a bud', hintPlace: 'top', captionMove: 'fade', openText: 'Open', watchText: 'Watch', projects: 'beside', buttons: 'tags', indexLook: 'list', related: true, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: [] }] } },
+      projectList(items.map((x, i) => ({ ...x, tags: NET_PROJECTS[i][1] })), [-340, 0]),
     ],
-    ['page.visitor>net.visitor', 'net>out', 'net>site.media1'],
+    ['page.visitor>net.visitor', 'net>out', 'net>site.media1', ...fromList('page', 'net', 'site')],
     { duration: 30, loop: true },
   );
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press Export website on the Page node and open it: hover or tap a bud, drag the net.  2 Write your own in Projects on Your projects and add their pictures.  3 Write your name in Big name on Your projects and in Title on Page.', color: '#8ab4ff' }],
+    frames: [{ id: 'steps', label: '1 Press Export website on the Page node and open it: hover or tap a bud, drag the net.  2 Write your projects and add their pictures in Your projects.  3 Write your name in Big name on The net and in Title on Page.', color: '#8ab4ff' }],
   };
 }

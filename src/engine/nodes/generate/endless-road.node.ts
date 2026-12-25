@@ -13,6 +13,8 @@ import { mod, parseLengths, roadScene, roadSpots, type Board } from '../../lib/r
 import { colorOf } from '../../lib/rooms/looks';
 import { painted } from '../../lib/tvwall/render';
 import { VISITOR_HINT } from '../../lib/visitor';
+import { roadProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -45,16 +47,17 @@ export default defineNode({
     ],
     seeAlso: ['page-input', 'page', 'disc-gallery', 'tv-wall'],
   },
+  projects: roadProjects,
   visitor: { position: 'position', speed: 'speed', steer: 'aim', lane: 'lane', gas: 'gas', brake: 'brake', tap: 'taps', hover: 'hover', open: 'open', openItem: 'openItem', picture: 'picture', drive: { is: false } },
-  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT } },
+  inputs: { visitor: { type: 'visitor', label: 'Visitor', hint: VISITOR_HINT }, list: listInput() },
   outputs: { image: { type: 'image', label: 'Image' } },
   keepsState: true,
   keepsStateAcrossLoop: true,
   defaultPins: ['pictures', 'position', 'open'],
   params: {
-    pictures: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'One or more per project, one project after the other.' },
-    names: { type: 'string', multiline: true, default: '', label: 'Names', hint: 'One line per project, for the road signs: Title|Second line, 2026.' },
-    counts: { type: 'string', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = one each.' },
+    pictures: { type: 'assets', hideWhenWired: 'list', default: [] as string[], accept: 'image-video', batch: false, label: 'Pictures', hint: 'One or more per project, one project after the other.' },
+    names: { type: 'string', hideWhenWired: 'list', multiline: true, default: '', label: 'Names', hint: 'One line per project, for the road signs: Title|Second line, 2026.' },
+    counts: { type: 'string', hideWhenWired: 'list', default: '', label: 'Per item', hint: 'How many pictures each project has: "3 2 4". One number means all have that many. Empty = one each.' },
     position: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 6, step: 0.01, label: 'Position', wire: 'basic', hint: 'How many projects the car has passed. Wire Page Input Position.' },
     drive: { type: 'bool', hideWhenWired: 'visitor', default: true, label: 'Drive by itself', hint: 'The car drives one project length in each loop. Turn off when Position moves it.' },
     speed: { type: 'number', default: 0, min: -60, max: 60, softMin: -3, softMax: 3, step: 0.05, label: 'Speed', hint: 'Projects per second: streaks and a wider view. Wire Page Input Scroll speed.' },
@@ -91,7 +94,8 @@ export default defineNode({
     signsWait: { advanced: true, type: 'bool', default: false, label: 'Signs wait', hint: 'On a live page the overhead signs stay away until the visitor first drives, or nine seconds pass, and a little beyond.' },
     font: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Sign font', hint: 'For signs and the plate (.woff2 or .ttf).' },
   },
-  summary: (p) => {
+  summary: (p, wired) => {
+    if (wired?.has('list')) return 'from the project list';
     const n = ((p as Record<string, unknown>).pictures as string[] | undefined)?.length ?? 0;
     return n ? `${n} pictures` : 'made-up billboards: add your pictures';
   },

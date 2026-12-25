@@ -9,6 +9,9 @@ import type { ColorValue, NodeInstance } from '../../engine/types';
 import { ColorField, SelectField, TextField } from '../components/fields';
 import { Icon } from '../components/Icon';
 import { SectionsEditor } from './SectionsEditor';
+import { canMakeProjectList } from '../../engine/lib/projects-setup';
+import { LIST_PORT } from '../../engine/lib/project-list-port';
+import { frameGraph } from '../graph/gestures';
 import { hexOf, rgbOf } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { useIsPhone } from '../viewer/toolDock';
@@ -53,7 +56,8 @@ export function ExportWebsiteButton({ nodeId, quiet, className }: { nodeId: stri
 
 /** The block list: add, change, reorder and remove the blocks of one Page node. `settings` also shows title, look and layout (phone). */
 export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: boolean }) {
-  const { io, ed } = useApp();
+  const app = useApp();
+  const { io, ed } = app;
   const level = useEd((s) => s.level);
   const node = level.nodes.find((n) => n.id === nodeId);
   if (!node || node.type !== PAGE_TYPE) return null;
@@ -125,6 +129,15 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
     );
   };
 
+  // projects from a Project List: its own panel edits them
+  const listWire = wires.get(LIST_PORT);
+  const listName = listWire && level.nodes.find((n) => n.id === listWire.from.node);
+  const fromList = listWire && (
+    <>
+      <p className="rs-insp__hint">Projects come from {listName ? title(listName) : 'a Project List'}.</p>
+      <button className="rs-btn" onClick={() => { openPageSheet(null); ed.select([listWire.from.node]); }}>Edit projects</button>
+    </>
+  );
   const accent = rgbOf(safeColor(node.params.accent))!;
   const stillWires = level.edges.filter((e) => e.to.node === nodeId && e.to.port === STILLS_PORT);
   return (
@@ -188,7 +201,11 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
                 </>
               );
             })()}
-            {b.type === 'sections' && (
+            {b.type === 'sections' && fromList}
+            {b.type === 'sections' && canMakeProjectList(level, node, ed.registry) && (
+              <button className="rs-btn rs-btn--ghost" title="Writes these projects once: one list feeds the page, its moving picture and Page Input" onClick={() => { if (ed.makeProjectList(nodeId)) { openPageSheet(null); frameGraph(app); } }}>Make a project list</button>
+            )}
+            {b.type === 'sections' && !listWire && (
               <SectionsEditor
                 block={b as SectionsBlock}
                 live={layout === 'live'}
@@ -209,6 +226,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
           </div>
         );
       })}
+      {!blocks.some((b) => b.type === 'sections') && fromList && <div className="rs-page__card">{fromList}</div>}
       <div className="rs-page__add" role="group" aria-label="Add a block">
         {ADD.map((a) => (
           <button key={a.type} className="rs-btn" disabled={blocks.length >= MAX_BLOCKS || (a.type === 'media' && nextMediaSlot(blocks) === null) || ((a.type === 'music' || a.type === 'sections') && blocks.some((b) => b.type === a.type))} onClick={() => add(a.type)}>

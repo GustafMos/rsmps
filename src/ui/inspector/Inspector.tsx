@@ -68,6 +68,7 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
+import { ProjectListPanel } from './ProjectListPanel';
 import { RoomLooks } from './RoomLooks';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import { stackRowControls } from './StackLayerControls';
@@ -395,6 +396,7 @@ function NodePanel({ id }: { id: string }) {
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'page' && <PagePanel node={node} />}
+      {node.type === 'project-list' && <ProjectListPanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}
@@ -407,7 +409,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       <TransformReset node={node} def={def} wired={wired} />
-      <ParamGroups
+      {node.type !== 'project-list' && <ParamGroups
         node={node}
         def={def}
         wired={wired}
@@ -423,7 +425,7 @@ function NodePanel({ id }: { id: string }) {
           const e = wired.get(port);
           if (e) ed.disconnect(e.id);
         }}
-      />
+      />}
       </>} />
     </div>
   );

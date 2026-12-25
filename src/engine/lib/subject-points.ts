@@ -2,7 +2,7 @@
  * The list behind Subject Points: where the subject is in each picture, as text "0.53 0.27, 0.22 0.42, -, ...".
  * One entry per picture, from the left and from the top (0..1); "-" (or anything unreadable) = not set. Pure.
  */
-import { wrapIndex } from '../nodes/input/media-pick.node';
+import { wrapIndex } from './wrap-index';
 
 export type Point = [number, number];
 

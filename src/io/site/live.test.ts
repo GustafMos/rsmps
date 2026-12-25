@@ -17,12 +17,14 @@ const { wordsAt } = await import('../../live/page-ui');
 const { Editor } = await import('../../ui/store/editor');
 import type { Io } from '../api';
 import type { GraphDoc } from '../../engine/types';
+import { inlineProjects } from '../../engine/lib/project-list-inline';
 
 const registry = new Registry();
 registerBuiltins(registry);
 /** The portfolio template as a bare live page: these tests add each look themselves, so its own finish and About page are taken off. */
 const template = (): GraphDoc => {
-  const g = templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!);
+  // (its projects written on the Page itself, so each test sets them there)
+  const g = inlineProjects(templateGraph(TEMPLATES.find((t) => t.id === 'live-portfolio')!), registry);
   return {
     ...g,
     nodes: g.nodes.filter((n) => n.id !== 'about').map((n) => (n.id === 'site' ? { ...n, params: { title: n.params.title, layout: 'live', blocks: n.params.blocks } } : n)),

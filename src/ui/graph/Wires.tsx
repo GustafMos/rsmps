@@ -15,7 +15,7 @@ import type { ChipInfo } from './wireChipModel';
 import { wireInWindow } from './cull';
 import type { GraphController } from './controller';
 
-const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane', 'page', 'surface', 'room', 'visitor']);
+const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane', 'page', 'surface', 'room', 'visitor', 'projects']);
 const sockVar = (t: string) => `var(--sock-${KNOWN.has(t) ? t : 'unknown'})`;
 const mixStyle = (id: string) => ({ ['--wire-mix' as string]: `url(#${id})` });
 

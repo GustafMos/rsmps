@@ -56,6 +56,7 @@
 .rs-wire--letters { stroke: var(--sock-letters); }
 .rs-wire--curve { stroke: var(--sock-curve); }
 .rs-wire--visitor { stroke: var(--sock-visitor); }
+.rs-wire--projects { stroke: var(--sock-projects); }
 .rs-wire--points { stroke: var(--sock-points); stroke-dasharray: 2 4; }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }

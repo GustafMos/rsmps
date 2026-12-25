@@ -2,6 +2,8 @@ import { defineNode } from '../../define';
 import { atRest, timing, wrap } from '../../lib/fall/pace';
 import { pageSignal } from '../../lib/fall/page-signal';
 import type { VisitorValue } from '../../types';
+import { sectionProjects } from '../../lib/project-list';
+import { listInput } from '../../lib/project-list-port';
 
 const advOut = (p: Record<string, unknown>): boolean => p.advOut === true;
 
@@ -59,7 +61,8 @@ export default defineNode({
     ],
     seeAlso: ['media-pick', 'depth-flight', 'pointer-trail', 'page'],
   },
-  inputs: {},
+  projects: sectionProjects,
+  inputs: { list: listInput() },
   outputs: {
     visitor: { type: 'visitor', label: 'Visitor', hint: 'Everything the visitor does, in one wire.' },
     section: { type: 'number', label: 'Section', hint: 'Which part of the page: 0, 1, 2.' },
@@ -100,7 +103,7 @@ export default defineNode({
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
-    sections: { type: 'number', default: 3, min: 1, max: 1000, softMax: 30, step: 1, integer: true, label: 'Sections', hint: 'How many parts the page has: one per picture.' },
+    sections: { type: 'number', hideWhenWired: 'list', default: 3, min: 1, max: 1000, softMax: 30, step: 1, integer: true, label: 'Sections', hint: 'How many parts the page has: one per picture.' },
     preview: {
       type: 'enum',
       default: 'time',
@@ -192,7 +195,7 @@ export default defineNode({
     },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project, Menu view, Page over it and Window height.' },
   },
-  summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
+  summary: (p, wired) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${wired?.has('list') ? 'a section per project' : `${p.sections} sections`}, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
   render(ctx) {
     const p = ctx.params;
     const read = pageSignal(ctx.host, ctx.time.seconds);

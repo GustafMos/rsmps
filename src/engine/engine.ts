@@ -39,6 +39,7 @@ import type {
   ModelValue,
   MotionValue,
   VisitorValue,
+  ProjectsValue,
   SdfValue,
   NodeGpu,
   NodeInstance,
@@ -1904,6 +1905,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             } else wiredParams[key] = value as Value;
             if (tvPorts.has('visitor')) tvPorts.add(key);
           }
+        }
+      }
+
+      // The Projects wire (`NodeDef.projects`): the settings the list gives replace the node's own, except those with a wire of their own.
+      if (def.projects) {
+        const list = inputs.list as unknown as ProjectsValue | null;
+        inputs.list = null;
+        // like the Visitor wire: what it gives is part of the node's identity, the wire itself is not
+        for (let i = sigs.length - 1; i >= 0; i--) if (sigs[i].startsWith('list=')) sigs.splice(i, 1);
+        if (list && list.kind === 'projects') {
+          const taken = (key: string) => edges.some((e) => e.to.port === key || !!paramBundles(def).find((b) => b.port === e.to.port && b.members.includes(key)));
+          for (const [key, value] of Object.entries(def.projects(list.items))) if (value !== undefined && !taken(key)) wiredParams[key] = value as Value;
         }
       }
 
