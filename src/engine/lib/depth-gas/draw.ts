@@ -188,7 +188,7 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   let uv = uvOf(q, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
   let own = textureSampleLevel(normalTex, smp, uv, 0.0);
-  let front = smoothstep(0.08, 0.025, abs(q.z - b.r + k0.out1)) * smoothstep(0.3, 0.9, b.b);
+  let front = smoothstep(0.08, 0.025, abs(q.z - b.r + k0.out1)) * smoothstep(0.3, 0.9, b.b) * smoothstep(-0.2, 0.3, rd.z);
   var n = own.xyz;
   if (front < 0.99) {
     // round the sides and behind: outward, turning from facing the front to facing the back
