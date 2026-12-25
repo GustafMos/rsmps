@@ -52,6 +52,7 @@ Runs the picture through a PAL analog video decoder: the colour phase drifts and
 - [Analog Video](analog-video.md)
 - [Chroma Smear](chroma-smear.md)
 - [CRT Display](crt-display.md)
+- [Carrier Loss](carrier-loss.md)
 
 ## See it working
 

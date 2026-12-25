@@ -68,7 +68,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Regions To Mask](../nodes/regions-to-mask.md)
 - [Match Move](../nodes/match-move.md)
 
-## Nodes that take mask (one channel) (143)
+## Nodes that take mask (one channel) (144)
 
 - [Bit Crush](../nodes/bit-crush.md)
 - [Channels](../nodes/channels.md)
@@ -102,6 +102,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Analog Video](../nodes/analog-video.md)
 - [Bloom](../nodes/bloom.md)
 - [Blur](../nodes/blur.md)
+- [Carrier Loss](../nodes/carrier-loss.md)
 - [Compression Artifacts](../nodes/compression-artifacts.md)
 - [Datamosh](../nodes/datamosh.md)
 - [Depth Scan](../nodes/depth-scan.md)

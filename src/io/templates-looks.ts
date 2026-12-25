@@ -1,6 +1,6 @@
 /**
- * Five "art look" templates (real-time generative video looks). Each uses only built-in sources (no camera, no download) and opens already
- * showing its look. The three picture looks loop exactly (every moving part uses whole cycles per loop); the two 3D ones are simulations
+ * "Art look" templates (real-time generative video looks). Each uses only built-in sources (no camera, no download) and opens already
+ * showing its look. The picture looks loop exactly (every moving part uses whole cycles per loop); the two 3D ones are simulations
  * that start from a solid shape and then fall, so they play once (Material Solver is not looped). Built with `build` and fixed positions so
  * nothing overlaps; step notes are in each graph's frame.
  */
@@ -141,5 +141,50 @@ export function beadBallGraph(): GraphDoc {
       { width: 1280, height: 720, duration: 4, loop: false },
     ),
     '1 Press play: the ball of beads drops, bounces and settles.  2 On Bouncy jelly, change Stiffness and Wobble.  3 On One bead, change Color or Shininess.',
+  );
+}
+
+/** "Broken broadcast": a made head in side light with drifting smoke, grey, then seen through Carrier Loss. */
+export function brokenBroadcastGraph(): GraphDoc {
+  const shape = (id: string, row: number, label: string, p: Record<string, unknown>): Spec => ({ id, type: 'shape', at: [0, row * 300], label, params: { kind: 'ellipse', ...p } });
+  const g = (v: number): number[] => [v, v, v, 1];
+  const parts: Spec[] = [
+    { id: 'bg', type: 'gradient', at: [0, 0], label: 'Near black (swap all of this for your portrait)', params: { colors: [[0.015, 0.015, 0.015], [0.03, 0.03, 0.03]] } },
+    shape('back', 1, 'Back of the hair', { x: 0.49, y: 0.43, width: 0.76, height: 0.94, fill: g(0.27), soft: 30 }),
+    { id: 'neck', type: 'shape', at: [0, 600], label: 'Neck', params: { kind: 'rectangle', x: 0.5, y: 0.66, width: 0.3, height: 0.58, cornerRadius: 60, fill: g(0.85), soft: 16 } },
+    shape('shoulders', 3, 'Shoulders', { x: 0.5, y: 0.965, width: 1.3, height: 0.8, fill: g(0.72), soft: 28 }),
+    shape('chin', 4, 'Shadow under the chin', { x: 0.49, y: 0.665, width: 0.33, height: 0.1, fill: g(0.2), soft: 44 }),
+    shape('head', 5, 'Head', { x: 0.5, y: 0.43, width: 0.6, height: 0.83, fill: g(1), soft: 10 }),
+    shape('hair', 6, 'Hair', { x: 0.47, y: 0.255, width: 0.66, height: 0.33, rotation: -10, fill: g(0.1), soft: 14 }),
+    shape('socketL', 7, 'Left eye hollow', { x: 0.39, y: 0.415, width: 0.19, height: 0.11, fill: g(0.38), soft: 44 }),
+    shape('socketR', 8, 'Right eye hollow', { x: 0.61, y: 0.415, width: 0.18, height: 0.1, fill: g(0.5), soft: 44 }),
+    shape('browL', 9, 'Left brow', { x: 0.39, y: 0.385, width: 0.17, height: 0.028, rotation: -4, fill: g(0.18), soft: 9 }),
+    shape('browR', 10, 'Right brow', { x: 0.61, y: 0.385, width: 0.17, height: 0.028, rotation: 4, fill: g(0.24), soft: 9 }),
+    shape('eyeL', 11, 'Left eye', { x: 0.395, y: 0.418, width: 0.1, height: 0.036, fill: g(0.05), soft: 4 }),
+    shape('eyeR', 12, 'Right eye', { x: 0.605, y: 0.418, width: 0.1, height: 0.036, fill: g(0.07), soft: 4 }),
+    shape('nose', 13, 'Shadow side of the nose', { x: 0.468, y: 0.47, width: 0.06, height: 0.2, fill: g(0.42), soft: 26 }),
+    shape('tip', 14, 'Light on the nose', { x: 0.51, y: 0.5, width: 0.1, height: 0.06, fill: g(0.96), soft: 16 }),
+    shape('nostril', 15, 'Under the nose', { x: 0.495, y: 0.52, width: 0.14, height: 0.028, fill: g(0.3), soft: 10 }),
+    shape('lipTop', 16, 'Upper lip', { x: 0.5, y: 0.562, width: 0.22, height: 0.034, fill: g(0.22), soft: 7 }),
+    shape('lipLow', 17, 'Lower lip', { x: 0.5, y: 0.58, width: 0.17, height: 0.038, fill: g(0.55), soft: 9 }),
+  ];
+  return framed(
+    build(
+      'Broken Broadcast',
+      [
+        ...parts,
+        { id: 'face', type: 'stack', at: [320, 0], label: 'Head and shoulders' },
+        { id: 'side', type: 'gradient', at: [320, 600], label: 'Light from the right', params: { angle: 0, colors: [[0.1, 0.1, 0.1], [0.42, 0.42, 0.42], [1, 1, 1], [1, 1, 1]] } },
+        { id: 'lit', type: 'merge', at: [640, 0], label: 'One side falls into shadow', params: { mode: 'multiply' } },
+        { id: 'noise', type: 'noise', at: [320, 1200], label: 'Smoke (drifts in a loop)', params: { scale: 420, octaves: 5, evolution: 1, seed: 7, colorA: g(0), colorB: g(1) } },
+        { id: 'wisps', type: 'levels', at: [640, 1200], label: 'Thin it into wisps', params: { inBlack: 0.6, inWhite: 0.95 } },
+        { id: 'air', type: 'merge', at: [960, 0], label: 'Smoke over the head', params: { mode: 'screen', opacity: 0.5 } },
+        { id: 'loss', type: 'carrier-loss', at: [1280, 0], label: 'Carrier Loss' },
+        { ...OUT, at: [1600, 0] },
+      ],
+      [...parts.map((s) => `${s.id}>face.images`), 'face>lit.background', 'side>lit.foreground', 'noise>wisps', 'lit>air.background', 'wisps>air.foreground', 'air>loss', 'loss>out'],
+      { width: 1080, height: 1920, duration: 4, loop: true },
+    ),
+    '1 Press play: the head breaks up like a bad broadcast.  2 On Carrier Loss, change Damage, Vertical Smear and Blue Bleed.  3 Swap the made head for your own portrait.',
   );
 }

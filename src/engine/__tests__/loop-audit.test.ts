@@ -181,6 +181,8 @@ export const ROWS: Row[] = [
   { id: 'generation-loss', note: 'shimmer, tape (new damage every frame, repeats with the loop)', params: { medium: 'tape', generations: 3, shimmer: true }, input: 'img', exact: true, tol: 4 },
   { id: 'generation-loss', note: 'shimmer, photocopy', params: { medium: 'photocopy', generations: 3, shimmer: true }, input: 'img', exact: true, tol: 4 },
   { id: 'generation-loss', note: 'shimmer, compressed', params: { medium: 'compressed', generations: 2, shimmer: true }, input: 'img', exact: true, tol: 4 },
+  { id: 'carrier-loss', note: 'rate 3.7 (damage changes per loop)', params: { rate: 3.7 }, input: 'img', exact: true, tol: 4 },
+  { id: 'carrier-loss', note: 'moving source, motion trail 3, rate 0', params: { rate: 0, trail: 3 }, input: 'mov', exact: true },
   { id: 'pixel-sort', note: 'sweep 3', params: { spans: 'brightness', low: 0.2, high: 0.6, sweepCycles: 3, sweepAmount: 0.2 }, input: 'img', exact: true },
   { id: 'chroma-smear', note: 'hue cycles 3', params: { paletteMix: 1, hueCycles: 3 }, input: 'img', exact: true },
   { id: 'contour-lines', note: 'cycles -3 alone', params: { count: 4, cycles: -3 }, input: 'img', exact: true },

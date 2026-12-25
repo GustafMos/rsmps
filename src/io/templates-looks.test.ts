@@ -3,7 +3,7 @@ import { harness } from '../engine/testing';
 import { validateGraph } from '../engine/graph';
 import { TEMPLATES, templateGraph } from './templates';
 
-const IDS = ['melting-sun', 'oscilloscope-portrait', 'tape-decay-loop', 'crumbling-statue', 'bead-ball'];
+const IDS = ['melting-sun', 'oscilloscope-portrait', 'tape-decay-loop', 'crumbling-statue', 'bead-ball', 'broken-broadcast'];
 const find = (id: string) => TEMPLATES.find((t) => t.id === id)!;
 
 describe('art look templates', () => {
@@ -45,6 +45,13 @@ describe('art look templates', () => {
     expect(scope.nodes.find((n) => n.id === 'scope')!.params.lineColor).toEqual([0.25, 1, 0.45, 1]);
   });
 
+  it('Broken Broadcast is a made head and smoke going through Carrier Loss into the Output', () => {
+    const g = templateGraph(find('broken-broadcast'));
+    expect(g.edges.map((e) => `${e.from.node}>${e.to.node}`)).toEqual(expect.arrayContaining(['noise>wisps', 'air>loss', 'loss>out']));
+    expect(g.nodes.find((n) => n.id === 'loss')!.type).toBe('carrier-loss');
+    expect(g.project).toMatchObject({ width: 1080, height: 1920, duration: 4, loop: true });
+  });
+
   it('the two loop-free simulations: points with a material go into Material Solver and are drawn through a camera', () => {
     const w = (g: ReturnType<typeof templateGraph>) => g.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
     const st = templateGraph(find('crumbling-statue'));
@@ -55,9 +62,9 @@ describe('art look templates', () => {
     expect(beads.nodes.find((n) => n.id === 'jelly')!.params.material).toBe('jelly');
   });
 
-  it('the three picture looks render a lit picture at frame 0 and change over the loop without a jump at the seam', async () => {
+  it('the picture looks render a lit picture at frame 0 and change over the loop without a jump at the seam', async () => {
     const h = await harness();
-    for (const id of ['melting-sun', 'oscilloscope-portrait', 'tape-decay-loop']) {
+    for (const id of ['melting-sun', 'oscilloscope-portrait', 'tape-decay-loop', 'broken-broadcast']) {
       const g = templateGraph(find(id));
       const small = { ...g, project: { ...g.project, width: 320, height: 180 } };
       const a = await h.evalGraph(small, 'out', { seconds: 0 });
