@@ -1,7 +1,7 @@
 /**
  * The maths behind the lamp handles on the picture (LightOverlay.tsx). Pure: no DOM, no GPU.
  *
- * Which lamps: the 3D Light nodes that feed the Relight, Depth Smoke or 3D Scene whose picture is being viewed (that node itself, or one the viewed
+ * Which lamps: the 3D Light nodes that feed the Relight, Depth Smoke, Depth Fire & Smoke or 3D Scene whose picture is being viewed (that node itself, or one the viewed
  * node is fed by), directly or through other model nodes, on the graph level on screen. Where they are drawn and what a drag means
  * reuses gizmoMath.ts, with the camera the picture is drawn with.
  */
@@ -30,7 +30,7 @@ export interface LightHost {
   lamps: LampRef[];
 }
 
-const HOSTS: Record<string, { kind: HostKind; port: string }> = { relight: { kind: 'relight', port: 'lights' }, 'scene-3d': { kind: 'scene', port: 'models' }, 'smoke-from-depth': { kind: 'smoke', port: 'lights' } };
+const HOSTS: Record<string, { kind: HostKind; port: string }> = { relight: { kind: 'relight', port: 'lights' }, 'scene-3d': { kind: 'scene', port: 'models' }, 'smoke-from-depth': { kind: 'smoke', port: 'lights' }, 'depth-fire-smoke': { kind: 'smoke', port: 'lights' } };
 
 /** The 3D Light nodes feeding a Relight or 3D Scene, in wiring order, each once. */
 export function lampsFeeding(level: GraphDoc, hostId: string, registry: Pick<Registry, 'get'>): LampRef[] {

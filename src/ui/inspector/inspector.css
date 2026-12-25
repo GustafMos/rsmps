@@ -353,3 +353,5 @@ html[data-vp='phone'] .rs-insp__i::after { content: ''; position: absolute; inse
 /* Save as .glb: the tick and the progress */
 html[data-vp='phone'] .rs-modelsave__tick .rs-check { min-height: 40px; }
 .rs-modelsave__progress { align-self: center; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* the guide's two links, one under the other: side by side they read as one */
+.rs-guide__more > .rs-insp__more { display: block; }

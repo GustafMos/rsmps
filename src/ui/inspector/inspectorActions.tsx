@@ -34,6 +34,8 @@ import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } fro
 import { canSoften, softOf } from '../../engine/lib/jelly-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
+import { canSteadyDepth, steadierOf, steadyThisDepth } from '../../engine/lib/depth-steady-setup';
+import { canSetSmokeOnFire, fireBeside } from '../../engine/lib/smoke-depth-setup';
 import { attachAsDepthLayer, attachedDepthOf, canAttachAsDepth } from '../../engine/lib/layer-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { canCropBefore, cropBeforeBlocked, cropBeforeNode, cropFeeding } from '../../engine/lib/crop-setup';
@@ -790,6 +792,43 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
   );
 }
 
+function SteadyDepth({ id, ed, app }: ActionCtx) {
+  const done = steadierOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-steady-depth-setup>
+      <div className="rs-caps">Steady depth</div>
+      <button
+        className="rs-btn"
+        data-steady-depth
+        onClick={() => {
+          let made = '';
+          ed.editLevel((g) => {
+            const r = steadyThisDepth(g, ed.registry, id);
+            made = r.steadyId;
+            return r.graph;
+          });
+          if (made) { ed.select([made]); frameGraph(app); }
+        }}
+      >
+        {done ? 'Show its stabilizer' : 'Steady this depth'}
+      </button>
+      <p className="rs-insp__hint">Adds a Depth Stabilizer that calms flicker and fills holes. What used this depth now reads the steady one.</p>
+    </div>
+  );
+}
+
+function SmokeOnFire({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-smoke-on-fire>
+      <div className="rs-caps">Fire</div>
+      <button className="rs-btn" data-set-smoke-on-fire onClick={() => { if (ed.setSmokeOnFire(id)) frameGraph(app); }}>
+        {fireBeside(ed.level, id) ? 'Show the fire' : 'Set it on fire'}
+      </button>
+      <p className="rs-insp__hint">Adds a Depth Fire &amp; Smoke fed by the same depth, picture, lights and camera. This Depth Smoke stays as it is.</p>
+    </div>
+  );
+}
+
 /** "Crop": a real Crop node on the wire into this node's Image, selected and viewed so its frame is up. One undo step. Returns the Crop's id, or null. */
 export function cropOnPicture(ed: Editor, id: string): string | null {
   let made = '';
@@ -873,8 +912,10 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
   { id: 'stamp-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canStampIntoLand(node, ed.registry), Panel: StampIntoLand },
   { id: 'set-on-fire', page: 'add', section: 'Fire', applies: ({ ed, node }) => canSetOnFire(ed.registry, node) && has(ed, 'smoke-fire-3d'), Panel: SetOnFire },
+  { id: 'smoke-on-fire', page: 'add', section: 'Fire', applies: ({ ed, node }) => canSetSmokeOnFire(node, ed.registry), Panel: SmokeOnFire },
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
+  { id: 'steady-depth', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSteadyDepth(node, ed.registry), Panel: SteadyDepth },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
   { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },

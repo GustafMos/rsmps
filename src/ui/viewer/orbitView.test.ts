@@ -145,6 +145,8 @@ describe('withWorkCamera: content nodes keep what is wired into them', () => {
     ['sweep-360', 'image', { output: 'look' }],
     ['smoke-from-depth', 'depth', {}],
     ['smoke-from-depth', 'image', {}],
+    ['depth-fire-smoke', 'depth', {}],
+    ['depth-fire-smoke', 'image', {}],
   ] as const)
     it(`${type} ${port} ${JSON.stringify(params)}: only it is turned`, () => expect(turned(chain(type, port, params), 'c')).toEqual(['c']));
 

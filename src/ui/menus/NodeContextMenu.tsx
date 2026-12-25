@@ -45,7 +45,7 @@ import { partsToSplit } from '../lib/parts-setup';
 import { canFollowVisitor } from '../../engine/lib/visitor-setup';
 import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { canRainInScene } from '../../engine/lib/rain-depth-setup';
-import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { canTurnIntoFireSmoke, canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { canRelight } from '../../engine/lib/relight-setup';
 import { canFormFromParticles } from '../../engine/lib/particle-reveal-setup';
 import { canFlowThroughPicture } from '../../engine/lib/flow-setup';
@@ -142,6 +142,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainInScene(node, ed.registry) ? [{ label: 'Rain in this scene', onClick: () => { if (ed.rainInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canTurnIntoFireSmoke(node, ed.registry) ? [{ label: 'Turn into fire and smoke', onClick: () => { if (ed.turnIntoFireSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canFormFromParticles(node, ed.registry) ? [{ label: 'Form from particles', onClick: () => { if (ed.formFromParticles(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRelight(node, ed.registry) ? [{ label: 'Relight this', onClick: () => { if (ed.relightThis(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canFollowVisitor(ed.level, node, ed.registry) ? [{ label: 'Follow the visitor', onClick: () => { if (ed.followVisitor(node.id)) frameGraph(app); } } as MenuItem] : []),

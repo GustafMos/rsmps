@@ -1,11 +1,34 @@
 # Fire, Smoke & Explosions (Smoke & Fire 3D, Explosion 3D)
 
-Two nodes in the **Fire, Smoke & Water** family (`category: 'elements'`) that draw real-time 3D fire, smoke, steam and explosions.
-Both run the same 3D gas simulation on the GPU (`src/engine/lib/gas/`) and are drawn through the node's **Camera** with the same camera maths as
+Smoke & Fire 3D and Explosion 3D are two nodes in the **Fire, Smoke & Water** family (`category: 'elements'`) that draw real-time 3D fire, smoke, steam and explosions.
+(Depth Smoke and Depth Fire & Smoke, below, work from a depth picture instead.) Both run the same 3D gas simulation on the GPU (`src/engine/lib/gas/`) and are drawn through the node's **Camera** with the same camera maths as
 3D Object and Liquid 3D, so they line up with 3D Objects in a Stack. Wires are the only connections: a node knows only its own settings and what
 is wired into it.
 
 ## For users
+
+### Depth Smoke (`smoke-from-depth`)
+Whatever a depth picture sees turns into 3D smoke, live, with a face kept readable.
+1. Add it. A smoking head shows at once.
+2. For your own picture, right-click your camera or video, **Set up in one step**, **Turn into smoke**. Or wire Live Depth into **Depth** yourself.
+3. Press play and move **Farthest** up until only you are left. **Turn** (or Orbit view) walks around the smoke.
+4. **Wind**, **Wind direction** and **Light direction** shape it. **Add a light** puts a lamp you can drag on the picture.
+
+### Depth Fire & Smoke (`depth-fire-smoke`)
+A heavy gas round whatever a depth picture sees: it slides off, spreads over a floor, gets thrown by a moving hand and can burn.
+1. Add it. A smoking head shows at once, burning a little at the edges.
+2. For your own picture, right-click your camera or video, **Set up in one step**, **Turn into fire and smoke**. Or wire Live Depth into **Depth**.
+   The template **Burning portrait** is the same, ready made. On a Depth Smoke you already have, **Set it on fire** (in Do more) adds this node
+   beside it with the same wires.
+3. Press play and move **Farthest** up until only you are left.
+4. **Fire** 0 is smoke only, 1 is all alight. **Rise** under 0 makes the smoke heavy, over 0 lets it float up.
+5. **Light direction** 180 lights you from behind. Or wire Light nodes into **Lights** (or press **Add a light**) and drag them on the picture.
+6. It is heavy work for a graphics card. On a phone leave **Quality** on Automatic.
+
+### A depth camera
+A depth camera's picture can be wired into **Depth** if it reaches RSMPS as a picture, with white = near. If yours shows near things as black,
+put a **Depth Stabilizer** in between and set **Near is** to Black. It also fills the black holes and calms flicker. Reading a depth camera
+directly from RSMPS is not built and has not been tested.
 
 ### Smoke & Fire 3D (`smoke-fire-3d`)
 1. Add it. A small campfire burns on the floor (y = -1, where a default 3D Object stands) with smoke rising from it. Nothing needs wiring.
@@ -55,6 +78,9 @@ as many steps as frames: use the cache for that.
 | `lib/gas/render.ts` | `renderGas`: the field is copied to a 3D texture, one compute pass ray-marches the box (blackbody emission, noise-displaced sampling for wisps and billows, smoke self-shadow, optional Depth stop and sparks), bilinear upscale. Optional Depth output. |
 | `lib/gas/looks.ts` | Looks, box and grid (`gasGeo`), node settings -> `GasSpec` / `GasLook` (`fireSpec`, `blastSpec`, ...), sparks, cache layout and (de)quantising. |
 | `lib/gas/node-run.ts` | `liveField`, `cachedField`, `runGasCache` (the Process job), `gasFrame` (Loop). |
+| `lib/smoke-depth/`, `nodes/elements/smoke-from-depth.node.ts` | Depth Smoke: particles from a depth picture. |
+| `lib/depth-gas/`, `lib/depth-stable.ts`, `nodes/elements/depth-fire-smoke.node.ts` | Depth Fire & Smoke: a gas on 3D textures, fed by a steadied depth picture. |
+| `lib/smoke-depth-setup.ts` | The one-step setups: Turn into smoke, Turn into fire and smoke, Set it on fire. |
 | `nodes/elements/smoke-fire-3d.node.ts`, `explosion-3d.node.ts` | The nodes. Tests next to them and `lib/gas/gas.test.ts`. |
 
 - **Units.** The solver works in cell units (one cell = 1, velocities in cells per second) at a reference grid of 40 cells; `looks.ts` scales lengths,

@@ -24,6 +24,15 @@ describe('lamp setups', () => {
     }
   });
 
+  it('adds a Light to either depth smoke node', () => {
+    for (const type of ['smoke-from-depth', 'depth-fire-smoke']) {
+      const host = addNode(empty(), reg, type, { x: 0, y: 0 });
+      const r = addLight(host.graph, reg, host.node.id);
+      expect(r.graph.edges).toMatchObject([{ to: { node: host.node.id, port: 'lights' } }]);
+      valid(r.graph);
+    }
+  });
+
   it('three-point light on a 3D Scene: three named lamps, sun off, and a second press adds nothing', () => {
     const scene = addNode(empty(), reg, 'scene-3d', { x: 0, y: 0 });
     const r = threePointLight(scene.graph, reg, scene.node.id);

@@ -184,6 +184,17 @@ describe('first use: a template shows something right away', () => {
   }
 });
 
+describe('Burning portrait template', () => {
+  it('is Smoke portrait with Depth Fire & Smoke: the camera through Live Depth, already burning', () => {
+    const t = TEMPLATES.find((x) => x.id === 'camera-fire')!;
+    const g = templateGraph(t);
+    expect(t.needs).toBe('camera');
+    expect(g.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`).sort()).toEqual(['cam.image>depth.image', 'cam.image>fire.image', 'depth.depth>fire.depth', 'fire.image>out.image']);
+    expect(g.nodes.find((n) => n.id === 'fire')).toMatchObject({ type: 'depth-fire-smoke', params: { fire: 0.55 } });
+    expect(g.nodes.find((n) => n.id === 'cam')!.params.on).not.toBe(true);
+  });
+});
+
 describe('Mesh Warp 3D template', () => {
   it('a picture into a Mesh Warp 3D whose cage is already folded over itself, then an Output with a Display row switched off', async () => {
     const { anyCage } = await import('../engine/lib/warp3d');

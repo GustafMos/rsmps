@@ -318,6 +318,7 @@ export const ROWS: Row[] = [
   { id: 'frame-array', note: 'tunnel of 8, flow, seen from inside', params: { layout: 'tunnel', count: 8, yaw: 0, tilt: 0, swing: 0, distance: 0.45, fov: 70 }, input: 'mov', exact: true },
   { id: 'frame-interleave', note: 'two sources, pattern 2 1, hold 3 (a hard cut by design)', params: { mode: 'in-step', pattern: '2 1', hold: 3, count: 2, timing: 'same-length' }, input: 'none', exact: true, seam: 'skip', extra: () => ({ sources: [{ node: 'audit-bar' }, { node: 'audit-bar', params: { tint: 1 } }] }) },
   { id: 'detect-motion', note: 'mask of a moving bar', params: { frames: 2, threshold: 0.05 }, port: 'mask', input: 'mov', exact: true },
+  { id: 'depth-stabilizer', note: 'history over a moving bar', params: {}, input: 'none', extra: () => ({ depth: { node: 'audit-bar' } }) },
   { id: 'optical-flow', note: 'flow of a moving bar', params: { resolution: 0.5 }, port: 'flow', input: 'mov', exact: true },
   // ---- numbers ------------------------------------------------------------------------------------------------------------
   { id: 'animate', note: 'noise wave 3', params: { wave: 'noise', cycles: 3, from: 0, to: 10 }, input: 'none', port: 'value', exact: true },
@@ -421,6 +422,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'palette-lock': 'reads the frame only to key a memo of an analysis',
   'model-3d': 'needs a model asset: spin is phase x whole cycles (3D family, checked through object-3d / sdf-3d rows; its own test uses loopCheck)',
   'splat-3d': 'needs a splat asset: spin is phase x whole cycles (its own test uses loopCheck)',
+  'depth-fire-smoke': 'a gas simulation: it cannot continue across the loop point and stay the same when played, scrubbed or exported, so a scrub or an export starts it again at frame 0 of every loop (playing in the editor, or with a live picture, goes on over the seam) (nodes/elements/depth-fire-smoke.test.ts)',
   'depth-ai': 'owned by the AI-depth work: temporal smoothing pulls neighbouring frames (not touched here)',
   'depth-live': 'live depth with no clock of its own beyond the picture it is given (like Person Mask): the footage decides, the clock only tells playing from scrubbing, and an exact frame forgets the past',
   'person-mask': 'live person finder with no clock of its own: it only looks at the picture it is given (like Body Pose, its model tracks frame to frame; the picture decides)',

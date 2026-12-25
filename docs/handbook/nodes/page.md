@@ -35,7 +35,7 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Big title** _(advanced)_: A very large name over the picture. It fades while the picture moves fast. Choices: Off; Page name, centre; On middle picture (Names the project in the middle and sits on its top edge. Works with pictures that can be clicked, like Disc Gallery). Starts as Off.
 - **Name on hover** _(advanced)_: A small name label on the thing in the picture the mouse is over. A switch, off to start with.
 - **Buttons** _(advanced)_: How the menu and the buttons under the words look. Choices: Plain; Keys (Ivory keys like on an old television); Road signs; Falling letters; Two faces (Italic words that turn round and come back upright); Luggage tags; Paper strips (Cut paper: bookmarks from the top edge and strips); Words in mist; Screen green. Starts as Plain.
-- **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens; Exit signs; Rows (A list with small pictures. With Keep picture live, the row under the mouse shows in the picture); Popping screens; Cards; Drifting mist (Soft tiles in drifting mist; their Stills flicker under the mouse); Round pictures; Teletext (A numbered list on black, like television text; typing a number opens it. Sub pages look the same). Starts as Soft tiles.
+- **Index look** _(advanced)_: How the list of all projects looks. The colours come from the projects. Choices: Soft tiles; Wall of screens; Exit signs; Rows (A list with small pictures. With Keep picture live, the row under the mouse shows in the picture); Boards; Popping screens; Cards; Drifting mist (Soft tiles in drifting mist; their Stills flicker under the mouse); Round pictures; Teletext (A numbered list on black, like television text; typing a number opens it. Sub pages look the same). Starts as Soft tiles.
 - **Index order** _(advanced)_: The order of the list of projects, as their numbers on the page, like 3 1 2. Projects left out follow. Empty = the order of the page. Text.
 - **Wide tiles** _(advanced)_: Numbers of the projects, as on the page, whose tile is twice as wide in the Drifting mist list. Empty = every seventh tile. Text.
 - **Tile stills** _(advanced)_: Which of its Stills stands on each project’s tile in the list, one number for each project, like 1 3 2. Empty = the first. Text.
@@ -50,12 +50,15 @@ A web page made from your project: a heading, text, your moving pictures and but
 - **Link shows in** _(advanced)_: For a sub page: the top menu, small in the bottom corner, or only at the end of the index and of the other sub pages. Choices: Top menu; Bottom corner; Index only. Starts as Top menu.
 - **Sub page look** _(advanced)_: For a sub page of a live page. Poster: the accent color from edge to edge, the picture beside the words. Choices: Plain; Poster; About me (The picture as a portrait, a list starting with - as chips, a line ending in ? large, mail and social buttons). Starts as Plain.
 - **Message form** _(advanced)_: Under the mail button: a short form that writes a mail in the visitor’s own mail program. A switch, off to start with.
+- **Form choices** _(advanced)_: A question and its answers to tap, above the message form: What is it? Music video, Photo, Something else. The tapped answer becomes the subject of the mail. Text.
+- **Form words** _(advanced)_: The words of the form, with a | between them: Your name | Message | Write mail | Copy address | a small line under the button. Empty = English. Text.
 - **Watch button** _(advanced)_: Words of the button that plays a project’s video. Empty = Play. Text.
 - **Video on picture** _(advanced)_: A tap on a moving picture that can be watched, or Play, plays the video right there in the picture, with Stop under it. Needs Page Input Watch wired into the picture. A switch, off to start with.
 - **Watch opens** _(advanced)_: Choices: In the page; A new tab. Starts as In the page.
 - **Stills per project** _(advanced)_: For one long Stills list: how many of its pictures each project has, in order, like 3 5 4. Empty = one wire for each picture place. Text.
 - **Next picture** _(advanced)_: Seconds before an open project shows its next picture. 0 = only when the visitor picks one. Starts at 0. Goes from 0 to 20.
 - **Keep picture live** _(advanced)_: The picture goes on behind an open project, the index and the sub pages, and stays on the project last read. A switch, off to start with.
+- **Picture on top** _(advanced)_: The live picture lies over the open pages. With a picture that has no background, its figures play on top of the words. A switch, off to start with.
 - **Panel side** _(advanced)_: Choices: Left; Right. Starts as Left.
 - **Panel width** _(advanced)_: Percent of a wide window. Starts at 41. Goes from 20 to 65.
 - **Panel height** _(advanced)_: Percent of a phone’s height, from the bottom. Starts at 56. Goes from 30 to 80.

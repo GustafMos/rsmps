@@ -1946,6 +1946,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly host: Host;
   /** 'final' for export, 'preview' for interactive work. Use only to trade quality for speed (iterations, samples). */
   readonly quality: 'preview' | 'final';
+  /**
+   * The player is playing and this is a picture for the screen (`EvalRequest.playing`). Only for a node that keeps a simulation going: at the
+   * loop's seam it may carry on while playing, and start over (deterministic) when scrubbed or exported. Never change the look with it.
+   */
+  readonly playing?: boolean;
   /** When the picture has to be back (`performance.now()` ms), for a caller with a time limit (headless pictures). Absent = no limit. */
   readonly deadline?: number;
   /** Deterministic per-node seed base (stable across frames and sessions). */
