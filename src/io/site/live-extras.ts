@@ -225,6 +225,7 @@ const FALLING = `.pl.pl-btn-falling.pl-btn-falling ${KEY} { --r: -4deg; display:
 .pl.ui.pl-btn-falling .pl-cap::before { display: none; }
 .pl.pl.ui.pl-btn-falling.pl-btn-falling.pl-btn-falling:not(.pl-open) .pl-nav { flex-wrap: nowrap; max-width: none; }
 .pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-hint { left: 50%; right: auto; transform: translateX(-50%); text-align: center; white-space: nowrap; bottom: calc(84px + env(safe-area-inset-bottom)); font-style: normal; font-weight: 700; }
+.pl.pl.ui.pl-btn-falling.pl-btn-falling.pl-btn-falling .pl-hint { color: #fff; font: 700 15px/1.3 var(--pl-body, system-ui, sans-serif); text-shadow: 0 0 2px #0a2a45, 0 0 8px #0a2a45, 0 0 14px #0a2a45, 0 1px 3px #0a2a45; -webkit-text-stroke: 0; }
 .pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-cap h2 { font-family: var(--pl-font); font-size: calc(clamp(32px, 6cqi, 84px) * var(--pl-size)); line-height: 1; font-weight: 900; color: #ffd21a; -webkit-text-stroke: 0.09em #06212f; paint-order: stroke fill; text-shadow: 0 0.03em 0 #b3180d, 0 0.06em 0 #b3180d, 0 0.09em 0 #b3180d, 0 0.12em 0 #b3180d, 0 0.2em 0.25em rgb(0 0 0 / 0.45); }
 .pl.pl.ui.pl-btn-falling.pl-btn-falling .pl-cap p { font-size: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; color: #fff; font-weight: 700; text-shadow: 0 0 2px #06212f, 0 0 6px #06212f, 0 0 12px #06212f; }
 `;
@@ -405,6 +406,7 @@ ${F} .pl-form button.pl-word { font-size: 66px; line-height: 1.1; padding: 6px 0
 ${F} .pl-sub.pl-about .pl-note { font-size: 14px; line-height: 1.5; color: var(--pl-soft); margin: 0; }
 ${F}.pl-ix-rows .pl-index .pl-wall { max-width: none; margin: 8px 0 34px; border-top: 2px solid; }
 ${F}.pl-ix-rows a.pl-tile { min-height: 0; padding: 9px 0; }
+${F} .pl-onwork p.pl-aside { font: italic 500 21px/1.35 var(--pl-font); color: var(--pl-accent); }
 ${F}.pl-ix-rows a.pl-tile:is(:hover, :focus-visible) { translate: none; }
 ${F}.pl-ix-rows a.pl-tile:is(:hover, :focus-visible) b { text-decoration: none; font: 800 25.5px/1.2 PageName, var(--pl-font); letter-spacing: -0.02em; }
 ${F}.pl-ix-rows .pl-cloud img { transition: transform 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }

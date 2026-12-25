@@ -185,7 +185,7 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // (the sheet of paper: the video, then the pictures as prints, stand before the longer words)
   const sheet = w.buttons === 'paper' && beside;
   let prints = '';
-  let said = w.panelSoft || card || tags || sheet ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  let said = w.panelSoft || card || tags || sheet || w.buttons === 'faces' ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
   if (w.panelSoft || card || tags || sheet) {
     // several videos stand under a word that says what they are
     if (w.panelSoft && after.startsWith('<div class="pl-several">')) after = `<p class="pl-which">${escapeHtml(w.watch || 'Play')}</p>${after}`;
