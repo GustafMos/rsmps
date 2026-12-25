@@ -112,25 +112,39 @@ ${SMOKE_LIGHT_WGSL}
 ${FLAME_WGSL}
 
 fn noise(p: vec3f) -> vec4f { return textureSampleLevel(noiseTex, rep, p / 32.0, 0.0); }
-/** Small billows: the offset that makes a smooth surface look like cotton, and in w how far out this spot bulges (-1..1). */
+/**
+ * Cotton: round puffs with creases between them. xy = a small sideways shift, z = how much finer the creases are here (unused), w = how far this
+ * spot bulges out (0 crease .. 1 top).
+ */
 fn billow(p: vec3f) -> vec4f {
-  let drift = vec3f(0.0, -u.time * 0.55, u.time * 0.2) + u.seed * 0.37;
-  let a = noise(p * 30.0 + drift);
-  let b = noise(p * 71.0 + drift * 1.9 + 11.0);
-  let off = (a.rgb - 0.5) * 0.018 + (b.rgb - 0.5) * 0.008;
-  // puffs: round bulges with sharp creases between them
-  let puff = (1.0 - abs(2.0 * a.a - 1.0)) * 0.65 + (1.0 - abs(2.0 * b.a - 1.0)) * 0.35;
-  return vec4f(off, (puff - 0.62) * 2.0);
+  let drift = vec3f(0.0, -u.time * 0.28, u.time * 0.1) + u.seed * 0.37;
+  let a = noise(p * 19.0 + drift);
+  let b = noise(p * 43.0 + drift * 1.7 + 11.0);
+  let off = (a.rgb - 0.5) * 0.007 + (b.rgb - 0.5) * 0.004;
+  // (value noise keeps near its middle: stretched, and folded so the tops are round and the creases narrow)
+  let big = clamp(abs(a.a - 0.5) * 3.2, 0.0, 1.0);
+  let fine = clamp(abs(b.a - 0.5) * 3.2, 0.0, 1.0);
+  return vec4f(off, sqrt(big) * 0.68 + sqrt(fine) * 0.32);
 }
-/** Over 0 inside the body, with its billows. */
-fn bodyAt(p: vec3f) -> f32 {
+/** A point as the body is read for it: shifted by the billows, which stand out past the outline, less on the middle of the front. */
+struct Warp { q: vec3f, out1: f32, w: f32, near: f32 }
+fn warped(p: vec3f) -> Warp {
   let w = billow(p);
-  let q = p + w.xyz;
+  let n = textureSampleLevel(normalTex, smp, uvOf(p, u.aspect), 0.0);
+  let amp = 0.024 * (1.7 - u.keep) * (0.5 + 0.5 * n.a);
+  let out1 = (w.w - 0.45) * amp;
+  let way = n.xy / max(length(n.xy), 0.3);
+  return Warp(p + w.xyz - vec3f(way * (out1 * n.a), 0.0), out1, w.w, n.a);
+}
+/** Over 0 inside the body. */
+fn bodyAt(p: vec3f) -> f32 {
+  let k = warped(p);
+  let q = k.q;
   let uv = uvOf(q, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
   // the outline counts from further out than the gas's own, so it can fade out softly
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.3) { return -1.0; }
-  return min(min(q.z - b.r, b.g - q.z) + w.w * 0.004, (b.b - 0.2) * 0.12);
+  return min(min(q.z - b.r + k.out1, b.g - q.z + k.out1), (b.b - 0.2) * 0.12);
 }
 /** The flames' light at p, held to a soft limit so it stays the flames' colour. */
 fn glowAt(p: vec3f) -> vec3f {
@@ -149,31 +163,35 @@ fn nearShade(p: vec3f, L: vec3f) -> f32 {
 }
 /** The colour of the body where the ray meets it, and how much of the ray it takes. */
 fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
-  let w = billow(p);
-  let q = p + w.xyz;
+  let k0 = warped(p);
+  let q = k0.q;
   let uv = uvOf(q, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
-  // the way out of the surface: the picture's own normal on the front, the shape's slope round the sides and behind
-  let e = u.h * 1.5;
-  let gx = bodyAt(p + vec3f(e, 0.0, 0.0)) - bodyAt(p - vec3f(e, 0.0, 0.0));
-  let gy = bodyAt(p + vec3f(0.0, e, 0.0)) - bodyAt(p - vec3f(0.0, e, 0.0));
-  let gz = bodyAt(p + vec3f(0.0, 0.0, e)) - bodyAt(p - vec3f(0.0, 0.0, e));
-  let slope = -vec3f(gx, gy, gz);
-  // flat places (a step in depth, the middle of a billow) have no slope: toward the eye then
-  var n = select(-rd, slope / max(length(slope), 1e-6), length(slope) > 1e-5);
-  let front = smoothstep(0.06, 0.015, abs(q.z - b.r)) * smoothstep(0.6, 0.95, b.b);
-  let own = textureSampleLevel(normalTex, smp, uv, 0.0).xyz;
-  n = normalize(mix(n, own, front) - rd * 0.02);
-  // the billows' own little faces
-  let e2 = 0.011;
-  let bx = billow(p + vec3f(e2, 0.0, 0.0)).w - billow(p - vec3f(e2, 0.0, 0.0)).w;
-  let by = billow(p + vec3f(0.0, e2, 0.0)).w - billow(p - vec3f(0.0, e2, 0.0)).w;
-  n = normalize(n - vec3f(bx, by, 0.0) * 0.3);
-  let lit = lightAt(p + n * u.h * 3.0 + L * u.h * 2.0);
-  let wrap = clamp((dot(n, L) + 0.15) / 1.15, 0.0, 1.0);
-  let shape = mix(1.0, wrap * wrap * 1.6 + 0.02, min(1.2 * u.keep, 1.0));
-  let cav = clamp(b.a, -0.7, 0.45) * front;
-  let cotton = 1.0 + 0.16 * w.w;
+  let own = textureSampleLevel(normalTex, smp, uv, 0.0);
+  let front = smoothstep(0.08, 0.025, abs(q.z - b.r + k0.out1)) * smoothstep(0.3, 0.9, b.b);
+  var n = own.xyz;
+  if (front < 0.99) {
+    // round the sides and behind: outward, turning from facing the front to facing the back
+    let way = own.xy / max(length(own.xy), 0.35);
+    let side = vec3f(way * (0.3 + own.a), mix(-0.8, 0.8, smoothstep(b.r, max(b.g, b.r + 0.02), q.z)));
+    n = normalize(mix(normalize(side), own.xyz, front));
+  }
+  // the puffs' own round sides
+  let e2 = 0.008;
+  let k = vec2f(1.0, -1.0);
+  let h0 = billow(p + k.xyy * e2).w;
+  let h1 = billow(p + k.yyx * e2).w;
+  let h2 = billow(p + k.yxy * e2).w;
+  let h3 = billow(p + k.xxx * e2).w;
+  var tilt = (k.xyy * h0 + k.yyx * h1 + k.yxy * h2 + k.xxx * h3) * (0.024 * (1.7 - u.keep) * (0.5 + 0.5 * own.a) / (4.0 * e2));
+  tilt -= n * dot(tilt, n);
+  n = normalize(n - tilt / (1.0 + 0.5 * length(tilt)));
+  let lit = lightAt(p + n * u.h * 4.0 + L * u.h * 4.0);
+  let wrap = clamp((dot(n, L) + 0.45) / 1.45, 0.0, 1.0);
+  let shape = mix(1.0, pow(wrap, 1.7) * 1.55 + 0.04, min(1.2 * u.keep, 1.0));
+  let cav = clamp(b.a, -0.7, 0.12) * front;
+  // soft creases between the puffs
+  let cotton = mix(0.68, 1.1, smoothstep(0.05, 0.75, k0.w));
   var base = u.smoke;
   if (u.fromPic > 0.5) {
     let t = textureSampleLevel(picTex, smp, uvOf(p, u.aspect), 0.0);
@@ -182,21 +200,26 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   let sky = u.ambient * skyAt(p + n * 0.05) * (1.0 + 0.6 * n.y);
   var c = base * (lit * (shape * phase) + vec3f(sky)) * (1.0 + cav) * cotton;
   // light from behind wraps the outline in a bright edge
-  let edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5) * smoothstep(0.25, 0.9, dot(rd, L));
-  c += base * lit * edge * 2.2;
+  let behind = smoothstep(0.2, 0.9, dot(rd, L));
+  let rim = max(pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.0), own.a * own.a * 0.8) * behind;
+  c += base * (lit * 0.6 + lampBare(0u, p) * 0.4) * rim * (1.3 + 0.5 * k0.w);
   if (u.fire > 0.0) {
-    c += base * glowAt(p + n * 0.02) * (2.4 * (1.0 + 0.6 * cav));
-    // the burning skin itself: dark cracks and glowing patches that creep upward
+    // lit orange mostly from below, where the flames are
     let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
+    c += base * glowAt(p + n * 0.02 - vec3f(0.0, 0.05, 0.0)) * (2.2 * (1.0 + 0.6 * cav) * (0.4 + 0.6 * cotton));
+    // where it burns: black soot, split by thin bright cracks that creep upward
     if (ig > 0.01) {
-      let f = noise(p * 38.0 + vec3f(0.0, -u.time * 9.0, 3.0));
-      let g = noise(p * 90.0 + vec3f(5.0, -u.time * 17.0, 0.0));
-      let hot = ig * smoothstep(0.5, 0.8, f.r * 0.65 + g.g * 0.35);
-      c = c * (1.0 - 0.8 * ig) + flameColor(hot * 0.75) * hot * 1.2;
+      let f = noise(p * vec3f(21.0, 15.0, 21.0) + vec3f(0.0, -u.time * 1.4, 3.0));
+      let g = noise(p * 55.0 + vec3f(5.0, -u.time * 3.5, 0.0));
+      let crack = pow(clamp(1.0 - abs(f.r + (g.g - 0.5) * 0.35 - 0.5) * 11.0, 0.0, 1.0), 2.0);
+      let hot = crack * smoothstep(0.42, 0.66, f.b);
+      // the soot still shows the shape, lit from below by the flames round it
+      let under = 0.012 + 0.11 * clamp(0.3 - 0.9 * n.y + 0.5 * dot(n, -rd), 0.0, 1.0) * (1.0 + 2.0 * cav);
+      c = c * (1.0 - 0.9 * ig) + (flameColor(0.3) * under * 0.6 + flameColor(0.25 + 0.6 * hot) * hot) * ig;
     }
   }
   // the outline is soft, like cotton
-  let cover = smoothstep(0.2, 0.85, b.b);
+  let cover = smoothstep(0.26, 0.85, b.b);
   return vec4f(c, clamp(u.amount * 1.1, 0.0, 1.0) * mix(0.55, 1.0, u.keep) * cover);
 }
 /** The dark floor: the lamps' pool with the smoke's shadow on it. */
@@ -218,7 +241,7 @@ fn floorAt(p: vec3f) -> vec3f {
     }
     sum += bare * (exp(-tau * ${SHADOW_SIGMA.toFixed(1)} * 0.8 * u.shadows) * max(way.y, 0.0));
   }
-  var c = sum * 0.6 + vec3f(0.005);
+  var c = sum * 0.95 + vec3f(0.004);
   if (u.fire > 0.0) {
     let q = vec3f(p.x, FLOOR + 0.04, p.z);
     if (all(tc(q) >= vec3f(0.0)) && all(tc(q) <= vec3f(1.0))) { c += textureSampleLevel(glowTex, smp, tc(q), 0.0).rgb * 0.35; }
@@ -287,18 +310,23 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         continue;
       }
       // the gas, looked up a little aside so its edges curl finer than the grid
-      let wn = noise(p * 22.0 + vec3f(0.0, -u.time * 0.9, u.seed * 0.11)).rgb - 0.5;
-      let wf = noise(p * 57.0 + vec3f(3.0, -u.time * 2.3, 1.0)).rgb - 0.5;
+      let na = noise(p * 22.0 + vec3f(0.0, -u.time * 0.9, u.seed * 0.11));
+      let nb = noise(p * 57.0 + vec3f(3.0, -u.time * 2.3, 1.0));
+      let wn = na.rgb - 0.5;
+      let wf = nb.rgb - 0.5;
       let q = p + wn * 0.022 + wf * 0.01;
       let g = textureSampleLevel(S, smp, tc(q), 0.0);
       var dens = g.r;
       // round the surface and inside the body the grid gives way to the picture's own shape
       if (b.b > 0.02) {
-        let near = smoothstep(-0.28, -0.12, p.z - b.r) * smoothstep(-0.06, 0.0, b.g - p.z) * smoothstep(0.02, 0.6, b.b);
+        let near = smoothstep(-0.28, -0.12, p.z - b.r) * smoothstep(-0.06, 0.0, b.g - p.z) * smoothstep(0.35, 0.85, b.b);
         dens *= 1.0 - near * u.keep * 0.95;
       }
       // thin air stays clear, smoke gets a firm edge
-      dens = smoothstep(0.05, 0.75, dens) * max(dens, 0.35);
+      // (bitten into round lumps: most where it is thin)
+      let lumps = clamp(abs(na.a - 0.5) * 2.4 + abs(nb.a - 0.5) * 1.2, 0.0, 1.0);
+      dens = max(dens - (1.0 - lumps) * 0.22, 0.0);
+      dens = smoothstep(0.07, 0.42, dens) * max(dens, 0.5);
       let sig = dens * u.amount * 55.0;
       var light = vec3f(0.0);
       var a = 0.0;
@@ -309,20 +337,28 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         let sky = u.ambient * skyAt(p);
         light = u.smoke * (lit * phase + vec3f(sky));
         // smoke in and just over flames is sooty
-        if (u.fire > 0.0) { light = light * (1.0 - 0.7 * smoothstep(0.03, 0.35, g.g)) + u.smoke * glowAt(p) * 2.4; }
+        if (u.fire > 0.0) {
+          // (lit from under it, where the flames are)
+          let gl = glowAt(p - vec3f(0.0, 0.07, 0.0));
+          let soot = max(smoothstep(0.02, 0.3, g.g), smoothstep(0.01, 0.22, gl.r) * min(u.fire * 1.3, 1.0));
+          light = light * (1.0 - 0.82 * soot) + u.smoke * gl * gl * 3.0;
+        }
         col += tr * (1.0 - pow(1.0 - a, pace / ds)) * light;
       }
       if (u.fire > 0.0) {
         // flames: their own light, torn upward
-        let fq = p + vec3f(wn.x * 0.03, wf.y * 0.03 - 0.01, wn.z * 0.03);
-        let heat = textureSampleLevel(S, smp, tc(fq), 0.0).g;
-        var x = flameHeat(heat);
+        let fq = p + vec3f(wn.x * 0.035, wf.y * 0.02 - 0.012, wn.z * 0.035);
+        let f = textureSampleLevel(S, smp, tc(fq), 0.0);
+        var x = flameHeat(f.g);
         if (x > 0.0) {
-          // tongues: tall thin shapes that race upward
-          let lick = noise(p * vec3f(44.0, 17.0, 44.0) + vec3f(0.0, -u.time * 20.0, 0.0)).g * 0.7 + noise(p * vec3f(95.0, 40.0, 95.0) + vec3f(7.0, -u.time * 47.0, 0.0)).r * 0.3;
-          x = clamp(x * (0.15 + 2.2 * smoothstep(0.3, 0.72, lick)), 0.0, 1.0);
-          col += tr * flameColor(x * 0.85) * (pow(x, 1.3) * 21.0 * pace);
-          tr *= exp(-x * 7.0 * pace);
+          // tongues: tall thin shapes that race upward, dark gaps between them
+          let lick = noise(p * vec3f(40.0, 11.0, 40.0) + vec3f(0.0, -u.time * 13.0, 0.0)).g * 0.72 + noise(p * vec3f(90.0, 28.0, 90.0) + vec3f(7.0, -u.time * 33.0, 0.0)).r * 0.28;
+          let tongue = smoothstep(0.47, 0.67, lick);
+          // hottest at the root, where there is still fuel
+          let root = smoothstep(0.05, 0.45, f.b);
+          x = clamp(x * (0.55 + 0.7 * tongue) * (0.75 + 0.45 * root), 0.0, 1.0);
+          col += tr * flameColor(x * x * 0.9) * (x * (0.1 + 1.9 * tongue) * tongue * smoothstep(0.02, 0.4, x) * 17.0 * pace);
+          tr *= exp(-x * tongue * 9.0 * pace);
         }
       }
       // the gas of a short step counts for that much less
@@ -373,10 +409,11 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let lit = lightAt(p);
       got *= clamp(max(lit.r, max(lit.g, lit.b)) / max(max(bare.r, max(bare.g, bare.b)), 1e-4), 0.0, 1.0);
     }
-    // most of the dust is near the stage
-    sum += got * ds * exp(-2.0 * dot(p, p));
+    // most of the dust is near the stage; light coming toward the camera shows far more (the glow behind a back-lit figure)
+    let toward = max(dot(ray.d, toLamp(0u, p).xyz), 0.0);
+    sum += got * ds * exp(-1.6 * dot(p, p)) * (1.0 + 2.5 * pow(toward, 6.0));
   }
-  textureStore(out, gid.xy, vec4f(sum * (0.18 * u.beam), 1.0));
+  textureStore(out, gid.xy, vec4f(sum * (0.2 * u.beam), 1.0));
 }
 `;
 

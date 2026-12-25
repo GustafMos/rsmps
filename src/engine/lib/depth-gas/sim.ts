@@ -93,6 +93,8 @@ export interface GasBodyTextures {
   body: GPUTexture;
   motion: GPUTexture;
   ignite: GPUTexture;
+  /** The front surface's normal; a = how near the outline. */
+  normal: GPUTexture;
 }
 
 export function gasPlan(c: GasClock): { dt: number; step: number } {
@@ -187,7 +189,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       textureSampleLevel(bodyTex, smp, uv + vec2f(0.0, e), 0.0).b - textureSampleLevel(bodyTex, smp, uv - vec2f(0.0, e), 0.0).b);
     if (gust > 0.0 && length(side) > 0.2) {
       let away = normalize(vec3f(side, 0.15));
-      r = vec4f(away * 0.42 + vec3f(0.0, 0.1, 0.0), gust * 0.5);
+      r = vec4f(away * 0.55 + vec3f(0.0, 0.12, 0.0), gust * 0.55);
     }
   }
   textureStore(out, c, r);
@@ -353,6 +355,7 @@ const K_EMIT = /* wgsl */ `
 @group(0) @binding(8) var noiseTex: texture_3d<f32>;
 @group(0) @binding(9) var out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(10) var motionTex: texture_2d<f32>;
+@group(0) @binding(11) var normalTex: texture_2d<f32>;
 ${CARRY}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
@@ -388,28 +391,32 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   // burning: fuel turns into heat and a little smoke
   let burn = fuel * (1.0 - exp(-7.0 * dt));
   fuel -= burn;
-  heat = heat * exp(-4.5 * dt) + burn * 1.25;
+  heat = heat * exp(-3.6 * dt) + burn * 1.25;
   dens += burn * 0.1;
-  dens *= exp(-dt / max(u.life, 0.1) * 1.2);
+  // what has sunk to the floor stays longer: it piles up and spreads
+  dens *= exp(-dt / max(u.life, 0.1) * select(1.2, 0.5, p.y < FLOOR + 0.14));
   let uv = uvOf(p, u.aspect);
   let b = textureSampleLevel(bodyTex, smp, uv, 0.0);
   let sd = depthInside(p, uv, b);
   if (sd > -0.08) {
     let n = textureSampleLevel(noiseTex, rep, p * (8.0 / 32.0) + vec3f(0.013 * u.seed, -u.time * 0.11, u.time * 0.07), 0.0);
-    // the body's skin is full of smoke; here and there a puff of it stands out and breaks away
-    let puff = smoothstep(0.54, 0.7, n.r);
+    // the body's skin is full of smoke; great puffs of it stand out and roll off, most from the outline and the tops of the shoulders
+    let nm = textureSampleLevel(normalTex, smp, uv, 0.0);
+    let from_ = nm.a * (0.45 + 0.55 * smoothstep(-0.1, 0.6, nm.y));
+    let big = textureSampleLevel(noiseTex, rep, p * (6.0 / 32.0) + vec3f(0.31, -u.time * 0.09, 0.013 * u.seed), 0.0).b;
+    let puff = smoothstep(0.55, 0.68, mix(n.r, big, 0.55) + 0.11 * from_ - 0.04);
     let skin = smoothstep(0.008, 0.028, sd) * (0.4 + 0.45 * smoothstep(0.3, 0.6, n.g));
-    let out1 = smoothstep(-0.05, -0.022, sd) * puff;
+    let out1 = smoothstep(-0.058, -0.035, sd) * puff * (0.6 + 1.3 * from_);
     var ig = 0.0;
     if (u.fire > 0.0) { ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r; }
     // where it burns there is flame instead of smoke
     // a moving thing leaves its smoke behind all the way: it gives less at each place, so it is not buried in it
     let fast = smoothstep(0.1, 0.9, length(textureSampleLevel(motionTex, smp, uv, 0.0).xy));
-    dens = max(dens, max(skin, out1 * 1.3) * 1.1 * (1.0 - 0.75 * ig) * (1.0 - 0.55 * fast));
+    dens = max(dens, max(skin, out1 * 1.5) * 1.15 * (1.0 - 0.75 * ig) * (1.0 - 0.55 * fast));
     if (u.fire > 0.0) {
       let shell = smoothstep(-0.03, -0.008, sd) * (1.0 - smoothstep(0.012, 0.035, sd));
-      let flick = smoothstep(0.42, 0.68, textureSampleLevel(noiseTex, rep, p * (16.0 / 32.0) + vec3f(0.3, -u.time * 0.9, 0.1), 0.0).b);
-      fuel = max(fuel, ig * shell * (0.05 + 1.3 * flick));
+      let flick = smoothstep(0.52, 0.72, textureSampleLevel(noiseTex, rep, p * vec3f(17.0 / 32.0, 6.0 / 32.0, 17.0 / 32.0) + vec3f(0.3, -u.time * 0.45, 0.1), 0.0).b);
+      fuel = max(fuel, ig * shell * (0.01 + 1.6 * flick));
     }
   }
   // nothing comes in or piles up at the open sides and the top
@@ -624,7 +631,7 @@ export class GasRun {
     run('project', [V1, P0, V0], box.half);
     run('advv', [V0, V1], box.half);
     run('advs', [V1, S, Hat], box.n);
-    run('emit', [V1, S, Hat, body.body, body.ignite, this.noise, Sn, body.motion], box.n);
+    run('emit', [V1, S, Hat, body.body, body.ignite, this.noise, Sn, body.motion, body.normal], box.n);
     // V1 now holds the carried flow: it becomes the flow of the next step
     this.V = [V1, V0];
     pass.end();

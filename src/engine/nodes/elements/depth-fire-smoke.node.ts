@@ -33,7 +33,7 @@ const STEPS = { phone: 110, normal: 220, high: 260 } as const;
 const SCALE = { phone: 0.375, normal: 0.5, high: 0.75 } as const;
 /** How far the node's own lamp stands from the middle of the body. */
 const LAMP_FAR = 1.6;
-const LAMP_POWER = 2.2;
+const LAMP_POWER = 2.3;
 
 const BUST = /* wgsl */ `
 ${BUST_FNS}fn dp(uv: vec2f) -> f32 {
@@ -51,7 +51,7 @@ fn lift(uv: vec2f) -> f32 {
   let most = ${DETAIL_MOST.toFixed(2)} * max(u.near - u.far, 0.01);
   let d = textureSampleLevel(detailTex, smp, uv, 0.0).r;
   let k = ${DETAIL_CORE.toFixed(6)};
-  return most * tanh(u.boost * d * d * d / (d * d + k * k) / most);
+  return most * 0.7 * tanh(u.boost * d * d * d / (d * d + k * k) / most);
 }
 fn one(uv: vec2f) -> vec4f {
   let s = textureSampleLevel(prepTex, smp, uv, 0.0);
@@ -84,7 +84,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(1.0, 1.0, 0.0, 0.0);
 }`;
 
-/** The front surface's normal (x right, y up, z away: toward the camera is -z); a jump to another thing is left out of the slope. */
+/**
+ * The front surface's normal (x right, y up, z away: toward the camera is -z), with slopes held back (no hard lines on a nose or lips) and turned
+ * outward toward the outline, so the body is round there. a = how near the outline or the air outside it is (1 at and past the outline).
+ */
 const NORMALS = /* wgsl */ `
 fn slope(c: f32, lo: vec4f, hi: vec4f, step: f32) -> f32 {
   let a = select(0.0, c - lo.r, lo.b > 0.5 && abs(c - lo.r) < 0.06);
@@ -94,12 +97,28 @@ fn slope(c: f32, lo: vec4f, hi: vec4f, step: f32) -> f32 {
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(bodyTex, smp, uv, 0.0);
-  let e = 0.006;
+  let e = 0.012;
   let ex = vec2f(e / u.aspect, 0.0);
   let ey = vec2f(0.0, e);
-  let dx = slope(c.r, textureSampleLevel(bodyTex, smp, uv - ex, 0.0), textureSampleLevel(bodyTex, smp, uv + ex, 0.0), e);
-  let dy = slope(c.r, textureSampleLevel(bodyTex, smp, uv + ey, 0.0), textureSampleLevel(bodyTex, smp, uv - ey, 0.0), e);
-  return vec4f(normalize(vec3f(dx * 1.35, dy * 1.35, -1.0)), 1.0);
+  var d = vec2f(slope(c.r, textureSampleLevel(bodyTex, smp, uv - ex, 0.0), textureSampleLevel(bodyTex, smp, uv + ex, 0.0), e),
+    slope(c.r, textureSampleLevel(bodyTex, smp, uv + ey, 0.0), textureSampleLevel(bodyTex, smp, uv - ey, 0.0), e));
+  d *= 0.9 / (1.0 + length(d) * 1.1);
+  // two rings: how much of the neighbourhood is body, and which way the air is
+  var share = c.b;
+  var away = vec2f(0.0);
+  for (var i = 0; i < 16; i++) {
+    let a = f32(i) * 0.7854 + select(0.0, 0.39, i > 7);
+    let way = vec2f(cos(a), sin(a));
+    let v = textureSampleLevel(bodyTex, smp, uv + vec2f(way.x / u.aspect, -way.y) * select(0.022, 0.05, i > 7), 0.0).b;
+    share += v;
+    away -= way * v;
+  }
+  share /= 17.0;
+  let edge = 1.0 - smoothstep(0.55, 0.97, share);
+  let flat = normalize(vec3f(d, -1.0));
+  let side = vec3f(away / max(length(away), 1e-4), -0.45);
+  let n = normalize(mix(flat, normalize(side), edge * smoothstep(0.3, 1.5, length(away)) * 0.8));
+  return vec4f(n, edge);
 }`;
 
 /** Where it burns: the chosen places, taken patch by patch as Fire rises, the patches creeping upward. r = 0..1. */
@@ -119,7 +138,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(bodyTex, smp, uv, 0.0);
   var src = 1.0;
   if (u.mode < 0.5) {
-    // the outline and steps in depth
+    // the outline, and as Fire rises also the steps in depth
     var out1 = 0.0;
     var step1 = 0.0;
     for (var i = 0; i < 12; i++) {
@@ -128,7 +147,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       out1 += 1.0 - v.b;
       step1 = max(step1, smoothstep(0.02, 0.06, abs(v.r - c.r)) * v.b);
     }
-    src = max(clamp(out1 / 4.0, 0.0, 1.0), step1);
+    src = max(clamp(out1 / 4.0, 0.0, 1.0), step1 * smoothstep(0.4, 0.75, u.fire));
+    // a little fire catches along one side and the shoulder under it
+    let side = (uv.x - 0.5) * u.aspect * 2.0 + (uv.y - 0.6) * 1.2 + 0.35 * sin(u.seed * 2.3);
+    src *= mix(smoothstep(-0.05, 0.25, side), 1.0, smoothstep(0.38, 0.75, u.fire));
     src = mix(src, 1.0, smoothstep(0.45, 1.0, u.fire));
   } else if (u.mode > 1.5) {
     let m = textureSampleLevel(motionTex, smp, uv, 0.0);
@@ -136,7 +158,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   let p = vec2f(uv.x * u.aspect, uv.y) * 9.0 + vec2f(0.0, u.time * 1.1);
   let n = igNoise(p) * 0.68 + igNoise(p * 2.3 + vec2f(4.0, u.time * 1.7)) * 0.32;
-  let start = mix(0.86, -0.2, u.fire);
+  let start = mix(0.7, -0.2, u.fire);
   var ig = src * smoothstep(start, start + 0.16, n) * smoothstep(0.0, 0.12, u.fire);
   ${burn ? 'ig *= textureSampleLevel(burnHere, smp, uv, 0.0).r;' : ''}
   return vec4f(ig, ig, ig, 1.0);
@@ -174,13 +196,13 @@ export default defineNode({
     far: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Farthest', hint: 'The farthest depth that counts. Move it up until only you are left.' },
     amount: { type: 'number', default: 1, min: 0.05, max: 4, softMax: 2.5, step: 0.01, label: 'Amount', hint: 'How thick the smoke is.' },
     fire: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Fire', hint: '0 is smoke only. A little burns at the edges, 1 is all alight.' },
-    rise: { type: 'number', default: -0.25, min: -1, max: 1, step: 0.01, label: 'Rise', hint: 'Under 0 the smoke is heavy and slides down, over 0 it floats up. Flames always rise.' },
+    rise: { type: 'number', default: -0.4, min: -1, max: 1, step: 0.01, label: 'Rise', hint: 'Under 0 the smoke is heavy and slides down, over 0 it floats up. Flames always rise.' },
     turn: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hideWhenWired: 'camera', hint: 'Walk the camera round it. 0 is the view of the picture.' },
     wind: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Wind', hint: 'How hard the wind carries the smoke. 0 is still air.' },
     windDir: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.' },
     lightDir: { type: 'number', default: -60, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', visibleIf: ownLight, hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind.' },
     lightHeight: { type: 'number', default: 35, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', visibleIf: ownLight, hint: 'Above 0 lights from above, below 0 from underneath.' },
-    cone: { type: 'number', default: 32, min: 5, max: 80, step: 1, unit: 'deg', label: 'Light cone', group: 'Light', visibleIf: ownLight, hint: 'How wide the light is.' },
+    cone: { type: 'number', default: 24, min: 5, max: 80, step: 1, unit: 'deg', label: 'Light cone', group: 'Light', visibleIf: ownLight, hint: 'How wide the light is.' },
 
     fireFrom: {
       advanced: true,
@@ -212,15 +234,15 @@ export default defineNode({
     keepShape: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Keep shape', group: 'Shape', hint: 'How clearly the body stays readable inside its smoke. 0 is smoke only.' },
     drag: { advanced: true, type: 'number', default: 1.5, min: 0, max: 4, step: 0.05, label: 'Drag', group: 'Motion', hint: 'How hard a moving body throws the smoke.' },
     swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Motion', hint: 'How much it curls and rolls. 0 is smooth.' },
-    life: { advanced: true, type: 'number', default: 2.5, min: 0.2, max: 10, softMax: 6, step: 0.05, unit: 's', label: 'Life', group: 'Motion', hint: 'How long smoke lasts.' },
+    life: { advanced: true, type: 'number', default: 4, min: 0.2, max: 10, softMax: 6, step: 0.05, unit: 's', label: 'Life', group: 'Motion', hint: 'How long smoke lasts.' },
     speed: { advanced: true, type: 'number', default: 1, min: 0.05, max: 1, step: 0.01, label: 'Slow motion', group: 'Motion', hint: 'How fast it all runs. 1 is natural, lower is slow motion.' },
     steady: { advanced: true, type: 'number', default: 0.7, min: 0, max: 0.95, step: 0.01, label: 'Steady', group: 'Shape', hint: 'Calms a flickering depth picture.' },
     lightColor: { advanced: true, type: 'color', default: [1, 0.96, 0.9, 1], label: 'Light color', group: 'Light', visibleIf: ownLight },
-    ambient: { advanced: true, type: 'number', default: 0.09, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
+    ambient: { advanced: true, type: 'number', default: 0.06, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
     shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself and the floor.' },
-    beam: { advanced: true, type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, label: 'Beam', group: 'Light', hint: 'How much the light shows in the air (Studio background).' },
-    tilt: { advanced: true, type: 'number', default: 0, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hideWhenWired: 'camera', hint: 'Look from above (over 0) or below.' },
-    zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View', hideWhenWired: 'camera' },
+    beam: { advanced: true, type: 'number', default: 0.8, min: 0, max: 2, step: 0.01, label: 'Beam', group: 'Light', hint: 'How much the light shows in the air (Studio background).' },
+    tilt: { advanced: true, type: 'number', default: 9, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hideWhenWired: 'camera', hint: 'Look from above (over 0) or below.' },
+    zoom: { advanced: true, type: 'number', default: 0.82, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View', hideWhenWired: 'camera' },
     color: { advanced: true, type: 'color', default: [0.9, 0.91, 0.93, 1], label: 'Smoke color', group: 'Look' },
     colorFrom: {
       advanced: true,
@@ -381,7 +403,7 @@ export default defineNode({
         up: [0, 1, 0],
         color: [c[0] * LAMP_POWER, c[1] * LAMP_POWER, c[2] * LAMP_POWER],
         reach: 30,
-        coneCos: [Math.cos(half * 0.75), Math.cos(half * 1.15)],
+        coneCos: [Math.cos(half * 0.86), Math.cos(half * 1.08)],
         size: 0.1,
         width: 0,
         height: 0,
@@ -399,7 +421,7 @@ export default defineNode({
     await run.ensure(
       { detail, aspect, near, far, relief: p.relief, rise: p.rise, wind: p.wind, windDir: p.windDir, swirl: p.swirl, life: p.life, drag: p.drag, fire: p.fire, seed: p.seed },
       clock,
-      { body, motion: stable.motion, ignite: burning },
+      { body, motion: stable.motion, ignite: burning, normal },
       `${ctx.inputSignature('depth', { ignoreLiveTick: true })}|${ctx.inputSignature('mask', { ignoreLiveTick: true })}|${ctx.inputSignature('burn', { ignoreLiveTick: true })}`,
       (gas) => {
         const lit = lightGas(gpu, run, gas, lamps, p.shadows, p.fire > 0 ? flame : null);
