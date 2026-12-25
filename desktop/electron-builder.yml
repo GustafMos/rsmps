@@ -58,6 +58,10 @@ win:
   extraResources:
     - from: ../desktop/native/camera/out
       to: camera
+    # The live wallpaper's helper (rsmps-wallpaper.exe), built like the camera by desktop/native/wallpaper/build.ps1. Without it
+    # there is simply no "Set as wallpaper".
+    - from: ../desktop/native/wallpaper/out
+      to: wallpaper
   target:
     - { target: nsis, arch: [x64] }
     - { target: zip, arch: [x64] } # portable: unzip and run RSMPS.exe

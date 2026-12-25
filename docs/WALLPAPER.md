@@ -31,6 +31,11 @@ One RSMPS project runs behind the desktop icons. Windows first. Mac and Android 
 - `POST wallpaper/commit {id}` -> switches `current.json`, starts `RSMPS.exe --wallpaper` (a running one reloads) -> `{ ok }`
 - `POST wallpaper/stop` -> `RSMPS.exe --wallpaper --stop`
 
+Stopping (tray or editor) also switches "Start with Windows" off. The installer and uninstaller run `--wallpaper --stop --keep-autostart`
+before they replace or remove files, which leaves that switch as it was.
+
+Checks: `node desktop/scripts/smoke-wallpaper.mjs` (after `npx vite build`; `--screenshot=<path>` on Windows).
+
 ## Helper protocol (Windows)
 
 `rsmps-wallpaper.exe attach <hwnd>`: hwnd in decimal. Attaches the window to the primary monitor and stays running. One line per event on stdout:

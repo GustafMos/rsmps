@@ -16,7 +16,7 @@ if (!(await up())) {
   for (let i = 0; i < 120 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
 }
 const electronPath = createRequire(import.meta.url)('electron');
-const app = spawn(electronPath, [join(root, 'desktop', 'main.mjs'), `--dev-url=${url}`], { cwd: root, stdio: 'inherit' });
+const app = spawn(electronPath, [join(root, 'desktop', 'entry.mjs'), `--dev-url=${url}`], { cwd: root, stdio: 'inherit' });
 app.on('exit', (code) => {
   vite?.kill();
   process.exit(code ?? 0);
