@@ -140,17 +140,24 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const bar = beside ? `<div class="pl-bar"><button type="button" class="pl-word pl-shut">Close</button>${all.length > 1 ? `<span>${step(-1, 'Previous', '&#8592;')}${step(1, 'Next', '&#8594;')}</span>` : ''}</div>` : '';
   const next = (!beside || w.turnTitles) && all.length > 1 ? `<nav class="pl-turns" aria-label="Other projects">${onPicture === undefined ? turn(other(-1), 'Back') : ''}${turn(other(1), 'Next')}</nav>` : '';
   let after = `${videoHtml(s, w.watch || onPicture || undefined, w.videoTab)}${watchHtml(watched)}`;
-  const more = links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : '';
+  let more = links.length ? `<p class="pl-links">${links.map((l) => linkHtml(l.label, l.href, 'pl-word')).join('')}</p>` : '';
   // (the soft panel puts the video right under what was done, before the longer words)
-  let said = w.panelSoft ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
-  if (w.panelSoft) {
+  const card = w.buttons === 'falling';
+  let said = w.panelSoft || card ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  if (w.panelSoft || card) {
     // several videos stand under a word that says what they are
-    if (after.startsWith('<div class="pl-several">')) after = `<p class="pl-which">${escapeHtml(w.watch || 'Play')}</p>${after}`;
+    if (w.panelSoft && after.startsWith('<div class="pl-several">')) after = `<p class="pl-which">${escapeHtml(w.watch || 'Play')}</p>${after}`;
     // what was done (the first plain paragraph after the roles) reads larger than the longer words after it
     const parts = said.split(/(?<=<\/p>)/);
     const at = parts.findIndex((p, k) => k > 0 && !p.includes('pl-aside'));
     if (at > 0) {
       for (let k = at; k < parts.length; k++) parts[k] = parts[k].replace('<p>', `<p class="${k === at ? 'pl-did' : 'pl-text'}">`);
+      if (card) {
+        // (the card: what kind of work it is stands with the name; links stand under the video)
+        parts[0] = parts[0].replace('<p>', '<p class="pl-kind">');
+        after += more;
+        more = '';
+      }
       if (after) parts.splice(at + 1, 0, after);
       said = parts.join('');
       after = '';
@@ -163,12 +170,13 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}</article>`;
 }
 
-function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list, own: SitePage['words'] | null = null): string {
+function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list, own: SitePage['words'] | null = null, roles = false): string {
   /** The line under a title; in a list the year stands on its own at the right. */
   const said = (s: SiteSection): string => {
     const first = s.line ? splitLine(s.line)[0] : '';
     const year = list ? /^(.*), ((?:19|20)\d\d)$/.exec(first) : null;
-    return year ? `<span>${escapeHtml(year[1])}</span><i>${year[2]}</i>` : first ? `<span>${escapeHtml(first)}</span>` : '';
+    const under = roles ? splitLine(s.line)[1] : '';
+    return year ? `<span>${escapeHtml(year[1])}</span><i>${year[2]}</i>` : first ? `<span>${escapeHtml(first)}</span>${under ? `<span>${lines(under)}</span>` : ''}` : '';
   };
   // the numbers given come first, in their order; the rest follow as on the page
   const first = (own?.indexOrder ?? []).map((n) => n - 1).filter((i) => i < all.length);
@@ -269,7 +277,7 @@ export function liveBody(site: Site, words: LiveWords): string {
       const title = p.blocks.some((b) => b.type === 'heading') ? '' : `<h2>${escapeHtml(p.title)}</h2>`;
       const end = p.unlisted ? '' : extra;
       // (the road sign page names its boards at the top)
-      const named = root.words.buttons === 'signs' ? ` data-title="${escapeHtml(p.title)}"` : '';
+      const named = root.words.buttons === 'signs' || root.words.buttons === 'falling' ? ` data-title="${escapeHtml(p.title)}"` : '';
       const open = (cls: string) => `<article class="pl-page pl-sub${cls}" id="${routes[i]}" data-route="${routes[i]}"${named}>`;
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
       if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft)}${end}</article>`;
@@ -298,7 +306,7 @@ export function liveBody(site: Site, words: LiveWords): string {
     w.openAs === 'disc'
       ? discHtml(s, i, all, words.stills.get(s.slug) ?? [], w.menu!, `${colored(s, i)}${w.titleFonts?.[i] ? ` pl-t${fonts.indexOf(w.titleFonts[i])}` : ''}${w.menuLooks ? ` pl-m-${w.menuLooks[i % w.menuLooks.length]}` : ''}`)
       : projectHtml(s, i, all, words, w).replace('class="pl-page pl-work', w.openAs ? `class="pl-page pl-work pl-onwork` : 'class="pl-page pl-work');
-  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext', w.index === 'list' || (w.index === 'rows' && w.buttons === 'faces'), w) : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w, words.places)}`;
+  return `<header class="pl-me">${opening}</header>${nav ? `<nav class="pl-nav" aria-label="Pages">${nav}</nav>` : ''}<div class="pl-cap"${w.light ? ` data-light="${w.light.join(',')}"` : ''} hidden>${front ? '<div class="pl-station">' : ''}<h2><a href="#index"></a></h2><p></p>${front ? '</div>' : ''}${go}</div>${arrows}${hint}${foot ? `<nav class="pl-foot" aria-label="More pages">${foot}</nav>` : ''}<div class="pl-sheet" tabindex="-1"><main>${all.map(project).join('')}${subs}${all.length ? indexHtml(all, words, tail, w.index === 'dream', w.index === 'list', w.index === 'teletext', w.index === 'list' || (w.index === 'rows' && w.buttons === 'faces'), w, w.index === 'boards') : tail}</main></div><button class="pl-close" type="button" hidden>Close</button>${big}${tag}${w.signpost ? signHtml(heading?.type === 'heading' && heading.text.trim() ? heading.text.trim() : root.title, root.blocks.flatMap((b) => (b.type === 'text' ? [b.text.trim()] : []))[0] ?? '') : ''}${configHtml(w, words.places)}`;
 }
 
 /** The classes of the element around `liveBody` (and the preview's). */

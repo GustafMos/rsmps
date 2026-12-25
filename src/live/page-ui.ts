@@ -240,6 +240,8 @@ function idleSaver(root: HTMLElement, word: string, menu: () => boolean): { stop
 function fillPictures(scope: Element): void {
   for (const img of scope.querySelectorAll<HTMLImageElement>('img[data-src]')) {
     img.loading = 'lazy';
+    // (an upright picture says so: some looks set two of them side by side)
+    img.addEventListener('load', () => img.closest('.pl-thumb')?.classList.toggle('pl-tall', img.naturalHeight > img.naturalWidth), { once: true });
     img.src = img.dataset.src!;
     img.removeAttribute('data-src');
   }

@@ -160,7 +160,7 @@ export interface WordStyle {
 
 export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
 export type ButtonLook = (typeof BUTTON_LOOKS)[number];
-export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream', 'list', 'teletext'] as const;
+export const INDEX_LOOKS = ['exits', 'rows', 'boards', 'pop', 'cards', 'dream', 'list', 'teletext'] as const;
 export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {

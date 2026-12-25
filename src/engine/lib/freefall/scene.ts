@@ -141,7 +141,7 @@ export interface Screen {
 }
 
 export interface Sprite {
-  /** 'cloud', 'tree0', 'tree1' or a cut-out number; 'flake' and 'streak' have no picture. */
+  /** 'cloud', 'tree0', 'tree1' or a cut-out number; 'flake', 'foil' and 'streak' have no picture. */
   tex: string;
   data: number[];
   d: number;
@@ -355,7 +355,8 @@ export function fallScene(o: FallInput): Fall {
       const was = last?.films[key];
       if (r > 34 || r < (was?.broken ? -12 : -4.5) || (open > 0.5 && !opened)) continue;
       // (under the opening scene nothing he has passed is there)
-      if (opening && Math.abs(rel(lead)) < 6 && rel(FIRST + j * SLOT) < 10) continue;
+      // (an opened project always shows its own)
+      if (opening && !(open > 0 && j === openJ) && Math.abs(rel(lead)) < 6 && rel(FIRST + j * SLOT) < 10) continue;
       const px = s * (portrait ? 0.9 - k * 0.7 : 3.9 + (k - 1) * 1.1) + Math.sin(turns(0.7) + item) * 0.1;
       const p: V3 = [px, -r, -0.9 + k * 0.2];
       const yaw = -s * 0.14 + (k - 1) * 0.06 + Math.sin(turns(0.6) + k * 2 + item) * 0.06;
@@ -398,6 +399,13 @@ export function fallScene(o: FallInput): Fall {
       if (j === openJ && k === 0 && open > 0) openScreen = { x, y, z, p, w, h };
     }
   }
+  // the later pictures of the project before a waiting face melt away: the way into its mouth is clear
+  for (const face of o.placed)
+    if (face.mouth)
+      for (const s of screens) {
+        const ahead = rel(face.at * SLOT + lead) - s.rel;
+        if (s.k && !s.opened && ahead > 0 && ahead < SLOT) s.fade *= smooth(3, 7, s.rel);
+      }
   screens.sort((p, q) => q.rel - p.rel);
 
   // the camera shakes on a kick and as he smashes through a picture
@@ -528,6 +536,14 @@ export function fallScene(o: FallInput): Fall {
     const [many, small, big] = (o.lively && FOIL[sky.id]) || [32, 0.1, 0.52];
     each(Math.round(many * o.confetti), 1000, (h, _r, p, fade) => {
       const size = (small + h(4) * h(4) * (big - small)) * mix(0.72, 1, side);
+      if (o.lively) {
+        // foil: a sheen runs over each piece as it tumbles (both colours travel in one number each)
+        const flat = (small + h(4) * (big - small)) * mix(0.72, 1, side);
+        const pack = (v: V3) => Math.round(v[0] * 255) * 65536 + Math.round(v[1] * 255) * 256 + Math.round(v[2] * 255);
+        const beat = life ? life.time : turns(1);
+        put(mid, 'foil', p, 1, flat * 0.58, flat, spin(h, 6, 1.6), fade, [pack(hex(sky.c1)), pack(hex(sky.c2)), beat * 1.3 + h(5) * 30 + D * 0.4], Math.sin((life ? life.time * (1 + h(9) * 2) : turns(1 + h(9) * 2)) + h(8) * TAU));
+        return;
+      }
       const c = lerp3(hex(sky.c1), hex(sky.c2), h(5) * h(5));
       put(mid, 'flake', p, 1, size * 0.6, size, spin(h, 6, 1.6), fade, c, h(8) * TAU + turns(1 + h(9) * 2));
     }, 3, 11);

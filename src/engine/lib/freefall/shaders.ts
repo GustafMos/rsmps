@@ -61,7 +61,13 @@ fn hash(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
     let d = length(fract(q) - 0.5 - (vec2f(hash(h * 7.0), hash(h * 13.0)) - 0.5) * 0.6);
     c += u.deep.w * step(0.9, h) * smoothstep(0.16, 0.0, d) * (0.5 + 0.5 * sin(phase * 6.2831853 * (1.0 + floor(h * 40.0 % 3.0)) + h * 30.0));
   }
-  if (u.mid.w > 0.001) { // the spiral tunnel
+  if (u.mid.w > 0.001 && u.more.x > 0.5) { // a full world: bars of colour wound into a spiral with a bright middle
+    let sp = sin((a - 0.5) * 6.2831853 * 5.0 + log(r + 0.02) * 11.0 - u.more.y * 1.4 - D * 0.5);
+    let bar = 0.5 + 0.5 * cos(6.2831853 * (floor(fract(a - 0.5 + log(r + 0.02) * 0.35 - D * 0.04) * 14.0) / 7.0 + vec3f(0.0, 0.33, 0.67)));
+    var t = mix(vec3f(0.08, 0.02, 0.3), bar, smoothstep(-0.1, 0.1, sp));
+    t = mix(vec3f(1.0), t, smoothstep(0.0, 0.13, r)) * (0.86 + 0.14 * sin(uv.y * 900.0));
+    c = mix(c, t, min(u.mid.w / 0.55, 1.0));
+  } else if (u.mid.w > 0.001) { // the spiral tunnel
     let sp = sin((a - 0.5) * 6.2831853 * 5.0 + log(r + 0.02) * 11.0 - phase * 6.2831853 - D * u.out_.w);
     let bow = 0.5 + 0.5 * cos(6.2831853 * (r * 1.6 + vec3f(0.0, 0.33, 0.67)) - phase * 6.2831853);
     c = mix(c, bow, u.mid.w * smoothstep(0.1, 0.55, sp) * smoothstep(0.03, 0.4, r) * 0.8);
@@ -84,7 +90,7 @@ struct U { g: G, s: array<vec4f, ${BATCH * 3}> }
 @group(0) @binding(5) var treeB: texture_2d<f32>;
 @group(0) @binding(6) var thing: texture_2d<f32>;
 ${FINISH}
-struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f, @location(2) col: vec4f, @location(3) @interpolate(flat) kind: f32 }
+struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) world: vec3f, @location(2) @interpolate(flat) col: vec4f, @location(3) @interpolate(flat) kind: f32 }
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> V {
   var corner = array<vec2f, 6>(vec2f(-0.5, -0.5), vec2f(0.5, -0.5), vec2f(-0.5, 0.5), vec2f(-0.5, 0.5), vec2f(0.5, -0.5), vec2f(0.5, 0.5));
   let q = corner[vi];
@@ -103,6 +109,10 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w
     let z = q.y * b.y * sin(k);
     world += vec3f(x * cs - y * sn, x * sn + y * cs, z);
     lit = 0.72 + 0.5 * abs(cos(k * 1.3 + b.z));
+  } else if (kind == 6.0) { // foil, lying flat in the wind and rocking (c: two packed colours, the sheen's place, the rocking)
+    let x = q.x * b.x * cs - q.y * b.y * sn;
+    let y = q.x * b.x * sn + q.y * b.y * cs;
+    world += vec3f(x * (0.35 + 0.65 * abs(c.w)), y * 0.35 * c.w, y);
   } else if (kind == 5.0) { // a streak along the fall
     let side = normalize(cross(vec3f(0.0, 1.0, 0.0), a.xyz - u.g.eye.xyz));
     world += side * q.x * b.x + vec3f(0.0, q.y * b.y, 0.0);
@@ -119,6 +129,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w
   o.kind = kind;
   return o;
 }
+fn unpack(v: f32) -> vec3f { return vec3f(floor(v / 65536.0), floor(v / 256.0) % 256.0, v % 256.0) / 255.0; }
 @fragment fn fs(i: V) -> @location(0) vec4f {
   // only the picture this one shows is read (the clouds cover much of the picture)
   let step = max(length(dpdx(i.uv)), length(dpdy(i.uv)));
@@ -130,8 +141,23 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w
   else if (i.kind == 5.0) { t = vec4f(sin(i.uv.x * 3.14159) * sin(i.uv.y * 3.14159)); }
   let alpha = t.a * i.col.a;
   if (alpha < 0.003) { discard; }
-  let c = finish(t.rgb / max(t.a, 0.001) * i.col.rgb, i.world);
+  var tone = i.col.rgb;
+  if (i.kind == 6.0) {
+    let g = 0.5 + 0.5 * sin((i.uv.x + 1.0 - i.uv.y) * 5.0 + i.col.z);
+    tone = mix(unpack(i.col.x), unpack(i.col.y), g * g) + pow(g, 14.0) * 0.6;
+  }
+  let c = finish(t.rgb / max(t.a, 0.001) * tone, i.world);
   return vec4f(c * alpha, alpha);
+}
+`;
+
+/** The same for clouds alone: they cover much of the picture, so nothing else is asked for each point of them. */
+export const CLOUDS = `${SPRITES.slice(0, SPRITES.indexOf('fn unpack'))}
+@fragment fn fs(i: V) -> @location(0) vec4f {
+  let t = textureSample(cloud, smp, i.uv);
+  let alpha = t.a * i.col.a;
+  if (alpha < 0.01) { discard; }
+  return vec4f(finish(t.rgb / max(t.a, 0.001) * i.col.rgb, i.world) * alpha, alpha);
 }
 `;
 
@@ -242,8 +268,10 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) w
   let uv = u.crop.xy + i.uv * u.crop.zw;
   let t = textureSample(pic, smp, uv);
   let off = textureSample(pic, smp, uv - vec2f(0.006, 0.009)).a;
-  let alpha = t.a * u.motion.w;
-  if (alpha < 0.004) { discard; }
+  // (things that stand in the fall run out softly where their picture was cut off)
+  let edge = smoothstep(0.0, 0.035, i.uv.x) * smoothstep(1.0, 0.965, i.uv.x) * smoothstep(1.0, 0.76, i.uv.y);
+  let alpha = t.a * u.motion.w * mix(1.0, edge, u.mouth.w);
+  if (alpha < 0.004 && u.mouth.x <= 0.0) { discard; }
   var c = t.rgb / max(t.a, 0.001) * 1.08;
   c += vec3f(1.0, 0.93, 0.75) * clamp(t.a - off, 0.0, 1.0) * 0.75 * step(0.001, u.motion.y);
   c = mix(c, u.tint.rgb, u.tint.a);
