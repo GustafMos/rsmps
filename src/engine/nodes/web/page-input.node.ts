@@ -93,6 +93,8 @@ export default defineNode({
     watch: { type: 'number', label: 'Watch', hint: '0 to 1 while a moving picture of the picture is being watched where it is.', visibleIf: advOut },
     watchItem: { type: 'number', label: 'Watched project', hint: 'Which project is being watched: 0, 1, 2.', visibleIf: advOut },
     menuView: { type: 'number', label: 'Menu view', hint: 'Which view an open disc menu shows: 0 main, 1 scenes, 2 one scene, 3 credits, 4 playing.', visibleIf: advOut },
+    pageOver: { type: 'number', label: 'Page over it', hint: '1 while the list of projects or another page, not a project, lies over the picture.', visibleIf: advOut },
+    windowHeight: { type: 'number', label: 'Window height', hint: 'Height of the visitor\u2019s window in page pixels, 0 in the editor. For things drawn the size of the page\u2019s words.', visibleIf: advOut },
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
@@ -134,7 +136,7 @@ export default defineNode({
         roam: 'A net of things, one open at a time: hover or tap opens, drag pans, turns or pulls, wheel and pinch zoom. Position is -1 while nothing is open. Wire into Flower Net.',
       },
     },
-    tour: { visibleIf: roam, type: 'string', default: '', label: 'Show by itself', hint: 'Project numbers, like 2 0 5 (0 = the first): they open one after another until the first touch. Empty = none.' },
+    tour: { visibleIf: roam, type: 'string', default: '', label: 'Show by itself', hint: 'Project numbers, like 2 0 5 (0 = the first): they open one after another until the first touch, and in the editor. Empty = none.' },
     tourEvery: { visibleIf: roam, advanced: true, type: 'number', default: 2.9, min: 0.5, max: 30, softMax: 8, step: 0.1, unit: 's', label: 'Show each for', hint: 'Seconds each stays open.' },
     autoFall: { visibleIf: falls, type: 'number', default: 0.1, min: 0, max: 1, softMax: 0.3, step: 0.005, label: 'Auto fall', hint: 'On the live page: sections per second while nobody touches it. 0 = it waits.' },
     feel: {
@@ -186,7 +188,7 @@ export default defineNode({
       options: [{ value: 'both', label: 'Both' }, { value: 'up', label: 'Up and down' }, { value: 'locked', label: 'First stroke' }],
       optionHints: { both: 'Up and sideways both move the page.', up: 'Only up and down moves it.', locked: 'The way a stroke starts is the way it counts.' },
     },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project and Menu view.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project, Menu view, Page over it and Window height.' },
   },
   summary: (p) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${p.sections} sections, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
   render(ctx) {
@@ -198,7 +200,7 @@ export default defineNode({
     let drag = 0;
     let finger: [number, number] | undefined;
     // what only a visitor does: at rest in the editor
-    const hands = { pointerSpeed: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0, grab: -1, pointing: 0, watch: 0, watchItem: 0 };
+    const hands = { pointerSpeed: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0, pageOver: 0, windowHeight: 0, grab: -1, pointing: 0, watch: 0, watchItem: 0 };
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
@@ -212,7 +214,12 @@ export default defineNode({
       drag = read('drag');
       finger = [read('fingerX'), read('fingerY')];
       for (const k of Object.keys(hands) as (keyof typeof hands)[]) hands[k] = read(k);
-    } else if (p.moves === 'roam' && p.preview !== 'hand') s = { position: -1, speed: 0, pointerX: 0, pointerY: 0, press: 0, rest: 0 };
+    } else if (p.moves === 'roam' && p.preview !== 'hand') {
+      // (the editor plays Show by itself: nothing open first, then one project after another)
+      const tour = String(p.tour ?? '').split(/[\s,;]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+      const turn = Math.floor(ctx.time.seconds / Math.max(0.5, p.tourEvery)) % (tour.length + 1);
+      s = { position: turn ? tour[turn - 1] : -1, speed: 0, pointerX: 0, pointerY: 0, press: 0, rest: 0 };
+    }
     else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' || p.moves === 'leaf' ? 0.9 : p.moves === 'drive' || p.moves === 'steer' ? 0 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };

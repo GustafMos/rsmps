@@ -171,3 +171,12 @@ export function framing(slots: readonly Slot[], tall: boolean, text = ''): Frami
   const v = auto.map((d, i) => num(own[i], d));
   return { ww: Math.max(0.5, v[0]), wh: Math.max(0.5, v[1]), cy: v[2], fov: tall ? 30 : 24, sign: { y: v[3], z: tall ? -0.5 : -0.7, w: v[4] } };
 }
+
+/** Where the glass of the open set stands in the window, in CSS pixels: x, y from the top, w, h. The words of a page stand in the same box (io/site/live-tv.ts). */
+export function tubeBox(w: number, h: number): [number, number, number, number] {
+  if (w / h <= 0.8) return [10, 12, Math.max(1, w - 20), Math.max(1, h - 58)];
+  const low = h < 500;
+  const bh = Math.max(1, h - (low ? 56 : 82));
+  const bw = Math.max(1, Math.min(w - 60, bh * 1.55));
+  return [(w - bw) / 2, low ? 8 : 24, bw, bh];
+}

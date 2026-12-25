@@ -330,7 +330,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 }
 fn hill(x: f32, k: f32) -> f32 { return sin(x * 5.0 + k) * 0.5 + sin(x * 11.0 + k * 2.3) * 0.25 + sin(x * 23.0 + k * 4.1) * 0.08; }
 @fragment fn fs(v: V) -> @location(0) vec4f {
-  let t = textureSample(pic, smp, (v.uv - 0.5) * u.crop.xy + 0.5);
+  let t = textureSample(pic, smp, (v.uv - 0.5) * u.crop.xy + 0.5 + u.crop.zw);
   if (u.tint.w < 0.0) { return vec4f(t.rgb + (1.0 - t.a) * u.tint.rgb, 1.0); }
   // a made-up view: sky, sun, two ranges and a figure, in the project's colour
   let k = u.tint.w;

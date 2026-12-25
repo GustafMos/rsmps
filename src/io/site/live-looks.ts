@@ -2,6 +2,7 @@
  * The optional looks of a live page. Each block is written into a page's stylesheet only when its setting is on
  * (live-page.ts). Nothing here holds user text.
  */
+import { TV_BOX, TV_BOX_LOW, TV_BOX_TALL } from './live-tv';
 
 /** Projects open beside the picture: a coloured panel at the side, or at the bottom on a tall window. */
 const BESIDE = `.pl:not(.ui) .pl-bar { display: none; }
@@ -279,13 +280,18 @@ const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-
 .pl.ui.pl-disc main, .pl.ui .pl-discwork * { transition-property: transform, opacity, color; }
 .pl.ui.pl-disc.pl-open-work .pl-nav, .pl.ui.pl-disc.pl-open-work .pl-close { display: none !important; }
 .pl.ui.pl-disc main { height: 100%; }
-.pl.ui.pl-disc .pl-page.pl-discwork { position: absolute; inset: 0; max-width: none; margin: 0; padding: 0; text-align: center; color: var(--pl-fg, #f4f1ea); text-shadow: 0 2px 3px #000, 0 0 14px #000c; transition: opacity 0.35s; }
+.pl.ui.pl-disc .pl-page.pl-discwork { position: absolute; ${TV_BOX} container-type: size; overflow: hidden; max-width: none; margin: 0; padding: 0; text-align: center; color: var(--pl-fg, #f4f1ea); text-shadow: 0 2px 3px #000, 0 0 14px #000c; transition: opacity 0.35s; }
+${Array.from({ length: 13 }, (_, n) => `.pl-discwork.pl-n${n + 4} { --pl-n: ${n + 4}; }`).join('\n')}
+@container (max-aspect-ratio: 8/10) { .pl.ui.pl-disc .pl-page.pl-discwork { ${TV_BOX_TALL} } }
+@container (max-height: 499px) and (min-aspect-ratio: 8/10) { .pl.ui.pl-disc .pl-page.pl-discwork { ${TV_BOX_LOW} } }
 .pl.ui.pl-disc:not(.pl-arrived) .pl-page.pl-discwork { opacity: 0; pointer-events: none; }
-.pl.ui .pl-discwork .pl-view { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; padding: max(20px, 9cqh) 6cqi max(14px, 7cqh); overflow: auto; overscroll-behavior: contain; }
+.pl.ui .pl-discwork .pl-view { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; padding: 6cqh 6cqi 4cqh; overflow: auto; overscroll-behavior: contain; }
 .pl.ui .pl-discwork[data-view="main"] .pl-view-main, .pl.ui .pl-discwork[data-view="scenes"] .pl-view-scenes, .pl.ui .pl-discwork[data-view="shot"] .pl-view-shot, .pl.ui .pl-discwork[data-view="credits"] .pl-view-credits, .pl.ui .pl-discwork[data-view="play"] .pl-view-play { display: flex; }
-.pl.ui .pl-discwork h2 { max-width: 90cqi; font-size: min(13cqh, 10cqi); line-height: 0.98; overflow-wrap: break-word; text-wrap: balance; }
+.pl.ui .pl-discwork h2 { max-width: 88cqi; font-size: min(13cqh, 78cqi / var(--pl-n, 8) * 1.45); line-height: 0.98; overflow-wrap: break-word; text-wrap: balance; }
 .pl.ui .pl-discwork h3 { margin: 0; font-size: clamp(28px, 6cqh, 46px); }
 .pl.ui .pl-discwork .pl-by { font-style: normal; font-weight: 700; margin: 2.4cqh auto 0; font-size: clamp(17px, 2.6cqh, 24px); }
+.pl.ui .pl-discwork .pl-by i { margin-left: 0.7em; font-style: normal; color: var(--pl-bg, var(--pl-accent)); }
+.pl.ui .pl-discwork .pl-prize { margin: 2.4cqh 0 0; font-size: 16px; font-weight: 400; color: var(--pl-bg, var(--pl-accent)); }
 .pl-discwork .pl-menu { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; padding: 0; }
 .pl-discwork .pl-main-menu { margin-top: auto; padding-top: 16px; }
 .pl-discwork .pl-foot-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 clamp(8px, 3cqi, 34px); margin-top: auto; padding-top: 10px; }
@@ -315,7 +321,8 @@ const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-
 .pl-discwork .pl-view-play .pl-video :is(iframe, video) { height: 100%; aspect-ratio: auto; }
 .pl:not(.ui) .pl-discwork .pl-menu { align-items: flex-start; }
 @container (max-aspect-ratio: 9/10) {
-  .pl.ui .pl-discwork h2 { font-size: min(9cqh, 15cqi); }
+  .pl.ui .pl-discwork h2 { font-size: min(10cqh, 84cqi / var(--pl-n, 8) * 1.45); }
+  .pl-discwork .pl-main-menu li:first-child .pl-item { font-size: clamp(40px, 7cqh, 52px); }
   .pl-discwork .pl-grid li { width: 42%; }
   .pl-discwork .pl-view-play .pl-video :is(iframe, video) { height: auto; aspect-ratio: 16 / 9; }
 }
@@ -325,6 +332,30 @@ const DISC = `.pl.ui.pl-disc.pl-open-work .pl-sheet { background: none; -webkit-
 const M = '.pl.ui .pl-discwork';
 const MENUS = `${M} .pl-view:not(.pl-view-play)::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0000002e 2px 3px); }
 ${M} h2 { overflow-wrap: normal; }
+${M} .pl-subhead { align-self: stretch; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 14px; text-align: left; }
+${M} .pl-subhead p { margin: 0; font-weight: 700; }
+${M} :is(.pl-subhead, .pl-text) h3 { color: var(--pl-bg, var(--pl-accent)); font-family: var(--pl-font); }
+${M} .pl-item:is(.pl-text *, .pl-foot-menu *).on::after { display: none; }
+${M} .pl-foot-menu .pl-item { padding: 2px 6px 2px 26px; }
+${M} .pl-foot-menu .pl-item.on::before { border-width: 8px 0 8px 13px; margin-top: -8px; left: 6px; }
+${M} .pl-text .pl-item.on::before { border-width: 0.36em 0 0.36em 0.5em; margin-top: -0.36em; }
+${M} .pl-text .pl-item { padding-left: 0.8em; }
+${M} .pl-text .pl-by { color: var(--pl-bg, var(--pl-accent)); font-size: 17px; font-weight: 400; }
+${M} .pl-text p { font-size: 17px; }
+${M} .pl-text .pl-more { font-weight: 700; }
+${M} .pl-text .pl-did { font-size: 20px; font-weight: 700; line-height: 1.35; }
+${M} .pl-text .pl-prize { margin: 0 0 12px; font-size: 17px; }
+${M} .pl-grid { display: grid; align-content: center; justify-content: center; gap: 10px; width: 100%; max-width: none; }
+${M} .pl-grid.pl-g2 { grid-template-columns: repeat(2, min(43cqi, 30cqh)); }
+${M} .pl-grid.pl-g3 { grid-template-columns: repeat(3, min(28cqi, 27cqh)); }
+${M} .pl-grid.pl-g4 { grid-template-columns: repeat(4, min(21cqi, 27cqh)); }
+${M} .pl-grid li { width: auto; min-width: 0; }
+${M}:is(.pl-m-stair, .pl-m-pop, .pl-m-strip, .pl-m-studio) .pl-item, ${M} .pl-foot-menu .pl-item { font-family: var(--pl-own, var(--pl-font)); }
+${M}:is(.pl-m-stair, .pl-m-strip) .pl-item { font-weight: 400; }
+${M}.pl-m-stair .pl-main-menu .pl-item { font-size: clamp(19px, 3.8cqh, 30px); padding-left: 8px; }
+${M}.pl-m-pop .pl-main-menu .pl-item { font-size: clamp(24px, 4.4cqh, 34px); }
+${M}:is(.pl-m-stair, .pl-m-pop) .pl-main-menu li:first-child .pl-item { font-size: clamp(40px, 7.5cqh, 62px); }
+.pl.ui.pl-ix-teletext .pl-discwork :is(p, .pl-word) { font-family: system-ui, sans-serif; }
 .pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main > * { animation: pl-menuin 0.45s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
 .pl.ui.pl-disc.pl-arrived .pl-discwork[data-view="main"] .pl-view-main::before { content: ''; position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(#000 0 12px, #ddd 13px 22px, #0000 23px), conic-gradient(#7df, #f7d, #fd7, #7fa, #7df); opacity: 0; animation: pl-discspin 0.62s linear; }
 @keyframes pl-discspin { 0%, 90% { opacity: 1; } to { opacity: 0; rotate: 720deg; } }
@@ -362,12 +393,14 @@ ${M}.pl-m-strip .pl-main-menu .pl-item.on::after { display: none; }
 ${M}.pl-m-studio .pl-main-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 4px 18px; align-items: center; align-self: stretch; }
 ${M}.pl-m-studio .pl-main-menu li:first-child { grid-column: 1 / -1; }
 ${M}.pl-m-studio .pl-main-menu .pl-item { min-width: 0; justify-content: flex-start; padding: 4px 4px 4px 28px; font-size: clamp(22px, 4cqh, 30px); }
+${M}.pl-m-studio .pl-main-menu .pl-item { white-space: nowrap; }
+@container (max-width: 420px) { ${M}.pl-m-studio .pl-main-menu .pl-item { font-size: min(21px, 5.6cqi); padding-left: 24px; } }
 ${M}.pl-m-studio .pl-main-menu .pl-item::before { content: ''; position: absolute; left: 4px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff5; box-shadow: 0 0 0 2px #000; }
 ${M}.pl-m-studio .pl-main-menu .pl-item.on::before { background: currentColor; box-shadow: 0 0 0 2px #000, 0 0 10px currentColor; }
 ${M}.pl-m-studio .pl-main-menu .pl-item.on::after { display: none; }
 ${M}.pl-m-studio .pl-main-menu li:first-child .pl-item { font-size: clamp(40px, 8cqh, 68px); min-height: max(60px, 11cqh); }
-${M} .pl-view-shot .pl-foot-menu { flex-wrap: nowrap; }
-${M} .pl-view-shot .pl-foot-menu .pl-item { padding: 2px 22px; }
+${M} .pl-view-shot .pl-foot-menu { flex-wrap: wrap; }
+${M} .pl-view-shot .pl-foot-menu .pl-item { min-width: 0; }
 ${M}.pl-m-studio h2 { color: var(--pl-bg, var(--pl-accent)); }
 ${M}.pl-m-pop .pl-view-main { align-items: flex-start; text-align: left; }
 .pl.ui .pl-discwork.pl-m-pop .pl-by { margin-left: 0; }
@@ -394,7 +427,7 @@ const TAG = `.pl.ui .pl-tag { z-index: 2; left: 0; top: 0; max-width: min(360px,
 
 const NO_CAPTION = `.pl.ui .pl-cap { display: none; }
 .pl.ui.pl-at-none:not(.pl-open) .pl-hint:not(.pl-gone) { opacity: 1; }
-.pl.ui.pl-at-none .pl-hint { left: max(16px, 2cqi); right: auto; transform: none; bottom: calc(env(safe-area-inset-bottom) + 14px); font-size: clamp(18px, 2cqi, 30px); color: var(--pl-accent); text-shadow: 0 0 3px #000, 0 0 10px #000; }
+.pl.ui.pl-at-none .pl-hint { left: 16px; right: auto; transform: none; bottom: calc(env(safe-area-inset-bottom) + 18px); font-size: clamp(18px, 2cqi, 30px); color: var(--pl-accent); text-shadow: 0 0 3px #000, 0 0 10px #000; }
 .pl.ui.pl-at-none:has(.pl-hint):not(.pl-open) .pl-nav { top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); }
 @container (max-width: 700px) {
   .pl.ui.pl-at-none .pl-hint { left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 58px); white-space: nowrap; }
@@ -420,6 +453,6 @@ const TIGHT = `.pl.ui.pl-tight .pl-me::before, .pl.ui.pl-tight .pl-cap::before, 
 `;
 
 /** The title fonts: `.pl-tn` on a project's article. */
-export const titleFontCss = (count: number): string => Array.from({ length: count }, (_, n) => `.pl .pl-t${n} :is(h2, h3) { font-family: PageTitle${n}, var(--pl-font); }\n`).join('');
+export const titleFontCss = (count: number): string => Array.from({ length: count }, (_, n) => `.pl .pl-t${n} :is(h2, h3) { font-family: PageTitle${n}, var(--pl-font); }\n.pl .pl-t${n} { --pl-own: PageTitle${n}, var(--pl-font); }\n`).join('');
 
 export const LIVE_LOOK_CSS = { beside: BESIDE, soft: SOFT, hintTop: HINT_TOP, front: FRONT, screens: SCREENS, top: TOP, keys: KEYS, poster: POSTER, onPicture: ON_PICTURE, disc: DISC, menus: MENUS, big: BIG, tag: TAG, noCaption: NO_CAPTION, noName: NO_NAME, middle: MIDDLE, tight: TIGHT } as const;

@@ -491,6 +491,7 @@ struct U {
   body: vec4f,  // cabinet colour, text shade
   glow: vec4f,  // light colour, hue turn
   t: vec4f,     // wobble angle, frame, seconds counter at 24, has picture
+  look: vec4f,  // how far the crop moves to the subject: x, y
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(3) var src: texture_2d<f32>;
@@ -520,6 +521,10 @@ fn rbox(p: vec2f, h: vec2f, r: f32) -> f32 { let q = abs(p) - h + r; return leng
       col *= smoothstep(0.0, 26.0 * css, cab) * 0.5 + 0.5;
       col += (hash(px) - 0.5) * 0.012;
     }
+    // the power light under the glass
+    let led = length(p - vec2f(h.x - 26.0 * css, -h.y - 17.0 * css));
+    col = mix(col, vec3f(0.35, 1.0, 0.5), 1.0 - smoothstep(2.5 * css, 4.0 * css, led));
+    col += vec3f(0.1, 0.5, 0.2) * exp(-led / (7.0 * css)) * 0.5;
   } else {
     let c = p / h;
     let wc = c * (1.0 + vec2f(0.012, 0.018) * (c.yx * c.yx));
@@ -528,7 +533,7 @@ fn rbox(p: vec2f, h: vec2f, r: f32) -> f32 { let q = abs(p) - h + r; return leng
     let st = u.sway.z;
     t.x += sin(t.y * 9.0 + u.t.x) * 0.0006 + st * (hash(vec2f(line, u.t.z)) - 0.5) * 0.12;
     // cover crop, slow push and depth parallax
-    let s = (t - 0.5) * u.cover.xy / u.cover.z + 0.5;
+    let s = (t - 0.5) * u.cover.xy / u.cover.z + 0.5 + u.look.xy;
     var off = vec2f(0.0);
     if (u.cover.w > 0.5) {
       for (var i = 0; i < 3; i++) {
@@ -549,8 +554,6 @@ fn rbox(p: vec2f, h: vec2f, r: f32) -> f32 { let q = abs(p) - h + r; return leng
       col = clamp(col * cos(u.glow.w) + cross(k, col) * sin(u.glow.w) + k * dot(k, col) * (1.0 - cos(u.glow.w)), vec3f(0.0), vec3f(1.0));
     }
     col = col * col * (3.0 - 2.0 * col) * 0.3 + col * 0.7;
-    // (shown whole: black round the picture)
-    if (max(u.cover.x, u.cover.y) > 1.0005 && (any(s < vec2f(0.0)) || any(s > vec2f(1.0)))) { col = vec3f(0.0); }
     // ground for words laid over it: 1 left, 2 bottom, 3 everything, 4 top and bottom
     let shade = u.body.w;
     var g = 0.0;

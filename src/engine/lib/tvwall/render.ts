@@ -5,7 +5,7 @@
  */
 import type { ImageValue, NodeGpu, Spot } from '../../types';
 import { blit, buildMips, Frame, keptTexture, mipCount, once, pipe, type Tex } from '../fall/gpu';
-import type { Framing, Slot } from './layout';
+import { tubeBox, type Framing, type Slot } from './layout';
 import { BODY, FLOATS, glassGeometry, MODELS, poseMatrix, propsGeometry, rgb, tvGeometry } from './models';
 import { CABINET, DOWN, DUST, FINAL, FLOOR, GLASS, LIGHT, LIGHTMAP, MIP, NEON, SIGN, TUBE, WALL } from './shaders';
 
@@ -262,7 +262,8 @@ export interface Scene {
   dust: boolean;
   cables: boolean;
   tall: boolean;
-  picture: { tex: Tex | null; aspect: number; depth: Tex | null; hue: number };
+  /** `at` = where its subject is, from the left and the top: the crop keeps it in view. */
+  picture: { tex: Tex | null; aspect: number; depth: Tex | null; hue: number; at?: readonly [number, number] };
   shade: number;
   collapse: number;
   css: number;
@@ -275,8 +276,6 @@ export interface Scene {
   shake?: { set: number; amount: number; age: number };
   /** Find the open set under this point (0..1 from the top left) among those of this project. */
   find?: { item: number; at: [number, number] };
-  /** The open picture is shown whole, not cropped to the tube. */
-  whole?: boolean;
   /** 4 (smooth edges) or 1 (a slow machine). */
   samples?: number;
 }
@@ -642,22 +641,24 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   {
     const p = s.picture;
     const k = s.tube;
-    const inset = Math.max(6 * s.css, Math.min(width, height) * 0.03);
-    const box = [inset, inset + 16 * s.css, width - inset * 2, height - inset * 2 - 16 * s.css];
+    const [bx, by, bw, bh] = tubeBox(width / s.css, height / s.css);
+    const box = [bx * s.css, height - (by + bh) * s.css, bw * s.css, bh * s.css];
     const boxAspect = box[2] / box[3];
     const pa = p.aspect || 16 / 9;
-    const cover = s.whole ? (pa > boxAspect ? [1, pa / boxAspect] : [boxAspect / pa, 1]) : pa > boxAspect ? [boxAspect / pa, 1] : [1, pa / boxAspect];
+    const cover = pa > boxAspect ? [boxAspect / pa, 1] : [1, pa / boxAspect];
     const set = open >= 0 ? sets[open] : null;
     const body = set ? rgb(BODY[set.slot.m][set.slot.col % 2]) : [0.1, 0.1, 0.12];
     const glow = set?.light ?? [0.25, 0.27, 0.35];
     const data = new Float32Array([
       width, height, s.css, k,
       ...box,
-      cover[0], cover[1], s.whole ? 1 : 1.07 + 0.035 * Math.sin(wave(0.21)), p.depth && !s.whole ? 1 : 0,
+      cover[0], cover[1], 1.07 + 0.035 * Math.sin(wave(0.21)), p.depth ? 1 : 0,
       Math.sin(wave(0.45)) * 0.016, Math.sin(wave(0.31) + 2) * 0.007, Math.max(0, Math.sin(Math.min(1, k) * Math.PI)) * 0.75, s.collapse,
       ...body, s.shade,
       ...glow, p.hue,
       wave(2), frameNo, count(24), p.tex ? 1 : 0,
+      // the crop goes to the subject, as far as the picture reaches
+      Math.max(-(1 - cover[0]) / 2, Math.min((1 - cover[0]) / 2, (p.at?.[0] ?? 0.5) - 0.5)), Math.max(-(1 - cover[1]) / 2, Math.min((1 - cover[1]) / 2, 0.5 - (p.at?.[1] ?? 0.5))), 0, 0,
     ]);
     const tube = post('tvwall tube', TUBE, 2, true);
     // drawn once even when closed (invisible), so the export of a live page finds its shader
