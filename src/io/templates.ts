@@ -1811,6 +1811,24 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'camera-fire',
+    title: 'Burning portrait',
+    group: 'Video art',
+    description: 'You, on fire, live: heavy smoke slides off you and flames lick at your outline. Move Farthest until only you are left. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Burning portrait',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'fire', type: 'depth-fire-smoke', params: { fire: 0.55 } },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>fire.image', 'depth.depth>fire.depth', 'fire>out'],
+    ),
+  }),
+
+  make({
     id: 'relight-video',
     title: 'Relight a video',
     group: 'Video art',
