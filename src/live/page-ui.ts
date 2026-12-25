@@ -365,15 +365,29 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
   let small: boolean | undefined;
 
   /** The opening words step into the corner; from the middle of the top they travel there. */
+  /** Where the letters of the name stand, without the empty room beside them. */
+  function nameBox(of: HTMLElement): DOMRect {
+    const name = of.querySelector('h1');
+    const range = name && typeof doc.createRange === 'function' ? doc.createRange() : null;
+    if (!name || typeof range?.getBoundingClientRect !== 'function') return of.getBoundingClientRect();
+    range.selectNodeContents(name);
+    return range.getBoundingClientRect();
+  }
   function setSmall(on: boolean): void {
     if (on === small) return void root.classList.toggle('pl-small', on);
-    const travel = top && on && small === false && me && typeof me.animate === 'function' && !view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? me.getBoundingClientRect() : null;
+    const travel = top && on && small === false && me && typeof me.animate === 'function' && !view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? nameBox(me) : null;
     root.classList.toggle('pl-small', on);
     small = on;
     fit();
     if (!travel || !me) return;
-    const to = me.getBoundingClientRect();
-    if (to.width && to.height) me.animate([{ transform: `translate(${travel.left - to.left}px, ${travel.top - to.top}px) scale(${travel.width / to.width}, ${travel.height / to.height})` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.3,1.35,.4,1)' });
+    // the letters keep their shape: the small name starts as large as fits over the middle of the big one
+    const box = me.getBoundingClientRect();
+    const to = nameBox(me);
+    if (!to.width || !to.height) return;
+    const scale = Math.min(travel.width / to.width, travel.height / to.height);
+    const move = (from: number, size: number, corner: number, end: number, endSize: number) => from + size / 2 - corner - scale * (end + endSize / 2 - corner);
+    const start = `translate(${move(travel.left, travel.width, box.left, to.left, to.width)}px, ${move(travel.top, travel.height, box.top, to.top, to.height)}px) scale(${scale})`;
+    me.animate([{ transform: start }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.3,1.35,.4,1)' });
   }
   // with the name at the top, a page that is left alone steps it aside too
   const later = top
