@@ -149,8 +149,18 @@ export class Refresh {
 /** The most time one frame may move a page on: a fall slows on a slow frame rather than jumps. */
 export const longestStep = (moves: unknown): number => (moves === 'fall' ? 0.05 : 0.1);
 
+/**
+ * The size to open with, from the unseen pictures timed at full size: a machine that draws them slower than smooth starts at the
+ * smallest size that still looks good, so that it does not lag while the size steps down; `Pace` grows it again if there is room.
+ */
+export function openingScale(times: readonly number[], refresh: number, floor: number): number {
+  if (!times.length) return 1;
+  const median = [...times].sort((a, b) => a - b)[times.length >> 1];
+  return median > Math.max(SLOW_MS, refresh * 1.4) ? floor : 1;
+}
+
 /** A picture slower than this, also at the smallest size, is not shown: the page keeps its stills. */
-export const SLOW_PICTURE_MS = 400;
+export const SLOW_PICTURE_MS = 150;
 
 /**
  * Do these few timed pictures say the machine can draw the page? Two of one kind decide. With `hasty` (a smaller size is still

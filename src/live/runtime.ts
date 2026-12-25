@@ -19,7 +19,7 @@ import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { LiveHost, restingInput, type PageInput } from './host';
 import { mediaLists, preloadPlan, type MediaList } from './media-plan';
 import { Visitor } from './input';
-import { judge, longestStep, Pace, Refresh } from './pace';
+import { judge, longestStep, openingScale, Pace, Refresh } from './pace';
 import { mountReport } from './report';
 import { startStills, type Stills, type StillSet } from './stills';
 import { coverPoint, hitSpot, inQuad, itemBox, type ItemBox, type Spot } from './spots';
@@ -68,7 +68,7 @@ export interface LiveRun {
   /** Stand still while a page is open over the picture; nothing is drawn unless something changes. */
   pause(on: boolean): void;
   /** Numbers for tests and for a look in the console. */
-  state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; settled: number; error: string | null; mode: 'stills' | 'live'; note: string };
+  state: { frames: number; firstFrameMs: number | null; scale: number; width: number; height: number; position: number; frameMs: number; draws: number; settled: number; error: string | null; mode: 'stills' | 'live'; note: string; alone?: { page: number; chip: number }; probe?: boolean };
   /**
    * Stand at this position at full size; `state.settled` counts pictures drawn with everything loaded. With `seconds` time stands
    * still too (pictures that can be compared), with null it runs on (what a picture costs).
@@ -403,6 +403,8 @@ export function startPage(canvas: HTMLCanvasElement, data: LiveData, registry: R
 
     async function draw(): Promise<void> {
       busy = true;
+      // asked for by the report box: one picture on its own, the page's part and the graphics card's timed apart
+      const probing = run.state.probe && !test && !queued.length ? performance.now() : 0;
       const calm = pinned && host.idle && !upgraded && !resized;
       try {
         if (resized) {
@@ -437,6 +439,14 @@ export function startPage(canvas: HTMLCanvasElement, data: LiveData, registry: R
           canvas.height = height;
         }
         device.present(v.texture);
+        if (probing) {
+          const submitted = performance.now();
+          // reading a point back waits for the card to finish
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+          run.state.alone = { page: submitted - probing, chip: performance.now() - submitted };
+          run.state.probe = false;
+          startedAt = 0;
+        }
         const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (fence) queued.push(fence);
         gl.flush();
@@ -507,6 +517,11 @@ export function startPage(canvas: HTMLCanvasElement, data: LiveData, registry: R
           gpu.trim();
           return;
         } else if (verdict === 'fast') {
+          // (timed at the smallest size there is: the page stays there)
+          if (!t.least) {
+            pace.scale = openingScale(t.times, refreshRate, floorScale());
+            resize();
+          }
           test = null;
           ready = now;
           dirty = true;

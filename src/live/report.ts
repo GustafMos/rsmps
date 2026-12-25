@@ -13,6 +13,10 @@ export interface ReportNumbers {
   /** 'stills' or 'live', and why. */
   mode?: string;
   note?: string;
+  /** One picture timed on its own: the page's own work, then the wait for the graphics card. */
+  alone?: { page: number; chip: number };
+  /** Set by the box while it is open, to have the next picture timed. */
+  probe?: boolean;
 }
 
 /** The lines of the box. Pure. */
@@ -21,6 +25,7 @@ export function reportLines(n: ReportNumbers, chip: string, screenRatio: number,
     chip,
     `picture ${n.width} x ${n.height} (${(n.width / Math.max(1, cssWidth)).toFixed(2)} per point of ${screenRatio.toFixed(2)}, size ${Math.round(n.scale * 100)}%)`,
     `${n.frameMs > 0 ? Math.round(1000 / n.frameMs) : 0} pictures a second, ${n.frameMs.toFixed(1)} ms`,
+    ...(n.alone ? [`one picture alone: page ${n.alone.page.toFixed(1)} ms, graphics chip ${n.alone.chip.toFixed(1)} ms`] : []),
     `first picture after ${n.firstFrameMs === null ? '-' : Math.round(n.firstFrameMs)} ms`,
     `${Math.round(kb)} KB loaded`,
     `error: ${n.error ?? 'none'}`,
@@ -58,7 +63,9 @@ export function mountReport(canvas: HTMLCanvasElement, gl: () => WebGL2Rendering
     const write = () => {
       const context = gl();
       const chip = context && !context.isContextLost() ? chipName(context) : 'no WebGL2';
-      if (box) box.textContent = reportLines(numbers(), chip, devicePixelRatio || 1, canvas.clientWidth, loadedKb()).join('\n');
+      const now = numbers();
+      now.probe = true;
+      if (box) box.textContent = reportLines(now, chip, devicePixelRatio || 1, canvas.clientWidth, loadedKb()).join('\n');
     };
     write();
     timer = window.setInterval(write, 500);

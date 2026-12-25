@@ -230,13 +230,14 @@ const AGREE = 0.9;
 const CAMERA = 9;
 
 const SOLID = /* wgsl */ `
-var<private> B: array<vec4f, 120>;
-var<private> D: array<vec4f, 16>;
-var<private> E: array<vec4f, 8>;
-var<private> EP: array<f32, 8>;
+// The letters, drops and dents are read from the data texture where they are needed. A copy of them in private arrays costs
+// every pixel its 150 vectors (zeroed, then filled) and spills out of a phone's registers.
+fn letterAt(i: i32, k: i32) -> vec4f { return textureLoad(data, vec2i(k, i), 0); }
+fn dropAt(i: i32) -> vec4f { return textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
+fn dentAt(i: i32) -> vec4f { return textureLoad(data, vec2i(0, ${ROW_DENTS} + i), 0); }
+fn phaseAt(i: i32) -> f32 { return textureLoad(data, vec2i(1, ${ROW_DENTS} + i), 0).x; }
 var<private> act: array<i32, 24>;
 var<private> nAct: i32;
-var<private> loaded: bool;
 
 fn smin(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 
@@ -258,7 +259,7 @@ fn field(uv: vec2f, tile: f32) -> f32 {
 }
 
 fn body(i: i32, p: vec3f) -> f32 {
-  let t0 = B[i * 5]; let c0 = B[i * 5 + 1]; let c1 = B[i * 5 + 2]; let c2 = B[i * 5 + 3]; let hb = B[i * 5 + 4].xyz;
+  let t0 = letterAt(i, 0); let c0 = letterAt(i, 1); let c1 = letterAt(i, 2); let c2 = letterAt(i, 3); let hb = letterAt(i, 4).xyz;
   let rel = p - t0.xyz;
   let q = vec3f(dot(c0.xyz, rel), dot(c1.xyz, rel), dot(c2.xyz, rel));
   let size = t0.w; let melt = u.melt;
@@ -291,12 +292,12 @@ fn map(p: vec3f) -> f32 {
   let k = 0.045 + max(u.melt, 0.0) * 0.42;
   for (var j = 0; j < nAct; j++) {
     let i = act[j];
-    let far = length(p - B[i * 5].xyz) - (B[i * 5 + 4].w + u.melt * u.meltR + 0.06);
+    let far = length(p - letterAt(i, 0).xyz) - (letterAt(i, 4).w + u.melt * u.meltR + 0.06);
     if (far > d + k) { continue; }
     d = smin(d, body(i, p), k);
   }
   let nd = i32(u.counts.y);
-  for (var i = 0; i < nd; i++) { d = smin(d, length(p - D[i].xyz) - D[i].w, 0.17); }
+  for (var i = 0; i < nd; i++) { d = smin(d, length(p - dropAt(i).xyz) - dropAt(i).w, 0.17); }
   if (u.pool.y > 0.001 && u.pool.z < 0.0) {
     // the puddle of the springy letters: mercury right across the bottom, its surface running; u.wave.x is seconds
     let t = u.wave.x;
@@ -316,8 +317,8 @@ fn map(p: vec3f) -> f32 {
   if (d < 0.3) {
     let ne = i32(u.counts.z);
     for (var i = 0; i < ne; i++) {
-      let v = p - E[i].xyz; let r2 = dot(v, v);
-      if (r2 < 0.5) { d += E[i].w * exp(-r2 * 22.0) + E[i].w * 0.22 * exp(-r2 * 9.0) * sin(sqrt(r2) * 30.0 - EP[i]); }
+      let v = p - dentAt(i).xyz; let r2 = dot(v, v);
+      if (r2 < 0.5) { d += dentAt(i).w * exp(-r2 * 22.0) + dentAt(i).w * 0.22 * exp(-r2 * 9.0) * sin(sqrt(r2) * 30.0 - phaseAt(i)); }
     }
     // a shiver that runs over the whole foil
     if (u.wob.x > 0.0005) { d += u.wob.x * sin(5.1 * p.x + u.wob.y * 11.0) * sin(4.7 * p.y - u.wob.y * 9.0) * sin(5.5 * p.z + u.wob.y * 7.0); }
@@ -348,9 +349,9 @@ fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
   let pad = 0.09 + max(u.melt, 0.0) * 0.42;
   let n = i32(u.counts.x);
   for (var i = 0; i < n; i++) {
-    let t0 = B[i * 5]; let hb = B[i * 5 + 4];
+    let t0 = letterAt(i, 0); let hb = letterAt(i, 4);
     if (u.melt < 0.02) {
-      let c0 = B[i * 5 + 1].xyz; let c1 = B[i * 5 + 2].xyz; let c2 = B[i * 5 + 3].xyz;
+      let c0 = letterAt(i, 1).xyz; let c1 = letterAt(i, 2).xyz; let c2 = letterAt(i, 3).xyz;
       let rel = ro - t0.xyz;
       let o = vec3f(dot(c0, rel), dot(c1, rel), dot(c2, rel));
       var v = vec3f(dot(c0, rd), dot(c1, rd), dot(c2, rd));
@@ -366,7 +367,7 @@ fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
     }
   }
   let nd = i32(u.counts.y);
-  for (var i = 0; i < nd; i++) { s = growSpan(s, ro, rd, D[i].xyz, D[i].w + 0.12); }
+  for (var i = 0; i < nd; i++) { s = growSpan(s, ro, rd, dropAt(i).xyz, dropAt(i).w + 0.12); }
   if (u.pool.y > 0.001 && rd.z < -0.05 && ro.y + rd.y * (ro.z / -rd.z) < u.pool.x + 0.5) {
     let a = (ro.z - 0.5) / -rd.z; let b = (ro.z + 0.5) / -rd.z;
     s = vec2f(min(s.x, a), max(s.y, b));
@@ -389,22 +390,6 @@ fn march(ro: vec3f, rd: vec3f, s: vec2f, px: f32, cap: f32) -> vec3f {
   }
   // grazing rays that run out of steps sit on the rim
   return vec3f(select(-1.0, tEdge, edge < 1.0), edge, tEdge);
-}
-
-// all the floor's shadow needs, when it mirrors nothing: where the letters and drops are and how large (most of a picture is floor)
-fn loadFloor() {
-  if (loaded) { return; }
-  for (var i = 0; i < i32(u.counts.x); i++) { B[i * 5] = textureLoad(data, vec2i(0, i), 0); B[i * 5 + 4] = textureLoad(data, vec2i(4, i), 0); }
-  for (var i = 0; i < i32(u.counts.y); i++) { D[i] = textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
-}
-
-// the letters, drops and dents out of the data texture: only the pixels that walk a ray through them pay for it
-fn load() {
-  if (loaded) { return; }
-  loaded = true;
-  for (var i = 0; i < i32(u.counts.x); i++) { for (var j = 0; j < 5; j++) { B[i * 5 + j] = textureLoad(data, vec2i(j, i), 0); } }
-  for (var i = 0; i < i32(u.counts.y); i++) { D[i] = textureLoad(data, vec2i(0, ${ROW_DROPS} + i), 0); }
-  for (var i = 0; i < i32(u.counts.z); i++) { E[i] = textureLoad(data, vec2i(0, ${ROW_DENTS} + i), 0); EP[i] = textureLoad(data, vec2i(1, ${ROW_DENTS} + i), 0).x; }
 }`;
 
 const STUDIO = /* wgsl */ `/* ---- the studio ---- */
@@ -482,7 +467,6 @@ const picture = (find: string): string => /* wgsl */ `fn fx(uv: vec2f, pxy: vec2
 ${find}  var rr = r; var shade = 1.0;
   if (hitT > 0.0) {
     if (u.quality.y > 0.5) {                       // one bounce off the other balloons
-      load();
       let s2 = bounds(p + n * 0.03, r);
       if (s2.y > s2.x) {
         var t2 = -1.0; var t = max(s2.x, 0.02); var near = 1.0;
@@ -525,21 +509,20 @@ ${find}  var rr = r; var shade = 1.0;
   // floor: contact shadow, coloured bounce, faint reflection
   var under = vec4f(0.0);
   if (alpha < 1.0 && u.floorA > 0.001 && rd.y < -0.0001) {
-    if (u.quality.z > 0.5) { load(); } else { loadFloor(); }
     let tf = (u.floorY - ro.y) / rd.y;
     let f = ro + rd * tf;
     if (tf > 0.0 && abs(f.z) < 2.0) {
       var sh = 0.0; var glow = 0.0; var tint = vec3f(0.0);
       for (var i = 0; i < i32(u.counts.x); i++) {
-        let v = f - B[i * 5].xyz; let hb = B[i * 5 + 4].xyz;
-        let h = max(B[i * 5].y - u.floorY - hb.y, 0.0);
+        let v = f - letterAt(i, 0).xyz; let hb = letterAt(i, 4).xyz;
+        let h = max(letterAt(i, 0).y - u.floorY - hb.y, 0.0);
         let wx = max(hb.x * 0.75, 0.2) + h * 0.22; let wz = 0.2 + h * 0.2;
         sh += exp(-(v.x * v.x / (wx * wx) + v.z * v.z / (wz * wz)) * 1.5) * 0.55 / (1.0 + h * 1.5);
         let g2 = exp(-((v.x - 0.25) * (v.x - 0.25) / (wx * wx * 2.2) + (v.z - 0.28) * (v.z - 0.28) / (wz * wz * 2.2)) * 1.5) / (1.0 + h);
         tint += select(u.gelB, u.gelA, (i & 1) == 0) * g2; glow += g2;
       }
       for (var i = 0; i < i32(u.counts.y); i++) {
-        let v = f - D[i].xyz; let h = max(-v.y - D[i].w, 0.0); let w = D[i].w * (1.0 + h * 0.6);
+        let v = f - dropAt(i).xyz; let h = max(-v.y - dropAt(i).w, 0.0); let w = dropAt(i).w * (1.0 + h * 0.6);
         sh += exp(-(v.x * v.x + v.z * v.z) / (w * w) * 1.6) * 0.32 / (1.0 + h * 3.0);
       }
       sh = min(sh, 0.62);
@@ -574,7 +557,7 @@ ${find}  var rr = r; var shade = 1.0;
   return o + u.back * (1.0 - o.a);
 }`;
 
-export const INFLATE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`  load();
+export const INFLATE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`
   let s = bounds(ro, rd);
   if (s.y > s.x) {
     let m = march(ro, rd, s, px, 1.0);
@@ -593,7 +576,6 @@ export const INFLATE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`  load();
 export const INFLATE_GEOMETRY_WGSL = `${SOLID}\n// half size: where each ray hits and which way the surface faces there, for the full-size pass to smooth between.
 // Hit: xyz = the normal, as long as 1 + the shade of its surroundings, w = distance from ${CAMERA}. Miss: w = ${MISS} + how close it came in full pixels.
 fn fx(uv: vec2f, pxy: vec2f) -> vec4f {
-  load();
   let sc = vec2f(pxy.x * 2.0 - u.centre.x, u.centre.y - pxy.y * 2.0) / u.focal;
   let ro = vec3f(0.0, 0.0, ${CAMERA}.0); let rd = normalize(vec3f(sc, -1.0));
   let px = 1.0 / u.focal;
@@ -650,7 +632,6 @@ export const INFLATE_SHADE_WGSL = `${SOLID}\n${STUDIO}\n${picture(`  // the half
     r = reflect(rd, n);
     ao = sumAo;
   } else if (hits > 0 || close) {
-    load();
     let s = bounds(ro, rd);
     if (s.y > s.x) {
       let m = march(ro, rd, s, px, 1.0);
