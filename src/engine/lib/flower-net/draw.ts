@@ -19,16 +19,27 @@ export interface CellPic {
   tint: [number, number, number];
   /** Number of the made-up view, used without a picture. */
   seed: number;
+  /** Where the subject is, 0..1 across and down; the crop keeps it in view. */
+  at?: readonly [number, number] | null;
 }
+
+/** How much closer the framed picture is shown. */
+const SCREEN_ZOOM = 1.12;
 
 /** Crop that fills a shape `want` from a picture of shape `aspect`. */
 export const coverCrop = (aspect: number, want: number): [number, number] => (aspect > want ? [want / aspect, 1] : [1, aspect / want]);
 
+/** How far the middle of a crop moves (of the picture) so that the subject is in its middle, without leaving the picture. */
+export const cropShift = (crop: readonly [number, number], at?: readonly [number, number] | null): [number, number] => {
+  const one = (c: number, a: number): number => Math.min(0.5 - c / 2, Math.max(c / 2 - 0.5, a - 0.5));
+  return at ? [one(crop[0], at[0]), one(crop[1], at[1])] : [0, 0];
+};
+
 function cellDraw(gpu: NodeGpu, rect: number[], c: CellPic, want: number): Draw {
   const cell = pipe(gpu, { key: 'net cell', code: CELL, vs: 'vs', fs: 'fs', format: 'rgba8unorm', textures: 1, topology: 'triangle-strip' });
-  const crop = c.tex ? coverCrop(c.aspect, want) : [1, 1];
+  const crop: [number, number] = c.tex ? coverCrop(c.aspect, want) : [1, 1];
   const blank = once(gpu, 'net blank', () => keptTexture(gpu, 1, 1));
-  return { pipe: cell, uniforms: new Float32Array([...rect, crop[0], crop[1], 0, 0, ...c.tint, c.tex ? -1 : c.seed]), textures: [c.tex ?? blank], verts: 4 };
+  return { pipe: cell, uniforms: new Float32Array([...rect, ...crop, ...cropShift(crop, c.at), ...c.tint, c.tex ? -1 : c.seed]), textures: [c.tex ?? blank], verts: 4 };
 }
 
 /** All pictures on one sheet (one per node), made again only when `key` changes. */
@@ -78,7 +89,7 @@ export interface DrawInput {
   cells: number[][];
   colors: [number, number, number][];
   /** The framed picture of a project. */
-  face: (film: number) => { tex: Tex; aspect: number };
+  face: (film: number) => { tex: Tex; aspect: number; at?: readonly [number, number] | null };
   word: (w: Pick<Word, 'text' | 'size'>) => { tex: Tex; w: number; h: number } | null;
   phase: number;
   loopSeconds: number;
@@ -149,7 +160,9 @@ export function drawNet(gpu: NodeGpu, d: DrawInput): ImageValue {
   const screenDraw = (s: Scene['screens'][number]): Draw => {
     const pic = d.face(s.film);
     const crop = coverCrop(pic.aspect, s.hw / Math.max(1, s.hh));
-    return { pipe: screen, uniforms: new Float32Array([...res, s.x, s.y, s.hw, s.hh, s.rim, 0, s.rad, 1.12, ...d.colors[s.film], s.alpha, crop[0], crop[1], 0, 0]), textures: [pic.tex], verts: 4 };
+    // (the shader takes the shift away, and shows the middle a little closer)
+    const [sx, sy] = cropShift([crop[0] / SCREEN_ZOOM, crop[1] / SCREEN_ZOOM], pic.at);
+    return { pipe: screen, uniforms: new Float32Array([...res, s.x, s.y, s.hw, s.hh, s.rim, 0, s.rad, SCREEN_ZOOM, ...d.colors[s.film], s.alpha, crop[0], crop[1], -sx, -sy]), textures: [pic.tex], verts: 4 };
   };
   const top = scene.buds.filter((b) => b.big > 0.05 || b.dv > 0).sort((a, b) => a.big + a.dv * 2 - (b.big + b.dv * 2));
   for (const b of scene.buds) if (!top.includes(b)) draws.push(budDraw(b, b.z, 1 / 4000));

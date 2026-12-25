@@ -220,6 +220,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const width = Math.max(16, Math.round((w * k) / 2) * 2);
     const height = Math.max(16, Math.round((h * k) / 2) * 2);
     host.input.aspect = width / height;
+    host.input.windowHeight = h;
     if (width === run.state.width && height === run.state.height) return;
     run.state.width = width;
     run.state.height = height;

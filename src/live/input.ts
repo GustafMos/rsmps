@@ -231,6 +231,8 @@ export class Visitor {
   private picked = -1;
   /** Which view a disc menu shows (0 main, 1 scenes, 2 one scene, 3 credits, 4 playing). Set by the page's words layer. */
   menuView = 0;
+  /** 1 while the index or another page (not a project) lies over the picture. */
+  away = 0;
   private closing = false;
   private mode?: Mode;
   /** The position at the end of the last step: what speed is measured from. */
@@ -1234,6 +1236,7 @@ export class Visitor {
       panY: set?.panY ?? 0,
       zoom: set?.zoom ?? this.zoom,
       menuView: this.menuView,
+      pageOver: this.away,
       grab: set?.grab ?? -1,
       pointing: set?.pointing ?? 0,
       watch: this.watched,

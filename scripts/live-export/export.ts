@@ -153,7 +153,7 @@ const newHost = (): Host => {
 
 const webp = async (input: Parameters<typeof sharp>[0], side: number, quality: number, raw?: { width: number; height: number }) => {
   const img = raw ? sharp(input as Buffer, { raw: { ...raw, channels: 4 } }) : sharp(input as string).rotate();
-  const { data, info } = await img.resize(side, side, { fit: 'inside', withoutEnlargement: true }).webp({ quality: Math.round(quality * 100) }).toBuffer({ resolveWithObject: true });
+  const { data, info } = await img.resize(side, side, { fit: 'inside', withoutEnlargement: true }).webp(quality >= 1 ? { lossless: true } : { quality: Math.round(quality * 100) }).toBuffer({ resolveWithObject: true });
   return { data: new Uint8Array(data), width: info.width, height: info.height };
 };
 const bakedDir = join(dirname(process.argv[2]), 'baked');
@@ -206,7 +206,8 @@ const env: ExportEnv = {
     if (!engine.isStill(g, source.node)) throw new Error(`A branch that cannot run live moves (${name}). Export this page from the app, which can turn it into a video.`);
     const image = res.value as ImageValue;
     const rgba = await gpu.read(image);
-    const made = await webp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), 1920, 0.85, { width: image.width, height: image.height });
+    // (a tiny picture is pixel art: every dot and colour stays)
+    const made = await webp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), 1920, Math.max(image.width, image.height) <= 256 ? 1 : 0.85, { width: image.width, height: image.height });
     engine.clear();
     return { kind: 'image' as const, data: made.data, ext: 'webp', width: made.width, height: made.height, duration: 0, fps: 0 };
   },

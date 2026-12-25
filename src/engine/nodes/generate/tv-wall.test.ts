@@ -1,3 +1,4 @@
+import { tubeBox } from '../../lib/tvwall/layout';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { mediaLists, preloadPlan } from '../../../live/media-plan';
@@ -27,9 +28,10 @@ it('nothing wired shows a lit pile with a spot for every set; hover, open and a 
   const open = await at({ open: 1 });
   expect(open.spots).toBeUndefined();
   expect(await t.diff(wall, open)).toBeGreaterThan(20);
-  // the tube fills the frame: the middle of all four edges is inside it or its thin rim, not the dark shop
+  // the tube fills the box its case leaves free: the glass is lit up to near all four sides of it
+  const [bx, by, bw, bh] = tubeBox(192, 120);
   const o = await t.pixels(open);
-  for (const [x, y] of [[96, 10], [96, 100], [10, 60], [182, 60]]) expect(o.at(x, y).slice(0, 3).reduce((a, b) => a + b)).toBeGreaterThan(60);
+  for (const [x, y] of [[0.5, 0.12], [0.5, 0.88], [0.08, 0.5], [0.92, 0.5]]) expect(o.at(Math.round(bx + x * bw), Math.round(by + y * bh)).slice(0, 3).reduce((a, b) => a + b)).toBeGreaterThan(60);
   const tall = await t.pixels(await at({}, { width: 120, height: 220 }));
   expect([tall.width, tall.height]).toEqual([120, 220]);
 }, 90000);

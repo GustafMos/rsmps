@@ -294,6 +294,24 @@ describe('how a project opens', () => {
     expect(listed({ indexLook: 'rows', buttons: 'faces' })).not.toContain('>Me<');
     expect(listed({ indexLook: 'rows' })).toContain('Me');
   });
+  it('ends a project with the ones that share its maker or jobs, rarest first', () => {
+    const own = [
+      { title: 'A', line: 'Some Band, 2020', text: 'Edit, Light\n\nWhat was done.\n\n* A prize', video: 'https://youtu.be/abcdefghijk' },
+      { title: 'B', line: 'Other, 2021', text: 'Light' },
+      { title: 'C', line: 'Some Band, 2021', text: 'Sound' },
+      { title: 'D', line: 'Third, 2021', text: 'Sound' },
+    ];
+    const make = (params: Record<string, unknown>) => doc(withBlocks([{ type: 'sections', items: own }], { projects: 'beside', ...params }));
+    const html = make({ related: true, buttons: 'tags' });
+    const kin = html.slice(html.indexOf('pl-related'), html.indexOf('</ul>', html.indexOf('pl-related')));
+    expect([...kin.matchAll(/<b>(\w)<\/b><i>([^<]*)/g)].map((m) => [m[1], m[2]])).toEqual([['C', 'Some Band'], ['B', 'Light']]);
+    expect(make({})).not.toContain('pl-related');
+    // the tags: jobs, video, what was done, prize
+    const first = html.slice(html.indexOf('id="a"'));
+    const places = ['pl-kind', 'pl-video', 'pl-did', 'pl-aside'].map((c) => first.indexOf(c));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places[0]).toBeGreaterThan(0);
+  });
   it('builds a disc menu, with its own words, escaped and with no video before a click', () => {
     const { html, css } = out({ projects: 'disc', menuWords: 'Go, Pics', titleFonts: ['a.woff2'] });
     expect(html).toContain('pl-discwork');

@@ -37,6 +37,8 @@ export interface LiveIn {
   ground: string;
   /** The big name behind the buds, one word a line. */
   name: string[];
+  /** Takes the big name away. */
+  nameAway?: boolean;
   /** Width of a written line in page units. */
   measure: SceneInput['measure'];
   /** The page's clock, kept in the state. */
@@ -416,7 +418,8 @@ export function liveScene(last: LiveState | null, s: LiveIn): { state: LiveState
   const ground = { base: from.base, wave: from.wave, x: from.x, y: from.y, radius: from.t >= 1 ? reach * 2 : (1 - (1 - from.t) ** 2.2) * reach };
 
   /* the big name, where the hand-written page has it */
-  const nameAlpha = fresh ? (focus >= 0 ? 0 : 1) : last!.nameAlpha + ((focus >= 0 ? 0 : 1) - last!.nameAlpha) * (1 - Math.exp(-7 * dt));
+  const named = focus >= 0 || s.nameAway ? 0 : 1;
+  const nameAlpha = fresh ? named : last!.nameAlpha + (named - last!.nameAlpha) * (1 - Math.exp(-7 * dt));
   // (a touch smaller than the CSS size: the raster has no tighter letter spacing)
   const size = (tall ? Math.min(W * 0.28, H * 0.16) : Math.min(W * 0.19, H * 0.29)) * 0.94;
   // (written words come with this much room round them)

@@ -114,6 +114,8 @@ export interface WordStyle {
   panelHeight?: number;
   /** The panel ends with the titles of the previous and next project. */
   turnTitles?: boolean;
+  /** A project ends with the ones that share its maker or its jobs. */
+  related?: boolean;
   /** The panel beside the picture is a soft fade with a Close word, not a sheet with a bar. */
   panelSoft?: boolean;
   /** The hint stands at the top left, under the name. */
@@ -199,7 +201,7 @@ const MAX_BUTTON = 24;
 const MAX_HINT = 80;
 
 export const MENU_LOOKS = ['list', 'stair', 'glow', 'pop', 'strip', 'studio'];
-export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back'];
+export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back', '', ''];
 
 const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
 
@@ -270,6 +272,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(panelWidth !== null ? { panelWidth } : {}),
     ...(panelHeight !== null ? { panelHeight } : {}),
     ...(p.turnTitles === true ? { turnTitles: true } : {}),
+    ...(p.related === true && p.projects === 'beside' ? { related: true } : {}),
     ...(p.projects === 'beside' && p.panelLook === 'soft' ? { panelSoft: true } : {}),
     ...(p.hintPlace === 'top' ? { hintTop: true } : {}),
     ...(p.captionWhen === 'always' || p.captionWhen === 'ahead' ? { captionWhen: p.captionWhen } : {}),
