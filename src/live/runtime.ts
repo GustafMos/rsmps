@@ -47,6 +47,8 @@ export interface LiveRun {
   stepAt?: number;
   /** Moves Roam: the position says what is open, -1 nothing. */
   free?: boolean;
+  /** Sideways counts: the page turns up and down, and its arrow buttons say so. */
+  upDown?: boolean;
   visitor: Visitor;
   /** How many sections the fall goes through (or round). */
   sections: number;
@@ -71,8 +73,8 @@ export interface LiveRun {
 /** A phone draws this many picture pixels per CSS pixel when it can. */
 const PHONE_RATIO = 1.75;
 /** The least picture pixels per CSS pixel that still look good, and the least at all (only while still slow at the first). */
-const GOOD_RATIO = { phone: 1, computer: 0.75 };
-const LEAST_RATIO = { phone: 0.8, computer: 0.5 };
+const GOOD_RATIO = { phone: 1.3, computer: 0.75 };
+const LEAST_RATIO = { phone: 1, computer: 0.5 };
 /** Pictures the graphics card may have on its hands: more only adds delay. */
 const QUEUED = 2;
 
@@ -145,6 +147,8 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     // a wired Drag: a sideways stroke turns the picture instead of moving the page
     turns: data.graph.edges.some((e) => e.from.port === 'drag' && data.graph.nodes.find((n) => n.id === e.from.node)?.type === 'page-input'),
     flick: setting('flick', false),
+    sideways: setting('sideways', false),
+    holdGrabs: setting('holdGrabs', false),
     restAt: setting('restAt', 0.5),
     rest: setting('rest', 0),
     loop: setting('loop', false),
@@ -161,7 +165,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     if (!spots?.length) return {};
     const at = coverPoint(x, y, canvas.getBoundingClientRect(), canvas.width, canvas.height);
     const hit = [...spots].reverse().find((s) => inQuad(s.quad, at.x, at.y));
-    return { go: hit?.go, stay: hit?.stay, miss: !hit && spots.some((s) => s.only) };
+    return { go: hit?.go, stay: hit?.stay, hold: hit?.hold, miss: !hit && spots.some((s) => s.only) };
   };
   visitor.things = () => {
     const box = canvas.getBoundingClientRect();
@@ -170,6 +174,9 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       return b ? [{ item, x: b.left + b.width / 2, y: b.top + b.height / 2 }] : [];
     });
   };
+  // (a long press of a finger that holds a thing must not select words or bring the system's callout)
+  const holds = moves === 'step' && setting('holdGrabs', false);
+  if (holds) document.documentElement.classList.add('live-hold');
   let cursor = '';
   const live = liveNodeIds(data.graph, registry);
   const quad = (item: number) => {
@@ -180,7 +187,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     const [w, h] = [canvas.width * k, canvas.height * k];
     return spot.quad.map((v, i) => (i % 2 ? b.top + (b.height - h) / 2 + v * h : b.left + (b.width - w) / 2 + v * w));
   };
-  const run: LiveRun = { visitor, quad, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || moves === 'leaf' || snap ? { stepAt: moves === 'leaf' ? 0 : setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
+  const run: LiveRun = { visitor, quad, input: host.input, box: (item) => itemBox(spots, item, canvas.getBoundingClientRect(), canvas.width, canvas.height), sections: Math.max(1, data.sections), pause: (on) => visitor.pause(on), turn: (dir) => visitor.turn(dir), ...(moves === 'step' && setting('sideways', false) ? { upDown: true } : {}), ...(moves === 'roam' ? { stepAt: 0, free: true } : moves === 'step' || moves === 'leaf' || snap ? { stepAt: moves === 'leaf' ? 0 : setting('restAt', 0.5) } : {}), state: { frames: 0, firstFrameMs: null, scale: 1, width: 0, height: 0, position: 0, frameMs: 0, draws: 0, settled: 0, error: null }, hold, stop };
 
   let stopped = false;
   let dirty = true;
@@ -363,7 +370,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
       for (const { id, list } of plan) {
         const info = host.assetInfo(id);
         if (!info) continue;
-        const side = list.side ?? mediaMaxSide(info, list.fullRes, 1, { width, height });
+        const side = list.fit?.(info, { width, height }, list.place ?? 0) ?? list.side ?? mediaMaxSide(info, list.fullRes, 1, { width, height });
         if (host.ready(id, side)) continue;
         waiting = true;
         if (host.busyLoads < room) host.preload(id, side);
@@ -418,6 +425,7 @@ export async function startLive(canvas: HTMLCanvasElement, data: LiveData, book:
     cancelAnimationFrame(frame);
     observer.disconnect();
     visitor.dispose();
+    if (holds) document.documentElement.classList.remove('live-hold');
     unreport();
     canvas.removeEventListener('webglcontextlost', lost);
   }

@@ -49,6 +49,8 @@ export interface Spot {
   go?: number;
   /** A tap on it does not move the page: it only counts (Page Input Taps and Tapped thing). */
   stay?: boolean;
+  /** A finger or mouse may take hold of it and pull (Page Input: Hold to grab). */
+  hold?: boolean;
   /** While a project is open, only a tap on such a thing counts. */
   only?: boolean;
 }
@@ -2006,6 +2008,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * address). False when the input is not wired. Only about the node's own inputs.
    */
   inputIsLive(input: keyof I): boolean;
+  /** How many wires go into this input (a `multi` one; a lazy one is then pulled wire by wire, `pull(input, { wire })`). */
+  wires(input: keyof I): number;
   /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
   newest(input: keyof I): Promise<unknown>;
   /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */

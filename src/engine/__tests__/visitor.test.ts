@@ -105,7 +105,7 @@ describe('Visitor maps of the built-in nodes', () => {
   const followers = registry.list().filter((d) => d.visitor);
 
   it('every key is a setting or number input, every name a number on the wire', () => {
-    expect(followers.map((d) => d.id).sort()).toEqual(['chrome-text', 'depth-flight', 'disc-gallery', 'endless-road', 'flower-net', 'free-fall', 'nested-rooms', 'pointer-trail', 'popup-book', 'turning-discs', 'tv-wall']);
+    expect(followers.map((d) => d.id).sort()).toEqual(['chrome-text', 'depth-flight', 'disc-gallery', 'endless-road', 'flower-net', 'free-fall', 'look-slider', 'nested-rooms', 'picture-column', 'pointer-trail', 'popup-book', 'turning-discs', 'tv-wall']);
     for (const def of followers) {
       expect(validateDef(def), def.id).toEqual([]);
       expect(Object.keys(def.inputs)[0], def.id).toBe('visitor');

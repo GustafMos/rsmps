@@ -38,6 +38,8 @@ export default defineNode({
     pointerY: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer Y', hint: 'Looks up and down.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Sit down', hint: '1 sits you in front of the screen of the room you are in.' },
     picture: { type: 'number', default: 0, min: 0, max: 100000, softMax: 8, step: 1, integer: true, label: 'Screen picture', hint: 'Which wall picture that screen shows.' },
+    arrive: { type: 'enum', default: 'pop', label: 'Things arrive', options: [{ value: 'pop', label: 'Pop in' }, { value: 'fade', label: 'Fade in' }], hint: 'Fade in: figures, titles and wall pictures come up softly, and fade out as you pass them.' },
+    fadeTime: { type: 'number', default: 1.6, min: 0.2, max: 6, step: 0.1, unit: 's', label: 'Fade time', visibleIf: (p) => p.arrive === 'fade', hint: 'How long a thing takes to come up.' },
     glass: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Glass' },
     ripple: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Ripple', hint: 'The wave just after you pass through the glass.' },
     sway: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.05, label: 'Sway', hint: 'The camera breathing and the decor moving.' },
@@ -73,6 +75,7 @@ export default defineNode({
       vignette: clamp(p.vignette, 0, 3, 1),
       grain: clamp(p.grain, 0, 4, 1),
       angle: clamp(p.angle, 0, 80, 0),
+      fade: p.arrive === 'fade' ? clamp(p.fadeTime, 0.2, 6, 1.6) : undefined,
     });
     return state ? { image, state } : { image };
   },

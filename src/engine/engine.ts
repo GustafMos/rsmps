@@ -2153,6 +2153,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         unitFor: (w: number, h: number) => this.unitFor(scope.graph, w, h, scope.proxy),
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
+        wires: (input: string) => edges.filter((e) => e.to.port === input).length,
         inputIsLive: (input: string) => {
           const edge = edges.find((e) => e.to.port === input);
           return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);

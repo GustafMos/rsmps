@@ -83,10 +83,20 @@ describe('Page Input', () => {
     for (const k of Object.keys(hands)) expect(still[k], k).toBe(k === 'tapItem' ? -1 : 0);
   });
 
+  it('hands on the sideways count: live, by hand in the editor, and 0 by time', async () => {
+    const live = await (await harness([], hostWith({ present: 1, position: 1.3, side: -2.5 }))).run('page-input', { sections: 4, moves: 'step', side: 3, preview: 'hand' });
+    expect(live.side).toBe(-2.5);
+    expect((live.visitor as { numbers: Record<string, number> }).numbers.side).toBe(-2.5);
+    const t = await harness();
+    expect((await t.run('page-input', { moves: 'step', preview: 'hand', side: 3 })).side).toBe(3);
+    expect((await t.run('page-input', { moves: 'step', side: 3 })).side).toBe(0);
+  });
+
   it('keeps every new setting at what the page did before', async () => {
     const def = (await harness()).registry.get('page-input')!;
     const d = (k: string) => def.params[k].default;
     expect(['moves', 'tilt', 'lengths', 'parkAt', 'advance', 'pinch', 'tapFront', 'lookSwipe'].map(d)).toEqual(['fall', true, '', -1, 0, 'move', false, false]);
+    expect([d('sideways'), d('holdGrabs'), d('side')]).toEqual([false, false, 0]);
     expect(['throwDrag', 'throwMost', 'throwStiff', 'wheelPush', 'dragSpan', 'dragAxis'].map(d)).toEqual([2.7, 14, 6, 0.034, 0.28, 'both']);
   });
 });

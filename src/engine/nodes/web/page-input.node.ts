@@ -81,6 +81,7 @@ export default defineNode({
     hover: { type: 'number', label: 'Hover', hint: 'Which thing in the picture the mouse is over, or -1.', visibleIf: advOut },
     picture: { type: 'number', label: 'Picture number', hint: 'Counts up while a project is open; a click on a small picture sets it.', visibleIf: advOut },
     drag: { type: 'number', label: 'Drag', hint: '-1 to 1: how far the visitor has pulled the picture sideways. Pulling left counts up. Wire it into a Turn.', visibleIf: advOut },
+    side: { type: 'number', label: 'Sideways', hint: '0, 1, 2: counts sideways swipes and follows the finger in between.', visibleIf: advOut },
     lane: { type: 'number', label: 'Lane', hint: '-1 left to 1 right: where the visitor has steered. Moves: Drive and Fall and steer set it.', visibleIf: advOut },
     gas: { type: 'number', label: 'Gas', hint: '1 while the visitor holds to go faster.', visibleIf: advOut },
     brake: { type: 'number', label: 'Brake', hint: '1 while the visitor brakes.', visibleIf: advOut },
@@ -117,6 +118,7 @@ export default defineNode({
     position: { type: 'number', default: 0.47, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Position', visibleIf: (p) => p.preview === 'hand' },
     open: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: 'By hand: how far a project is open beside the picture.', visibleIf: (p) => p.preview === 'hand' },
     picture: { advanced: true, type: 'number', default: 0, min: 0, max: 1000, softMax: 12, step: 1, integer: true, label: 'Picture', hint: 'By hand: which picture of the open project shows.', visibleIf: (p) => p.preview === 'hand' },
+    side: { advanced: true, type: 'number', default: 0, min: -1000, max: 1000, softMin: -6, softMax: 6, step: 0.01, label: 'Sideways', hint: 'By hand: the Sideways count.', visibleIf: (p) => p.preview === 'hand' },
     start: { advanced: true, type: 'number', default: 0.1, min: 0, max: 1000, softMax: 6, step: 0.01, label: 'Preview start', visibleIf: (p) => p.preview !== 'hand' },
     moves: {
       type: 'enum',
@@ -160,6 +162,8 @@ export default defineNode({
     rest: { visibleIf: fall, type: 'number', default: 0.72, min: 0, max: 0.95, step: 0.01, label: 'Rest', hint: 'How much the fall slows there. 0 = even speed.' },
     stay: { advanced: true, type: 'bool', default: false, label: 'Open: stay put', hint: 'A project opening beside the picture leaves the page where it is, instead of going to its section.' },
     flick: { advanced: true, type: 'bool', default: false, label: 'Swipe sideways', visibleIf: (p) => p.moves === 'step', hint: 'Only a quick sideways swipe turns the page: a finger dragging on the picture is left to the picture.' },
+    sideways: { advanced: true, type: 'bool', default: false, label: 'Sideways counts', visibleIf: (p) => p.moves === 'step', hint: 'A sideways swipe, a sideways wheel, or the Left and Right keys count the Sideways output up or down instead of turning the page.' },
+    holdGrabs: { advanced: true, type: 'bool', default: false, label: 'Hold to grab', visibleIf: (p) => p.moves === 'step', hint: 'A finger that rests on a thing in the picture has grabbed it: the page stays until it lifts. A mouse grabs at once.' },
     visit: { advanced: true, type: 'bool', default: false, label: 'Tap goes there', hint: 'A tap on a thing in the picture that belongs to another section, or a mouse resting on it, goes there. A tap on the current one opens it.' },
     loop: { type: 'bool', default: true, label: 'Loop round', hint: 'After the last section comes the first, so the page never ends.' },
     lengths: { advanced: true, type: 'string', default: '', label: 'Section lengths', visibleIf: drive, hint: 'How long each section is compared with the others, like 1.35 1 1. Empty = all the same.' },
@@ -193,7 +197,7 @@ export default defineNode({
       options: [{ value: 'both', label: 'Both' }, { value: 'up', label: 'Up and down' }, { value: 'locked', label: 'First stroke' }],
       optionHints: { both: 'Up and sideways both move the page.', up: 'Only up and down moves it.', locked: 'The way a stroke starts is the way it counts.' },
     },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project, Menu view, Page over it and Window height.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Scroll speed, Pointer X, Pointer Y, Finger X, Finger Y, Pointer speed, Press, Rest time, Open, Open project, Picture number, Hover, Drag, Sideways, Lane, Gas, Brake, Taps, Tap X, Tap Y, Tapped thing, Look X, Look Y, Pan X, Pan Y, Zoom, Grab, Pointing, Watch, Watched project, Menu view, Page over it and Window height.' },
   },
   summary: (p, wired) => (p.preview === 'hand' ? `by hand: ${p.position}` : `${wired?.has('list') ? 'a section per project' : `${p.sections} sections`}, ${p.moves === 'step' ? 'step by step' : p.moves === 'drive' ? 'drive' : p.moves === 'steer' ? 'fall and steer' : p.moves === 'leaf' ? 'turn pages' : p.moves === 'roam' ? 'roam' : 'preview by time'}`),
   render(ctx) {
@@ -205,7 +209,7 @@ export default defineNode({
     let drag = 0;
     let finger: [number, number] | undefined;
     // what only a visitor does: at rest in the editor
-    const hands = { pointerSpeed: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0, pageOver: 0, windowHeight: 0, grab: -1, pointing: 0, watch: 0, watchItem: 0 };
+    const hands = { pointerSpeed: 0, lane: 0, gas: 0, brake: 0, taps: 0, tapX: 0, tapY: 0, tapItem: -1, side: 0, lookX: 0, lookY: 0, panX: 0, panY: 0, zoom: 0, menuView: 0, pageOver: 0, windowHeight: 0, grab: -1, pointing: 0, watch: 0, watchItem: 0 };
     if (read('present') > 0.5) {
       const n = Math.max(1, p.sections);
       const at = read('position');
@@ -226,6 +230,7 @@ export default defineNode({
       s = { position: turn ? tour[turn - 1] : -1, speed: 0, pointerX: 0, pointerY: 0, press: 0, rest: 0 };
     }
     else s = previewState({ preview: p.preview, position: p.position, start: p.start, sections: p.sections, restAt: p.restAt, rest: p.moves === 'step' || p.moves === 'leaf' ? 0.9 : p.moves === 'drive' || p.moves === 'steer' ? 0 : p.rest, phase: p.preview === 'hand' ? 0 : ctx.time.phase, loopSeconds: p.preview === 'hand' ? 0 : ctx.time.loopSeconds });
+    if (p.preview === 'hand' && !(read('present') > 0.5)) hands.side = p.side;
     const section = Math.floor(s.position);
     side ??= { open: p.preview === 'hand' ? p.open : 0, openItem: section, picture: p.preview === 'hand' ? p.picture : 0 };
     finger ??= [s.pointerX, s.pointerY];

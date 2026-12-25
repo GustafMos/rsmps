@@ -1,6 +1,6 @@
 /** What a room has to show, fetched from the host: wall pictures, figures, the face, the screen's picture and the painted title. */
 import type { Host, NodeGpu, RoomValue } from '../../types';
-import { mipped, paintedTexture, setOf, type Picture, type RoomPictures } from './render';
+import { heldPicture, mippedNamed, paintedTexture, setOf, type Picture, type RoomPictures } from './render';
 import { titleBox, type Shape } from './sets';
 import { paintTitle } from './title';
 import { mod } from './camera';
@@ -12,6 +12,8 @@ export interface LoadOptions {
   wait: boolean;
   /** Which wall picture the screen shows; null = none needed. */
   screen: number | null;
+  /** A picture the host has let go stays as it was last shown, instead of going missing. */
+  hold?: boolean;
 }
 
 export async function loadRoom(gpu: NodeGpu, host: Host, room: RoomValue, shape: Shape, o: LoadOptions): Promise<RoomPictures> {
@@ -21,7 +23,9 @@ export async function loadRoom(gpu: NodeGpu, host: Host, room: RoomValue, shape:
     if (!info || !info.width || !info.height) return null;
     const image = !o.wait && host.assetFrameNow ? host.assetFrameNow(id, side) : await host.assetFrame(id, o.seconds, side);
     const moving = info.kind === 'video' ? `|${Math.round(o.seconds * 30)}` : '';
-    return { tex: image ? mipped(gpu, `asset ${id}|${host.assetVersion?.(id) ?? 0}${moving}`, image) : null, aspect: info.width / info.height };
+    const name = `${id}|${side}`;
+    const tex = image ? mippedNamed(gpu, name, `asset ${id}|${host.assetVersion?.(id) ?? 0}${moving}`, image) : o.hold ? heldPicture(gpu, name) : null;
+    return { tex, aspect: info.width / info.height };
   };
   const full = (p: { tex: Picture['tex'] | null; aspect: number } | null): Picture | null => (p?.tex ? { tex: p.tex, aspect: p.aspect } : null);
 

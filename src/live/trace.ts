@@ -6,7 +6,7 @@
 import { Engine } from '../engine/engine';
 import { Registry } from '../engine/define';
 import { Gpu } from '../engine/gpu/gpu';
-import { setLightDevice, setLivePage } from '../engine/lib/device-class';
+import { setLightDevice, setLivePage, setTraceAll } from '../engine/lib/device-class';
 import type { AnyNodeDef, GraphDoc, Host } from '../engine/types';
 import { liveNodeIds, stampLive } from '../io/live-stamp';
 import { restingInput, type PageInput } from './host';
@@ -193,6 +193,8 @@ export async function traceShaders(req: TraceRequest): Promise<TraceResult> {
   const gpu = new Gpu(device);
   const engine = new Engine(gpu, registry, watched);
   setLivePage(device, true);
+  // every look of a Look Slider is drawn, also those the visitor only swipes to later
+  setTraceAll(device, true);
   try {
     const live = liveNodeIds(graph, req.registry);
     let tick = 0;
@@ -212,6 +214,7 @@ export async function traceShaders(req: TraceRequest): Promise<TraceResult> {
   } finally {
     setLightDevice(false);
     setLivePage(device, false);
+    setTraceAll(device, false);
     engine.clear();
     gpu.trim();
     for (const undo of restore.reverse()) undo();

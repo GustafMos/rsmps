@@ -21,7 +21,7 @@ struct Obj {
   model: mat4x4f,
   pic: vec4f,  // has a picture, unlit, pixel size, how it is drawn (see PIC)
   tint: vec4f, // colour without a picture; glass strength / screen aspect
-  crop: vec4f, // part of the picture used: scale x, y; flipped; width over height of the screen
+  crop: vec4f, // part of the picture used: scale x, y; flipped (width over height of the screen); how solid, 1 = fully
 }
 @group(0) @binding(0) var<uniform> s: Scene;
 @group(0) @binding(1) var<uniform> o: Obj;
@@ -174,7 +174,7 @@ struct V {
   else if (k == 20) { c = select(vB, vA, fract(u.y / sz) < 0.5); }
   else if (k == 21) { c = mix(vA, vB, vn(u * sz * 9.0)) * (0.75 + 0.5 * vn(u * 70.0)); }
   else if (k == 22) { c = mix(vA, vB, ss(0.3, 0.75, fbm(u * 0.6 * sz + drift(vec2f(0.08, -0.05))))); emis = 0.6; }
-  return vec4f(mix(light(c, p, n), c, emis), 1.0);
+  return vec4f(mix(light(c, p, n), c, emis), 1.0) * o.crop.w;
 }
 `;
 
@@ -205,13 +205,15 @@ struct V { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) n:
   if (o.pic.z > 0.0) { uv = (floor(uv * o.pic.z) + 0.5) / o.pic.z; }
   let got = textureSample(map, smp, vec2f(uv.x, 1.0 - uv.y));
   var t = vec4f(got.rgb / max(got.a, 0.001), got.a);
-  if (o.pic.x < 0.5) { t = vec4f(o.tint.xyz, select(0.0, 1.0, o.pic.w < 0.5)); }
+  // a wall picture comes up out of its plain colour (pic.x 0..1)
+  if (o.pic.x < 1.0 && o.pic.w < 0.5) { t = vec4f(mix(o.tint.xyz, t.rgb, o.pic.x * step(0.42, t.a)), 1.0); }
   if (t.a < 0.42) { discard; }
   if (o.pic.w > 1.5) {
     let h = abs(v.p.xy - s.ap.xy) / (s.apS.xy * 0.5);
     if (pow(h.x, 2.3) + pow(h.y, 2.3) < 1.0 || abs(v.p.x) > s.size.x * 0.5 || v.p.y > s.size.y || v.p.y < 0.0) { discard; }
   }
-  return vec4f(mix(light(t.rgb, v.p, normalize(v.n)) * 1.04, t.rgb, o.pic.y), 1.0);
+  // (premultiplied: only the soft pipeline blends, and the cut edge stays where it is, so no halo)
+  return vec4f(mix(light(t.rgb, v.p, normalize(v.n)) * 1.04, t.rgb, o.pic.y), 1.0) * o.crop.w;
 }
 `;
 
@@ -277,7 +279,7 @@ fn box(p: vec2f, b: vec2f, r: f32) -> f32 { let q = abs(p) - b + r; return lengt
     c += ss(0.12, 0.0, abs(q.x * 0.6 + q.y - 0.34)) * 0.05;
     c += o.pic.y * 0.12;
   }
-  return vec4f(c, 1.0);
+  return vec4f(c, 1.0) * o.crop.w;
 }
 `;
 

@@ -23,3 +23,16 @@ export function setLivePage(device: object, value: boolean): void {
 }
 
 export const livePage = (device: object): boolean => liveDevices.has(device);
+
+/**
+ * Told by the export's shader trace about its own device: a node that draws only the part of its wires that shows (Look Slider) then
+ * draws all of them, so the page holds the shaders of what comes into view later.
+ */
+const wholeDevices = new WeakSet<object>();
+
+export function setTraceAll(device: object, value: boolean): void {
+  if (value) wholeDevices.add(device);
+  else wholeDevices.delete(device);
+}
+
+export const traceAll = (device: object): boolean => wholeDevices.has(device);

@@ -1,7 +1,8 @@
 import { defineNode } from '../../define';
 import { BLEND_MODES, BLEND_WGSL } from '../../lib/blend-modes';
 import { readLayers, type LayerSettings } from '../../lib/stack-layers';
-import type { ImageValue, MaskValue } from '../../types';
+import { placedSpots } from '../../lib/spots-place';
+import type { ImageValue, MaskValue, Spot } from '../../types';
 
 export default defineNode({
   id: 'stack',
@@ -148,6 +149,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
     }
-    return { image: acc };
+    // what can be clicked stays clickable, upper layers last (they win a hit); a hidden layer has nothing to click
+    const spots: Spot[] = [];
+    for (let i = bottom; i < layers.length; i++) {
+      const fg = layers[i];
+      const s = set[i];
+      if (!fg?.spots?.length || s?.hidden || (s?.opacity ?? (i === bottom ? 1 : opacity)) <= 0) continue;
+      const k = fit === 'contain' ? Math.min(base.width / fg.width, base.height / fg.height) : Math.max(base.width / fg.width, base.height / fg.height);
+      const scale: [number, number] = fit === 'stretch' || (i === bottom && !sized) ? [1, 1] : [(fg.width * k) / base.width, (fg.height * k) / base.height];
+      spots.push(...placedSpots(fg.spots, scale));
+    }
+    if (!spots.length && !acc.spots) return { image: acc };
+    const { spots: _old, ...bare } = acc;
+    return { image: spots.length ? { ...bare, spots } : bare };
   },
 });

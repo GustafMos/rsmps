@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { placedSpots } from '../../lib/spots-place';
 import { BLEND_MODES as MODES, BLEND_WGSL } from '../../lib/blend-modes';
 
 /**
@@ -96,7 +97,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(rgb, f.a + b.a * (1.0 - f.a));
 }`,
     });
-    // things that can be clicked stay where they are: what lies on top does not move the picture under it
-    return { image: bg.spots ? { ...image, spots: bg.spots } : image };
+    // things that can be clicked stay clickable: those on top come last (they win a hit)
+    const top = fg.spots?.length && p.opacity > 0 ? placedSpots(fg.spots, [fw / bg.width, fh / bg.height], p.center) : [];
+    const spots = [...(bg.spots ?? []), ...top];
+    return { image: spots.length ? { ...image, spots } : image };
   },
 });

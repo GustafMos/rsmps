@@ -1,6 +1,6 @@
 /** What a live page of rooms remembers: the wave and kick through the glass, figures that pop in and hop. */
 import { describe, expect, it } from 'vitest';
-import { figureItem, figureKey, stepRooms, type Now, type RoomState } from './live';
+import { arrival, figureItem, figureKey, stepRooms, type Now, type RoomState } from './live';
 
 const now = (over: Partial<Now>): Now => ({ seconds: 0, through: 0.5, count: 5, speed: 0.04, taps: 0, tapped: -1, picture: 0, open: false, look: 0, figures: [figureKey(1, 0)], ...over });
 /** `seconds` of frames from `state`. */
@@ -34,5 +34,35 @@ describe('rooms that remember', () => {
   it('with time standing still nothing is set off', () => {
     const s = stepRooms(stepRooms(null, now({})), now({ through: 1.1, taps: 1, tapped: figureItem(1, 0) }));
     expect([s.rip, s.fovV, s.figs[figureKey(1, 0)].hv]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('things that fade in', () => {
+  it('each thing eases from nothing to solid, a little later than the one before at most by a third', () => {
+    for (const thing of ['0:f0', '0:w1', '3:t', '2:a']) {
+      expect([arrival(0, thing, 2), arrival(2.7, thing, 2), arrival(1e9, thing, 2)]).toEqual([0, 1, 1]);
+      let last = 0;
+      for (let age = 0; age <= 2.7; age += 0.05) {
+        const a = arrival(age, thing, 2);
+        expect(a).toBeGreaterThanOrEqual(last);
+        expect(a - last).toBeLessThan(0.05);
+        last = a;
+      }
+    }
+  });
+
+  it('counts from when a thing can be shown, with no spring of size; standing still it is there at once', () => {
+    let s = stepRooms(null, now({ fade: [] }));
+    s = run(s, 1, { fade: [] });
+    s = stepRooms(s, now({ seconds: 2, fade: ['1:f0'] }));
+    expect([s.shown['1:f0'], s.figs[figureKey(1, 0)].s]).toEqual([0, 1]);
+    const later = run(s, 1, { fade: ['1:f0'] });
+    expect(later.shown['1:f0']).toBeCloseTo(1, 1);
+    expect(s.shown['1:f0']).toBe(0);
+    // time stands: no older, and something new is there at once
+    const stood = stepRooms(later, now({ seconds: later.seconds, fade: ['1:f0', '1:t'] }));
+    expect(arrival(stood.shown['1:t'], '1:t', 6)).toBe(1);
+    // gone from the rooms drawn, it starts again when it comes back
+    expect(stepRooms(run(later, 0.1, { fade: [] }), now({ seconds: 9, fade: ['1:f0'] })).shown['1:f0']).toBe(0);
   });
 });
