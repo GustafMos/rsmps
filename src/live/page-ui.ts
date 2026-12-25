@@ -240,6 +240,8 @@ function idleSaver(root: HTMLElement, word: string, menu: () => boolean): { stop
 function fillPictures(scope: Element): void {
   for (const img of scope.querySelectorAll<HTMLImageElement>('img[data-src]')) {
     img.loading = 'lazy';
+    // (an upright picture says so: some looks set two of them side by side)
+    img.addEventListener('load', () => img.closest('.pl-thumb')?.classList.toggle('pl-tall', img.naturalHeight > img.naturalWidth), { once: true });
     img.src = img.dataset.src!;
     img.removeAttribute('data-src');
   }
@@ -684,7 +686,7 @@ export function mountPageUi(root: HTMLElement, o: PageUiOptions): PageUi {
     if (!form) return;
     e.preventDefault();
     const field = (n: string) => (form.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '';
-    if (o.routing) view.location.href = mailto(form.dataset.to!, field('who'), field('what'));
+    if (o.routing) view.location.href = mailto(form.dataset.to!, field('who'), field('what'), field('kind'), (form.elements.namedItem('who') as HTMLElement | null)?.dataset.ask);
   };
   root.addEventListener('submit', send);
 

@@ -1,3 +1,4 @@
+import { carryStill } from '../../lib/still-picture';
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { dbToLin } from '../../audio/dsp';
@@ -79,7 +80,7 @@ export default defineNode({
     const frame = await ctx.host.assetFrame(assetId, seconds, maxSide);
     if (!frame) throw new Error(`Could not decode "${info.name}".`);
     return {
-      image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) },
+      image: carryStill(frame, { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) }),
     };
   },
   /**

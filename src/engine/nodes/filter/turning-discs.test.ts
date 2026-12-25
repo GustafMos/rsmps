@@ -76,6 +76,20 @@ describe('Turning Discs', () => {
     expect(end.at(160, 100)[0]).toBeGreaterThan(150);
   });
 
+  it('at rest, drawn only where the picture stands, it is the same as drawn whole', async () => {
+    const { t, a, b } = await make();
+    const flat = (n: number) => t.fromFn(n, n, () => [90, 120, 60, 255]);
+    for (const progress of [0, 1]) {
+      const p = { size: 0.5, tallSize: 0.5, discs: 60, transparent: true, background: [0, 0, 0, 0], shadow: 0.6, progress };
+      const part = await t.pixels((await t.run('turning-discs', p, { image: a, next: b, behind: flat(N) }, { project })).image as ImageValue);
+      // (another size behind: every pixel is drawn)
+      const whole = await t.pixels((await t.run('turning-discs', p, { image: a, next: b, behind: flat(N / 2) }, { project })).image as ImageValue);
+      let worst = 0;
+      for (let i = 0; i < part.data.length; i++) worst = Math.max(worst, Math.abs(part.data[i] - whole.data[i]));
+      expect(worst).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('drawn straight onto what is behind, it looks as the discs laid over it', async () => {
     const { t, a, b } = await make();
     const grey = t.solid(N, N, [120, 130, 140, 255]);

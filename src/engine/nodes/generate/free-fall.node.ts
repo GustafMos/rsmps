@@ -52,6 +52,7 @@ export default defineNode({
     tagline: { type: 'string', default: '', label: 'Line under title', hint: 'A few words at the bottom of the start.', visibleIf: (p) => p.intro === true },
     titleFont: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Title font', visibleIf: (p) => p.intro === true },
     lively: { type: 'bool', default: false, label: 'Full world', hint: 'More things in the air by sky, drifting clouds, streaming stars and a tunnel in a spiral sky.' },
+    tunnelPicture: { advanced: true, type: 'number', default: 1, min: 1, max: 40, step: 1, integer: true, label: 'Tunnel picture', hint: 'Which picture of the project covers the walls of the tunnel in a spiral sky.', visibleIf: (p) => p.lively === true },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 = facing the picture of one project.' },
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open turns to, 0 = the first.' },
@@ -166,7 +167,7 @@ export default defineNode({
     if (p.lively && fall.air.spiral > 0.02) {
       const skies = skyList(String(p.skies));
       const item = Array.from({ length: n }, (_, i) => i).find((i) => skies[i % skies.length].spiral > 0) ?? 0;
-      tunnel = await picture(item, 0, false);
+      tunnel = await picture(item, clamp(p.tunnelPicture, 1, 40, 1) - 1, false);
     }
 
     const image = drawFreeFall(ctx.gpu, { width, height, unit, fall, screens, figure, things, phase, loopSeconds, title, tag, tunnel, lively: p.lively });

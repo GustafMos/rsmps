@@ -110,6 +110,8 @@ export interface Draw {
   verts: number;
   instances?: number;
   index?: GPUBuffer;
+  /** Only this part of the target: left, top, width, height in whole pixels. */
+  box?: [number, number, number, number];
 }
 
 /** One encoder for one node render. Uniform buffers are handed back after `submit`. */
@@ -144,6 +146,7 @@ export class Frame {
         ],
       });
       rp.setPipeline(d.pipe.pipeline);
+      if (d.box) rp.setScissorRect(...d.box);
       rp.setBindGroup(0, group);
       if (d.index) {
         rp.setIndexBuffer(d.index, 'uint32');

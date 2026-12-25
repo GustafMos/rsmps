@@ -1,3 +1,4 @@
+import { carryStill } from '../../lib/still-picture';
 import { defineNode } from '../../define';
 import { DEMO_PICTURES, demoPicture } from '../../lib/fall/demo';
 import { mediaMaxSide } from '../../lib/media-time';
@@ -25,7 +26,8 @@ async function pick(ctx: PickContext, assetId: string): Promise<ImageValue> {
   const seconds = info.kind === 'video' && info.duration > 0 ? ctx.time.seconds % info.duration : 0;
   const frame = await ctx.host.assetFrame(assetId, seconds, mediaMaxSide(info, ctx.params.fullRes, ctx.proxy, ctx.canvas));
   if (!frame) throw new Error(`Could not decode "${info.name}".`);
-  return { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) };
+  // (a still of a live page keeps its name, so work done on it is done once)
+  return carryStill(frame, { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) });
 }
 
 export default defineNode({

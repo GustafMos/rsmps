@@ -105,6 +105,8 @@ export interface WordStyle {
   nextPicture?: number;
   /** The picture stays live behind an open project, the index and sub pages. */
   keepLive?: boolean;
+  /** The live picture lies over the open pages (a picture without a background). */
+  pictureOver?: boolean;
   videoOnPicture?: boolean;
   /** The panel beside the picture: at the right, its width (% of the window) and on a phone its height. */
   panelRight?: boolean;
@@ -158,7 +160,7 @@ export interface WordStyle {
 
 export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
 export type ButtonLook = (typeof BUTTON_LOOKS)[number];
-export const INDEX_LOOKS = ['exits', 'rows', 'pop', 'cards', 'dream', 'list', 'teletext'] as const;
+export const INDEX_LOOKS = ['exits', 'rows', 'boards', 'pop', 'cards', 'dream', 'list', 'teletext'] as const;
 export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {
@@ -182,6 +184,10 @@ export interface SitePage {
   about?: boolean;
   /** ... with a short form that writes a mail. */
   mailForm?: boolean;
+  /** ... a question above it with answers to tap ("What is it? Film, Photo"). */
+  mailChoices?: { ask: string; answers: string[] };
+  /** ... the form's own words: name field, message field, send, copy, a small line. */
+  mailWords?: string[];
 }
 export interface Site {
   /** The root page first. */
@@ -259,6 +265,7 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(stillCounts.length ? { stillCounts } : {}),
     ...(nextPicture !== null && nextPicture > 0 ? { nextPicture } : {}),
     ...(p.keepLive === true ? { keepLive: true } : {}),
+    ...(p.pictureOver === true && p.keepLive === true && p.openPages === 'paper' ? { pictureOver: true } : {}),
     ...(p.panelSide === 'right' ? { panelRight: true } : {}),
     ...(panelWidth !== null ? { panelWidth } : {}),
     ...(panelHeight !== null ? { panelHeight } : {}),
@@ -357,6 +364,15 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
 const stillsOf = (graph: GraphDoc, node: string): SiteSource[] =>
   graph.edges.filter((e) => e.to.node === node && e.to.port === STILLS_PORT && graph.nodes.some((n) => n.id === e.from.node)).map((e) => ({ node: e.from.node, port: e.from.port }));
 
+/** The answers to tap and the words of the message form. */
+function mailExtras(p: Record<string, unknown>): Pick<SitePage, 'mailChoices' | 'mailWords'> {
+  const choices = typeof p.mailChoices === 'string' ? p.mailChoices.trim() : '';
+  const words = typeof p.mailWords === 'string' ? p.mailWords.split('|').map((w) => w.trim()) : [];
+  const at = choices.indexOf('?') + 1;
+  const answers = choices.slice(at).split(',').map((a) => a.trim()).filter(Boolean).slice(0, 12);
+  return { ...(answers.length ? { mailChoices: { ask: choices.slice(0, at).trim(), answers } } : {}), ...(words.some(Boolean) ? { mailWords: words } : {}) };
+}
+
 function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): SitePage {
   const p = node.params;
   const own = typeof p.title === 'string' ? p.title.trim().slice(0, 120) : '';
@@ -383,7 +399,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     ...(p.menuLink === 'bottom' ? { foot: true } : {}),
     ...(p.subLook === 'poster' ? { poster: true } : {}),
     ...(p.subLook === 'about' ? { about: true } : {}),
-    ...(p.subLook === 'about' && p.mailForm === true ? { mailForm: true } : {}),
+    ...(p.subLook === 'about' && p.mailForm === true ? { mailForm: true, ...mailExtras(p) } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

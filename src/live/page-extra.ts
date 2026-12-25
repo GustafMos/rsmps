@@ -66,8 +66,8 @@ export function sectionPosition(position: number, sections: number, item: number
   return at + Math.floor(delta) + rest;
 }
 
-export const mailto = (to: string, who: string, what: string): string =>
-  `mailto:${to}?subject=${encodeURIComponent(who.trim() ? `From ${who.trim()}` : 'Hello')}&body=${encodeURIComponent(what.trim() + (who.trim() ? `\n\n${who.trim()}` : ''))}`;
+export const mailto = (to: string, who: string, what: string, kind = '', ask?: string): string =>
+  `mailto:${to}?subject=${encodeURIComponent(kind.trim() ? kind.trim() : who.trim() && !ask ? `From ${who.trim()}` : 'Hello')}&body=${encodeURIComponent(what.trim() + (who.trim() ? `\n\n${ask ? `${ask} ` : ''}${who.trim()}` : ''))}`;
 
 /** Two faces on a button's words (the look "Two faces"): the same words stand behind, in the other face. */
 export function twoFaces(el: HTMLElement): void {
