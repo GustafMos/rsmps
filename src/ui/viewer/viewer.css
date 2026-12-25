@@ -503,3 +503,7 @@ html[data-vp='phone'] .rs-speed__head .rs-btn { min-height: 40px; min-width: 40p
 .rs-lights__core { pointer-events: none; }
 .rs-lights__depth { cursor: ns-resize; }
 .rs-lights__label { font-size: 12px; }
+
+/* Subject Points: the whole picture takes the tap */
+.rs-subject__area { fill: transparent; pointer-events: all; cursor: crosshair; touch-action: none; }
+.rs-subject .rs-giz__h { touch-action: none; }

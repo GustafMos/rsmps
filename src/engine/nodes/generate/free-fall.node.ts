@@ -2,7 +2,10 @@ import { defineNode } from '../../define';
 import { demoPic, loadPic } from '../../lib/gallery/pictures';
 import { drawFreeFall, madeFigure, type Pic } from '../../lib/freefall/draw';
 import { SKIES, skyList } from '../../lib/freefall/looks';
+import type { Life } from '../../lib/freefall/life';
 import { fallScene, fallSpots, mod, parsePlaced } from '../../lib/freefall/scene';
+import { tagPicture, titlePicture } from '../../lib/freefall/words';
+import { pageSignal } from '../../lib/fall/page-signal';
 
 const clamp = (v: number, lo: number, hi: number, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
@@ -20,11 +23,13 @@ export default defineNode({
     does: 'Drops a figure through the sky, past your pictures.',
     steps: [
       'Add it: a made-up figure is already falling. Wire a cut-out of a person into Figure, add your own to Pictures.',
-      'For a web page wire Page Input Position into Position and turn Fall by itself off.',
-      'Wire Page Input Open, Open project and Hover too: a click on a picture turns to face it.',
+      'For a web page set Page Input Moves to Fall and steer, wire Position and turn Fall by itself off.',
+      'Wire Lane, Taps, Tap X and Tap Y too; Open and Open project turn to a picture. Opening scene adds a title.',
     ],
     seeAlso: ['page-input', 'page', 'endless-road', 'disc-gallery'],
   },
+  keepsState: true,
+  keepsStateAcrossLoop: true,
   inputs: { figure: { type: 'image', label: 'Figure' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['pictures', 'position', 'open'],
@@ -38,6 +43,16 @@ export default defineNode({
     speed: { type: 'number', default: 0, min: -60, max: 60, softMax: 3, step: 0.05, label: 'Speed', hint: 'Projects per second: longer streaks, a trail. Wire Page Input Scroll speed.' },
     steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Moves the figure left and right. Wire Page Input Pointer X.' },
     kick: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Kick', hint: '1 jolts the figure and shakes the view. Wire Page Input Press: a tap or a held finger does it.' },
+    lane: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Lane', hint: 'Where the visitor has steered. Wire Page Input Lane: the figure banks and overshoots on a live page.' },
+    tap: { type: 'number', default: 0, min: 0, max: 1e9, softMax: 10, step: 1, integer: true, label: 'Taps', hint: 'Each new tap kicks the figure and swats what is under the finger. Wire Page Input Taps.' },
+    tapX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap X', hint: 'Wire Page Input Tap X.' },
+    tapY: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tap Y', hint: 'Wire Page Input Tap Y.' },
+    intro: { type: 'bool', default: false, label: 'Opening scene', hint: 'At the top the figure is huge and shrinks as the fall begins, under your title. Needs Fall by itself off.' },
+    title: { type: 'string', multiline: true, default: '', label: 'Title', hint: 'Big words in the sky at the start, a line for each line.', visibleIf: (p) => p.intro === true },
+    tagline: { type: 'string', default: '', label: 'Line under title', hint: 'A few words at the bottom of the start.', visibleIf: (p) => p.intro === true },
+    titleFont: { advanced: true, type: 'assets', default: [] as string[], accept: 'font', batch: false, label: 'Title font', visibleIf: (p) => p.intro === true },
+    lively: { type: 'bool', default: false, label: 'Full world', hint: 'More things in the air by sky, drifting clouds, streaming stars and a tunnel in a spiral sky.' },
+    tunnelPicture: { advanced: true, type: 'number', default: 1, min: 1, max: 40, step: 1, integer: true, label: 'Tunnel picture', hint: 'Which picture of the project covers the walls of the tunnel in a spiral sky.', visibleIf: (p) => p.lively === true },
     hover: { type: 'number', default: -1, min: -1, max: 1000, step: 1, integer: true, label: 'Hover', hint: 'The project pointed at, 0 = the first, -1 = none. Wire Page Input Hover.' },
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: '1 = facing the picture of one project.' },
     openItem: { type: 'number', default: 0, min: 0, max: 1000, step: 1, integer: true, label: 'Open project', hint: 'Which project Open turns to, 0 = the first.' },
@@ -89,6 +104,10 @@ export default defineNode({
     const given = ctx.in.figure;
     const figure: Pic = given ? { tex: given.texture, aspect: given.width / given.height } : madeFigure(ctx.gpu);
 
+    // a memory only on a live page: in the editor the picture is the same at the same moment
+    const present = pageSignal(ctx.host, seconds)('present') > 0.5;
+    const last = present ? (ctx.lastState<Life>()?.state ?? null) : null;
+
     const tall = width < height;
     const open = clamp(p.open, 0, 1);
     const fall = fallScene({
@@ -118,6 +137,10 @@ export default defineNode({
       confetti: clamp(p.confetti, 0, 3, 1),
       phase,
       loopSeconds,
+      lane: clamp(p.lane, -1, 1, 0),
+      intro: p.intro,
+      lively: p.lively,
+      live: present ? { last, seconds, tap: clamp(p.tap, 0, 1e9, 0), tapX: clamp(p.tapX, -1, 1, 0), tapY: clamp(p.tapY, -1, 1, 0), picture: clamp(p.picture, 0, 1e5, 0) } : undefined,
     });
 
     const picture = async (item: number, k: number, large: boolean): Promise<Pic | null> => {
@@ -130,13 +153,25 @@ export default defineNode({
     const nearest = fall.screens.filter((s) => s.k === 0 && s.rel > 1).sort((a, b) => a.rel - b.rel)[0];
     const screens: ({ pic: Pic; bright: number } | null)[] = [];
     for (const s of fall.screens) {
-      const k = s.opened ? Math.round(clamp(p.picture, 0, 1e5, 0)) : s.k;
+      const k = s.show ?? (s.opened ? Math.round(clamp(p.picture, 0, 1e5, 0)) : s.k);
       const pic = await picture(s.item, k, s.opened || s === nearest);
       screens.push(pic ? { pic, bright: s.item === hover && open < 0.5 ? 1.14 : 1 } : null);
     }
 
-    const image = drawFreeFall(ctx.gpu, { width, height, unit, fall, screens, figure, things, phase, loopSeconds });
+    const fonts = (p.titleFont as string[]).filter(Boolean);
+    const face = (fonts.length ? await ctx.host.fontFamily?.(fonts) : null) || 'Impact, sans-serif';
+    const title = fall.title && String(p.title).trim() ? titlePicture(ctx, String(p.title).trim(), face, width, height) : undefined;
+    const tag = fall.tag && String(p.tagline).trim() ? tagPicture(ctx, String(p.tagline).trim(), width, height) : undefined;
+    // the tunnel's walls: a picture of a project under a spiral sky
+    let tunnel: Pic | null = null;
+    if (p.lively && fall.air.spiral > 0.02) {
+      const skies = skyList(String(p.skies));
+      const item = Array.from({ length: n }, (_, i) => i).find((i) => skies[i % skies.length].spiral > 0) ?? 0;
+      tunnel = await picture(item, clamp(p.tunnelPicture, 1, 40, 1) - 1, false);
+    }
+
+    const image = drawFreeFall(ctx.gpu, { width, height, unit, fall, screens, figure, things, phase, loopSeconds, title, tag, tunnel, lively: p.lively });
     if (open < 0.5) image.spots = fallSpots(fall, (i) => names[i]?.split('|')[0] || (assets.length ? `Item ${i + 1}` : DEMO_FALL[i % DEMO_FALL.length]));
-    return { image };
+    return fall.life ? { image, state: fall.life } : { image };
   },
 });

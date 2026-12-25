@@ -53,6 +53,17 @@ describe('Depth Flight', () => {
     expect(worst).toBeLessThanOrEqual(3);
   });
 
+  it('Alive at rest keeps loose dust on the sharp picture, and Open moves it aside', async () => {
+    const { t, picture, depth } = await make();
+    const at = async (params: Record<string, unknown>) => (await t.run('depth-flight', { progress: 0.47, softEdge: 0, sway: 0, ...params }, { image: picture, depth }, { project })).image as ImageValue;
+    const still = await at({});
+    expect(await t.diff(still, await at({ restLife: 1 }))).toBeGreaterThan(0.02);
+    const open = await t.pixels(await at({ open: 1 }));
+    // the picture has gone to the left: its right side is see-through now
+    expect(open.at(W - 10, H / 2)[3]).toBeLessThan(128);
+    expect((await t.pixels(still)).at(W - 10, H / 2)[3]).toBe(255);
+  });
+
   it('is empty before it gathers and after it has flown through, and transparent around in between', async () => {
     const { t, picture } = await make();
     for (const progress of [-0.4, 1]) {

@@ -2,10 +2,11 @@
  * Draws the rooms: five of them, deepest first, each in its own slice of depth, four samples a pixel, then the last pass.
  * Render pipelines only, no storage, no readback, so a live web page runs it (WebGL2). Geometry is made once per room and shape.
  */
-import type { ImageValue, NodeGpu, RoomValue } from '../../types';
+import type { ImageValue, NodeGpu, RoomValue, Spot } from '../../types';
 import { blit, buildMips, Frame, keptTexture, mipCount, once, pipe, type Tex } from '../fall/gpu';
 import { glassOf, mod, turn, viewProj, type Post, type View } from './camera';
 import { FLOATS } from './geo';
+import { figureItem, figureKey, SCREEN_SPOT, type Fig } from './live';
 import { GLASS, PIC, POST, ROOM, SCREEN } from './shaders';
 import { buildSet, place, standing, titleBox, type Built, type Shape } from './sets';
 
@@ -37,6 +38,8 @@ export interface Frame3 {
   phase: number;
   loopSeconds: number;
   grainSeed: number;
+  /** On a live page: figures pop and hop, a flash between screen pictures, and what can be clicked. */
+  live?: { figures: Record<number, Fig>; cut: number; position: number; far: boolean };
 }
 
 interface Held {
@@ -221,7 +224,17 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
   const open = Math.min(1, Math.max(0, settings.open));
   const t = (rate: number) => turn(rate, f.phase, f.loopSeconds);
   const still = settings.sway > 0 ? 1 : 0;
-  for (let L = 4; L >= 0; L--) {
+  const live = f.live;
+  // what can be clicked: the room around the camera, or the next once it is through the glass
+  const near = view.u > view.glassAt ? 2 : 1;
+  const spots: Spot[] = [];
+  const matrix = viewProj(view, width / height);
+  const clickable = (level: { pos: readonly number[]; s: number }, model: Float32Array, more: Omit<Spot, 'quad'>) => {
+    const quad = quadOf(matrix, level, model);
+    if (quad) spots.push({ ...more, quad });
+  };
+  // (a slow device draws one room fewer: the smallest, deepest one)
+  for (let L = live?.far ? 3 : 4; L >= 0; L--) {
     const level = view.levels[L];
     const room = rooms[level.room];
     const { built, buffer } = sets[L];
@@ -234,10 +247,10 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
     // where the figures stand, and the soft shadows of those on the floor
     const figures = data.figures.spots.flatMap((spot, i) => {
       const pic = pics?.figures[spot.picture - 1];
-      return pic ? [{ spot, pic, at: standing(spot, pic.aspect, shape, built.G), seed: i * 1.7 + level.room }] : [];
+      return pic ? [{ spot, pic, at: standing(spot, pic.aspect, shape, built.G), seed: i * 1.7 + level.room, index: i }] : [];
     });
     const u = new Float32Array(84);
-    u.set(viewProj(view, width / height), 0);
+    u.set(matrix, 0);
     u.set([...level.pos, level.s], 16);
     u.set([W, H, D, data.light.ambient], 20);
     u.set([built.ap.x, built.ap.y, -D + 0.1, f.phase], 24);
@@ -273,8 +286,15 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
       draw(P.room, a.count, { model: m });
     }
 
+    if (live && L === near && open < 0.5) {
+      const ap = built.ap;
+      // the screen itself: a tap flies through to the next room
+      clickable(level, place([ap.x, ap.y, -D + 0.1], ap.w, ap.h), { item: SCREEN_SPOT, go: L - view.u + 0.04 });
+    }
+
     const tint = data.light.fog;
     built.pictures.forEach((model, i) => {
+      if (live && L === near && open < 0.5) clickable(level, model, { item: level.room });
       const pic = pics?.walls[i] ?? null;
       // cut to 16:9
       const a = pic ? pic.aspect / (16 / 9) : 1;
@@ -295,8 +315,13 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
       const duck = isTarget && Math.abs(at.x) - at.w / 2 < view.rect.w / 2 + 0.15 ? 1 - open : 1;
       if (duck <= 0.001) continue;
       const bob = spot.bob ? Math.sin(t(1.1) + seed) * 0.09 * still : 0;
-      const rz = spot.bob ? Math.sin(t(0.7) + seed) * 0.09 * still : 0;
-      const model = place([at.x, at.y + bob, at.z], at.w, at.h * breathe * duck, ry, rz, 0, true);
+      const fig = live?.figures[figureKey(level.room, g.index)];
+      const size = fig?.s ?? 1;
+      const hop = fig?.hop ?? 0;
+      const rz = spot.bob ? Math.sin(t(0.7) + seed) * 0.09 * still : hop * 0.12 * Math.sin(seed);
+      // it hops when tapped, squashed and stretched
+      const model = place([at.x, at.y + bob + Math.max(0, hop) * at.h * 0.45, at.z], at.w * size * (1 - hop * 0.35), at.h * size * breathe * (1 + hop * 0.5) * duck, ry, rz, 0, true);
+      if (live && L === near && open < 0.5) clickable(level, model, { item: figureItem(level.room, g.index), stay: true });
       draw(P.pic, 6, { model, pic: [1, spot.unlit ? 1 : 0.42, spot.pix, 1], crop: [1, 1, spot.flip ? 1 : 0, 1] }, g.pic.tex);
     }
     // the wall title steps back while the set is playing
@@ -326,7 +351,8 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
       const s = data.title.shadow;
       const bezel: V4 = s[0] + s[1] + s[2] < 0.01 ? [0.067, 0.067, 0.067, 1] : [s[0], s[1], s[2], 1];
       const model = place([ap.x, lerp(ap.y, view.rect.y), lerp(-D + 0.12, view.rect.z)], sw, sh);
-      draw(P.screen, 6, { model, pic: [pic ? 1 : 0, 0, 0, 0], tint: bezel, crop: [sw, sh, pic?.aspect ?? 16 / 9, 0] }, pic?.tex ?? null);
+      if (live && open > 0.5) clickable(level, model, { item: level.room, only: true });
+      draw(P.screen, 6, { model, pic: [pic ? 1 : 0, live?.cut ?? 0, 0, 0], tint: bezel, crop: [sw, sh, pic?.aspect ?? 16 / 9, 0] }, pic?.tex ?? null);
     }
   }
   rp.end();
@@ -342,5 +368,17 @@ export function drawRooms(gpu: NodeGpu, f: Frame3): ImageValue {
   frame.pass({ texture: image.texture }, [{ pipe: last, uniforms, textures: [resolved], verts: 3 }]);
   frame.submit();
   gpu.releaseScratchTexture(resolved);
-  return image;
+  return live ? { ...image, spots } : image;
+}
+
+/** The corners of a unit square under a model in a level, as 0..1 of the picture from its top left; null when behind the eye. */
+function quadOf(m: Float32Array, level: { pos: readonly number[]; s: number }, model: Float32Array): number[] | null {
+  const quad: number[] = [];
+  for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+    const p = [0, 1, 2].map((a) => level.pos[a] + (model[a] * u + model[4 + a] * v + model[12 + a]) * level.s);
+    const [x, y, , w] = [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+    if (w <= 0.001) return null;
+    quad.push((x / w) * 0.5 + 0.5, 0.5 - (y / w) * 0.5);
+  }
+  return quad;
 }

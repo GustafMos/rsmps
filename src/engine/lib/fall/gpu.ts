@@ -44,6 +44,13 @@ interface DeviceCache {
 
 const caches = new WeakMap<GPUDevice, DeviceCache>();
 
+/** Everything kept for this device is made again: the export found words that were not drawn yet when it was made. */
+export function forgetKept(device: GPUDevice): void {
+  const c = caches.get(device);
+  c?.once.clear();
+  c?.kept.clear();
+}
+
 function cacheOf(device: GPUDevice): DeviceCache {
   let c = caches.get(device);
   if (!c) {
@@ -103,6 +110,8 @@ export interface Draw {
   verts: number;
   instances?: number;
   index?: GPUBuffer;
+  /** Only this part of the target: left, top, width, height in whole pixels. */
+  box?: [number, number, number, number];
 }
 
 /** One encoder for one node render. Uniform buffers are handed back after `submit`. */
@@ -137,6 +146,7 @@ export class Frame {
         ],
       });
       rp.setPipeline(d.pipe.pipeline);
+      if (d.box) rp.setScissorRect(...d.box);
       rp.setBindGroup(0, group);
       if (d.index) {
         rp.setIndexBuffer(d.index, 'uint32');

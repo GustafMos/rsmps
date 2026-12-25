@@ -16,6 +16,7 @@ struct U {
   s: vec4f,      // smoke amount, count, repeat sections, drift cycles
   m: vec4f,      // light direction, has depth
   f: vec4f,      // has behind, has push, output width, height
+  x: vec4f,      // how far the sky has drifted, softness of the moon
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -64,7 +65,7 @@ const SKY = COMMON + /* wgsl */ `
   let a = atan2(p.y, p.x) / TAU;
   let fall = u.light.w;
   // a slow tunnel of cloud: falling makes it stream outward
-  let t = vec2f(a * 3.0, (0.28 / (r + 0.24)) * 0.45 + fall * per(0.25) + u.shade.w * u.s.w);
+  let t = vec2f(a * 3.0, (0.28 / (r + 0.24)) * 0.45 + fall * per(0.25) + u.x.x);
   let c1 = textureSampleLevel(noise, rep, vec2f(t.x, t.y), 0.0).b;
   let c2 = textureSampleLevel(noise, rep, p * 0.55 + around(0.02, 0.0) + vec2f(0.0, -fall * per(0.12)), 0.0).a;
   let c3 = textureSampleLevel(noise, rep, p * 1.7 + c1 * 0.35 + around(0.03, 2.0), 0.0).b;
@@ -72,7 +73,7 @@ const SKY = COMMON + /* wgsl */ `
   let air = airNow();
   var col = mix(air.b, air.a, clamp(cl * 0.95 + vUV.y * 0.3 - 0.12, 0.0, 1.0));
   let m = length((vUV - u.moon.xy) * asp);
-  col += (vec3f(1.0, 0.96, 0.92) - col) * ((exp(-m * 3.2) * 0.55 + smoothstep(0.052, 0.043, m) * 0.6 * (0.4 + c3)) * u.moon.z);
+  col += (vec3f(1.0, 0.96, 0.92) - col) * ((exp(-m * 3.2) * 0.55 + smoothstep(0.052 + 0.03 * u.x.y, 0.043 - 0.035 * u.x.y, m) * 0.6 * (1.0 - 0.4 * u.x.y) * (0.4 + c3)) * u.moon.z);
   if (u.f.x > 0.5) {
     let over = textureSampleLevel(behind, smp, sc, 0.0);
     col = over.rgb + col * (1.0 - over.a);
@@ -87,6 +88,9 @@ struct V {
   @location(0) uv: vec2f,
   @location(1) v: vec3f,     // distance, alpha, seed
   @location(2) rot: vec2f,
+  // the two colours of the smoke are the same all over a piece: worked out once per corner, not per pixel
+  @location(3) @interpolate(flat) lit: vec3f,
+  @location(4) @interpolate(flat) dark: vec3f,
 }
 fn hashU(n: u32) -> u32 {
   var h = n * 747796405u + 2891336453u;
@@ -119,6 +123,15 @@ fn hashU(n: u32) -> u32 {
   o.uv = q;
   o.v = vec3f(dist, u.s.x * smoothstep(0.0, 0.14, z) * (1.0 - smoothstep(0.82, 1.0, z)) * mix(0.3, 1.0, rim) * (1.0 - pt.r * 0.8), aQ.y);
   o.rot = vec2f(cs, sn);
+  let air = airNow();
+  var lit = mix(vec3f(1.0, 0.975, 0.965), air.a, 0.1);
+  var dark = mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35);
+  if (u.k.z > 0.5) {
+    lit = mix(mix(vec3f(1.0, 0.975, 0.965), mix(tintAt(0), tintAt(2), u.k.x), 0.1), clamp(tintAt(2) * 1.7 + 0.12, vec3f(0.0), vec3f(1.0)), u.k.x);
+    dark = mix(mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35), tintAt(3), u.k.x);
+  }
+  o.lit = lit;
+  o.dark = dark;
   o.pos = vec4f(at.x / (TANH * u.moon.w), at.y / TANH, 0.0, dist);
   return o;
 }
@@ -126,6 +139,7 @@ fn hashU(n: u32) -> u32 {
   let w = textureSampleLevel(noise, rep, i.uv * 0.6 + i.v.z + around(0.04, i.v.z * 20.0), 0.0).rg - 0.5;
   let t = textureSampleLevel(puff, smp, i.uv + w * 0.07, 0.0);
   var a = t.r * i.v.y;
+  if (a < 0.008) { discard; }
   // the smoke stays behind what is near: the depth map is read as bright = near, black = endlessly far
   if (u.m.w > 0.5) {
     let d = textureSampleLevel(depth, smp, i.pos.xy / (u.f.zw * 0.5), 0.0).r;
@@ -135,14 +149,7 @@ fn hashU(n: u32) -> u32 {
   if (a < 0.008) { discard; }
   let nn = mat2x2f(i.rot.x, i.rot.y, -i.rot.y, i.rot.x) * (t.gb * 2.0 - 1.0);
   let l = clamp(dot(nn, u.m.xy) * 0.75 + 0.55 + (1.0 - t.r) * 0.25, 0.0, 1.0);
-  let air = airNow();
-  var lit = mix(vec3f(1.0, 0.975, 0.965), air.a, 0.1);
-  var dark = mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35);
-  if (u.k.z > 0.5) {
-    lit = mix(mix(vec3f(1.0, 0.975, 0.965), mix(tintAt(0), tintAt(2), u.k.x), 0.1), clamp(tintAt(2) * 1.7 + 0.12, vec3f(0.0), vec3f(1.0)), u.k.x);
-    dark = mix(mix(air.b, vec3f(0.4, 0.36, 0.52), 0.35), tintAt(3), u.k.x);
-  }
-  let c = mix(dark, lit, l);
+  let c = mix(i.dark, i.lit, l);
   return vec4f(c * a, a);
 }
 `;
@@ -189,6 +196,12 @@ export interface TunnelSettings {
   drift: number;
   phase: number;
   lightDevice: boolean;
+  /** How far the cloud of the sky has drifted by itself (it wraps at 1); absent = with the smoke. */
+  sky?: number;
+  /** 0..1: the moon's disc fades into its glow. */
+  moonSoft?: number;
+  /** Where the moon stands now (from the left, from the top), wander included; absent = a little around moonAt. */
+  moonNow?: [number, number];
 }
 
 export interface TunnelInput {
@@ -232,14 +245,16 @@ export function drawTunnel(gpu: NodeGpu, size: { width: number; height: number; 
   const ml = Math.sin(ph);
   const dir = [0.55 + ml * 0.25, 0.55, 0.62];
   const k = 1 / Math.hypot(...dir);
+  const moon = s.moonNow ?? [s.moonAt[0] + Math.sin(ph) * 0.02, s.moonAt[1] - Math.cos(ph) * 0.015];
   const uni = new Float32Array([
     ...s.light.slice(0, 3), s.fall,
     ...s.shade.slice(0, 3), s.phase,
-    s.moonAt[0] + Math.sin(ph) * 0.02, 1 - s.moonAt[1] + Math.cos(ph) * 0.015, s.moonLight, W / H,
+    moon[0], 1 - moon[1], s.moonLight, W / H,
     s.deep, s.blend, tint1 ? 1 : 0, tint2 ? 1 : 0,
     s.amount, count, s.repeat, s.drift,
     dir[0] * k, dir[1] * k, dir[2] * k, input.depth ? 1 : 0,
     input.behind ? 1 : 0, input.push ? 1 : 0, W, H,
+    s.sky ?? s.phase * s.drift, s.moonSoft ?? 0, 0, 0,
   ]);
   const textures = (smoke: Tex): Tex[] => [noise, puff, tint1 ?? blank.texture, tint2 ?? tint1 ?? blank.texture, input.depth?.texture ?? blank.texture, input.push?.texture ?? blank.texture, input.behind?.texture ?? blank.texture, smoke];
   const skyPipe = pipe(gpu, { key: 'tunnel sky', code: SKY, vs: 'vs', fs: 'fs', textures: 8, format: image.texture.format });

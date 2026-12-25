@@ -91,6 +91,22 @@ export function layoutOf(W: number, H: number, aspectA: number, aspectB: number,
   return { cx: x * W, cy: y * H, sideA: A.side, sideB: B.side, a: A.box, b: B.box };
 }
 
+/** The layout `amount` of the way into a box: each picture as large as fits it. Pure. */
+export function staged(home: Layout, aspectA: number, aspectB: number, to: NonNullable<DiscSettings['stage']>): Layout {
+  const t = clamp01(to.amount);
+  const e = t * t * (3 - 2 * t);
+  const face = (aspect: number): { side: number; box: [number, number] } => {
+    const w = Math.min(to.w, to.h * aspect);
+    const h = w / aspect;
+    const side = Math.max(w, h, 1);
+    return { side, box: [w / side, h / side] };
+  };
+  const mix = (a: number, b: number) => a + (b - a) * e;
+  const A = face(aspectA);
+  const B = face(aspectB);
+  return { cx: mix(home.cx, to.x + to.w / 2), cy: mix(home.cy, to.y + to.h / 2), sideA: mix(home.sideA, A.side), sideB: mix(home.sideB, B.side), a: e < 0.5 ? home.a : A.box, b: e < 0.5 ? home.b : B.box };
+}
+
 export interface Moment {
   /** How far the cloud has turned, 0 (A in front) to 1 (B in front). */
   turn: number;
@@ -109,6 +125,19 @@ export function spotOf(layout: Layout, m: Moment, W: number, H: number, item: nu
   const h = (front.side * front.box[1]) / 2;
   const [x0, y0, x1, y1] = [(layout.cx - w) / W, (layout.cy - h) / H, (layout.cx + w) / W, (layout.cy + h) / H];
   return { item, quad: [x0, y0, x1, y0, x1, y1, x0, y1] };
+}
+
+/** The whole pixels a settled picture and its floor shadow touch: left, top, width, height. Pure. */
+export function partOf(layout: Layout, m: Moment, W: number, H: number, shadow: number): [number, number, number, number] {
+  const front = m.sharpA >= 1 ? { side: layout.sideA, box: layout.a } : { side: layout.sideB, box: layout.b };
+  const under = shadow > 0.001 ? layout.sideA + (layout.sideB - layout.sideA) * m.turn : 0;
+  const half = Math.max(front.side * front.box[0] * 0.5, under * 0.575) + 2;
+  const up = Math.max(front.side * front.box[1] * 0.5, 0) + 2;
+  const down = Math.max(up, under * 0.585 + 2);
+  const clip = (v: number, most: number) => Math.min(most, Math.max(0, v));
+  const x = clip(Math.floor(layout.cx - half), W - 1);
+  const y = clip(Math.floor(layout.cy - up), H - 1);
+  return [x, y, Math.max(1, clip(Math.ceil(layout.cx + half), W) - x), Math.max(1, clip(Math.ceil(layout.cy + down), H) - y)];
 }
 
 /** Everything that happens at progress `p`. Pure. */
@@ -140,6 +169,10 @@ export interface DiscSettings extends Placing {
   flat?: number;
   /** 0..1: the whole cloud shrinks away. */
   away?: number;
+  /** A finger in the picture that pushes the loose discs apart: canvas pixels, and how hard (0..1). */
+  finger?: { x: number; y: number; push: number };
+  /** The cloud moves `amount` of the way into this box (canvas pixels): the stage beside an open project's words. */
+  stage?: { amount: number; x: number; y: number; w: number; h: number };
   phase: number;
   loopSeconds: number;
 }
@@ -155,6 +188,7 @@ struct U {
   sharp: vec4f, // sharp A, sharp B, side A, side B (pixels)
   bg: vec4f,    // premultiplied
   fast: vec4f,  // streaking 0..1, flat discs, shrunk away, unused
+  hand: vec4f,  // finger x, y in pixels, how hard it pushes, its reach in pixels
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -265,8 +299,16 @@ fn face(q: f32, front: vec2i, side: vec2i) -> vec4f {
   let fast = u.fast.x;
   var at2 = s;
   var stretch = 1.0;
+  // a finger among the loose discs pushes them out of its way
+  if (u.hand.z > 0.001) {
+    let away = s - u.hand.xy;
+    let far = length(away) + 0.001;
+    let by = u.hand.z * clamp(mess * 8.0, 0.0, 1.0) * exp(-far * far / (u.hand.w * u.hand.w));
+    at2 += away / far * by * u.hand.w * (0.75 + 0.5 * r.y);
+    size *= 1.0 + by * 0.4;
+  }
   if (fast > 0.0) {
-    at2 = u.view.zw + (s - u.view.zw) * (1.0 + fast * vec2f(0.8 + 1.8 * r.w * r.w, 0.12 * r.z));
+    at2 = u.view.zw + (at2 - u.view.zw) * (1.0 + fast * vec2f(0.8 + 1.8 * r.w * r.w, 0.12 * r.z));
     size *= 1.0 + fast * 0.35;
     stretch = 1.0 + fast * 5.0 * (0.35 + r.z);
     if (r.w < fast * 0.45) { size = 0.0; }
@@ -433,7 +475,8 @@ export function drawDiscs(
   const H = size.height;
   const mirrored = !b;
   const picB = b ?? a;
-  const layout = layoutOf(W, H, a.width / a.height, picB.width / picB.height, s);
+  const home = layoutOf(W, H, a.width / a.height, picB.width / picB.height, s);
+  const layout = s.stage && s.stage.amount > 0 ? staged(home, a.width / a.height, picB.width / picB.height, s.stage) : home;
   const fly = clamp01(s.fly);
   const m = momentOf(s.progress, fly, s.mess);
   const streak = clamp01(s.streak ?? 0);
@@ -464,6 +507,7 @@ export function drawDiscs(
     m.sharpA, m.sharpB, layout.sideA, layout.sideB,
     s.background[0] * bgA, s.background[1] * bgA, s.background[2] * bgA, bgA,
     streak, clamp01(s.flat ?? 0), away, 0,
+    s.finger?.x ?? 0, s.finger?.y ?? 0, clamp01(s.finger?.push ?? 0), Math.max(1, layout.sideA * 0.11),
   ]);
   const ca = cells(gpu, keys.a, a, cols, rows, layout.a, false);
   const cb = cells(gpu, mirrored ? keys.a : keys.b, picB, cols, rows, layout.b, mirrored);
@@ -486,6 +530,14 @@ export function drawDiscs(
   const composing = (discLayer: Tex) => ({ pipe: compose, uniforms, textures: [discLayer, a.texture, picB.texture, sa, sb, behind?.texture ?? nothing(gpu)], verts: 3 });
   let layer: Tex | null = null;
   if (m.sharpA > 0 || m.sharpB > 0) {
+    const part = covered && bgA === 0 && behind && behind.width === W && behind.height === H && behind.texture.format === image.texture.format ? partOf(layout, m, W, H, s.shadow) : null;
+    if (part) {
+      // at rest only the picture's own part (and its shadow) differs from what is behind: the rest is a copy
+      frame.copy(behind!.texture, image.texture);
+      frame.pass({ texture: image.texture }, [{ ...composing(nothing(gpu)), box: part }], { clear: false });
+      frame.submit();
+      return withSpot(image, layout, m, W, H, s.opens);
+    }
     // the real picture lies over the discs: they go on their own sheet first
     layer = gpu.scratchTexture({ width: W, height: H, format: image.texture.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'discs layer' });
     frame.pass({ texture: layer }, discs, { depth: z });
@@ -502,7 +554,11 @@ export function drawDiscs(
   frame.submit();
   if (layer) gpu.releaseScratchTexture(layer);
   if (z) gpu.releaseScratchTexture(z);
-  // the sharp picture can be clicked; a cloud of discs cannot
-  const spot = s.opens !== undefined && s.opens >= 0 ? spotOf(layout, m, W, H, s.opens) : null;
+  return withSpot(image, layout, m, W, H, s.opens);
+}
+
+/** The sharp picture can be clicked; a cloud of discs cannot. */
+function withSpot(image: ImageValue, layout: Layout, m: Moment, W: number, H: number, opens: number | undefined): ImageValue {
+  const spot = opens !== undefined && opens >= 0 ? spotOf(layout, m, W, H, opens) : null;
   return spot ? { ...image, spots: [spot] } : image;
 }

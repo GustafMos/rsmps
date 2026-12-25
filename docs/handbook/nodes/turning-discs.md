@@ -38,6 +38,16 @@ Two pictures in one cloud of soft discs. Seen from the front it is the first pic
 - **Leave when fast** _(advanced)_: The cloud shrinks away while the page is thrown: for small side pictures. A switch, off to start with.
 - **Flat discs** _(advanced)_: 0 = shaded like beads, 1 = plain flat colour. Starts at 0. Goes from 0 to 1.
 - **Opens project** _(advanced)_: Makes the picture clickable on a live page: wire Page Input Section. -1 = not clickable. Starts at -1. Goes from -1 to 9999, whole numbers only.
+- **Finger pushes**: A finger or the mouse pushes the loose discs apart. Shows Finger X, Finger Y, Press and Stir. A switch, off to start with.
+- **Open** _(advanced)_: 0 to 1: the cloud goes to the stage and shows the Stills of one picture. Page Input Open. Starts at 0. Goes from 0 to 1.
+- **Open picture** _(advanced)_: Whose Stills: 0 is the first. Starts at 0. At least 0.
+- **Open still** _(advanced)_: Which still shows. A change turns the discs. Page Input Picture number. Starts at 0. At least 0.
+- **Stills** _(advanced)_: The pictures of every project, in one list. Your own files: drop them on the node or choose them here.
+- **Still counts** _(advanced)_: How many stills each picture has, in order, like 3 4 2. Text.
+- **Open: place** _(advanced)_: Two numbers, starting at 0.73 and 0.53 of the picture size (0 to 1). Each goes from 0 to 1.
+- **Open: size** _(advanced)_: Two numbers, starting at 0.48 and 0.8 of the picture size (0 to 1). Each goes from 0.1 to 1.
+- **Tall: open place** _(advanced)_: Two numbers, starting at 0.5 and 0.27 of the picture size (0 to 1). Each goes from 0 to 1.
+- **Tall: open size** _(advanced)_: Two numbers, starting at 0.93 and 0.37 of the picture size (0 to 1). Each goes from 0.1 to 1.
 - **Tilt**: Shows Pointer X and Pointer Y, which turn the cloud a little. A switch, off to start with.
 
 ## Wires in
@@ -47,6 +57,10 @@ Two pictures in one cloud of soft discs. Seen from the front it is the first pic
 - [Behind](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Pointer X](../wires/number.md) _(optional)_: A single number.
 - [Pointer Y](../wires/number.md) _(optional)_: A single number.
+- [Finger X](../wires/number.md) _(optional)_: A single number.
+- [Finger Y](../wires/number.md) _(optional)_: A single number.
+- [Press](../wires/number.md) _(optional)_: A single number.
+- [Stir](../wires/number.md) _(optional)_: A single number.
 
 ## Wires out
 

@@ -3,9 +3,9 @@
  * pictures alone, and the made-up book shown while nothing is written. Pure.
  */
 
-export const KINDS = ['v-fold', 'card', 'rider', 'floating', 'arch', 'movie'] as const;
+export const KINDS = ['v-fold', 'card', 'rider', 'floating', 'arch', 'movie', 'tab'] as const;
 export type Kind = (typeof KINDS)[number];
-export const SHAPES = ['sunburst', 'mountains', 'hills', 'wave', 'pagoda', 'cloud', 'star', 'flame', 'tree', 'moon', 'disc', 'sun', 'heart', 'band', 'picture', 'photo'] as const;
+export const SHAPES = ['sunburst', 'mountains', 'hills', 'wave', 'pagoda', 'cloud', 'star', 'flame', 'tree', 'moon', 'disc', 'sun', 'heart', 'band', 'picture', 'photo', 'arrow', 'gate'] as const;
 export type Shape = (typeof SHAPES)[number];
 export const MASKS = ['rect', 'arch', 'circle', 'star', 'scallop'] as const;
 export type Mask = (typeof MASKS)[number];
@@ -19,7 +19,11 @@ export interface PartSpec {
   picture: number;
   mask: Mask;
   colors: string[];
-  /** Named numbers of the line: x y z w h d len wide lean yaw alpha spin swing bob on off back. */
+  /**
+   * Named numbers of the line: x y z w h d len wide lean yaw alpha spin swing bob on off back. Moving by itself: wave (an arm
+   * that waves), rise (comes up again and again, with drift and step), twinkle, orbit. With the pull tab, at 1: gox goy goz
+   * (moves), grow, turn (radians), tip (leans), jump (hops).
+   */
   n: Record<string, number>;
   back: string;
 }
@@ -39,7 +43,7 @@ const isColor = (s: string) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s);
 function partOf(words: string[]): PartSpec | null {
   const kind = words.shift()?.toLowerCase() as Kind;
   if (!KINDS.includes(kind)) return null;
-  const p: PartSpec = { kind, shape: kind === 'arch' ? 'band' : kind === 'movie' ? 'photo' : 'disc', picture: 0, mask: 'rect', colors: [], n: {}, back: '' };
+  const p: PartSpec = { kind, shape: kind === 'tab' ? 'arrow' : kind === 'arch' ? 'band' : kind === 'movie' ? 'photo' : 'disc', picture: 0, mask: 'rect', colors: [], n: {}, back: '' };
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     const eq = w.indexOf('=');
@@ -107,6 +111,7 @@ export function autoSpread(i: number, title: string, by: string): SpreadSpec {
     `card photo 3 circle ${c1} x=1.55 z=.1 h=1`,
     `card photo 4 scallop ${label} x=${i % 2 ? '-.7' : '.6'} z=.35 h=.55`,
     ...deco,
+    `tab ${label}`,
   ];
   return parseSpreads(lines.join('\n'))[0];
 }

@@ -10,6 +10,7 @@
  * wired implicitly and nothing is global.
  */
 import { nearest } from './scene-request';
+import { PAGE_TYPE, parseBlocks } from '../engine/lib/page-blocks';
 import { withCurrentEdition } from '../io/project-upgrade';
 import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
@@ -305,6 +306,17 @@ function describeParam(key: string, p: ParamDef, socket: string | undefined): Re
   return out;
 }
 
+/** The `blocks` setting of a Page node in words: a "json" setting says nothing by itself. */
+const BLOCKS_FORMAT = [
+  '"blocks" is a list, top to bottom. Each has an "id" and a "type":',
+  '{"id":"b1","type":"heading","text":"Name"}, {"id":"b2","type":"text","text":"..."},',
+  '{"id":"b3","type":"media","slot":1} (shows what is wired into media1; on a live page this is the moving picture),',
+  '{"id":"b4","type":"button","label":"E-mail","link":"mailto:a@example.com"} (http, https, mailto or "#about"), {"id":"b5","type":"music"},',
+  '{"id":"b6","type":"sections","items":[{"title":"","line":"Artist, 2025","text":"","links":[{"label":"","link":""}],"video":"YouTube or video file address","still":0}]}',
+  '(one item for each project, in the order of the pictures; set Page Input "sections" to their number).',
+  'An About page is a second Page node with params {"title":"About","subLook":"about"}, its "page" output wired into the first one\'s pages1.',
+].join(' ');
+
 export function describeNode(ctx: ToolCtx, args: { type: string }): Record<string, unknown> | { error: string } {
   const def = ctx.registry.get(args.type);
   if (!def) return { error: `There is no node type "${args.type}".${didYouMean(args.type, allDefs(ctx.registry).flatMap((d) => [d.id, d.title]).filter(Boolean))} Use find_nodes to search.` };
@@ -325,6 +337,7 @@ export function describeNode(ctx: ToolCtx, args: { type: string }): Record<strin
   if (Object.values(def.params as Record<string, ParamDef>).some((p) => p.advanced)) {
     out.note = 'Settings marked advanced are hidden in the app until the node\'s Advanced settings box is ticked; the server ticks it for you when you set one.';
   }
+  if (def.id === PAGE_TYPE) out.blocks_format = BLOCKS_FORMAT;
   if (def.guide) {
     out.how_to_use = {
       does: def.guide.does,
@@ -804,6 +817,9 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES, opt
         }
       }
     }
+    if (def.id === PAGE_TYPE && Array.isArray(params.blocks) && parseBlocks(params.blocks).length < params.blocks.length) {
+      warnings.push(`${at}: ${params.blocks.length - parseBlocks(params.blocks).length} of its blocks are not understood and will not show. describe_node "page" gives the format.`);
+    }
     const node: NodeInstance = { id: raw.id, type: raw.type, x: 0, y: 0, params };
     const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 60) : autoLabel(raw.id, def);
     if (raw.label !== undefined && typeof raw.label !== 'string') errors.push(`${at}: "label" must be text.`);
@@ -906,7 +922,8 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES, opt
 
   // Warnings that are not errors
   const feeding = new Set<string>();
-  const stack = outputs.map((o) => o.id);
+  // a Page node that no other page takes in is an end too: it is what Export website writes
+  const stack = [...outputs, ...nodes.filter((n) => n.type === PAGE_TYPE && edges.some((e) => e.to.node === n.id) && !edges.some((e) => e.from.node === n.id))].map((o) => o.id);
   while (stack.length) {
     const id = stack.pop()!;
     if (feeding.has(id)) continue;

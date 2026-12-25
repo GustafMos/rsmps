@@ -372,6 +372,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 - [Pointer Trail](../nodes/pointer-trail.md)
+- [Subject Points](../nodes/subject-point.md)
 
 ## Nodes that take picture (312)
 
@@ -687,3 +688,4 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 - [Page](../nodes/page.md)
+- [Subject Points](../nodes/subject-point.md)

@@ -214,7 +214,7 @@ export function PaletteEditor({ value, onChange, onStudio, stops }: { value: Sto
 
 /* ------------------------------ Assets editor ----------------------------- */
 
-export function AssetsEditor({ value, accept, onChange }: { value: string[]; accept: AssetsParam['accept']; onChange: (v: string[]) => void }) {
+export function AssetsEditor({ value, accept, batch = true, onChange }: { value: string[]; accept: AssetsParam['accept']; batch?: boolean; onChange: (v: string[]) => void }) {
   const io = useIo();
   const ed = useEditor();
   const assets = useAssets();
@@ -275,7 +275,7 @@ export function AssetsEditor({ value, accept, onChange }: { value: string[]; acc
         onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }}
       />
       {ids.length === 0 ? (
-        <div className="rs-assets__empty">{busy ? 'Importing…' : 'Drop files here, or use the buttons. Several files make a batch: the graph runs once per file.'}</div>
+        <div className="rs-assets__empty">{busy ? 'Importing…' : batch ? 'Drop files here, or use the buttons. Several files make a batch: the graph runs once per file.' : 'Drop files here, or use the buttons. Add as many as you like.'}</div>
       ) : (
         <>
           <div className="rs-assets__grid">
@@ -294,7 +294,7 @@ export function AssetsEditor({ value, accept, onChange }: { value: string[]; acc
               </div>
             ))}
           </div>
-          <div className="rs-assets__count rs-caps">{ids.length} file{ids.length > 1 ? 's' : ''}{ids.length > 1 ? ' · batch' : ''} · drag to reorder</div>
+          <div className="rs-assets__count rs-caps">{ids.length} file{ids.length > 1 ? 's' : ''}{batch && ids.length > 1 ? ' · batch' : ''} · drag to reorder</div>
         </>
       )}
       {libOpen && (

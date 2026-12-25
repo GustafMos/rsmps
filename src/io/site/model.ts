@@ -26,6 +26,8 @@ export interface SiteSection {
   /** Unsafe addresses are dropped here. */
   links: { label: string; href: string }[];
   video: Video | null;
+  /** All videos with their names, when the project has more than one or a name for it (`video` is the first). */
+  videos?: { name: string; video: Video }[];
   /** Which item of the Stills wires (0 = the first). */
   still: number;
   /** The project's own colour and the text on it. */
@@ -44,6 +46,9 @@ export interface WordStyle {
   openAs?: 'picture' | 'disc';
   /** The disc menu's words: play, scenes, credits, next, close, back. */
   menu?: string[];
+  /** A disc menu's own layout for each project (list, stair, glow, pop, strip, studio), and the word that bounces when it is left alone. */
+  menuLooks?: string[];
+  saver?: string;
   /** Asset ids of the title fonts, one per project. */
   titleFonts?: string[];
   /** A very large name over the picture: the page's, or the one of the project in the middle. */
@@ -90,9 +95,73 @@ export interface WordStyle {
   less?: boolean;
   /** Asset ids of the bold name's own font. */
   nameFont?: string[];
+  /** Words of the button that plays a project's video (unset = Play). */
+  watch?: string;
+  /** Watch leaves the page for the video in a new tab. */
+  videoTab?: boolean;
+  /** How many of the wired Stills each project has, in order (unset: item n of every wire is project n's). */
+  stillCounts?: number[];
+  /** Seconds before a project's next picture (unset: it stays). */
+  nextPicture?: number;
+  /** The picture stays live behind an open project, the index and sub pages. */
+  keepLive?: boolean;
+  /** The live picture lies over the open pages (a picture without a background). */
+  pictureOver?: boolean;
+  videoOnPicture?: boolean;
+  /** The panel beside the picture: at the right, its width (% of the window) and on a phone its height. */
+  panelRight?: boolean;
+  panelWidth?: number;
+  panelHeight?: number;
+  /** The panel ends with the titles of the previous and next project. */
+  turnTitles?: boolean;
+  /** The panel beside the picture is a soft fade with a Close word, not a sheet with a bar. */
+  panelSoft?: boolean;
+  /** The hint stands at the top left, under the name. */
+  hintTop?: boolean;
+  /** When the caption shows, how it arrives, and above which speed (sections a second) it hides. */
+  captionWhen?: 'always' | 'ahead';
+  captionMove?: 'slide' | 'fade';
+  captionHide?: number;
+  /** The caption stands in the corner with the most room on each picture. */
+  captionPlace?: true;
+  /** Large titles that gather out of mist, a small quiet second line. */
+  mistWords?: boolean;
+  /** A named look of the buttons. */
+  buttons?: ButtonLook;
+  /** The opening words stand on a sign on two posts that the picture passes under. */
+  signpost?: boolean;
+  /** The name on one line, an upright bold menu and a large Open button. */
+  boldWords?: boolean;
+  /** Open pages are solid sheets with a strip of the live picture under them. */
+  paper?: boolean;
+  /** A project page: facts beside the words, then every still in a grid. */
+  facts?: boolean;
+  /** A named look of the index. */
+  index?: IndexLook;
+  /** The list of all projects: numbers (from 1, as on the page) in the order shown, and those with a wide tile. */
+  indexOrder?: number[];
+  wideTiles?: number[];
+  /** Which still (from 1) stands on each project's tile. */
+  tileStills?: number[];
+  /** Where the subject of each project's tile still is (0..1 across and down), for where it is cropped. */
+  focus?: ([number, number] | null)[];
+  /** A click on the name in the corner. */
+  nameLink?: 'home' | 'about';
+  /** The hint of a touch screen, when it differs. */
+  touchHint?: string;
+  /** The hint bobs and leaves by itself. */
+  hintMoves?: boolean;
+  /** A ring where a tap landed. */
+  farFlash?: boolean;
+  tapRing?: boolean;
   /** The font of running text, when it is not the title font. */
   body?: { font: 'serif' | 'sans' | 'file'; files: string[] };
 }
+
+export const BUTTON_LOOKS = ['signs', 'falling', 'faces', 'tags', 'paper', 'mist', 'green'] as const;
+export type ButtonLook = (typeof BUTTON_LOOKS)[number];
+export const INDEX_LOOKS = ['exits', 'rows', 'boards', 'pop', 'cards', 'dream', 'list', 'teletext'] as const;
+export type IndexLook = (typeof INDEX_LOOKS)[number];
 
 export interface SitePage {
   nodeId: string;
@@ -111,6 +180,14 @@ export interface SitePage {
   poster?: boolean;
   /** ... and linked small in the bottom corner instead. */
   foot?: boolean;
+  /** A sub page set out as a page about a person: portrait, chips, question, mail and social links. */
+  about?: boolean;
+  /** ... with a short form that writes a mail. */
+  mailForm?: boolean;
+  /** ... a question above it with answers to tap ("What is it? Film, Photo"). */
+  mailChoices?: { ask: string; answers: string[] };
+  /** ... the form's own words: name field, message field, send, copy, a small line. */
+  mailWords?: string[];
 }
 export interface Site {
   /** The root page first. */
@@ -121,6 +198,7 @@ const MAX_PAGES = 40;
 const MAX_BUTTON = 24;
 const MAX_HINT = 80;
 
+export const MENU_LOOKS = ['list', 'stair', 'glow', 'pop', 'strip', 'studio'];
 export const MENU_WORDS = ['Play', 'Scenes', 'Credits', 'Next', 'Close', 'Back'];
 
 const fontIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 4) : []);
@@ -134,12 +212,34 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
   const open = words(p.openText, MAX_BUTTON);
   const hint = words(p.hint, MAX_HINT);
   const given = words(p.menuWords, 200).split(',').map((s) => s.trim().slice(0, MAX_BUTTON));
+  const number = (v: unknown, min: number, max: number, off: number): number | null => {
+    const n = Number(v ?? off);
+    return Number.isFinite(n) && n !== off ? Math.min(max, Math.max(min, n)) : null;
+  };
+  const watch = words(p.watchText, MAX_BUTTON);
+  const stillCounts = words(p.stillCounts, 1000).split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => Math.min(48, Math.max(0, Math.round(Number(x)) || 0)));
+  const numbers = (v: unknown): number[] => [...new Set(words(v, 1000).split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 1000))];
+  const indexOrder = numbers(p.indexOrder);
+  const wideTiles = numbers(p.wideTiles);
+  const tileStills = words(p.tileStills, 1000).split(/[\s,;]+/).filter(Boolean).slice(0, 100).map((n) => Math.min(48, Math.max(1, Math.round(Number(n)) || 1)));
+  const focus = words(p.pictureFocus, 4000).split(/[,;\n]/).slice(0, 100).map((pair): [number, number] | null => {
+    const [x, y] = pair.trim().split(/\s+/).map((n) => (n === '' ? NaN : Number(n)));
+    return Number.isFinite(x) && Number.isFinite(y) ? [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))] : null;
+  });
+  const menuLooks = words(p.menuLooks, 1000).toLowerCase().split(/[\s,]+/).filter(Boolean).slice(0, 100).map((x) => (MENU_LOOKS.includes(x) ? x : 'glow'));
+  const nextPicture = number(p.nextPicture, 0.2, 60, 0);
+  const panelWidth = number(p.panelWidth, 20, 65, 41);
+  const panelHeight = number(p.panelHeight, 30, 80, 56);
+  const captionHide = number(p.captionHide, 0.05, 40, 0);
+  const touchHint = words(p.touchHint, MAX_HINT);
   const titleFonts = Array.isArray(p.titleFonts) ? p.titleFonts.filter((x): x is string => typeof x === 'string').slice(0, 60) : [];
   return {
     ...(p.projects === 'beside' ? { beside: true } : {}),
     ...(p.projects === 'on' ? { openAs: 'picture' as const } : {}),
     ...(p.projects === 'disc' ? { openAs: 'disc' as const, menu: MENU_WORDS.map((w, i) => given[i] || w) } : {}),
     ...(p.projects === 'disc' && titleFonts.length ? { titleFonts } : {}),
+    ...(p.projects === 'disc' && menuLooks.length ? { menuLooks } : {}),
+    ...(p.projects === 'disc' && words(p.saverText, MAX_BUTTON) ? { saver: words(p.saverText, MAX_BUTTON) } : {}),
     ...(p.bigTitle === 'name' || p.bigTitle === 'picture' ? { bigTitle: p.bigTitle } : {}),
     ...(p.nameTag === true ? { tag: true } : {}),
     ...(p.haloShape === 'letters' ? { tight: true } : {}),
@@ -159,6 +259,39 @@ function liveExtras(p: Record<string, unknown>): Partial<WordStyle> {
     ...(p.lessOnPhone === true ? { less: true } : {}),
     ...(open ? { open } : {}),
     ...(hint ? { hint } : {}),
+    ...(watch ? { watch } : {}),
+    ...(p.videoOpens === 'tab' ? { videoTab: true } : {}),
+    ...(p.videoOnPicture === true ? { videoOnPicture: true } : {}),
+    ...(stillCounts.length ? { stillCounts } : {}),
+    ...(nextPicture !== null && nextPicture > 0 ? { nextPicture } : {}),
+    ...(p.keepLive === true ? { keepLive: true } : {}),
+    ...(p.pictureOver === true && p.keepLive === true && p.openPages === 'paper' ? { pictureOver: true } : {}),
+    ...(p.panelSide === 'right' ? { panelRight: true } : {}),
+    ...(panelWidth !== null ? { panelWidth } : {}),
+    ...(panelHeight !== null ? { panelHeight } : {}),
+    ...(p.turnTitles === true ? { turnTitles: true } : {}),
+    ...(p.projects === 'beside' && p.panelLook === 'soft' ? { panelSoft: true } : {}),
+    ...(p.hintPlace === 'top' ? { hintTop: true } : {}),
+    ...(p.captionWhen === 'always' || p.captionWhen === 'ahead' ? { captionWhen: p.captionWhen } : {}),
+    ...(p.captionMove === 'slide' || p.captionMove === 'fade' ? { captionMove: p.captionMove } : {}),
+    ...(captionHide !== null && captionHide > 0 ? { captionHide } : {}),
+    ...(BUTTON_LOOKS.includes(p.buttons as ButtonLook) ? { buttons: p.buttons as ButtonLook } : {}),
+    ...(p.opening === 'sign' ? { signpost: true } : {}),
+    ...(INDEX_LOOKS.includes(p.indexLook as IndexLook) ? { index: p.indexLook as IndexLook } : {}),
+    ...(indexOrder.length ? { indexOrder } : {}),
+    ...(wideTiles.length ? { wideTiles } : {}),
+    ...(tileStills.some((n) => n > 1) ? { tileStills } : {}),
+    ...(focus.some(Boolean) ? { focus } : {}),
+    ...(p.nameLink === 'home' || p.nameLink === 'about' ? { nameLink: p.nameLink } : {}),
+    ...(touchHint ? { touchHint } : {}),
+    ...(p.hintMoves === true ? { hintMoves: true } : {}),
+    ...(p.tapRing === true ? { tapRing: true } : {}),
+    ...(p.farFlash === true ? { farFlash: true } : {}),
+    ...(p.wordsStyle === 'bold' ? { boldWords: true } : {}),
+    ...(p.wordsStyle === 'mist' ? { mistWords: true } : {}),
+    ...(p.captionPlace === 'empty' ? { captionPlace: true as const } : {}),
+    ...(p.openPages === 'paper' ? { paper: true } : {}),
+    ...(p.workLayout === 'facts' ? { facts: true } : {}),
   };
 }
 
@@ -204,6 +337,15 @@ function uniqueSlugs(pages: SitePage[]): SitePage[] {
   return pages;
 }
 
+/** The videos of a project: the first one and up to three more; addresses that are no video are dropped. */
+function videosOf(s: SectionItem): Pick<SiteSection, 'video' | 'videos'> {
+  const all = [{ label: s.videoName ?? '', link: s.video }, ...(s.videos ?? [])].flatMap((v) => {
+    const video = videoOf(v.link);
+    return video ? [{ name: v.label.trim(), video }] : [];
+  });
+  return { video: all[0]?.video ?? null, ...(all.length > 1 || all[0]?.name ? { videos: all } : {}) };
+}
+
 const readSection = (s: SectionItem, i: number): SiteSection => ({
   slug: routeSlug(s.title),
   title: s.title.trim() || `Project ${i + 1}`,
@@ -213,7 +355,7 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
     const href = safeHref(l.link);
     return href ? [{ label: l.label.trim() || href, href }] : [];
   }),
-  video: videoOf(s.video),
+  ...videosOf(s),
   still: s.still > 0 ? s.still - 1 : i,
   ...(s.color ? { color: s.color } : {}),
   ...(s.ink ? { ink: s.ink } : {}),
@@ -221,6 +363,15 @@ const readSection = (s: SectionItem, i: number): SiteSection => ({
 
 const stillsOf = (graph: GraphDoc, node: string): SiteSource[] =>
   graph.edges.filter((e) => e.to.node === node && e.to.port === STILLS_PORT && graph.nodes.some((n) => n.id === e.from.node)).map((e) => ({ node: e.from.node, port: e.from.port }));
+
+/** The answers to tap and the words of the message form. */
+function mailExtras(p: Record<string, unknown>): Pick<SitePage, 'mailChoices' | 'mailWords'> {
+  const choices = typeof p.mailChoices === 'string' ? p.mailChoices.trim() : '';
+  const words = typeof p.mailWords === 'string' ? p.mailWords.split('|').map((w) => w.trim()) : [];
+  const at = choices.indexOf('?') + 1;
+  const answers = choices.slice(at).split(',').map((a) => a.trim()).filter(Boolean).slice(0, 12);
+  return { ...(answers.length ? { mailChoices: { ask: choices.slice(0, at).trim(), answers } } : {}), ...(words.some(Boolean) ? { mailWords: words } : {}) };
+}
 
 function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): SitePage {
   const p = node.params;
@@ -239,7 +390,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
       wordsAt: p.wordsAt === 'bottom-right' || p.wordsAt === 'top-left' || p.wordsAt === 'low' || p.wordsAt === 'front' || p.wordsAt === 'none' ? p.wordsAt : p.wordsAt === 'low-centre' ? 'low' : 'bottom-left',
       ...(p.wordsAt === 'low-centre' ? { middle: true } : {}),
       halo: Math.min(1, Math.max(0, Number.isFinite(Number(p.halo ?? 0.7)) ? Number(p.halo ?? 0.7) : 0.7)),
-      ...(p.opening === 'corner' || p.opening === 'none' ? { corner: true } : {}),
+      ...(p.opening === 'corner' || p.opening === 'none' || p.opening === 'sign' ? { corner: true } : {}),
       ...(p.opening === 'none' ? { noName: true } : {}),
       ...(p.opening === 'top' ? { top: true } : {}),
       ...liveExtras(p),
@@ -247,6 +398,8 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     ...(p.menuLink === 'bottom' || p.menuLink === 'index' ? { unlisted: true } : {}),
     ...(p.menuLink === 'bottom' ? { foot: true } : {}),
     ...(p.subLook === 'poster' ? { poster: true } : {}),
+    ...(p.subLook === 'about' ? { about: true } : {}),
+    ...(p.subLook === 'about' && p.mailForm === true ? { mailForm: true, ...mailExtras(p) } : {}),
     stills: stillsOf(graph, node.id),
     accent: safeColor(p.accent),
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,

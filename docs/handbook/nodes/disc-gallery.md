@@ -23,6 +23,7 @@ Many pictures at once, as a river, a wall or a ring. Each one is a sharp picture
 - **Open**: One picture becomes the large one. Starts at 0. Goes from 0 to 1.
 - **Open picture**: Which one opens: 0 is the first. Starts at 0. At least 0.
 - **Hover**: The picture under the mouse, -1 for none. Page Input has it. Starts at -1. At least -1.
+- **Open still** _(advanced)_: Which still of the open picture shows: 0 is the picture itself. Page Input Picture number counts it up. A change turns the discs. Starts at 0. At least 0.
 - **Stills**: More pictures of each one, in one list: the wall turns to them, the ring shows one on its back. Your own files: drop them on the node or choose them here.
 - **Stills per picture**: 0 = shared out evenly. Starts at 0. Goes from 0 to 100, whole numbers only.
 - **Pointer X** _(advanced)_: Starts at 0. Goes from -1 to 1.

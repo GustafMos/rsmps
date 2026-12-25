@@ -71,7 +71,7 @@ export function fold(p: Float32Array | Float64Array, n: number, w: Wedge, layer:
   }
 }
 
-export type MechKind = 'v-fold' | 'card' | 'rider' | 'floating' | 'arch' | 'movie';
+export type MechKind = 'v-fold' | 'card' | 'rider' | 'floating' | 'arch' | 'movie' | 'tab';
 
 export interface Mech {
   kind: MechKind;
@@ -99,10 +99,20 @@ export interface Mech {
   tall: number;
   /** Sideways lean of the top, from a little breeze. */
   shear: number;
+  /** Moved by an action, on top of where it stands, and grown. */
+  dx: number;
+  dy: number;
+  dz: number;
+  scale: number;
+  /** A tap makes it hop and wobble. */
+  hop: number;
+  wob: number;
+  /** A pull tab: how far it is pulled, 0..1. */
+  pull: number;
   parent: Mech | null;
 }
 
-export const mech = (kind: MechKind, o: Partial<Mech>): Mech => ({ kind, w: 1, h: 1, x: 0, y: 0, z: 0, side: 1, alpha: (80 * PI) / 180, lean: 0.06, yaw: 0, d: 1.9, len: 4.9, wide: 0.5, off: 0.045, roll: 0, bob: 0.025, lift: 0, big: 1, tall: 1, shear: 0, parent: null, ...o });
+export const mech = (kind: MechKind, o: Partial<Mech>): Mech => ({ kind, w: 1, h: 1, x: 0, y: 0, z: 0, side: 1, alpha: (80 * PI) / 180, lean: 0.06, yaw: 0, d: 1.9, len: 4.9, wide: 0.5, off: 0.045, roll: 0, bob: 0.025, lift: 0, big: 1, tall: 1, shear: 0, dx: 0, dy: 0, dz: 0, scale: 1, hop: 0, wob: 0, pull: 0, parent: null, ...o });
 
 /** Columns of the card (and where it creases), with enough paper between the corners to fold softly. */
 export function columns(m: Mech): { cols: number[]; crease: number; y0: number; y1: number } {
@@ -114,6 +124,7 @@ export function columns(m: Mech): { cols: number[]; crease: number; y0: number; 
     return { cols: [...span(-m.w / 2, 0, k), ...span(0, m.w / 2, k)], crease: k, y0: 0, y1: m.h };
   }
   const cols = span(-m.w / 2, m.w / 2, Math.max(9, Math.min(28, Math.ceil(m.w / 0.2) + 1)));
+  if (m.kind === 'tab') return { cols: [-m.w / 2, -m.w / 4, 0, m.w / 4, m.w / 2], crease: 0, y0: m.h, y1: 0 };
   if (m.kind === 'card' || m.kind === 'movie') return { cols, crease: 0, y0: 0, y1: m.h };
   return { cols, crease: 0, y0: -m.h / 2, y1: m.h / 2 };
 }
@@ -124,7 +135,7 @@ export function point(m: Mech, a: number, x: number, y: number, side: number, ou
   const sa = Math.sin(a / 2);
   const ca = Math.cos(a / 2);
   const open = 0.62 + 0.38 * Math.min(1, a / PI);
-  const S = m.big;
+  const S = m.big * m.scale;
   if (m.kind === 'v-fold') {
     const c = Math.cos(m.alpha);
     const s = Math.sin(m.alpha);
@@ -134,13 +145,14 @@ export function point(m: Mech, a: number, x: number, y: number, side: number, ou
     const cz = Math.cos(phi) * dir;
     const sd = side || (x < 0 ? -1 : 1);
     const ax = Math.abs(x) * S;
-    const up = y * open * S;
-    out[0] = sd * s * sa * ax + m.shear * y * open * S * k;
-    out[1] = m.y * k + s * ca * ax + cy * up;
-    out[2] = m.z + c * dir * ax + cz * up;
+    const yy = y * open * S;
+    const up = yy + m.hop * 0.85;
+    out[0] = sd * s * sa * ax + ((m.shear + m.wob * 0.16) * yy + m.dx) * k;
+    out[1] = (m.y + m.dy) * k + s * ca * ax + cy * up;
+    out[2] = m.z + m.dz * k + c * dir * ax + cz * up;
   } else if (m.kind === 'card') {
     const s = m.side;
-    const d = Math.abs(m.x);
+    const d = Math.abs(m.x + m.dx);
     const nx = -s * ca;
     const ny = sa;
     const cyaw = Math.cos(m.yaw);
@@ -151,39 +163,45 @@ export function point(m: Mech, a: number, x: number, y: number, side: number, ou
     const fx = -ez * ny;
     const fy = ez * nx;
     const fz = ex * ny - ey * nx;
-    const psi = (PI / 2 - m.lean) * k;
+    const psi = (PI / 2 - m.lean - m.wob * 0.05) * k;
     const c = Math.cos(psi);
     const q = Math.sin(psi);
     const ux = -fx * c + nx * q;
     const uy = -fy * c + ny * q;
     const uz = -fz * c;
-    const up = 0.012 + m.y * k;
+    const up = 0.012 + (m.y + m.dy) * k + m.hop * 0.85;
     const yy = y * S * open;
-    const xx = x * S + m.shear * yy;
+    const xx = x * S + (m.shear + m.wob * 0.16) * yy;
     out[0] = s * sa * d + nx * up + ex * xx + ux * yy;
     out[1] = ca * d + ny * up + ey * xx + uy * yy;
-    out[2] = m.z + ez * xx + uz * yy;
+    out[2] = m.z + m.dz * k + ez * xx + uz * yy;
   } else if (m.kind === 'rider') {
     const c = Math.cos(m.roll);
     const s = Math.sin(m.roll);
-    point(m.parent!, a, m.x + x * c - y * s, m.y + x * s + y * c, 0, out);
-    out[2] += m.off;
+    point(m.parent!, a, m.x + m.dx + (x * c - y * s) * m.scale, m.y + m.dy + (x * s + y * c) * m.scale, 0, out);
+    out[2] += m.off + m.dz;
   } else if (m.kind === 'floating') {
-    const c = Math.cos(m.roll);
-    const s = Math.sin(m.roll);
+    const c = Math.cos(m.roll + m.wob * 0.18);
+    const s = Math.sin(m.roll + m.wob * 0.18);
     const sc = S * (0.35 + 0.65 * k);
     const px = (x * c - y * s) * sc;
     const py = (x * s + y * c) * sc;
     const tilt = ((1 - k) * PI) / 2;
-    out[0] = m.x * k + px;
-    out[1] = (m.y * m.tall + m.bob) * k + py * Math.cos(tilt);
-    out[2] = m.z - py * Math.sin(tilt);
+    out[0] = (m.x + m.dx) * k + px;
+    out[1] = (m.y * m.tall + m.bob + m.dy + m.hop * 0.85) * k + py * Math.cos(tilt);
+    out[2] = m.z + m.dz - py * Math.sin(tilt);
   } else if (m.kind === 'movie') {
     const tilt = ((1 - k) * PI) / 2 + m.lean * k;
     const sc = 0.4 + 0.6 * k;
     out[0] = m.x + x * sc;
     out[1] = (m.y + m.lift) * k + y * sc * Math.cos(tilt);
     out[2] = m.z - y * sc * Math.sin(tilt);
+  } else if (m.kind === 'tab') {
+    // a strip of card lying on a page, sliding out over its near edge
+    const d = Math.abs(m.x) + m.side * x;
+    out[0] = m.side * sa * d - m.side * ca * 0.03;
+    out[1] = ca * d + sa * 0.03;
+    out[2] = m.z + y + Math.max(-0.05, m.pull) * 0.28;
   } else {
     // a pull-up arch: its ends are glued on both pages, it bows as they spread
     const r = clamp((2 * m.d * sa) / m.len, 0.02, 0.995);
@@ -204,7 +222,8 @@ export function point(m: Mech, a: number, x: number, y: number, side: number, ou
 }
 
 /** The whole card as a grid: cols x (NY+1) points, x y z each, folded into the wedge. */
-export function shape(m: Mech, w: Wedge, layer: number): { pos: Float64Array; us: number[] } {
+/** `rise`: the angle the part has got to, when it follows the pages on a spring. */
+export function shape(m: Mech, w: Wedge, layer: number, rise = w.a): { pos: Float64Array; us: number[] } {
   const { cols, crease, y0, y1 } = columns(m);
   const pos = new Float64Array(cols.length * (NY + 1) * 3);
   const out = [0, 0, 0];
@@ -212,7 +231,7 @@ export function shape(m: Mech, w: Wedge, layer: number): { pos: Float64Array; us
   for (let i = 0; i < cols.length; i++) {
     const side = crease ? (i < crease ? -1 : 1) : 0;
     for (let j = 0; j <= NY; j++, k += 3) {
-      point(m, w.a, cols[i], y0 + ((y1 - y0) * j) / NY, side, out);
+      point(m, rise, cols[i], y0 + ((y1 - y0) * j) / NY, side, out);
       pos[k] = out[0];
       pos[k + 1] = out[1];
       pos[k + 2] = out[2];

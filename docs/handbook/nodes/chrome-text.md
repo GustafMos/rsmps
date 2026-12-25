@@ -28,7 +28,7 @@ Soft balloon letters of liquid chrome that mirror a photo studio hung with your 
 - **Italic**: A switch, off to start with.
 - **Size**: Starts at 1. Goes from 0.2 to 2.
 - **Thickness**: Starts at 1. Goes from 0.6 to 1.5.
-- **Melt**: 0 = letters, 1 = a pool. Starts at 0. Goes from 0 to 1.
+- **Melt**: 0 = letters, 1 = a pool. With Springy letters: rising, they pour into a puddle along the bottom; falling, they spring back up. Starts at 0. Goes from 0 to 1.
 - **Motion**: Letters sway and drops circle, this many times. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8.
 - **Tint**: White is plain chrome. Gold, pink or blue make coloured foil. A color, starting at #ffffff.
 - **Roughness**: 0 = mirror, higher = brushed. Starts at 0. Goes from 0 to 1.

@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
 import { once } from '../../lib/fall/gpu';
 import { drawGallery, spotsOf, visible, type Pic } from '../../lib/gallery/draw';
-import { frameCount, galleryScene, isTall, mod, stillCounts, stillStart, trailFrame, type GalleryLayout, type GalleryScene, type Panel } from '../../lib/gallery/layout';
+import { STAGE, fit, frameCount, galleryScene, isTall, mod, stagePanel, stillCounts, stillStart, trailFrame, type GalleryLayout, type GalleryScene, type Panel } from '../../lib/gallery/layout';
 import { DEMO_ASPECTS, demoPic, loadPic } from '../../lib/gallery/pictures';
 import { colorOf } from '../../lib/rooms/looks';
 
@@ -11,6 +11,13 @@ const num = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
 
 /** How far the hovered picture has come up, and since when: eased while time runs on, else at once. */
 interface Memory {
+  /** The picture on the open stage, the one it is turning from, how far it has turned and how fast. */
+  shown: string;
+  from: { item: number; k: number } | null;
+  now: { item: number; k: number } | null;
+  t: number;
+  v: number;
+  seen: number;
   hover: number;
   lift: number;
   since: number;
@@ -46,6 +53,7 @@ export default defineNode({
     open: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Open', hint: 'One picture becomes the large one.' },
     openItem: { type: 'number', default: 0, min: 0, max: 100000, softMax: 12, step: 1, integer: true, label: 'Open picture', hint: 'Which one opens: 0 is the first.' },
     hover: { type: 'number', default: -1, min: -1, max: 100000, softMax: 12, step: 1, integer: true, label: 'Hover', hint: 'The picture under the mouse, -1 for none. Page Input has it.' },
+    openStill: { advanced: true, type: 'number', default: 0, min: 0, max: 100000, softMax: 12, step: 1, integer: true, label: 'Open still', hint: 'Which still of the open picture shows: 0 is the picture itself. Page Input Picture number counts it up. A change turns the discs.' },
     stills: { type: 'assets', default: [] as string[], accept: 'image-video', batch: false, label: 'Stills', hint: 'More pictures of each one, in one list: the wall turns to them, the ring shows one on its back.' },
     stillsPer: { type: 'number', default: 0, min: 0, max: 100, softMax: 8, step: 1, integer: true, label: 'Stills per picture', hint: '0 = shared out evenly.', visibleIf: (p) => (p.stills as string[])?.length > 0 },
     pointerX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pointer X' },
@@ -86,12 +94,13 @@ export default defineNode({
     const openItem = mod(Math.round(num(p.openItem)), n);
     const over = num(p.hover, -1) >= 0 && open === 0 ? mod(Math.round(num(p.hover)), n) : -1;
 
-    const memory = once<Memory>(ctx.gpu, `gallery memory ${ctx.nodeId}`, () => ({ hover: -1, lift: 0, since: 0, at: -1 }));
-    if (over >= 0 || memory.lift > 0) {
+    const memory = once<Memory>(ctx.gpu, `gallery memory ${ctx.nodeId}`, () => ({ shown: '', from: null, now: null, t: 1, v: 0, seen: -1, hover: -1, lift: 0, since: 0, at: -1 }));
+    if (over < 0 && memory.lift <= 0) memory.at = ctx.time.seconds;
+    else {
       const now = ctx.time.seconds;
       const dt = now - memory.at;
       const live = dt > 0 && dt < 0.25;
-      if (over >= 0 && over !== memory.hover) Object.assign(memory, { hover: over, since: live ? now : now - 10, lift: 0 });
+      if (over >= 0 && (over !== memory.hover || memory.lift === 0)) Object.assign(memory, { hover: over, since: live || dt === 0 ? now : now - 10, lift: 0 });
       const goal = over >= 0 ? 1 : 0;
       memory.lift = live ? memory.lift + (goal - memory.lift) * (1 - Math.exp(-11 * dt)) : goal;
       if (Math.abs(memory.lift - goal) < 0.004) memory.lift = goal;
@@ -123,6 +132,34 @@ export default defineNode({
       wallPlan: tall ? p.tallPlan : p.wallPlan,
     });
 
+    // on the open stage a new still (or the next project) comes in by a quarter turn of its discs
+    let stage: { a: { item: number; k: number }; b: { item: number; k: number } } | null = null;
+    if (open > 0.98) {
+      const want = { item: openItem, k: mod(Math.round(num(p.openStill)), 1 + (counts[openItem] ?? 0)) };
+      const key = `${want.item}.${want.k}`;
+      const dt = ctx.time.seconds - memory.seen;
+      const live = dt > 0 && dt < 0.25;
+      if (key !== memory.shown) Object.assign(memory, { shown: key, from: memory.now, now: want, t: memory.now && live ? 0 : 1, v: 0 });
+      if (!live) memory.t = 1;
+      for (let left = Math.min(Math.max(dt, 0), 0.25); left > 1e-6 && memory.t !== 1; left -= 1 / 60) {
+        const h = Math.min(left, 1 / 60);
+        memory.v += ((1 - memory.t) * 36 - memory.v * 10.2) * h;
+        memory.t += memory.v * h;
+        if (memory.t > 0.999) memory.t = 1;
+      }
+      memory.seen = ctx.time.seconds;
+      stage = { a: memory.from ?? want, b: want };
+      const aspect = aspects[want.item];
+      const box = fit(scene.area, aspect);
+      scene.hero = null;
+      scene.gather = null;
+      scene.panels = [...scene.panels.filter((q) => q.item !== openItem), stagePanel(want.item, box, memory.t < 1 ? memory.t : 0)];
+      if (memory.t >= 1) stage.a = want;
+    } else {
+      memory.now = null;
+      memory.shown = '';
+    }
+
     // which pictures the panels show
     const seconds = () => ctx.time.seconds;
     const middle = mod(Math.round(position), n);
@@ -144,6 +181,12 @@ export default defineNode({
     const wanted = (panel: Panel) => calm && (panel.item === hover || (p.layout !== 'wall' && panel.item === middle) || (open > 0 && panel.item === openItem));
     const pics = new Map<Panel, { a: Pic; b: Pic }>();
     for (const panel of visible(scene, W, H)) {
+      if (stage && panel.order === STAGE) {
+        const a = await frame(stage.a.item, stage.a.k, true);
+        const b = await frame(stage.b.item, stage.b.k, true);
+        if (a || b) pics.set(panel, { a: (a ?? b)!, b: (b ?? a)! });
+        continue;
+      }
       const large = wanted(panel);
       const k = Math.floor(panel.turn + 1e-4);
       const behind = panel.back !== null && Math.cos(panel.ry) < 0;
@@ -152,7 +195,7 @@ export default defineNode({
       const b = turning ? await frame(panel.item, panel.frames[1], large) : a;
       if (a || b) pics.set(panel, { a: (a ?? b)!, b: (b ?? a)! });
     }
-    const target = open > 0 ? await get(openItem, null, true) : null;
+    const target = open > 0 && !stage ? await get(openItem, null, true) : null;
 
     const moving = Math.abs(speed) > 0 || hover >= 0 || scene.panels.some((q) => q.mess > 0 || Math.abs(q.turn - Math.round(q.turn)) > 0.006);
     const cycles = moving ? Math.max(1, Math.round((ctx.time.loopSeconds * 0.5) / (Math.PI * 2))) : 0;

@@ -62,7 +62,8 @@ export function painted(gpu: NodeGpu, key: string, make: () => { data: Uint8Clam
   if (old) return keep(gpu, key, () => old);
   const b = make();
   if (!b) return null;
-  return keep(gpu, key, () => {
+  // (words not drawn yet, in the export without a browser: never kept under the real name)
+  return keep(gpu, (b as { pending?: boolean }).pending ? `${key} pending` : key, () => {
     const t = keptTexture(gpu, b.width, b.height);
     gpu.device.queue.writeTexture({ texture: t }, b.data as unknown as BufferSource, { bytesPerRow: b.width * 4 }, [b.width, b.height]);
     return t;
@@ -265,12 +266,28 @@ export interface Scene {
   shade: number;
   collapse: number;
   css: number;
+  /** The camera raised by this many units. */
+  lift?: number;
+  /** How far each set leans toward you (0..1, may overshoot) and how much the others are dimmed; unset = at once, for the pointed one. */
+  lean?: number[];
+  dim?: number;
+  /** A set that was hit: how hard it shakes and for how long it has. */
+  shake?: { set: number; amount: number; age: number };
+  /** Find the open set under this point (0..1 from the top left) among those of this project. */
+  find?: { item: number; at: [number, number] };
+  /** The open picture is shown whole, not cropped to the tube. */
+  whole?: boolean;
+  /** 4 (smooth edges) or 1 (a slow machine). */
+  samples?: number;
 }
 
 export interface Drawn {
   image: ImageValue;
   /** Where the sets are on the picture, far ones first (a later one lies on top). */
   spots: Spot[];
+  /** The set that is open, and every set's front on the picture (by set). */
+  opened: number;
+  quads: number[][];
 }
 
 export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
@@ -290,11 +307,13 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   const place = (set: SetState, h: number) => {
     const q = set.slot;
     const M = MODELS[q.m];
-    const model = poseMatrix([q.x, q.y + q.h / 2 + h * 0.012, q.z + h * 0.14], h * -0.012, q.ry, q.rz + (q.side ? Math.PI / 2 : 0));
+    const sh = s.shake && sets[s.shake.set] === set ? s.shake.amount : 0;
+    const t = s.shake?.age ?? 0;
+    const model = poseMatrix([q.x + Math.sin(t * 70) * sh * 0.028, q.y + q.h / 2 + h * 0.012 + Math.abs(Math.sin(t * 46)) * sh * 0.035, q.z + h * 0.14], h * -0.012, q.ry, q.rz + (q.side ? Math.PI / 2 : 0) + Math.sin(t * 55) * sh * 0.02);
     const world = apply(model, [M.s[2], M.s[3], 0.02]);
     return { model, world, area: M.s[0] * M.s[1] * 0.62 };
   };
-  const placed = sets.map((set) => place(set, 0));
+  const placed = sets.map((set, i) => place(set, s.lean?.[i] ?? 0));
   /** The four corners of a set's front on the picture. */
   const front = (vp: Float32Array, i: number) => {
     const M = MODELS[sets[i].slot.m];
@@ -316,10 +335,20 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   const dist = height / 2 / (pixels * tanH);
   const yaw = s.yaw + Math.sin(wave(0.23)) * 0.022;
   const pitch = s.pitch + Math.sin(wave(0.17) + 1) * 0.007;
-  let eye: V3 = [Math.sin(yaw) * Math.cos(pitch) * dist, F.cy + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
-  let at: V3 = [0, F.cy, 0];
+  const up = F.cy + (s.lift ?? 0);
+  let eye: V3 = [Math.sin(yaw) * Math.cos(pitch) * dist, up + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
+  let at: V3 = [0, up, 0];
   const f = s.fly;
-  const open = s.open >= 0 && s.open < sets.length ? s.open : -1;
+  let open = s.open >= 0 && s.open < sets.length ? s.open : -1;
+  if (s.find) {
+    const rest = viewProj(eye, at, fovy, aspect);
+    let best = Infinity;
+    sets.forEach((set, i) => {
+      if (set.slot.item !== s.find!.item || !inQuad(front(rest, i), ...s.find!.at)) return;
+      const d = (placed[i].world[0] - eye[0]) ** 2 + (placed[i].world[1] - eye[1]) ** 2 + (placed[i].world[2] - eye[2]) ** 2;
+      if (d < best) [best, open] = [d, i];
+    });
+  }
   if (open >= 0 && f > 0) {
     const q = sets[open].slot;
     const M = MODELS[q.m];
@@ -341,7 +370,7 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
       if (set.slot.item === s.hoverItem && inQuad(front(vp, i), ...s.pointer) && (hover < 0 || far(i) < far(hover))) hover = i;
     });
     if (hover < 0) hover = s.primary.get(s.hoverItem) ?? -1;
-    if (hover >= 0) placed[hover] = place(sets[hover], 1);
+    if (hover >= 0 && !s.lean) placed[hover] = place(sets[hover], 1);
   }
 
   const scratch: GPUBuffer[] = [];
@@ -387,8 +416,8 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   const lightPipe = post('tvwall light', LIGHT, 1);
   for (let i = 0; i < n; i++) {
     const set = sets[i];
-    const hovering = hover >= 0;
-    const gain = 1 + (i === hover ? 0.5 : hovering ? -0.3 : 0);
+    const h = Math.min(1, Math.max(0, s.lean?.[i] ?? (i === hover ? 1 : 0)));
+    const gain = 1 + 0.5 * h - 0.3 * (s.dim ?? (hover >= 0 ? 1 : 0)) * (1 - h);
     const data = new Float32Array([gain, set.tex ? 1 : 0, set.hue, set.tex ? Math.max(0, set.tex.mipLevelCount - 3) : 0, ...(set.light ?? [0, 0, 0]), set.light ? 1 : 0]);
     full(lights, lightPipe, data, [set.tex ?? nothing], { clear: i === 0, viewport: i });
   }
@@ -439,9 +468,10 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
     const cover: [number, number] = a > screenAspect ? [screenAspect / a, 1] : [1, a / screenAspect];
     const onScreen = ((q.side ? M.s[1] : M.s[0]) * height) / 2 / (dist * tanH);
     const lod = set.tex ? Math.max(0, Math.log2((set.tex.width * cover[0]) / (onScreen * (1 + f * 5)))) : 0;
-    const bright = 0.94 + (on ? 0.28 : hover >= 0 ? -0.3 : 0) + set.tear * 0.05;
+    const h = Math.min(1, Math.max(0, s.lean?.[i] ?? (on ? 1 : 0)));
+    const bright = 0.94 + 0.28 * h - 0.3 * (s.dim ?? (hover >= 0 ? 1 : 0)) * (1 - h) + set.tear * 0.05;
     d.set([...cover, lod, bright], 60);
-    d.set([set.tear, set.roll, on ? 1 : 0, set.title ? (on ? 1 : set.osd) : 0], 64);
+    d.set([set.tear, set.roll, h, set.title ? (on ? 1 : set.osd) : 0], 64);
     d.set([set.tex ? 1 : 0, set.hue, set.title?.width ?? 1, set.title?.height ?? 1], 68);
     d.set([...(set.letter ? rgb(set.letter.color) : [0, 0, 0]), 0], 72);
     const g = set.letter?.glyph;
@@ -548,13 +578,14 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   }
 
   // 4. the room
-  const color = target(width, height, { samples: SAMPLES });
-  const depth = target(width, height, { samples: SAMPLES, format: 'depth24plus' });
+  const samples = s.samples === 1 ? 1 : SAMPLES;
+  const color = samples > 1 ? target(width, height, { samples }) : null;
+  const depth = target(width, height, samples > 1 ? { samples, format: 'depth24plus' } : { format: 'depth24plus' });
   const scene = target(width, height);
   {
     const fu = uniform(frameData(vp, 1, width, height, s.reflection));
     const rp = enc.beginRenderPass({
-      colorAttachments: [{ view: gpu.view(color), resolveTarget: gpu.view(scene), loadOp: 'clear', storeOp: 'discard', clearValue: [0.0196, 0.0196, 0.0314, 1] }],
+      colorAttachments: [{ view: gpu.view(color ?? scene), ...(color ? { resolveTarget: gpu.view(scene) } : {}), loadOp: 'clear', storeOp: color ? 'discard' : 'store', clearValue: [0.0196, 0.0196, 0.0314, 1] }],
       depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     const room = new Float32Array(14 * 4 + 4);
@@ -565,15 +596,15 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
     });
     const spread = Math.max(1.6, (F.ww / 8.95) * 4.3);
     room.set([feet.length, s.tall ? 2.2 : spread, (height / (2 * tanH)) * 2.2, 0], 56);
-    rp.setPipeline(P.get('floor', SAMPLES));
+    rp.setPipeline(P.get('floor', samples));
     rp.setBindGroup(0, bind(room, fu, [floorMap, refl]));
     rp.draw(6);
     const wall = room.slice();
     wall.set([...s.signColor, 0], 0);
-    rp.setPipeline(P.get('wall', SAMPLES));
+    rp.setPipeline(P.get('wall', samples));
     rp.setBindGroup(0, bind(wall, fu, [wallMap]));
     rp.draw(6);
-    drawSets(rp, fu, SAMPLES, () => true);
+    drawSets(rp, fu, samples, () => true);
     if (s.dust) {
       const many = s.tall ? 130 : 260;
       const wide = s.tall ? 5 : 10;
@@ -584,7 +615,7 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
         for (let i = 0; i < many; i++) out.set([(rnd() - 0.5) * wide, rnd() * F.wh, rnd() * 2.6 - 0.8, rnd()], i * 4);
         return out;
       });
-      rp.setPipeline(P.get('dust', SAMPLES));
+      rp.setPipeline(P.get('dust', samples));
       rp.setVertexBuffer(0, m.buffer);
       rp.setBindGroup(0, bind(room, fu, [wallMap]));
       rp.draw(6, many);
@@ -615,14 +646,14 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
     const box = [inset, inset + 16 * s.css, width - inset * 2, height - inset * 2 - 16 * s.css];
     const boxAspect = box[2] / box[3];
     const pa = p.aspect || 16 / 9;
-    const cover = pa > boxAspect ? [boxAspect / pa, 1] : [1, pa / boxAspect];
+    const cover = s.whole ? (pa > boxAspect ? [1, pa / boxAspect] : [boxAspect / pa, 1]) : pa > boxAspect ? [boxAspect / pa, 1] : [1, pa / boxAspect];
     const set = open >= 0 ? sets[open] : null;
     const body = set ? rgb(BODY[set.slot.m][set.slot.col % 2]) : [0.1, 0.1, 0.12];
     const glow = set?.light ?? [0.25, 0.27, 0.35];
     const data = new Float32Array([
       width, height, s.css, k,
       ...box,
-      cover[0], cover[1], 1.07 + 0.035 * Math.sin(wave(0.21)), p.depth ? 1 : 0,
+      cover[0], cover[1], s.whole ? 1 : 1.07 + 0.035 * Math.sin(wave(0.21)), p.depth && !s.whole ? 1 : 0,
       Math.sin(wave(0.45)) * 0.016, Math.sin(wave(0.31) + 2) * 0.007, Math.max(0, Math.sin(Math.min(1, k) * Math.PI)) * 0.75, s.collapse,
       ...body, s.shade,
       ...glow, p.hue,
@@ -641,11 +672,12 @@ export function drawWall(gpu: NodeGpu, s: Scene): Drawn {
   for (const t of textures) gpu.releaseScratchTexture(t);
 
   // where each set's front is on the picture, the farthest first
+  const quads = sets.map((_, i) => front(vp, i));
   const spots = sets
-    .map((set, i) => ({ item: set.slot.item, quad: front(vp, i), far: far(i) }))
+    .map((set, i) => ({ item: set.slot.item, quad: quads[i], far: far(i) }))
     .sort((x, y) => y.far - x.far)
     .map(({ item, quad }) => ({ item, quad }));
-  return { image, spots };
+  return { image, spots, opened: open, quads };
 }
 
 function inQuad(q: readonly number[], x: number, y: number): boolean {

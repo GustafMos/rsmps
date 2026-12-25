@@ -227,3 +227,9 @@ describe('Projector Camera template', () => {
     expect(templateTab(t)).toBe('Live');
   });
 });
+
+describe('a web template opens as its web page', () => {
+  it('view names the Page node, not another node', () => {
+    for (const t of TEMPLATES) if (t.group === 'Web pages' && t.view) expect(t.graph.nodes.find((n) => n.id === t.view)?.type, t.id).toBe('page');
+  });
+});

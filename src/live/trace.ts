@@ -83,6 +83,8 @@ export function traceSamples(graph: GraphDoc, sections: number): TraceSample[] {
     out.push({ seconds: f * duration, input: { position, scroll: f }, canvas: shapes[1], light: true });
   }
   out.push({ seconds: 0, input: {}, canvas: shapes[0], light: false });
+  // a page that roams also has a moment with nothing open (-1)
+  if (graph.nodes.some((n) => n.type === 'page-input' && n.params.moves === 'roam')) out.push({ seconds: 1, input: { position: -1 }, canvas: shapes[0], light: false });
   return out;
 }
 
@@ -183,7 +185,10 @@ export async function traceShaders(req: TraceRequest): Promise<TraceResult> {
 
   const input = restingInput();
   const watched: Host = Object.create(host) as Host;
-  watched.signal = (node, name, seconds) => (node === 'page.input' ? (input[name as keyof PageInput] ?? 0) : (host.signal?.(node, name, seconds) ?? 0));
+  watched.signal = (node, name, seconds) => {
+    const own = node === 'page.input' ? input[name as keyof PageInput] : undefined;
+    return typeof own === 'number' ? own : node === 'page.input' ? 0 : (host.signal?.(node, name, seconds) ?? 0);
+  };
 
   const gpu = new Gpu(device);
   const engine = new Engine(gpu, registry, watched);

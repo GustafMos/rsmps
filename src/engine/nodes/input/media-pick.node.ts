@@ -1,3 +1,4 @@
+import { carryStill } from '../../lib/still-picture';
 import { defineNode } from '../../define';
 import { DEMO_PICTURES, demoPicture } from '../../lib/fall/demo';
 import { mediaMaxSide } from '../../lib/media-time';
@@ -25,7 +26,8 @@ async function pick(ctx: PickContext, assetId: string): Promise<ImageValue> {
   const seconds = info.kind === 'video' && info.duration > 0 ? ctx.time.seconds % info.duration : 0;
   const frame = await ctx.host.assetFrame(assetId, seconds, mediaMaxSide(info, ctx.params.fullRes, ctx.proxy, ctx.canvas));
   if (!frame) throw new Error(`Could not decode "${info.name}".`);
-  return { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) };
+  // (a still of a live page keeps its name, so work done on it is done once)
+  return carryStill(frame, { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) });
 }
 
 export default defineNode({
@@ -42,7 +44,7 @@ export default defineNode({
       'Add your pictures to Media, then drag Index to step through them.',
       'Wire Page Input Section into Index, so every section of a page shows the next one.',
     ],
-    seeAlso: ['page-input', 'depth-flight', 'media-in'],
+    seeAlso: ['page-input', 'depth-flight', 'media-in', 'subject-point'],
   },
   inputs: {},
   outputs: {
@@ -55,6 +57,14 @@ export default defineNode({
     // a list to choose from, not a batch: exporting does not run the graph once per file
     assets: { type: 'assets', default: [], accept: 'image-video', label: 'Media', batch: false },
     index: { type: 'number', default: 0, min: -100000, max: 100000, softMin: 0, softMax: 12, step: 1, label: 'Index', hint: 'Which one: 0 is the first. It wraps around, and parts of a number are dropped.' },
+    blank: {
+      type: 'enum',
+      default: 'pictures',
+      label: 'Without files',
+      hint: 'What shows while no files are added. Depth maps match the made-up pictures, for a second switcher that feeds a Depth map input.',
+      visibleIf: (p) => !(p.assets as string[] | undefined)?.length,
+      options: [{ value: 'pictures', label: 'Made-up pictures' }, { value: 'depth', label: 'Made-up depth maps' }],
+    },
     fullRes: { type: 'bool', default: false, label: 'Full resolution', group: 'Advanced', hint: 'Off: files larger than the project frame are read at project size.' },
   },
   shownAssets: (p, wants) => {
@@ -63,13 +73,14 @@ export default defineNode({
     const i = wrapIndex(Number(p.index), assets.length);
     return wants('next') ? [assets[i], assets[wrapIndex(i + 1, assets.length)]] : [assets[i]];
   },
-  summary: (p) => (p.assets.length === 0 ? 'made-up pictures' : `${p.assets.length} files`),
+  summary: (p) => (p.assets.length === 0 ? (p.blank === 'depth' ? 'made-up depth maps' : 'made-up pictures') : `${p.assets.length} files`),
   async render(ctx) {
     const { assets, index } = ctx.params;
     const want = ctx.wants('next');
     if (assets.length === 0) {
       const i = wrapIndex(index, DEMO_PICTURES);
-      return { image: demoPicture(ctx.gpu, ctx.canvas, i), next: want ? demoPicture(ctx.gpu, ctx.canvas, i + 1) : null };
+      const depth = ctx.params.blank === 'depth';
+      return { image: demoPicture(ctx.gpu, ctx.canvas, i, depth), next: want ? demoPicture(ctx.gpu, ctx.canvas, i + 1, depth) : null };
     }
     const i = wrapIndex(index, assets.length);
     const image = await pick(ctx, assets[i]);

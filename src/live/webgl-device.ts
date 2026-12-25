@@ -181,7 +181,9 @@ class Texture {
   /** Counts writes: copies made for another view shape are redone when it moves. */
   version = 0;
   baseLevel = 0;
-  maxLevel = 1000;
+  maxLevel = 0;
+  /** The smaller copies are out of date: made by the graphics card itself when somebody reads the texture (`Device.fresh`). */
+  stale = false;
   copies = new Map<string, { texture: WebGLTexture; version: number }>();
   private view0: View | null = null;
 
@@ -192,6 +194,7 @@ class Texture {
     const gl = dev.gl;
     [this.width, this.height, this.depthOrArrayLayers] = size3(desc.size);
     this.mipLevelCount = desc.mipLevelCount ?? 1;
+    this.maxLevel = this.mipLevelCount - 1;
     this.sampleCount = desc.sampleCount ?? 1;
     this.format = desc.format;
     this.dimension = desc.dimension ?? '2d';
@@ -404,12 +407,14 @@ class RenderPass {
   }
   setViewport(x: number, y: number, w: number, h: number, near: number, far: number): void {
     this.out.push(() => {
+      this.dev.begun();
       this.dev.gl.viewport(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
       this.dev.gl.depthRange(near, far);
     });
   }
   setScissorRect(x: number, y: number, w: number, h: number): void {
     this.out.push(() => {
+      this.dev.begun();
       this.dev.gl.enable(this.dev.gl.SCISSOR_TEST);
       this.dev.gl.scissor(x, y, w, h);
     });
@@ -594,7 +599,7 @@ class Device {
   private nearest: Sampler;
   private smooth: Sampler | null = null;
   private presenter: { program: WebGLProgram; canvas: WebGLUniformLocation } | null = null;
-  private pass: { colors: (ColorTarget | null)[]; fb: WebGLFramebuffer } | null = null;
+  private pass: { colors: (ColorTarget | null)[]; depth: DepthTarget | null; fb: WebGLFramebuffer | null; late: boolean } | null = null;
   stencilRef = 0;
   destroyed = false;
   /** Draw calls so far (the runtime watches the cost of a frame, tests print it). */
@@ -852,6 +857,32 @@ class Device {
     gl.bindTexture(target, texture);
   }
 
+  /**
+   * Smaller copies of a picture (mip levels) are always made by the graphics card's own `generateMipmap`, never by drawing into level
+   * n while level n - 1 is read: some phones leave every level drawn that way black. The engine's passes that would do it are
+   * recognised in `draw` and only mark the texture.
+   */
+  private fresh(t: Texture): void {
+    if (!t.stale) return;
+    t.stale = false;
+    this.bindForEdit(t.target, t.gl!);
+    this.levels(t, 0, t.mipLevelCount - 1);
+    this.gl.generateMipmap(t.target);
+    t.version++;
+  }
+
+  /** Does this draw make level n of a texture from its level n - 1? */
+  private makesLevel(program: { textures: readonly { texture: { group: number; binding: number } }[] }, state: PassState): Texture | null {
+    const colors = this.pass!.colors;
+    const to = colors.length === 1 ? colors[0]?.view : null;
+    if (!to || to.baseMip === 0 || to.texture.target !== this.gl.TEXTURE_2D) return null;
+    const reads = program.textures.some((use) => {
+      const v = viewOf(state.groups[use.texture.group]!.group.entries.get(use.texture.binding) as unknown as View | Texture);
+      return v.texture === to.texture && v.baseMip === to.baseMip - 1 && v.mips === 1;
+    });
+    return reads ? to.texture : null;
+  }
+
   private levels(t: Texture, base: number, max: number): void {
     if (t.baseLevel === base && t.maxLevel === max) return;
     this.gl.texParameteri(t.target, this.gl.TEXTURE_BASE_LEVEL, base);
@@ -970,6 +1001,7 @@ class Device {
 
   private readFrom(t: Texture, level: number, layer: number): void {
     const gl = this.gl;
+    if (level > 0) this.fresh(t);
     const fb = this.framebuffer(t.info.kind === 'd' ? [] : [new View(t, '2d', level, 1, layer, 1)], t.info.kind === 'd' ? new View(t, '2d', level, 1, layer, 1) : null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
@@ -1076,12 +1108,25 @@ class Device {
   /* ------------------------------- passes ------------------------------- */
 
   beginPass(colors: (ColorTarget | null)[], depth: DepthTarget | null): void {
+    this.pass = { colors, depth, fb: null, late: true };
+    // a pass into a smaller copy waits for its first draw: it may be one that only marks the texture
+    if (!(colors.length === 1 && colors[0] && colors[0].view.baseMip > 0)) this.startPass();
+  }
+
+  /** The pass that is running has its framebuffer bound from here on. */
+  begun(): void {
+    if (this.pass?.late) this.startPass();
+  }
+
+  private startPass(): void {
     const gl = this.gl;
+    const { colors, depth } = this.pass!;
+    this.pass!.late = false;
     const fb = this.framebuffer(
       colors.map((c) => c?.view ?? null),
       depth?.view ?? null,
     );
-    this.pass = { colors, fb };
+    this.pass!.fb = fb;
     const first = colors.find((c) => c)?.view ?? depth!.view;
     gl.viewport(0, 0, Math.max(1, first.texture.width >> first.baseMip), Math.max(1, first.texture.height >> first.baseMip));
     gl.depthRange(0, 1);
@@ -1114,7 +1159,7 @@ class Device {
     const gl = this.gl;
     const pass = this.pass;
     this.pass = null;
-    if (!pass) return;
+    if (!pass || pass.late) return;
     pass.colors.forEach((c, i) => {
       if (!c?.resolve) return;
       const to = this.framebuffer([c.resolve], null);
@@ -1137,6 +1182,12 @@ class Device {
     this.finish(program);
     if (program.error) throw new Error(program.error);
     if (count <= 0 || instances <= 0) return;
+    const made = this.makesLevel(program, state);
+    if (made) {
+      made.stale = true;
+      return;
+    }
+    this.begun();
     this.draws++;
     const desc = pipeline.desc;
     gl.useProgram(program.gl);
@@ -1156,11 +1207,15 @@ class Device {
       const sampler = use.sampler ? (state.groups[use.sampler.group]!.group.entries.get(use.sampler.binding) as unknown as Sampler) : this.nearest;
       const t = view.texture;
       if (t.rb) throw new LiveUnsupported('Reading a multisampled picture');
+      this.fresh(t);
       const whole = use.kind === '2d' ? t.target === gl.TEXTURE_2D : use.kind === '2d-array' ? t.target === gl.TEXTURE_2D_ARRAY && view.baseLayer === 0 && view.layers === t.depthOrArrayLayers : use.kind === '3d';
       if (whole) {
         gl.activeTexture(gl.TEXTURE0 + use.unit);
         gl.bindTexture(t.target, t.gl);
-        this.levels(t, view.baseMip, view.baseMip + view.mips - 1);
+        // a view that starts at the full size reads the texture as it is: changing the range of levels is slow, and wrong on some phones
+        const own = this.pass!.colors.some((c) => c?.view.texture === t);
+        if (view.baseMip === 0 && !own) this.levels(t, 0, t.mipLevelCount - 1);
+        else this.levels(t, view.baseMip, view.baseMip + view.mips - 1);
       } else {
         const copy = this.reshaped(view, use.kind);
         gl.activeTexture(gl.TEXTURE0 + use.unit);
@@ -1305,6 +1360,7 @@ class Device {
     gl.uniform2f(this.presenter.canvas, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(t.target, t.gl);
+    this.fresh(t);
     this.levels(t, 0, t.mipLevelCount - 1);
     this.smooth ??= new Sampler(this, { magFilter: 'linear', minFilter: 'linear' });
     gl.bindSampler(0, this.smooth.for(t.info));

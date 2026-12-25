@@ -581,8 +581,9 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Transform Points](nodes/move-points.md): Moves, turns and scales the points as one group. Pair it with Group Points to move only a part.
 - [Volume from Points](nodes/fog-from-points.md): Makes a soft cloud of smoke out of points. Add it with points wired in and a picture of the cloud shows at…
 
-## Web (3)
+## Web (4)
 
 - [Page](nodes/page.md): Builds a web page out of your pictures and words. The viewer shows it as you edit.
 - [Page Input](nodes/page-input.md): Turns the scroll and pointer of a web page into numbers you can wire into anything.
 - [Pointer Trail](nodes/pointer-trail.md): Draws where the pointer has been as a push map for smoke and particles.
+- [Subject Points](nodes/subject-point.md): Keeps one place per picture, like where the face is, and hands out the one a number asks for.

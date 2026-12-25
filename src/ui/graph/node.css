@@ -50,7 +50,8 @@
 .rs-row__label { color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rs-row__need { flex: none; margin-left: 6px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 14px; color: var(--yellow, #e8b84a); border: 1px solid currentColor; white-space: nowrap; }
 .rs-row__label--out { margin-left: auto; text-align: right; }
-.rs-row--param { padding: 0 var(--s-2); }
+/* the row is fixed at ROW_H, so every field in it is 24 px, also one inside a wrapper (X / Y pairs); without this a finger-sized --ctl-h spills over the rows around it */
+.rs-row--param { --ctl-h: 24px; padding: 0 var(--s-2); }
 .rs-row--param > .rs-nf, .rs-row--param > .rs-check, .rs-row--param > .rs-color { height: 24px; }
 .rs-row__pair { display: grid; grid-template-columns: minmax(40px, 44%) 1fr; align-items: center; gap: var(--s-1); width: 100%; min-width: 0; }
 .rs-row__pair .rs-select, .rs-row__pair .rs-text { height: 24px; }

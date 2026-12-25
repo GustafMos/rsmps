@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corners, fit, galleryScene, offset, stillCounts, trailFrame, wallPlan, type GalleryInput } from './layout';
+import { corners, fit, galleryScene, offset, stillCounts, trailFrame, wallPlan, stagePanel, STAGE, type GalleryInput } from './layout';
 import { looseness, solidOf, spotsOf } from './draw';
 
 const base: GalleryInput = { layout: 'river', W: 1440, H: 900, aspects: [1.6, 1, 1.45, 1.78, 1.5, 1.33, 1.78, 1, 1.6], stills: Array(9).fill(2), position: 0, speed: 0, pointerX: 0, pointerY: 0, hover: -1, lift: 0, trail: 0, open: 0, openItem: 0, area: { x: 144, y: 90, w: 1152, h: 720 } };
@@ -88,5 +88,12 @@ describe('disc gallery layout', () => {
     expect(stillCounts(3, 6, '', 0)).toEqual([2, 2, 2]);
     expect(stillCounts(3, 6, '3 1 2', 0)).toEqual([3, 1, 2]);
     expect([trailFrame(4, 0), trailFrame(4, 0.05), trailFrame(4, 5)]).toEqual([0, 1, 0]);
+  });
+});
+
+describe('the open stage', () => {
+  it('holds the chosen still in the large place, turned as asked', () => {
+    const p = stagePanel(3, { x: 100, y: 50, w: 400, h: 200 }, 0.5);
+    expect([p.item, p.x, p.y, p.w, p.h, p.order, p.turn]).toEqual([3, 300, 150, 400, 200, STAGE, 0.5]);
   });
 });
