@@ -1,4 +1,5 @@
 /** Disc Gallery drawn (needs the headless graphics device). */
+import { uvFit } from './draw';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { traceShaders } from '../../../live/trace';
@@ -55,4 +56,14 @@ describe('Disc Gallery', () => {
     expect(traced.problems).toEqual([]);
     expect(Object.keys(traced.book).length).toBeGreaterThan(5);
   }, 60000);
+});
+
+describe('uvFit', () => {
+  it('crops round the subject, and never past the edge of the picture', () => {
+    expect(uvFit(1, 2, true)).toEqual([1, 0.5, 0, 0]);
+    expect(uvFit(1, 2, true, [0.5, 0.4])[3]).toBeCloseTo(-0.1);
+    expect(uvFit(1, 2, true, [0.5, 0])[3]).toBeCloseTo(-0.25);
+    expect(uvFit(2, 1, true, [1, 0.5])[2]).toBeCloseTo(0.25);
+    expect(uvFit(1, 2, false, [0, 0])).toEqual([2, 1, 0, 0]);
+  });
 });

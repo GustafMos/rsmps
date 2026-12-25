@@ -182,7 +182,7 @@ export function twoFacesGraph(): GraphDoc {
   };
 }
 
-const RIVER_PROJECTS = ['Paper Lanterns', 'Slow Tide', 'Night Market', 'Salt and Wire', 'The Long Stair', 'Quiet Engines', 'Amber Road', 'Glass Orchard', 'North Window'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 4)}`, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+const RIVER_PROJECTS = ['Paper Lanterns', 'Slow Tide', 'Night Market', 'Salt and Wire', 'The Long Stair', 'Quiet Engines', 'Amber Road', 'Glass Orchard', 'North Window'].map((title, i) => ({ title, line: `Short film, ${2025 - (i % 4)}`, text: 'What you did\n\nA made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
 
 /** "Picture river": many pictures flow past on a web page; a wheel or swipe throws them on, a click opens one. */
 export function pictureRiverGraph(): GraphDoc {
@@ -190,12 +190,12 @@ export function pictureRiverGraph(): GraphDoc {
   const g = build(
     'Picture river',
     [
-      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, advOut: true } },
-      { id: 'river', type: 'disc-gallery', label: 'Your pictures', params: { openAt: [0.72, 0.5], openSize: [0.5, 0.76], tallAt: [0.5, 0.235], tallSize: [0.92, 0.4] } },
-      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', projects: 'beside', opening: 'corner', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: RIVER_PROJECTS }] } },
+      { id: 'page', type: 'page-input', label: 'Scroll and pointer', params: { sections: count, start: 0, feel: 'momentum', snap: true, restAt: 0, rest: 0, autoFall: 0, loop: true, throwDrag: 2.7, throwMost: 30, throwStiff: 6, wheelPush: 0.034, dragAxis: 'up', advOut: true } },
+      { id: 'river', type: 'disc-gallery', label: 'Your pictures', params: { openAt: [0.73, 0.53], openSize: [0.48, 0.8], tallAt: [0.5, 0.27], tallSize: [0.93, 0.37] } },
+      { id: 'site', type: 'page', params: { title: 'Your Name', layout: 'live', look: 'light', accent: '#b52d16', bodyFont: 'sans', projects: 'on', bigTitle: 'picture', wordsAt: 'low-centre', opening: 'corner', halo: 0.6, haloShape: 'letters', buttons: 'faces', indexLook: 'rows', openText: 'Watch', watchText: 'Watch', flyIn: true, keepLive: true, captionMove: 'fade', captionHide: 4, nameLink: 'home', lessOnPhone: true, textSize: 0.9, titleSize: 1.05, blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items: RIVER_PROJECTS }] } },
       { id: 'out', type: 'image-out' },
     ],
-    ['page.position>river.position', 'page.speed>river.speed', 'page.pointerX>river.pointerX', 'page.pointerY>river.pointerY', 'page.hover>river.hover', 'page.open>river.open', 'page.openItem>river.openItem', 'river>site.media1', 'river>out'],
+    ['page.position>river.position', 'page.speed>river.speed', 'page.pointerX>river.pointerX', 'page.pointerY>river.pointerY', 'page.hover>river.hover', 'page.open>river.open', 'page.openItem>river.openItem', 'page.picture>river.openStill', 'river>site.media1', 'river>out'],
     { duration: 18, loop: true },
   );
   return {
@@ -302,16 +302,16 @@ const BOOK_SPREADS = parseSpreads(SPREADS_TEXT);
 
 /** "Pop-up book": a real book on a table, one spread of standing paper for each project; scroll or swipe turns the page. */
 export function popupBookGraph(): GraphDoc {
-  const items = BOOK_SPREADS.map((s) => ({ title: s.title, line: s.by, text: 'A made-up project. Write what it is, what you did and who you did it with.', links: [], video: '', still: 0 }));
+  const items = BOOK_SPREADS.map((s) => ({ title: s.title, line: s.by, text: 'What you did\n\nA made-up project. Write what it is and who you did it with. A line that starts with a star stands out.', links: [], video: '', still: 0, color: s.label, ink: s.ink, edge: s.paper }));
   const g = build(
     'Pop-up book',
     [
-      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'step', start: 0, restAt: 0, autoFall: 0, advOut: true } },
-      { id: 'book', type: 'popup-book', at: [360, 0], label: 'Your projects', params: { spreads: SPREADS_TEXT, startPage: 1 } },
+      { id: 'page', type: 'page-input', at: [0, 0], label: 'Visitor', params: { sections: items.length, moves: 'leaf', start: 0, restAt: 0, autoFall: 0, advOut: true } },
+      { id: 'book', type: 'popup-book', at: [360, 0], label: 'Your projects', params: { spreads: SPREADS_TEXT, startPage: 1, title: 'Your\nName', openWord: 'Open', backText: 'Your Name\n\nyou@example.com' } },
       { id: 'out', type: 'image-out', at: [720, 0] },
-      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', opening: 'corner', halo: 0, wordsAt: 'low', arrows: true, arrowsAt: 'sides', openText: 'Open', projects: 'beside', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
+      { id: 'site', type: 'page', at: [720, 340], params: { title: 'Your Name', layout: 'live', look: 'dark', accent: '#ffd92e', opening: 'corner', halo: 0, wordsAt: 'low-centre', arrows: true, buttons: 'paper', hint: 'Scroll or drag to turn pages', touchHint: 'Swipe to turn pages', titleSize: 0.45, captionWhen: 'section', captionMove: 'fade', openText: 'Open', watchText: 'Watch', projects: 'beside', videoOnPicture: true, panelSide: 'right', panelWidth: 44, panelHeight: 64, keepLive: true, indexLook: 'list', blocks: [{ id: 'b1', type: 'heading', text: 'Your Name' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'sections', items }] } },
     ],
-    ['page.position>book.position', 'page.pointerX>book.pointerX', 'page.pointerY>book.pointerY', 'page.hover>book.hover', 'page.open>book.open', 'page.openItem>book.openItem', 'book>out', 'book>site.media1'],
+    ['page.position>book.position', 'page.pointerX>book.pointerX', 'page.pointerY>book.pointerY', 'page.hover>book.hover', 'page.watch>book.open', 'page.watchItem>book.openItem', 'page.open>book.aside', 'page.brake>book.pull', 'page.fingerX>book.fingerX', 'page.fingerY>book.fingerY', 'page.press>book.press', 'page.taps>book.taps', 'page.tapX>book.tapX', 'page.tapY>book.tapY', 'book>out', 'book>site.media1'],
     { duration: 30, loop: true },
   );
   return {

@@ -12,6 +12,8 @@ import { CAMERA, corners, unitOf, type GalleryScene, type Panel } from './layout
 export interface Pic {
   tex: Tex;
   aspect: number;
+  /** Where its subject is, from the left and the top: a crop keeps it in view. */
+  at?: readonly [number, number];
 }
 
 export interface PanelPics {
@@ -306,8 +308,8 @@ export function gridOf(w: number, h: number, cell: number, density: number): [nu
   return [cols, Math.max(8, Math.min(512, Math.round((cols * h) / w / 2) * 2))];
 }
 
-/** How a picture lies in a panel: contained, or covering it (cropped). Pure. */
-export function uvFit(pictureAspect: number, panelAspect: number, cover: boolean): [number, number, number, number] {
+/** How a picture lies in a panel: contained, or covering it (cropped, `at` as near the middle as the picture allows). Pure. */
+export function uvFit(pictureAspect: number, panelAspect: number, cover: boolean, at: readonly [number, number] = [0.5, 0.5]): [number, number, number, number] {
   let sx = 1;
   let sy = 1;
   if (pictureAspect > panelAspect) {
@@ -315,7 +317,9 @@ export function uvFit(pictureAspect: number, panelAspect: number, cover: boolean
     else sy = pictureAspect / panelAspect;
   } else if (cover) sy = pictureAspect / panelAspect;
   else sx = panelAspect / pictureAspect;
-  return [sx, sy, 0, 0];
+  if (!cover) return [sx, sy, 0, 0];
+  const slide = (v: number, s: number) => Math.min((1 - s) / 2, Math.max((s - 1) / 2, v - 0.5));
+  return [sx, sy, slide(at[0], sx), slide(at[1], sy)];
 }
 
 /** How much of the real picture stands over the discs: all of it at rest, none when streaming. Pure. */
@@ -415,8 +419,8 @@ export function drawGallery(
     const a = got.a;
     const b = got.b;
     const aspect = p.w / p.h;
-    const uvA = uvFit(a.aspect, aspect, p.cover);
-    const uvB = uvFit(b.aspect, aspect, p.cover);
+    const uvA = uvFit(a.aspect, aspect, p.cover, a.at);
+    const uvB = uvFit(b.aspect, aspect, p.cover, b.at);
     const t = p.g > 0 ? scene.gather : null;
     const uniforms = (alpha: number, only: boolean, uv: number[]) =>
       new Float32Array([
@@ -434,7 +438,7 @@ export function drawGallery(
     if (p.lift > 0.01) shade([p.x, p.y + 18 * p.lift * px, p.w / 2 - 4 * px, p.h / 2 - 4 * px], 34 * px, 0.42 * p.lift * p.alpha, false);
     const solid = solidOf(p, px);
     const front = p.turn - k0 > 0.5 ? b : a;
-    const picture = (): Draw => ({ pipe: quad, uniforms: uniforms(p.alpha * solid * solid * (3 - 2 * solid), false, uvFit(front.aspect, aspect, p.cover)), textures: [front.tex], verts: 4 });
+    const picture = (): Draw => ({ pipe: quad, uniforms: uniforms(p.alpha * solid * solid * (3 - 2 * solid), false, uvFit(front.aspect, aspect, p.cover, front.at)), textures: [front.tex], verts: 4 });
     const discs = (only: boolean): void => {
       const cloud = cloudTextures(gpu, C, R);
       const need = m > 0.15 && p.g <= 0;

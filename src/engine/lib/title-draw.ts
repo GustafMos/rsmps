@@ -62,7 +62,8 @@ function bitmapOf(ctx: RenderCtx<any, any>, p: TitleParams, face: string, text: 
   let px = sizePx;
   if (p.fitWidth > 0) {
     const width = (t: string) => (raster(spec(t, sizePx, 0))?.width ?? 0) - 2 * rasterPad(sizePx);
-    const words = text.split(/\s+/).filter(Boolean);
+    // a no-break space keeps its words on one line
+    const words = text.split(/[ \t\n]+/).filter(Boolean);
     const widths = words.map(width);
     const space = words.length > 1 ? width('n n') - 2 * width('n') : 0;
     const fit = fitLines(words, widths, space, p.fitWidth * size.width, tall ? p.tallLines : 1);

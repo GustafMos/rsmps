@@ -112,7 +112,7 @@ const watchLinks = (s: SiteSection, watch?: string): SiteSection['links'] => (wa
 const watchHtml = (links: SiteSection['links']): string => links.map((l) => `<p class="pl-video"><a class="pl-word pl-play" data-tab href="${escapeHtml(l.href!)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label.trim())}</a></p>`).join('');
 
 /** The class that carries a project's own colours (the rules are in the stylesheet: the page allows no style attributes). */
-const colored = (s: SiteSection, i: number): string => (s.color || s.ink ? ` pl-c${i}` : '');
+const colored = (s: SiteSection, i: number): string => (s.color || s.ink || s.edge ? ` pl-c${i}` : '');
 
 /** The place (from 0) of the still on a project's tile. */
 const tileStill = (w: SitePage['words'] | null, item: number, count: number): number => Math.max(0, Math.min(count, w?.tileStills?.[item] ?? 1) - 1);
@@ -182,8 +182,11 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   const card = w.buttons === 'falling';
   // (the tags: the video hangs right under the jobs, then what was done)
   const tags = w.buttons === 'tags';
-  let said = w.panelSoft || card || tags ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
-  if (w.panelSoft || card || tags) {
+  // (the sheet of paper: the video, then the pictures as prints, stand before the longer words)
+  const sheet = w.buttons === 'paper' && beside;
+  let prints = '';
+  let said = w.panelSoft || card || tags || sheet ? paragraphs(s.text).replace(/<p>\* /g, '<p class="pl-aside">') : paragraphs(s.text);
+  if (w.panelSoft || card || tags || sheet) {
     // several videos stand under a word that says what they are
     if (w.panelSoft && after.startsWith('<div class="pl-several">')) after = `<p class="pl-which">${escapeHtml(w.watch || 'Play')}</p>${after}`;
     // what was done (the first plain paragraph after the roles) reads larger than the longer words after it
@@ -202,7 +205,15 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
         after += more;
         more = '';
       }
-      if (after) parts.splice(tags ? 1 : at + 1, 0, after);
+      if (sheet) {
+        parts[0] = parts[0].replace('<p>', '<p class="pl-kind">');
+        after += more;
+        more = '';
+        prints = stills ? `<div class="pl-stills pl-thumbs" role="group" aria-label="Pictures">${stills}</div>` : '';
+        let to = at + 1;
+        while (parts[to]?.includes('pl-aside')) to++;
+        parts.splice(to, 0, after + prints);
+      } else if (after) parts.splice(tags ? 1 : at + 1, 0, after);
       said = parts.join('');
       after = '';
     }
@@ -211,7 +222,7 @@ function projectHtml(s: SiteSection, i: number, all: SiteSection[], words: LiveW
   // facts and grid: the first paragraph stands beside the rest
   const [lead, ...rest] = s.text.split(/\n\s*\n/).filter((x) => x.trim());
   const words_ = w.facts ? `<div class="pl-cols"><div class="pl-lead">${rest.length ? paragraphs(lead) : ''}</div><div>${paragraphs(rest.length ? rest.join('\n\n') : (lead ?? ''))}${after}</div></div>` : said + after;
-  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}${w.related ? relatedHtml(all, i, words, w) : ''}</article>`;
+  return `<article class="pl-page pl-work${colored(s, i)}" id="${escapeHtml(s.slug)}" data-route="${escapeHtml(s.slug)}" data-line="${escapeHtml(s.line)}">${bar}<h2>${escapeHtml(s.title)}</h2>${s.line ? `<p class="pl-by">${escapeHtml(splitLine(s.line)[0])}</p>` : ''}${splitLine(s.line)[1] ? `<p class="pl-more">${lines(splitLine(s.line)[1])}</p>` : ''}${words_}${stills && !prints ? `<div class="pl-stills${thumbs ? ' pl-thumbs' : ''}"${thumbs ? ' role="group" aria-label="Pictures"' : ''}>${stills}</div>` : ''}${next}${w.related ? relatedHtml(all, i, words, w) : ''}</article>`;
 }
 
 function indexHtml(all: SiteSection[], words: LiveWords, after: string, flick: boolean, list = false, numbered = false, worksOnly = list, own: SitePage['words'] | null = null, roles = false, top = '', foot = ''): string {
@@ -335,7 +346,7 @@ export function liveBody(site: Site, words: LiveWords): string {
       const pic = p.poster ? p.blocks.find((b) => b.type === 'media') : undefined;
       // (the tags: a flower of ten petals in the colours of the projects opens behind the portrait)
       const petals = root.words.buttons === 'tags' ? Array.from({ length: 10 }, (_, k) => `<i class="pl-petal${colored(all[(k * 3) % Math.max(1, all.length)] ?? ({} as SiteSection), (k * 3) % Math.max(1, all.length))}"></i>`).join('') : '';
-      if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft, tele, petals)}${end}</article>`;
+      if (p.about) return `${open(` pl-about${p.mailForm ? ' pl-asks' : ''}`)}${title}${aboutHtml(p, html, !!root.words.panelSoft, tele || root.words.buttons === 'paper', petals)}${end}</article>`;
       if (!p.poster) return `${open('')}${title}${html(p.blocks)}${end}</article>`;
       const head = p.blocks[0]?.type === 'heading' ? p.blocks.slice(0, 1) : [];
       const said = p.blocks.filter((b) => b !== pic && !head.includes(b));
@@ -422,9 +433,9 @@ function colorCss(site: Site): string {
     .join('');
   return posters + sectionsOf(site)
     .map((s, i) => {
-      if (!s.color && !s.ink) return '';
-      const ink = s.ink ?? inkOn(s.color!);
-      return `.pl .pl-c${i} { ${s.color ? `--pl-bg: ${s.color}; ` : ''}--pl-fg: ${ink}; }\n`;
+      if (!s.color && !s.ink && !s.edge) return '';
+      const ink = s.ink ?? (s.color ? inkOn(s.color) : '');
+      return `.pl .pl-c${i} { ${s.color ? `--pl-bg: ${s.color}; ` : ''}${ink ? `--pl-fg: ${ink}; ` : ''}${s.edge ? `--pl-edge: ${s.edge}; ` : ''}}\n`;
     })
     .join('');
 }

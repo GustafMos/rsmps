@@ -41,6 +41,7 @@ describe('Pop-up Book numbers', () => {
     expect(s).toHaveLength(4);
     expect(s[0].parts.length).toBeGreaterThan(6);
     expect(parseSpreads('')).toEqual([]);
+    expect(parseSpreads('spread A\nfloating wheel #123\ncard photo 1 carriage')[0].parts).toMatchObject([{ shape: 'wheel' }, { shape: 'photo', mask: 'carriage' }]);
     expect(autoSpread(2, 'Title', 'By').parts.length).toBeGreaterThan(4);
   });
 

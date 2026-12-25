@@ -5,9 +5,9 @@
 
 export const KINDS = ['v-fold', 'card', 'rider', 'floating', 'arch', 'movie', 'tab'] as const;
 export type Kind = (typeof KINDS)[number];
-export const SHAPES = ['sunburst', 'mountains', 'hills', 'wave', 'pagoda', 'cloud', 'star', 'flame', 'tree', 'moon', 'disc', 'sun', 'heart', 'band', 'picture', 'photo', 'arrow', 'gate'] as const;
+export const SHAPES = ['sunburst', 'mountains', 'hills', 'wave', 'pagoda', 'cloud', 'star', 'flame', 'tree', 'moon', 'disc', 'sun', 'heart', 'band', 'picture', 'photo', 'arrow', 'gate', 'wheel', 'spiral'] as const;
 export type Shape = (typeof SHAPES)[number];
-export const MASKS = ['rect', 'arch', 'circle', 'star', 'scallop'] as const;
+export const MASKS = ['rect', 'arch', 'circle', 'star', 'scallop', 'carriage'] as const;
 export type Mask = (typeof MASKS)[number];
 export const GROUNDS = ['plain', 'dots', 'stars', 'waves', 'rays', 'road', 'checker'] as const;
 export type Ground = (typeof GROUNDS)[number];

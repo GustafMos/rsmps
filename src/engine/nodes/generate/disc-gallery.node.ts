@@ -1,3 +1,4 @@
+import { parsePoints } from '../../lib/subject-points';
 import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
 import { once } from '../../lib/fall/gpu';
@@ -69,6 +70,7 @@ export default defineNode({
     firstBig: { advanced: true, type: 'bool', default: false, label: 'Big first one', hint: 'The first picture stands larger in the river and the ring.' },
     tile: { advanced: true, type: 'color', default: colorOf('#2b2723'), label: 'Tile colour', hint: 'Behind see-through pictures on the wall.', visibleIf: wall },
     stillCounts: { advanced: true, type: 'string', default: '', label: 'Still counts', hint: 'How many stills each picture has, in order, like 3 4 2.' },
+    focus: { advanced: true, type: 'string', multiline: true, default: '', label: 'Subjects', hint: 'Where the subject is in each picture, then in each still, from the left and from the top: 0.53 0.27, 0.22 0.42, - (a dash = the middle). The tiles of the wall crop to it.', visibleIf: wall },
     wallPlan: { advanced: true, type: 'string', multiline: true, default: '', label: 'Wall plan', hint: 'First line: columns rows. Then one line per picture: column row width height, from 0.', visibleIf: wall },
     tallPlan: { advanced: true, type: 'string', multiline: true, default: '', label: 'Tall wall plan', visibleIf: wall },
   },
@@ -164,18 +166,23 @@ export default defineNode({
     const seconds = () => ctx.time.seconds;
     const middle = mod(Math.round(position), n);
     const loaded = new Map<string, Pic | null>();
+    const subjects = parsePoints(p.focus);
     const get = async (item: number, still: number | null, large: boolean): Promise<Pic | null> => {
       if (!ids.length) return demoPic(ctx.gpu, still === null ? item : item + still + 1);
       const id = still === null ? ids[item] : more[stillStart(counts, item) + still];
       const key = `${id}|${large}`;
       let pic = loaded.get(key);
       if (pic === undefined) loaded.set(key, (pic = await loadPic(ctx.gpu, ctx.host, id, large, seconds)));
+      const at = subjects[still === null ? item : n + stillStart(counts, item) + still];
+      if (pic && at) return { ...pic, at };
       return pic;
     };
-    /** Frame k of an item: itself, then its stills; with none, the next picture. */
+    const anyStills = counts.some((c) => c > 0);
+    /** Frame k of an item: itself, then its stills; with none at all, the next picture. */
     const frame = (item: number, k: number, large: boolean): Promise<Pic | null> => {
       if (k === 0) return get(item, null, large);
-      return counts[item] > 0 ? get(item, k - 1, large) : get(mod(item + 1, n), null, large);
+      if (counts[item] > 0) return get(item, k - 1, large);
+      return get(anyStills ? item : mod(item + 1, n), null, large);
     };
     const calm = Math.abs(speed) < 0.3;
     const wanted = (panel: Panel) => calm && (panel.item === hover || (p.layout !== 'wall' && panel.item === middle) || (open > 0 && panel.item === openItem));
