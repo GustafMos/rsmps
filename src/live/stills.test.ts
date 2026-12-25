@@ -10,11 +10,18 @@ describe('stills', () => {
     expect(stillsOrder(4, false)).toEqual([0, 1, 2, 3]);
   });
 
+  it('skips the file\'s own first bytes, however they arrive', () => {
+    const file = new Uint8Array([9, 9, 9, 1, 2, 3]);
+    const cut = cutter([2, 1], 3);
+    const got = [...cut(file.subarray(0, 2)), ...cut(file.subarray(2))].map((p) => p.parts.flatMap((x) => [...x]));
+    expect(got).toEqual([[1, 2], [3]]);
+  });
+
   it('are cut out of the file as soon as their bytes are here, however the chunks fall', () => {
     const all = Uint8Array.from({ length: 12 }, (_, i) => i);
     const sizes = [3, 5, 4];
     for (const chunk of [1, 2, 3, 7, 12]) {
-      const cut = cutter(sizes);
+      const cut = cutter(sizes, 0);
       const got: number[][] = [];
       for (let at = 0; at < all.length; at += chunk) {
         for (const { slot, parts } of cut(all.subarray(at, at + chunk))) {

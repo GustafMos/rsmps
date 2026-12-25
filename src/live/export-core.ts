@@ -27,7 +27,7 @@ import { mediaLists, roomAssets } from './media-plan';
 import { traceShaders, type TraceProblem } from './trace';
 import { isItalic } from '../io/font-style';
 import { packBook } from './shader-book';
-import { stillsOrder, type StillSet } from './stills';
+import { STILLS_HEAD, stillsOrder, type StillSet } from './stills';
 import type { Translator } from './translate';
 
 /** Node types that read what the visitor does: what they feed cannot be baked. */
@@ -354,7 +354,7 @@ export async function exportLive(env: ExportEnv, source: GraphDoc, opts: ExportO
           pieces.push(await draw({ ...graph, project: { ...graph.project, ...size } }, output.node, output.port, 0.72, { side, bytes: FIRST_BUDGET }, 8));
         }
         const file = `stills-${shape === 'wide' ? 'desk' : 'phone'}.bin`;
-        files[file] = join(pieces);
+        files[file] = join([new TextEncoder().encode(STILLS_HEAD), ...pieces]);
         made[shape] = { file, order, sizes: pieces.map((p) => p.length) };
       }
       stillSet = made as StillSet;

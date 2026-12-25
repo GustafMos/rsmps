@@ -16,6 +16,9 @@ export interface StillSet {
   tall: StillsFile;
 }
 
+/** A stills file starts with these bytes: a file that starts like a picture is taken for one by hosts, and refused. */
+export const STILLS_HEAD = 'RSMPS-STILLS';
+
 /** The sections by distance from the first: round (0, 1, n-1, 2, n-2 ...) or straight on. Pure. */
 export function stillsOrder(sections: number, loop: boolean): number[] {
   const all = Array.from({ length: sections }, (_, i) => i);
@@ -26,13 +29,14 @@ export function stillsOrder(sections: number, loop: boolean): number[] {
 }
 
 /** Feed it the chunks of a stills file as they arrive; it hands out each picture that is complete. Pure. */
-export function cutter(sizes: readonly number[]): (chunk: Uint8Array) => { slot: number; parts: Uint8Array[] }[] {
+export function cutter(sizes: readonly number[], head = STILLS_HEAD.length): (chunk: Uint8Array) => { slot: number; parts: Uint8Array[] }[] {
   let slot = 0;
   let parts: Uint8Array[] = [];
   let have = 0;
   return (chunk) => {
     const out: { slot: number; parts: Uint8Array[] }[] = [];
-    let at = 0;
+    let at = Math.min(head, chunk.length);
+    head -= at;
     while (slot < sizes.length) {
       const take = Math.min(chunk.length - at, sizes[slot] - have);
       if (take > 0) {
