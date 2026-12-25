@@ -158,7 +158,8 @@ import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
 import { holdRemoteNodes, releaseHeld, type HeldNode } from '../../io/remote-hold';
 import { setRemoteHold } from './features';
-import { buildWebGameZip } from '../../io/web-game';
+import { buildWebGameZip, gameOutputId, packGame, webGameLiveNodes } from '../../io/web-game';
+import { setWallpaper, stopWallpaper } from '../../io/wallpaper';
 import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
 import './keyframes-split';
@@ -4696,6 +4697,59 @@ export class Editor {
       const m = err instanceof Error ? err.message : String(err);
       this.toast(m, 'error');
       return m;
+    }
+  }
+
+  private settingWallpaper = false;
+
+  /** File → Set as wallpaper (Windows desktop app): the open project runs behind the desktop icons (docs/WALLPAPER.md). */
+  async setAsWallpaper(): Promise<void> {
+    if (this.settingWallpaper) return;
+    const g = this.state.graph;
+    const output = gameOutputId(g, this.registry);
+    const nothing = 'There is no picture to show yet. Connect a picture to an Output node, then try again.';
+    if (!output) {
+      this.toast(nothing, 'error');
+      return;
+    }
+    const preparing = 'Preparing the wallpaper…';
+    this.settingWallpaper = true;
+    this.toast(preparing, 'info', undefined, true);
+    const done = () => {
+      for (const t of this.state.toasts) if (t.text === preparing) this.dismissToast(t.id);
+    };
+    try {
+      // an Output with nothing to show (an empty Media In) would leave the wallpaper waiting for a first picture for ever
+      if (!(await this.io.player.grabNode(output, undefined, 64))) {
+        done();
+        this.toast(nothing, 'error');
+        return;
+      }
+      const { game, media, missing } = await packGame(g, this.registry, this.io.library, g.name || 'My wallpaper');
+      await setWallpaper(game, media);
+      done();
+      const live = webGameLiveNodes(g, this.registry);
+      const notes = [
+        'This is now your wallpaper. Pause or stop it from the RSMPS icon near the clock.',
+        ...(live.length ? [`These nodes will not work in a wallpaper: ${live.join(', ')}.`] : []),
+        ...(missing.length ? [`${missing.length} picture or sound file${missing.length === 1 ? ' was' : 's were'} missing from Media and left out.`] : []),
+      ];
+      // a warning stays until it is read
+      this.toast(notes.join(' '), notes.length > 1 ? 'info' : 'ok', undefined, notes.length > 1);
+    } catch (err) {
+      done();
+      this.toast(`Could not set the wallpaper: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      this.settingWallpaper = false;
+    }
+  }
+
+  async stopLiveWallpaper(): Promise<void> {
+    try {
+      await stopWallpaper();
+      this.toast('Wallpaper stopped.', 'ok');
+    } catch (err) {
+      this.toast(`Could not stop the wallpaper: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   }
 

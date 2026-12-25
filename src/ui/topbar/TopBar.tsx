@@ -27,6 +27,7 @@ import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { OlderChip } from '../upgrade/UpgradeDialog';
 import { withDesktopItems } from './desktopMenu';
 import { useSystemMenu } from './useSystemMenu';
+import { useWallpaper } from './useWallpaper';
 import { openSettings } from '../settings/SettingsDialog';
 import './topbar.css';
 import '../scan/scan.css';
@@ -71,6 +72,7 @@ export function TopBar() {
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
 
   usePluginHost();
+  const wallpaper = useWallpaper();
   const pluginPages = pluginHost.pages(); // full-screen pages installed plugin packs add
   const fileItems: MenuItem[] = [
     { label: 'New project (new tab)', onClick: () => void newBlankTab(ed), shortcut: 'Ctrl+Alt+T' },
@@ -89,6 +91,7 @@ export function TopBar() {
     { label: 'Save as preset…', onClick: () => ed.openDialog('savePreset') },
     { label: 'Share this look…', onClick: () => openFeature('share') },
     { label: 'Render queue…', onClick: () => openFeature('queue') },
+    ...(wallpaper?.available ? [{ label: 'Set as wallpaper', onClick: () => void ed.setAsWallpaper() }, ...(wallpaper.running ? [{ label: 'Stop wallpaper', onClick: () => void ed.stopLiveWallpaper() }] : [])] : []),
     { label: 'Stop-motion capture…', onClick: () => openFeature('stopmotion') },
     { sep: true },
     { label: 'Project settings', onClick: () => { ed.select([]); openInspector(); } },

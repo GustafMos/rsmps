@@ -76,6 +76,22 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; The live wallpaper runs from the same RSMPS.exe, so it is stopped before files are replaced or removed. "Start with Windows" stays as
+; the person left it. The helper file marks an install that knows --wallpaper (an older RSMPS.exe would open the editor instead).
+!macro RsmpsStopWallpaper
+  ${If} ${FileExists} "$INSTDIR\resources\wallpaper\rsmps-wallpaper.exe"
+    ExecWait '"$INSTDIR\RSMPS.exe" --wallpaper --stop --keep-autostart'
+  ${EndIf}
+!macroend
+
+!macro customInit
+  !insertmacro RsmpsStopWallpaper
+!macroend
+
+!macro customUnInit
+  !insertmacro RsmpsStopWallpaper
+!macroend
+
 !macro customInstall
   !insertmacro RsmpsWriteCommand
   ${If} $RsmpsFfmpegWanted == ${BST_CHECKED}
@@ -95,6 +111,8 @@ FunctionEnd
     ${If} $R1 == "ours"
       Delete "$R0"
     ${EndIf}
+    ; the wallpaper's "Start with Windows" (desktop/wallpaper.mjs)
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "rip.scorpy.rsmps.wallpaper"
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\resources\camera\rsmps-camera.exe"
     ExecShellWait "runas" "$INSTDIR\resources\camera\rsmps-camera.exe" "unregister" SW_HIDE
