@@ -12,11 +12,13 @@
  *   sim step   forces/curl/divergence 22 M, 20 pressure sweeps 110 M, advect velocity 1.4 M, gas advect + correct about 70 M (empty cells skip)
  *   light      0.7 M cells x 20 steps = 14 M, occupancy + soft shade 6 M, fire glow 4 M (only with Fire)
  *   picture    640 x 360 rays, about 60 steps that hit something, about 6 fetches each = 80 M, floor and beam 6 M
- *   on top    the flames' look (heat also read a little below each step: +13 M, sway +3 M, only with Fire), the smoke gathered at the body's foot
- *             (steps near the floor read the body 3 more times and no longer skip empty air: about +10 M), the finer outline (body pass and hit
- *             pixels: about +10 M)
- * In all about 355 M texel fetches a frame with Fire, about 11 % over 320 M (and about 175 MB of textures). These are counted by hand, not measured. A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second
- * (about 6 ms for this node) is plausible but the 20 pressure sweeps on 0.7 M cells and the march are what to measure first.
+ *   on top    the flames' look (only with Fire: the flow, three noise reads and the gas read again at each step through hot gas, about 20 M;
+ *             hot gas now reaches higher, so there are more such steps than a flame hugging the body would take), the smoke gathered at the
+ *             body's foot (steps near the floor read the body 3 more times and no longer skip empty air: about +10 M), the finer outline (body
+ *             pass and hit pixels: about +10 M)
+ * In all about 360 M texel fetches a frame with Fire, about 13 % over 320 M (and about 175 MB of textures). These are counted by hand, not
+ * measured. A 3080 fetches several hundred thousand million a second, so the target of 60 frames a second (about 6 ms for this node) is
+ * plausible but the 20 pressure sweeps on 0.7 M cells and the march are what to measure first.
  */
 import { settleGpu } from '../../gpu/gpu';
 import type { NodeGpu } from '../../types';
@@ -230,7 +232,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let dens = min(s.r, 1.2);
   let dt = u.dt;
   // heat always rises; smoke goes the way Rise says (under 0 it is heavy and slides down)
-  v.y += (s.g * 2.6 + u.rise * 1.7 * dens) * dt;
+  // (the hottest gas rises faster still: it reaches high and draws the flames out)
+  v.y += (s.g * 2.6 + max(s.g - 0.25, 0.0) * 2.2 + u.rise * 1.7 * dens) * dt;
   v *= exp(-0.5 * dt);
   let there = min(1.0, dens * 2.0 + s.g);
   let windy = vec2f(u.windX, u.windZ) * 0.6;
@@ -394,7 +397,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   // burning: fuel turns into heat and a little smoke
   let burn = fuel * (1.0 - exp(-7.0 * dt));
   fuel -= burn;
-  heat = heat * exp(-3.6 * dt) + burn * 1.25;
+  // the hot core keeps its heat longer than the thin edges, so it reaches higher
+  heat = heat * exp(-mix(4.2, 2.2, smoothstep(0.2, 0.85, heat)) * dt) + burn * 1.25;
   dens += burn * 0.1;
   // what has sunk to the floor stays longer: it piles up and spreads
   dens *= exp(-dt / max(u.life, 0.1) * select(1.2, 0.5, p.y < FLOOR + 0.14));
@@ -412,14 +416,15 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let out1 = smoothstep(-0.058, -0.035, sd) * puff * (0.6 + 1.3 * from_);
     var ig = 0.0;
     if (u.fire > 0.0) { ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r; }
-    // where it burns there is flame instead of smoke
+    // where it burns it still smokes, a little less
     // a moving thing leaves its smoke behind all the way: it gives less at each place, so it is not buried in it
     let fast = smoothstep(0.1, 0.9, length(textureSampleLevel(motionTex, smp, uv, 0.0).xy));
-    dens = max(dens, max(skin, out1 * 1.5) * 1.15 * (1.0 - 0.75 * ig) * (1.0 - 0.55 * fast));
+    dens = max(dens, max(skin, out1 * 1.5) * 1.15 * (1.0 - 0.35 * ig) * (1.0 - 0.55 * fast));
     if (u.fire > 0.0) {
       let shell = smoothstep(-0.03, -0.008, sd) * (1.0 - smoothstep(0.012, 0.035, sd));
       let flick = smoothstep(0.52, 0.72, textureSampleLevel(noiseTex, rep, p * vec3f(17.0 / 32.0, 6.0 / 32.0, 17.0 / 32.0) + vec3f(0.3, -u.time * 0.45, 0.1), 0.0).b);
-      fuel = max(fuel, ig * shell * (0.01 + 1.6 * flick));
+      // most fuel at the outline and the tops of the shoulders
+      fuel = max(fuel, ig * shell * (0.01 + 1.6 * flick) * (0.3 + 1.5 * from_));
     }
   }
   // nothing comes in or piles up at the open sides and the top
@@ -455,6 +460,8 @@ export interface GasTextures {
   /** The gas now (full grid): r density, g heat, b fuel. */
   gas: GPUTexture;
   noise: GPUTexture;
+  /** The gas's speed now (half grid, heights a second). */
+  flow: GPUTexture;
 }
 
 /** One node's gas, kept between frames. */
@@ -547,7 +554,7 @@ export class GasRun {
   ensure<T>(s: GasSettings, c: GasClock, body: GasBodyTextures, inputs: string, then: (t: GasTextures) => T): Promise<T> {
     const job = this.queue.then(async () => {
       await this.advance(s, c, body, inputs);
-      return then({ box: this.box!, gas: this.S[this.si], noise: this.noise });
+      return then({ box: this.box!, gas: this.S[this.si], noise: this.noise, flow: this.V[0] });
     });
     this.queue = job.catch(() => undefined);
     return job;

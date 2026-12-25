@@ -108,6 +108,7 @@ const MARCH = /* wgsl */ `${HEADER}
 @group(0) @binding(11) var igniteTex: texture_2d<f32>;
 @group(0) @binding(12) var picTex: texture_2d<f32>;
 @group(0) @binding(13) var out: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(14) var flowTex: texture_3d<f32>;
 ${SMOKE_LIGHT_WGSL}
 ${FLAME_WGSL}
 
@@ -227,16 +228,17 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
     // lit orange mostly from below, where the flames are
     let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
     c += base * glowAt(p + n * 0.02 - vec3f(0.0, 0.05, 0.0)) * (2.2 * (1.0 + 0.6 * cav) * (0.4 + 0.6 * cotton));
-    // where it burns: black soot with a dim glow of embers in patches, and here and there a short crack
+    // where it burns: the same cotton turned to charcoal, its puffs lit from under by the flames, a few dim embers in the creases
     if (ig > 0.01) {
-      let f = noise(p * vec3f(17.0, 17.0, 17.0) + vec3f(0.0, -u.time * 0.6, 3.0));
-      let g = noise(p * 46.0 + vec3f(5.0, -u.time * 1.2, 0.0));
-      let ember = smoothstep(0.52, 0.8, f.b * 0.7 + g.g * 0.3) * (0.7 + 0.6 * g.r);
-      let crack = pow(clamp(1.0 - abs(f.r + (g.a - 0.5) * 0.3 - 0.5) * 16.0, 0.0, 1.0), 2.0) * smoothstep(0.58, 0.74, f.a);
-      // the soot still shows the shape, lit from below by the flames round it
-      let under = 0.01 + 0.085 * clamp(0.3 - 0.9 * n.y + 0.5 * dot(n, -rd), 0.0, 1.0) * (1.0 + 2.0 * cav);
-      let burnt = flameColor(0.3) * under * 0.6 + flameColor(0.05) * ember * 0.22 + flameColor(0.45) * crack * 0.45;
-      c = c * (1.0 - 0.93 * ig) + burnt * ig;
+      let grey = dot(base * (lit * (shape * phase) + vec3f(sky)) * (1.0 + cav) * cotton, vec3f(0.3, 0.55, 0.15));
+      let under = clamp(0.35 - 0.9 * n.y + 0.35 * dot(n, -rd), 0.0, 1.0);
+      let fed = glowAt(p + n * 0.02 - vec3f(0.0, 0.05, 0.0));
+      let f = noise(p * 38.0 + vec3f(0.0, -u.time * 0.9, 3.0));
+      let ember = (1.0 - smoothstep(0.12, 0.42, k0.w)) * smoothstep(0.55, 0.75, f.b);
+      // (charcoal: grey where the lamp has it, the undersides and sides of the puffs orange from the flames)
+      let puffLit = smoothstep(0.2, 0.9, k0.w);
+      let burnt = vec3f(grey * 0.15 + 0.055 * cotton * cotton * (0.6 + 0.6 * puffLit)) + fed * (under * under * (0.25 + 1.4 * puffLit * puffLit)) + flameColor(0.04) * ember * 0.35;
+      c = mix(c, burnt, ig);
     }
   }
   // the outline is soft, like cotton: judged over a few points round the hit, and thinner still where the billows alone reach out
@@ -247,7 +249,13 @@ fn surface(p: vec3f, rd: vec3f, L: vec3f, phase: f32) -> vec4f {
   // (where it meets the floor it gives way to the smoke gathered there)
   let foot = smoothstep(0.0, 0.085, p.y - FLOOR + (k0.w - 0.5) * 0.04);
   let cover = smoothstep(0.2, 0.92, mix(b.b, round4 * 0.25, 0.6)) * mix(0.15, 1.0, smoothstep(0.05, 0.55, plain)) * foot;
-  return vec4f(c, clamp(u.amount * 1.1, 0.0, 1.0) * mix(0.55, 1.0, u.keep) * cover);
+  var solid = clamp(u.amount * 1.1, 0.0, 1.0) * mix(0.55, 1.0, u.keep) * cover;
+  // what burns is never more see-through than what does not: down to the floor too
+  if (u.fire > 0.0) {
+    let ig = textureSampleLevel(igniteTex, smp, uv, 0.0).r;
+    solid = max(solid, ig * smoothstep(0.3, 0.8, b.b));
+  }
+  return vec4f(c, solid);
 }
 /** The dark floor: the lamps' pool with the smoke's shadow on it. */
 fn floorAt(p: vec3f) -> vec3f {
@@ -288,6 +296,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   hit.y = min(hit.y, floorT);
   var col = vec3f(0.0);
   var tr = 1.0;
+  // the flames' own light, kept apart so it can be held under white
+  var fl = vec3f(0.0);
   // the strongest lamp (the first): the way to it, for shape and shade, and how smoke throws its light on
   let mid = (hit.x + max(hit.y, hit.x)) * 0.5;
   let L = toLamp(0u, ray.o + ray.d * mid).xyz;
@@ -370,29 +380,33 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           // (lit from under it, where the flames are)
           let gl = glowAt(p - vec3f(0.0, 0.07, 0.0));
           let soot = max(smoothstep(0.02, 0.3, g.g), smoothstep(0.01, 0.22, gl.r) * min(u.fire * 1.3, 1.0));
-          light = light * (1.0 - 0.82 * soot) + u.smoke * gl * (gl * 1.7 + mix(1.1, 0.3, u.fire));
+          light = light * (1.0 - 0.82 * soot) + u.smoke * gl * (gl * 2.4 + mix(1.2, 0.85, u.fire));
         }
         col += tr * (1.0 - pow(1.0 - a, pace / ds)) * light;
       }
-      if (u.fire > 0.0) {
-        // flames: their own light, torn upward
-        let fq = p + vec3f(wn.x * 0.035, wf.y * 0.02 - 0.012, wn.z * 0.035);
-        let f = textureSampleLevel(S, smp, tc(fq), 0.0);
-        // (they stand up and out from where they burn: the heat a little below and behind counts too)
-        let under = textureSampleLevel(S, smp, tc(fq + vec3f(0.0, -0.06, 0.035)), 0.0);
-        var x = flameHeat(max(f.g, under.g * 0.85));
-        if (x > 0.0) {
-          // separate tongues that sway and race upward: wide where it is hot, at the root, and narrowing to their tips as it cools
-          let sway = (noise(p * vec3f(7.0, 4.0, 7.0) + vec3f(1.0, -u.time * 4.0, 5.0)).rb - 0.5) * 0.09;
-          let tp = p + vec3f(sway.x, 0.0, sway.y);
-          let lick = noise(tp * vec3f(21.0, 7.5, 9.0) + vec3f(0.0, -u.time * 7.0, 0.0)).g * 0.8 + noise(tp * vec3f(47.0, 20.0, 20.0) + vec3f(7.0, -u.time * 17.0, 0.0)).r * 0.2;
-          let cut = mix(0.68, 0.5, smoothstep(0.08, 0.8, x));
-          let tongue = smoothstep(cut, cut + 0.045, lick);
-          // hottest at the root, where there is still fuel, and in the middle of a tongue
-          let root = smoothstep(0.05, 0.6, max(f.b, under.b));
-          let hotness = clamp(x * (0.35 + 0.85 * smoothstep(cut, cut + 0.17, lick)) * (0.7 + 0.65 * root), 0.0, 1.0);
-          col += tr * flameColor(hotness * hotness) * (tongue * smoothstep(0.0, 0.3, x) * (0.2 + 1.1 * hotness * hotness) * 46.0 * pace);
-          tr *= exp(-x * tongue * 8.0 * pace);
+      if (u.fire > 0.0 && g.g > 0.015) {
+        // flames: thin bright sheets along a band of the gas's own heat, the lookup bent by noise that runs up with the flow
+        let flow = textureSampleLevel(flowTex, smp, tc(p), 0.0).xyz;
+        // higher up and cooler: torn further
+        let loose = clamp((1.0 - smoothstep(0.15, 0.9, g.g)) * 0.6 + (p.y + 0.2) * 0.9, 0.0, 1.0);
+        let base = (p - flow * 0.045) * vec3f(1.0, 0.4, 1.0);
+        let w1 = noise(base * 14.0 + vec3f(0.0, -u.time * 5.4, u.seed * 0.13));
+        let w2 = noise(base * 31.0 + w1.gbr * 1.6 + vec3f(7.0, -u.time * 11.5, 3.0));
+        let w3 = noise(base * 67.0 + w2.brg * 1.6 + vec3f(1.0, -u.time * 25.0, 9.0));
+        let off = ((w1.rgb - 0.5) * 1.5 + (w2.rgb - 0.5) * 0.8 + (w3.rgb - 0.5) * 0.35) * (0.028 + 0.07 * loose);
+        let f = textureSampleLevel(S, smp, tc(p + off * vec3f(1.0, 0.7, 1.0)), 0.0);
+        // eaten into: gaps, forks and pieces that break off
+        let torn = (w1.a - 0.5) * 0.9 + (w2.a - 0.5) * 0.9 + (w3.a - 0.5) * 0.5;
+        let heat = f.g * max(1.0 + torn * (1.2 + 1.4 * loose), 0.0);
+        let root = smoothstep(0.04, 0.45, f.b);
+        // bright where the torn heat crosses the band, faint inside it: thin sheets, their edges forking
+        let band = smoothstep(0.18, 0.27, heat) * (1.0 - smoothstep(0.34, 0.7, heat));
+        let e = band + 0.05 * smoothstep(0.5, 0.8, heat) + 0.22 * root * smoothstep(0.3, 0.55, heat) * smoothstep(-0.1, 0.25, torn);
+        if (e > 0.002) {
+          // pale yellow at the root, orange in the body, red at the thin tips
+          let x = clamp(0.12 + 0.62 * smoothstep(0.18, 0.62, heat) + 0.3 * root - 0.14 * loose, 0.0, 0.84);
+          fl += flameColor(x) * (tr * e * (0.5 + 2.2 * x * x) * 86.0 * pace);
+          tr *= exp(-e * 2.2 * pace);
         }
       }
       // the gas of a short step counts for that much less
@@ -402,6 +416,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     }
   }
   var alpha = 1.0 - tr;
+  let hottest = max(fl.r, max(fl.g, fl.b));
+  col += fl / (1.0 + 0.55 * hottest);
+  alpha = max(alpha, min(hottest, 1.0));
   if (u.background < 0.5) {
     var bg = vec3f(0.0);
     if (floorT < 1e8) { bg = floorAt(ray.o + ray.d * floorT); }
@@ -510,6 +527,7 @@ export function drawGas(gpu: NodeGpu, t: GasTextures, lit: GasLit, body: GasBody
       { binding: 11, resource: view(body.ignite) },
       { binding: 12, resource: view(body.picture ?? body.body) },
       { binding: 13, resource: view(march) },
+      { binding: 14, resource: view(t.flow) },
     ],
     march,
   );

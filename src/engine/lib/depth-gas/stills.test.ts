@@ -1,6 +1,6 @@
 /**
  * Looking at Depth Fire & Smoke: renders PNG stills. Only runs when asked:
- *   GAS_STILLS=out/dir [GAS_ONLY=front,fire-1] [GAS_DETAIL=phone] npx vitest run src/engine/lib/depth-gas/stills.test.ts
+ *   GAS_STILLS=out/dir [GAS_ONLY=front,fire-1] [GAS_DETAIL=phone] [GAS_FRAME=60] npx vitest run src/engine/lib/depth-gas/stills.test.ts
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,7 +63,7 @@ describe.runIf(!!env.GAS_STILLS)('Depth Fire & Smoke stills', () => {
       g.project = { ...g.project, width: W, height: H, referenceSide: 720, fps: FPS, duration: 20, loop: false };
       const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: env.GAS_DETAIL ?? 'phone', ...(shot.hand ? { far: 0.5 } : {}), ...shot.params, ...extra });
       g = node.graph;
-      const last = shot.frame ?? 24;
+      const last = Number(env.GAS_FRAME ?? shot.frame ?? 24);
       if (shot.hand) {
         const at = (f: number) => -0.3 + (0.7 * f) / FPS;
         const hands = Array.from({ length: last + 1 }, (_, f) =>
