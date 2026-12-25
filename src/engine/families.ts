@@ -13,10 +13,10 @@ import { CATEGORIES, type AnyNodeDef, type Category, type SocketType } from './t
 export type FamilyId = 'picture' | 'value' | 'motion' | 'sound' | 'space' | 'points' | 'found' | 'recipe' | 'project';
 
 /** Shapes drawn inside a socket dot. First kind of a family is always the plain filled dot. */
-export type Mark = 'dot' | 'ring' | 'target' | 'square' | 'diamond' | 'triangle' | 'half';
+export type Mark = 'dot' | 'ring' | 'target' | 'square' | 'diamond' | 'triangle' | 'half' | 'bar';
 
 /** In the order marks are handed out inside a family. */
-export const MARKS: readonly Mark[] = ['dot', 'ring', 'target', 'square', 'diamond', 'triangle', 'half'];
+export const MARKS: readonly Mark[] = ['dot', 'ring', 'target', 'square', 'diamond', 'triangle', 'half', 'bar'];
 
 /** `token` is the CSS custom property (src/ui/tokens.css) that holds the family colour. */
 export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> = {
@@ -68,7 +68,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   curve: { name: 'Curve', mark: 'diamond' },
   visitor: { name: 'Visitor', mark: 'triangle' },
   projects: { name: 'Projects', mark: 'half' },
-  part: { name: 'Part', mark: 'square' },
+  part: { name: 'Part', mark: 'bar' },
   motion: { name: 'Motion', mark: 'dot' },
   path: { name: 'Path', mark: 'ring' },
   audio: { name: 'Sound', mark: 'dot' },

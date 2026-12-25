@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../engine';
-import { Gpu, createHeadlessDevice as makeDevice } from '../../gpu/gpu';
+import { Gpu, createHeadlessDevice } from '../../gpu/gpu';
 import { Registry } from '../../define';
 import { registerBuiltins } from '../../nodes';
 import { TEMPLATES, templateGraph } from '../../../io/templates';
@@ -17,14 +17,6 @@ import { particlesFromPoints } from './input';
 import { runMpmCache } from './cache';
 import { MpmSolver, SUBMIT_BUDGET, substepsPerSubmit } from './solver';
 import { MAT_SAND, defaultMpmSpec } from './spec';
-
-/** createHeadlessDevice keeps only the newest Dawn instance alive; a collected instance crashes the process, so keep every one. */
-const instances: unknown[] = [];
-async function newDevice(): Promise<GPUDevice> {
-  const d = await makeDevice();
-  instances.push((globalThis as Record<string, unknown>).__rsmpsGpuInstance);
-  return d;
-}
 
 const host: Host = { assetInfo: () => null, assetFrame: async () => null };
 
@@ -43,7 +35,7 @@ function smallTemplate(): GraphDoc {
 
 /** Same steps as src/io/index.ts `adopt`. */
 async function lose(r: ReturnType<typeof rig>): Promise<GPUDevice> {
-  const next = await newDevice();
+  const next = await createHeadlessDevice();
   r.gpu.replaceDevice(next);
   r.engine.forgetAll();
   return next;
@@ -62,7 +54,7 @@ async function errorsOf(device: GPUDevice, fn: () => Promise<unknown>): Promise<
 
 describe('Sand and water after a device loss', () => {
   it('draws again on the new device (frame by frame, nothing of the old device is bound)', { timeout: 300_000 }, async () => {
-    const r = rig(await newDevice());
+    const r = rig(await createHeadlessDevice());
     const g = smallTemplate();
     const fps = g.project.fps;
     const first = await r.engine.evaluate({ graph: g, node: 'out', seconds: 2 / fps });
@@ -81,7 +73,7 @@ describe('Sand and water after a device loss', () => {
   });
 
   it('a device that is replaced while a frame is being drawn gives no cross-device error', { timeout: 300_000 }, async () => {
-    const r = rig(await newDevice());
+    const r = rig(await createHeadlessDevice());
     const g = smallTemplate();
     const fps = g.project.fps;
     await r.engine.evaluate({ graph: g, node: 'out', seconds: 0 });
@@ -93,7 +85,7 @@ describe('Sand and water after a device loss', () => {
         (e) => ({ failed: String(e) }),
       );
       await new Promise((res) => setTimeout(res, delay));
-      const next = await newDevice();
+      const next = await createHeadlessDevice();
       next.pushErrorScope('validation');
       r.gpu.replaceDevice(next);
       r.engine.forgetAll();
@@ -117,8 +109,8 @@ function block(): PointsValue {
 
 describe('a stored simulation made on one device plays on another', () => {
   it('the cache holds plain numbers, so a new device shows the same particles', { timeout: 120_000 }, async () => {
-    const a = await newDevice();
-    const b = await newDevice();
+    const a = await createHeadlessDevice();
+    const b = await createHeadlessDevice();
     const inp = particlesFromPoints(block());
     const stored = new Map<string, unknown>();
     const job = {
@@ -151,7 +143,7 @@ describe('the work of one submit is bounded', () => {
     expect(substepsPerSubmit(30_000, 2_200_000)).toBeLessThan(12);
     expect(substepsPerSubmit(1, 1)).toBe(512);
     expect(substepsPerSubmit(1e9, 1e9)).toBe(1);
-    const dev = await newDevice();
+    const dev = await createHeadlessDevice();
     const inp = particlesFromPoints(block());
     const spec = { ...defaultMpmSpec(), spacing: inp.spacing };
     const whole = new MpmSolver(dev, spec, inp.particles);

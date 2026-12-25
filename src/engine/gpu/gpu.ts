@@ -1741,9 +1741,11 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
   const name = 'webgpu';
   const mod = (await import(/* @vite-ignore */ name)) as { create: (flags: string[]) => GPU; globals: Record<string, unknown> };
   Object.assign(globalThis, mod.globals);
-  // Keep the Dawn instance alive: if it is garbage-collected the next GPU readback crashes the process.
+  // Keep every Dawn instance alive: if one is garbage-collected the next GPU readback crashes the process. All of them, not only
+  // the newest: with a second device (a test that traces a live page) the first one's instance was collected while still in use.
   const instance = mod.create([]);
-  (globalThis as Record<string, unknown>).__rsmpsGpuInstance = instance;
+  const held = globalThis as { __rsmpsGpuInstances?: GPU[] };
+  (held.__rsmpsGpuInstances ??= []).push(instance);
   const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter found.');
   // No raised limits here (no neural runtime shares this device): tests then catch a shader that needs more than the WebGPU defaults.

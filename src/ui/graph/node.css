@@ -101,6 +101,7 @@
 .rs-sock[data-mark='diamond']::before { width: 7px; height: 7px; background: var(--g); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .rs-sock[data-mark='triangle']::before { width: 7px; height: 7px; background: var(--g); clip-path: polygon(50% 5%, 100% 95%, 0 95%); }
 .rs-sock[data-mark='half']::before { border: 1px solid var(--g); border-radius: 50%; background: linear-gradient(90deg, var(--g) 50%, transparent 50%); }
+.rs-sock[data-mark='bar']::before { width: 7px; height: 3px; background: var(--g); }
 .rs-sock:hover { transform: scale(1.3); }
 .rs-sock--image { --sc: var(--sock-image); }
 .rs-sock--mask { --sc: var(--sock-mask); }
