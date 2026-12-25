@@ -8,7 +8,7 @@ import type { ParamDef } from '../types';
  * a mere number change is a bug (move the number into `uniforms`), see pipeline-bounds.test.ts.
  *
  * It runs in parts, each its own test file and so its own process: a software GPU keeps the machine code of every shader it ever compiled,
- * and all nodes in one process needed more than 7 GB, which killed the worker on CI. A part takes every `PARTS`-th node, so together the
+ * and all nodes in one process needed more than 7 GB. A part takes every `PARTS`-th node, so together the
  * parts cover them all; pipeline-bounds.test.ts checks that there is a file for each.
  */
 export const PARTS = 4;
@@ -22,7 +22,7 @@ const SMALL_PROJECT = { width: 48, height: 48 };
 
 /**
  * Settings a node keeps during the whole audit. A 3D gas replays about 60 steps of millions of cells for each picture, 40 s per slider on
- * a software GPU, which alone outgrew this audit's time. Quality (`detail`) only sets the number of cells: the shaders are the same.
+ * a software GPU, about a quarter of an hour for this node alone. Quality (`detail`) only sets the number of cells: the shaders are the same.
  */
 const AUDIT_PARAMS: Record<string, Record<string, unknown>> = {
   'depth-fire-smoke': { detail: 'phone' },

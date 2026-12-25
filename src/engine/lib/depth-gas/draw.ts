@@ -441,23 +441,25 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let ray = rayAt(vec2f(gid.xy) + 0.5, size);
   let end = min(floorHit(ray), length(u.pos) + 1.4);
   let start = max(length(u.pos) - 1.4, 0.0);
-  let ds = (end - start) / 24.0;
+  let ds = max(end - start, 0.0) / 24.0;
   let seed = gid.x * 1973u + gid.y * 9277u;
   let jit = f32(((seed * (seed * seed * 15731u + 789221u) + 1376312589u) >> 8u) & 1023u) / 1024.0;
+  // (no leaving the loop early and no lamp read inside a branch: Mesa 25's software Vulkan crashes on a buffer read that a whole group of
+  // pixels has left. A ray with nothing in front of the floor has ds = 0 and adds nothing.)
+  let count = min(u32(lights[0].x), 4u);
   var sum = vec3f(0.0);
   for (var i = 0; i < 24; i++) {
-    if (ds <= 0.0) { break; }
     let p = ray.o + ray.d * (start + (f32(i) + jit) * ds);
-    let inbox = all(tc(p) >= vec3f(0.0)) && all(tc(p) <= vec3f(1.0));
     var got = vec3f(0.0);
-    for (var k = 0u; k < min(u32(lights[0].x), 4u); k++) {
-      if (lampAt(k).kind != 4u) { got += lampBare(k, p); }
+    var bare = vec3f(0.0);
+    for (var k = 0u; k < count; k++) {
+      let one = lampBare(k, p);
+      bare += one;
+      got += select(one, vec3f(0.0), lampAt(k).kind == 4u);
     }
-    if (inbox) {
-      // the light's own volume knows the smoke's shadow
-      var bare = vec3f(0.0);
-      for (var k = 0u; k < min(u32(lights[0].x), 4u); k++) { bare += lampBare(k, p); }
-      let lit = lightAt(p);
+    // the light's own volume knows the smoke's shadow
+    let lit = lightAt(p);
+    if (all(tc(p) >= vec3f(0.0)) && all(tc(p) <= vec3f(1.0))) {
       got *= clamp(max(lit.r, max(lit.g, lit.b)) / max(max(bare.r, max(bare.g, bare.b)), 1e-4), 0.0, 1.0);
     }
     // most of the dust is near the stage; light coming toward the camera shows far more (the glow behind a back-lit figure)

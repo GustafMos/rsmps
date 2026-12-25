@@ -240,6 +240,14 @@ describe('Depth Fire & Smoke', { timeout: 120_000 }, () => {
     expect(first.every((p, i) => p.equals(second[i]))).toBe(true);
   });
 
+  // Mesa 25's software Vulkan (CI) crashed the whole process on the light beam at exactly this tilt: a lamp read in a loop some pixels had left.
+  it('draws the light beam from under the floor', async () => {
+    await fresh();
+    const black = await (await rig({ background: 'studio', tilt: -14.4, beam: 0 }))(0);
+    const lit = await (await rig({ background: 'studio', tilt: -14.4, beam: 0.8 }))(0);
+    expect(mean(lit, 0, 1, 0, 1, 0)).toBeGreaterThan(mean(black, 0, 1, 0, 1, 0));
+  });
+
   it('clearing the runs frees their memory', async () => {
     await fresh();
     const run = await rig({ fire: 0.5 });
