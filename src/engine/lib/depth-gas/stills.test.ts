@@ -10,6 +10,7 @@ import { harness } from '../../testing';
 import type { ImageValue } from '../../types';
 import { pngBytes } from '../gen-3d-testutil';
 import { clearGasRuns } from './sim';
+import { headPixel } from '../smoke-depth/test-head';
 import { framesNode, setFrames } from './test-frames';
 
 const env = process.env;
@@ -85,4 +86,49 @@ describe.runIf(!!env.GAS_STILLS)('Depth Fire & Smoke stills', () => {
       console.log(shot.name, p.width, p.height, `${((Date.now() - t0) / 1000).toFixed(1)} s`);
     });
   }
+});
+
+/**
+ * A depth model on a live camera, imitated: the test head with 0.03 of noise per pixel, its picture only new every third frame.
+ *   GAS_LIVE=out/dir: 60 frames of the head moving sideways (live-NN.png), and the flicker of a head that stands still: the mean absolute
+ *   difference between neighbouring frames on the face (0..255), with Steady 0 and 0.7, and with no noise at all (the smoke's own motion).
+ */
+describe.runIf(!!env.GAS_LIVE)('Depth Fire & Smoke on a live-like depth picture', () => {
+  it('moves and stands still', { timeout: 3_600_000 }, async () => {
+    const h = await harness([framesNode]);
+    mkdirSync(env.GAS_LIVE!, { recursive: true });
+    const run = async (frames: number, noise: number, moving: boolean, params: Record<string, unknown>, each: (f: number, p: { width: number; height: number; data: ArrayLike<number> }) => void) => {
+      clearGasRuns(h.gpu.device);
+      const pictures = Array.from({ length: Math.ceil(frames / 3) }, (_, i) => {
+        const shift = moving ? Math.round((-0.2 + (0.4 * i * 3) / frames) * H) : 0;
+        const at = headPixel(W, H, noise, i * 3);
+        return h.fromFn(W, H, (x, y) => at(x - shift, y));
+      });
+      setFrames((f) => pictures[Math.floor(f / 3)]);
+      let g = createGraph('t');
+      g.project = { ...g.project, width: W, height: H, referenceSide: 720, fps: FPS, duration: 20, loop: false };
+      const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: env.GAS_DETAIL ?? 'phone', fire: 0, ...params });
+      const s = addNode(node.graph, h.registry, 'test-depth-frames', { x: 0, y: 0 });
+      g = connect(s.graph, h.registry, { node: s.node.id, port: 'image' }, { node: node.node.id, port: 'depth' });
+      for (let f = 0; f < frames; f++) each(f, await h.pixels((await h.evalGraph(g, node.node.id, { seconds: f / FPS, port: 'image' })) as ImageValue));
+    };
+    await run(60, 0.03, true, {}, (f, p) => {
+      if (f % 3 === 0 || (f >= 30 && f < 36)) writeFileSync(join(env.GAS_LIVE!, `live-${String(f).padStart(2, '0')}.png`), pngBytes(p as never, false));
+    });
+    for (const [name, noise, steady] of [['no noise', 0, 0.7], ['Steady 0', 0.03, 0], ['Steady 0.7', 0.03, 0.7]] as const) {
+      let before: number[] | null = null;
+      const diffs: number[] = [];
+      // straight on, so the face is where the picture has it
+      await run(36, noise, false, { steady, tilt: 0, zoom: 1 }, (f, p) => {
+        const face: number[] = [];
+        for (let y = Math.round(0.3 * p.height); y < 0.56 * p.height; y++) {
+          for (let x = Math.round(p.width / 2 - 0.1 * p.height); x < p.width / 2 + 0.1 * p.height; x++) face.push(Number(p.data[(y * p.width + x) * 4]));
+        }
+        if (before && f >= 12) diffs.push(face.reduce((sum, v, i) => sum + Math.abs(v - before![i]), 0) / face.length);
+        before = face;
+        if (f === 35) writeFileSync(join(env.GAS_LIVE!, `still-${name.replace(/ /g, '-')}.png`), pngBytes(p as never, false));
+      });
+      console.log('flicker', name, (diffs.reduce((a, b) => a + b, 0) / diffs.length).toFixed(3), 'worst', Math.max(...diffs).toFixed(3));
+    }
+  });
 });
