@@ -34,7 +34,7 @@ export function configHtml(w: WordStyle, places?: { wide: string; tall: string }
 }
 
 export const extraClasses = (w: WordStyle): string =>
-  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.facts ? ' pl-factual' : ''}${w.mistWords ? ' pl-words-mist' : ''}${w.captionPlace ? ' pl-placed' : ''}`;
+  `${w.panelSoft ? ' pl-soft' : ''}${w.hintTop ? ' pl-hint-top' : ''}${w.keepLive ? ' pl-keep' : ''}${w.panelRight ? ' pl-right' : ''}${w.captionMove ? ` pl-move-${w.captionMove}` : ''}${w.buttons ? ` pl-btn pl-btn-${w.buttons}` : ''}${w.index ? ` pl-ix pl-ix-${w.index}` : ''}${w.signpost ? ' pl-signed' : ''}${w.boldWords ? ' pl-words-bold' : ''}${w.paper ? ' pl-paper' : ''}${w.pictureOver ? ' pl-over' : ''}${w.facts ? ' pl-factual' : ''}${w.mistWords ? ' pl-words-mist' : ''}${w.captionPlace ? ' pl-placed' : ''}`;
 
 /** The plate on two posts that the picture passes under. */
 export const signHtml = (name: string, line: string): string => {
@@ -579,6 +579,21 @@ const BOLD_WORDS = `.pl.ui.pl-words-bold.pl-small.pl-words-bold .pl-me { left: m
   .pl.pl-words-bold.pl-words-bold .pl-nav a { padding: 0 8px; font-size: 22px; }
   .pl.pl-words-bold.pl-words-bold .pl-go { min-height: 52px; font-size: 50px; }
 }
+.pl.ui.pl-words-bold.pl-words-bold .pl-cap h2 { margin: 0; font-weight: 700; line-height: 1.12; letter-spacing: -0.018em; }
+.pl.ui.pl-words-bold.pl-words-bold .pl-cap p { margin: 0; line-height: 1.35; }
+@container (min-width: 701px) {
+  .pl.ui.pl-words-bold.pl-words-bold:not(.pl-at-front):not(.pl-placed) .pl-cap { left: max(16px, 2.6cqi); bottom: calc(env(safe-area-inset-bottom) + 14px) !important; }
+  .pl.ui.pl-words-bold.pl-words-bold .pl-arrows:not(.pl-sides) { right: max(6px, calc(2.6cqi - 10px)); bottom: calc(env(safe-area-inset-bottom) + 14px); }
+  .pl.pl-words-bold.pl-words-bold .pl-arrow:not(.pl-side) { width: 80px; height: 60px; }
+  .pl.pl-words-bold.pl-words-bold .pl-arrow:not(.pl-side) svg { width: 72px; height: 40px; }
+}
+`;
+
+/** The live picture over the open pages; the visitor's hand goes through it to the words. */
+const OVER = `.pl.ui.pl-over.pl-over.pl-over.pl-open .pl-sheet { bottom: 0; }
+.pl.ui.pl-over.pl-over.pl-over.pl-open .pl-sheet .pl-page.pl-on { padding-bottom: 150px; }
+html:has(.pl-over.pl-open) #live { z-index: 2; pointer-events: none; }
+html:has(.pl-over.pl-light), html:has(.pl-over.pl-light) body { background: #fff; }
 `;
 
 /** Open pages as solid sheets that drop in; with the picture kept live, a strip of it shows along the bottom. */
@@ -587,7 +602,7 @@ const PAPER_PAGES = `.pl.pl-paper { --paper: rgb(var(--pl-fog)); }
 .pl.ui.pl-paper.pl-paper.pl-open .pl-sheet { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0.996; }
 /* (not quite opaque: a fully opaque scrolling sheet can make the browser leave out the canvas under its strip) */
 .pl.ui.pl-paper.pl-paper.pl-keep .pl-sheet { bottom: clamp(44px, 7cqh, 66px); }
-.pl.ui.pl-paper.pl-paper.pl-open .pl-sheet::before { height: 74px; margin-bottom: -74px; background: linear-gradient(var(--paper) 74%, rgb(var(--pl-fog) / 0)); }
+.pl.ui.pl-paper.pl-paper.pl-open .pl-sheet::before { display: block; height: 74px; margin-bottom: -74px; background: linear-gradient(var(--paper) 74%, rgb(var(--pl-fog) / 0)); }
 .pl.ui.pl-paper.pl-paper.pl-open .pl-sheet .pl-page.pl-on:not(.pl-poster) { box-sizing: border-box; width: 100%; max-width: 1180px; min-height: 0; margin: 0 auto; padding: 84px clamp(16px, 2.6cqi, 36px) 40px; background: none; color: var(--pl-ink); animation: pl-drop 0.75s 0.12s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
 .pl.ui.pl-paper .pl-page p, .pl.ui.pl-paper .pl-page h2 { text-shadow: none; }
 .pl.ui.pl-paper .pl-page p { font-size: calc(20px * var(--pl-size)); }
@@ -767,6 +782,7 @@ ${page} :is(.pl-mail, .pl-social, .pl-quiet) a.pl-word::before { display: none; 
 export function extraLookCss(w: SitePage['words'], about: boolean, several: boolean): string {
   let css = '';
   if (w.keepLive) css += KEEP;
+  if (w.pictureOver) css += OVER;
   css += panelCss(w);
   if (w.keepLive || w.nextPicture || w.stillCounts || several) css += STILLS;
   if (w.captionMove) css += CAPTION[w.captionMove];

@@ -341,6 +341,16 @@ describe('a printed look: bold words, plain paper pages, facts and a list', () =
     const { html, css } = out({});
     for (const word of ['pl-paper', 'pl-words-bold', 'pl-factual', 'pl-ix-list', 'data-cover']) expect(html + css, word).not.toContain(word);
   });
+  it('lays the picture over the open pages only with paper pages and the picture kept live', () => {
+    const over = { wordsStyle: 'bold', openPages: 'paper', keepLive: true, pictureOver: true };
+    const on = out(over);
+    expect(on.html).toContain('pl-over');
+    expect(on.css).toContain('html:has(.pl-over.pl-open) #live');
+    for (const params of [{ ...over, pictureOver: false }, { ...over, keepLive: false }, { ...over, openPages: 'veil' }]) {
+      const off = out(params);
+      expect(off.html + off.css).not.toContain('pl-over');
+    }
+  });
   it('sets out the project as facts and the index as a list of the works', () => {
     const { html, css } = out({ wordsStyle: 'bold', openPages: 'paper', workLayout: 'facts', indexLook: 'list', keepLive: true, watchText: 'Watch' });
     expect(html).toContain('<div class="pl-cols"><div class="pl-lead"><p>Roles</p></div>');
