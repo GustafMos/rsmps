@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { lightDevice } from '../../lib/device-class';
 import { flameRamp } from '../../lib/gas/render';
 import { drawGas, resolveWgsl, type GasSums } from '../../lib/depth-gas/draw';
-import { stableRun } from '../../lib/depth-gas/input';
+import { stableRun } from '../../lib/depth-stable';
 import { lightGas, MAX_LAMPS, type Lamps } from '../../lib/depth-gas/light';
 import { GAS_DETAIL, gasPlan, gasRun, type GasDetail } from '../../lib/depth-gas/sim';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
@@ -295,11 +295,13 @@ export default defineNode({
     const live = ctx.inputIsLive('depth') || ctx.inputIsLive('mask');
     const still = !live && !ctx.inputVaries('depth') && !ctx.inputVaries('mask');
     const source = `${grid.width}x${grid.height}|${ctx.inputSignature('depth', { ignoreLiveTick: true })}|${ctx.inputSignature('mask', { ignoreLiveTick: true })}`;
-    const sig = still ? source : null;
+    const sig = still ? `${source}|${(ctx.inputKey?.('depth') ?? '')}|${(ctx.inputKey?.('mask') ?? '')}` : null;
 
     // the depth picture (or the made-up bust), steadied
     const raw = depthIn ? depthIn.texture : gpu.pass({ label: 'depth-gas-bust', size: grid, format: 'rgba16float', wgsl: BUST }).texture;
-    const stable = stableRun(gpu, ctx.path).advance({ depth: raw, mask: maskIn?.texture ?? null, grid, aspect, near, far, steady: p.steady, fillHoles: true, frame: Math.round(t.frame), dt: plan.dt, live, still, sig: source });
+    // (a still picture can change without the wiring changing, a model that just finished: name what arrived)
+    const stableSig = `${(still && ctx.inputKey?.('depth')) || ctx.inputSignature('depth', { ignoreLiveTick: true })}|${(still && ctx.inputKey?.('mask')) || ctx.inputSignature('mask', { ignoreLiveTick: true })}`;
+    const stable = stableRun(gpu, ctx.path).advance({ depth: raw, mask: maskIn?.texture ?? null, grid, aspect, near, far, steady: p.steady, fillHoles: true, frame: Math.round(t.frame), dt: plan.dt, live, still, sig: stableSig, loopFrames });
 
     // smoothed, with its fine relief and a guessed back: the same steps as Depth Smoke's
     const prepared = run.keep('prep', sig, () => {

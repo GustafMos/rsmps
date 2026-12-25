@@ -2,7 +2,7 @@
  * Depth Fire & Smoke on a made-up depth map: a near disc (0.8) on a far background (0.1). Phone quality, small pictures.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { setMotionHook } from '../../lib/depth-gas/input';
+import { framesNode, setFrames } from '../../lib/depth-gas/test-frames';
 import { clearGasRuns, gasBox, gasPlan, gasRunsOf, WARM_STEPS } from '../../lib/depth-gas/sim';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness, type Harness } from '../../testing';
@@ -13,7 +13,7 @@ const H = 96;
 let h: Harness;
 
 async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
-  h ??= await harness();
+  h ??= await harness([framesNode]);
   const disc = (cx: number) =>
     h.source(
       h.fromFn(W, H, (x, y) => {
@@ -59,7 +59,7 @@ const orange = (p: Pix) => {
   return n;
 };
 const fresh = async () => {
-  h ??= await harness();
+  h ??= await harness([framesNode]);
   clearGasRuns(h.gpu.device);
 };
 
@@ -82,7 +82,6 @@ describe('Depth Fire & Smoke: clock and grid', () => {
 
 describe('Depth Fire & Smoke', { timeout: 120_000 }, () => {
   afterAll(() => {
-    setMotionHook(null);
     if (h) clearGasRuns(h.gpu.device);
   });
 
@@ -143,19 +142,39 @@ describe('Depth Fire & Smoke', { timeout: 120_000 }, () => {
     expect(trail).toBeGreaterThan(clean + 40);
   });
 
-  it('a motion picture from the depth side throws the smoke along', async () => {
-    const centre = async (speed: number) => {
+  it('a moving body throws the smoke along: more with more Drag', async () => {
+    h ??= await harness([framesNode]);
+    const ahead = async (drag: number) => {
       await fresh();
-      const data = new Float32Array(4 * 4 * 4);
-      for (let i = 0; i < data.length; i += 4) data.set([speed, 0, 0, 1], i);
-      setMotionHook(() => ({ data, width: 4, height: 4 }));
-      const run = await rig({ amount: 1, life: 4 });
-      let p = await run(0);
-      for (let f = 1; f <= 8; f++) p = await run(f);
-      setMotionHook(null);
-      return mean(p, 0.72, 0.9, 0.35, 0.65) - mean(p, 0.1, 0.28, 0.35, 0.65);
+      let g = createGraph('t');
+      g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
+      const node = addNode(g, h.registry, 'depth-fire-smoke', { x: 0, y: 0 }, { detail: 'phone', background: 'none', fire: 0, life: 4, drag, keepShape: 0 });
+      const discs = Array.from({ length: 11 }, (_, f) =>
+        h.fromFn(W, H, (x, y) => {
+          const d = Math.round((Math.hypot((x + 0.5) / W - (0.25 + 0.04 * f), (y + 0.5) / H - 0.5) < 0.2 ? 0.8 : 0.1) * 255);
+          return [d, d, d, 255];
+        }),
+      );
+      setFrames((f) => discs[f]);
+      const s = addNode(node.graph, h.registry, 'test-depth-frames', { x: 0, y: 0 });
+      g = connect(s.graph, h.registry, { node: s.node.id, port: 'image' }, { node: node.node.id, port: 'depth' });
+      let out: ImageValue | null = null;
+      for (let f = 0; f <= 10; f++) out = (await h.evalGraph(g, node.node.id, { seconds: f / 30, port: 'image' })) as ImageValue;
+      expect(out).not.toBeNull();
+      // where the gas is, left to right, on average
+      const { box, data } = await gasRunsOf(h.gpu.device)[0].read();
+      let sum = 0;
+      let all = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        sum += data[i] * (box.lo[0] + (((i / 4) % box.n[0]) + 0.5) * (box.size[0] / box.n[0]));
+        all += data[i];
+      }
+      return sum / all;
     };
-    expect(await centre(1)).toBeGreaterThan((await centre(0)) + 10);
+    const still = await ahead(0);
+    const thrown = await ahead(3);
+    console.log('ahead', still, thrown);
+    expect(thrown).toBeGreaterThan(still + 0.02);
   });
 
   it('playing takes one step a frame, and only the start is warmed up', async () => {
