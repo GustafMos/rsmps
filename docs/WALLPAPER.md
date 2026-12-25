@@ -56,7 +56,8 @@ Closing its stdin (or the parent dying) makes it hide and detach the window, rep
   `SHELLDLL_DefView`. The window becomes its child.
 - **Raised** (Windows 11 24H2 and later): `Progman` has `WS_EX_NOREDIRECTIONBITMAP`; the icons (`SHELLDLL_DefView`) and the wallpaper `WorkerW` are both
   its children. The window becomes a `WS_EX_LAYERED` child of `Progman`, alpha 255, directly under `SHELLDLL_DefView` and above `WorkerW`.
-  A child that is not layered is never drawn there. The layered attributes are set before `SetParent`.
+  Before `0x052C` that `WorkerW` does not exist and the icons' window paints the desktop picture itself, over ours: the message is needed here
+  too. A child that is not layered is never drawn there. The layered attributes are set before `SetParent`.
 
 The layout is recognised from the windows themselves, never from the Windows version.
 

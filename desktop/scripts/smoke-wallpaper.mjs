@@ -136,6 +136,23 @@ async function framesStill(what, seconds = 3) {
   check(b.frames === a.frames && !b.playing, `${what}: frames stand still (${a.frames} -> ${b.frames})`);
 }
 
+/** Saves a picture of the desktop and returns the colours [r, g, b] at the left edge, near the right, and at the right edge. */
+function desktopPicture(file) {
+  const ps = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 2
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+[System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$img.Save($env:RSMPS_SHOT)
+$y = [int]($b.Height * 0.75)
+foreach ($x in 1, [int]($b.Width * 0.85), ($b.Width - 2)) { $p = $img.GetPixel($x, $y); Write-Output "PIXEL $($p.R) $($p.G) $($p.B)" }`;
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { env: { ...env, RSMPS_SHOT: file }, encoding: 'utf8' });
+  if (r.stderr) console.log(r.stderr);
+  return [...(r.stdout ?? '').matchAll(/PIXEL (\d+) (\d+) (\d+)/g)].map((m) => m.slice(1).map(Number));
+}
+/** The test project is deep red low down; the desktops of the test machines are blue or black there. */
+const isTestPicture = ([r, g, b]) => r > 90 && r > 2 * g && r > 2 * b;
+
 let main = null;
 let cover = null;
 try {
@@ -146,19 +163,9 @@ try {
   await framesMove('playing');
   check((await inPage(`fetch('https://example.com/').then(() => 'reached', () => 'blocked')`)) === 'blocked', 'the page cannot reach the network');
 
-  if (screenshot) {
-    if (process.platform !== 'win32') console.log('      --screenshot works on Windows only');
-    else {
-      await sleep(2000);
-      const ps = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 2
-$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-[System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-$img.Save($env:RSMPS_SHOT)`;
-      const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { env: { ...env, RSMPS_SHOT: resolve(screenshot) }, stdio: 'inherit' });
-      check(r.status === 0 && existsSync(resolve(screenshot)), `desktop screenshot saved to ${resolve(screenshot)}`);
-    }
+  if (screenshot && process.platform === 'win32') {
+    const seen = desktopPicture(resolve(screenshot));
+    check(seen.length === 3 && seen.every(isTestPicture), `the wallpaper is what the desktop shows, up to both edges (${JSON.stringify(seen)})`);
   }
 
   if (fake) appendFileSync(control, 'cover fullscreen\n');
@@ -185,6 +192,10 @@ $img.Save($env:RSMPS_SHOT)`;
   await exited(stopper);
   await until(() => main.exitCode !== null, '--stop ends the process', 15_000);
   check(store.readState()?.state === 'stopped', 'state.json says stopped');
+  if (screenshot && process.platform === 'win32') {
+    const seen = desktopPicture(resolve(screenshot).replace(/(\.\w+)?$/, '-after$1'));
+    check(seen.length === 3 && !seen.some(isTestPicture), `the desktop's own picture is back (${JSON.stringify(seen)})`);
+  }
   check((await exited(start(['--stop']))) === 0 && store.readState()?.state === 'stopped', '--stop with none running does nothing');
 } catch (err) {
   if (err.message !== 'stopped') {

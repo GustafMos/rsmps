@@ -166,6 +166,9 @@ function run() {
     const w = new BrowserWindow({
       ...bounds,
       frame: false,
+      thickFrame: false, // with it, a frameless window keeps invisible resize borders: a gap at the left and right of the screen
+      hasShadow: false,
+      roundedCorners: false,
       focusable: false,
       skipTaskbar: true,
       show: false,

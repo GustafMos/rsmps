@@ -52,6 +52,7 @@ struct Layout
     LayoutKind kind;
     uintptr_t parent;  // the window ours becomes a child of
     uintptr_t defView; // raised only: ours goes directly under it
+    uintptr_t worker;  // raised only: Explorer's wallpaper layer below ours, 0 while there is none
 };
 
 struct CoverWin
@@ -93,7 +94,13 @@ static Layout classifyLayout(const std::vector<DeskWin>& wins, const RECT& monit
     {
         if (w.parent != 0 || w.cls != L"Progman" || !(w.exStyle & kNoRedirectionBitmap)) continue;
         uintptr_t defView = childOfClass(wins, w.handle, L"SHELLDLL_DefView");
-        if (defView) return {LayoutKind::Raised, w.handle, defView};
+        if (!defView) continue;
+        uintptr_t worker = 0;
+        for (const DeskWin& c : wins)
+        {
+            if (c.parent == w.handle && c.cls == L"WorkerW" && contains(c.rect, monitor)) worker = c.handle;
+        }
+        return {LayoutKind::Raised, w.handle, defView, worker};
     }
 
     // Classic: the wallpaper WorkerW is the next full-size one below whatever hosts the icons.
@@ -109,10 +116,10 @@ static Layout classifyLayout(const std::vector<DeskWin>& wins, const RECT& monit
             if (w.parent != 0 || w.cls != L"WorkerW" || w.pid != host.pid) continue;
             if (!(w.style & WS_VISIBLE) || !contains(w.rect, monitor)) continue;
             if (childOfClass(wins, w.handle, L"SHELLDLL_DefView")) continue;
-            return {LayoutKind::Classic, w.handle, 0};
+            return {LayoutKind::Classic, w.handle, 0, 0};
         }
     }
-    return {LayoutKind::None, 0, 0};
+    return {LayoutKind::None, 0, 0, 0};
 }
 
 // Whether a window hides what is behind it. Overlays and see-through windows do not.
@@ -408,14 +415,20 @@ static int runAttach(HWND hwnd)
         if (primaryMonitor(monitor, work) && !IsHungAppWindow(hwnd))
         {
             a.layout = classifyLayout(scanDesktop(1), monitor);
-            if (a.layout.kind == LayoutKind::None)
+            // Until it is asked for a wallpaper layer, a raised desktop paints its picture in the icons' own window, which would
+            // hide ours although every handle, parent and position looks right.
+            if (a.layout.kind == LayoutKind::None || (a.layout.kind == LayoutKind::Raised && !a.layout.worker))
             {
                 HWND progman = FindWindowW(L"Progman", nullptr);
                 if (progman)
                 {
                     DWORD_PTR result = 0;
                     SendMessageTimeoutW(progman, kSpawnWorkerMessage, 0xD, 1, SMTO_NORMAL, 1000, &result);
-                    a.layout = classifyLayout(scanDesktop(1), monitor);
+                    for (int i = 0; i < 40; i++) // Explorer may make it a moment later
+                    {
+                        a.layout = classifyLayout(scanDesktop(1), monitor);
+                        if (a.layout.kind == LayoutKind::Classic || a.layout.worker || stopRequested(50)) break;
+                    }
                 }
             }
             if (a.layout.kind != LayoutKind::None)
@@ -587,7 +600,10 @@ static int cmdSelfTest()
     std::vector<DeskWin> raised = {desk(10, 0, L"Progman", screen, kNoRedirectionBitmap), desk(11, 10, L"SHELLDLL_DefView", screen),
                                    desk(12, 10, L"WorkerW", screen)};
     Layout l = classifyLayout(raised, screen);
-    check("raised", l.kind == LayoutKind::Raised && l.parent == 10 && l.defView == 11);
+    check("raised", l.kind == LayoutKind::Raised && l.parent == 10 && l.defView == 11 && l.worker == 12);
+    raised[2] = desk(12, 10, L"WorkerW", tiny);
+    check("raised without a wallpaper layer yet", classifyLayout(raised, screen).kind == LayoutKind::Raised && !classifyLayout(raised, screen).worker);
+    raised[2] = desk(12, 10, L"WorkerW", screen);
 
     std::vector<DeskWin> stale = raised;
     stale.insert(stale.begin(), desk(20, 0, L"WorkerW", screen));
