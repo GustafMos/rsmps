@@ -22,6 +22,17 @@ const from = (g: GraphDoc): { nodes: TrySpec[]; wires: string[] } => {
 
 export const TRIES: Try[] = [
   {
+    id: 'b90-57-trackpad',
+    version: '0.90.0-beta.57',
+    title: 'Move the graph with a trackpad',
+    steps: ["On a laptop, slide two fingers over the node graph.", "Pinch two fingers apart and together."],
+    expect: "Sliding moves the graph, pinching zooms it. A mouse wheel still zooms.",
+    where: 'computer',
+    nodes: [{ id: 'noise', type: 'noise', label: 'Noise' }],
+    wires: [],
+    focus: 'noise',
+  },
+  {
     id: 'b90-57-website',
     version: '0.90.0-beta.57',
     title: "A website from the start screen",
