@@ -165,7 +165,7 @@ describe('multi-file tools (COLMAP, Brush)', () => {
     for (const id of ['colmap', 'colmap-cuda', 'brush']) {
       const a = list.find((x) => x.id === id);
       expect(a.group).toBe('splat-train');
-      expect(a.notice).toMatch(/third-party program that runs on your computer/);
+      expect(a.notice.win32 ?? a.notice).toMatch(/third-party program that runs on your computer/);
       expect(a.probe.args.length).toBeGreaterThan(0);
     }
     expect(list.find((a) => a.id === 'brush').builds['win32-x64'].license.name).toBe('Apache-2.0');
@@ -209,5 +209,30 @@ describe('multi-file tools (COLMAP, Brush)', () => {
     expect(bad.ok).toBe(false);
     const failed = await probeAddon(process.execPath, { probe: { args: ['-e', 'console.log("COLMAP 1"); process.exit(3)'], pattern: '^COLMAP (\\S+)' } });
     expect(failed.ok).toBe(false); // a crashing program is not accepted even when it printed the right words
+  });
+});
+
+describe('a Mac app inside a zip inside the download (COLMAP)', () => {
+  it.skipIf(process.platform === 'win32')('unpacks the inner zip and finds the program; Mac has no NVIDIA card or Windows warning', async () => {
+    const inner = zipSync({ 'COLMAP.app/Contents/MacOS/colmap': new TextEncoder().encode('FAKE-FFMPEG colmap') });
+    const zip = Buffer.from(zipSync({ 'COLMAP-mac.zip': inner }));
+    const server = createServer((_q, r) => (r.writeHead(200, { 'content-length': zip.length }), r.end(zip)));
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const dir = mkdtempSync(join(tmpdir(), 'rsmps-addon-mac-'));
+    try {
+      const c = structuredClone(real);
+      const b = c.addons.find((a) => a.id === 'colmap').builds['darwin-arm64'];
+      Object.assign(b, { url: `http://127.0.0.1:${server.address().port}/a.zip`, sha256: createHash('sha256').update(zip).digest('hex'), size: zip.length });
+      const m = createAddonManager({ userData: dir, catalogue: parseCatalogue(c, { allowLocalHttp: true }), platformKey: 'darwin-arm64', allowLocalHttp: true, detectSystem: false, probe: fakeProbe });
+      await m.install('colmap');
+      expect((await m.get('colmap')).error).toBeUndefined();
+      expect(await m.binary('colmap')).toMatch(/COLMAP\.app[\\/]Contents[\\/]MacOS[\\/]colmap$/);
+      const { addons } = await m.list();
+      expect(addons.map((a) => a.id)).toEqual(['ffmpeg', 'colmap', 'brush']);
+      expect(JSON.stringify(addons.map((a) => a.notice))).not.toMatch(/Windows|antivirus/);
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

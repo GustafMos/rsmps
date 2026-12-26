@@ -13,6 +13,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Fixed
 - Trackpad (Mac and laptops): sliding two fingers now moves the node graph, the viewer, the 3D workspace and the curve editor, and a pinch zooms. A mouse wheel zooms as before; Cmd or Ctrl + scroll also zooms.
+- Desktop app on a Mac: **COLMAP** installs (it stopped with "does not contain the expected program"). The add-ons list no longer shows Windows warnings or the NVIDIA version of COLMAP there.
 - Nodes on a phone: X and Y fields no longer cover the settings above and below them.
 - Desktop app, Go live: a small viewer or a low Preview quality no longer makes the stream blurry.
 

@@ -33,9 +33,13 @@
       "id": "colmap",
       "name": "COLMAP",
       "title": "Camera solving for Splat from Video (via COLMAP)",
-      "description": "Finds where the camera was for every frame of a clip or photo set (structure from motion). Used by the Splat from Video node, together with Brush. Runs on the processor; this build has no NVIDIA acceleration. RSMPS does not include COLMAP.",
+      "description": "Finds where the camera was for every frame of a clip or photo set (structure from motion). Used by the Splat from Video node, together with Brush. Runs on the processor. RSMPS does not include COLMAP.",
       "group": "splat-train",
-      "notice": "A large third-party program that runs on your computer (about 230 MB unpacked). The Windows build is not code-signed, so your antivirus may scan or question it the first time it runs.",
+      "notice": {
+        "win32": "A large third-party program that runs on your computer (about 230 MB unpacked). The Windows build is not code-signed, so your antivirus may scan or question it the first time it runs.",
+        "darwin": "A large third-party program that runs on your computer (about 210 MB unpacked). It needs macOS 15 or newer.",
+        "linux": "A large third-party program that runs on your computer."
+      },
       "homepage": "https://colmap.github.io",
       "binary": { "win32": "colmap.exe", "default": "colmap" },
       "probe": { "args": ["version"], "pattern": "^COLMAP (\\S+)" },
@@ -63,11 +67,11 @@
           "url": "https://github.com/colmap/colmap/releases/download/4.2.1/colmap-arm64-macos.zip",
           "sha256": "1fe9d65bddd61e0598f3087641cb14c4d4d4c74529e9f58911e8a5238a140a04",
           "size": 83073913,
-          "extract": { "binary": "bin/colmap", "tree": ["bin/", "lib/", "share/", "plugins/"], "exclude": ["_test"] },
+          "extract": { "inner": "COLMAP-mac.zip", "binary": "COLMAP.app/Contents/MacOS/colmap" },
           "license": { "name": "BSD-3-Clause (COLMAP); the archive also contains third-party libraries under their own licences", "url": "https://colmap.github.io/license.html" },
           "source": { "name": "COLMAP releases on GitHub (ETH Zurich and UNC Chapel Hill)", "url": "https://github.com/colmap/colmap/releases/tag/4.2.1", "host": "github.com" },
-          "hashSource": "SHA-256 shown by GitHub for the release asset (digest field of release 4.2.1); the size is the asset's Content-Length. NOT downloaded or run by the maintainer: the folder layout inside the archive (bin/colmap) is assumed from the Windows build. If the program is not found the install stops with a clear error and nothing is kept.",
-          "verified": false
+          "hashSource": "SHA-256 shown by GitHub for the release asset (digest field of release 4.2.1); the size is the asset's Content-Length. Recomputed from a download of the URL above on 2026-12-26: the hash and the size match. The zip holds one file, COLMAP-mac.zip, which holds COLMAP.app (arm64, needs macOS 15).",
+          "verified": true
         }
       }
     },
@@ -108,7 +112,11 @@
       "title": "Gaussian splat training for Splat from Video (via Brush)",
       "description": "Trains the Gaussian splats from the frames and the cameras COLMAP found. Runs on your graphics card (NVIDIA, AMD, Intel or Apple). RSMPS does not include Brush.",
       "group": "splat-train",
-      "notice": "A large third-party program that runs on your computer and uses your graphics card. The Windows build is not code-signed.",
+      "notice": {
+        "win32": "A large third-party program that runs on your computer and uses your graphics card. The Windows build is not code-signed.",
+        "darwin": "A large third-party program that runs on your computer and uses your graphics card.",
+        "linux": "A large third-party program that runs on your computer and uses your graphics card."
+      },
       "homepage": "https://github.com/ArthurBrussee/brush",
       "binary": { "win32": "brush_app.exe", "default": "brush_app" },
       "probe": { "args": ["--version"], "pattern": "^brush\\S* (\\S+)" },
