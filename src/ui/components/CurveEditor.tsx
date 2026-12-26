@@ -26,6 +26,7 @@ import { Icon } from './Icon';
 import { MenuPopup, type MenuItem } from './Menu';
 import { NumberField } from './NumberField';
 import { useApp, useEd } from '../store/context';
+import { createWheelReader } from '../wheelIntent';
 import './curve.css';
 
 type Interp = CurveKey['interp'];
@@ -399,12 +400,23 @@ export function CurveEditor({ title, curve, min, max, axis = 'time', onChange, o
     window.addEventListener('pointerup', upAdd);
   };
 
+  const wheelRead = useRef(createWheelReader());
   const onWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const s = size();
-    const p = fromPx(e.clientX - s.left, e.clientY - s.top, s);
-    const k = Math.exp(e.deltaY * 0.0015);
     const v = viewRef.current;
+    const w = wheelRead.current(e);
+    if (w.kind === 'pan') {
+      // two trackpad fingers move the curve: the point under them stays under them
+      const a = fromPx(0, 0, s);
+      const b = fromPx(w.dx, w.dy, s);
+      const dt = b.t - a.t;
+      const dv = b.v - a.v;
+      setView({ x0: v.x0 - dt, x1: v.x1 - dt, y0: v.y0 - dv, y1: v.y1 - dv });
+      return;
+    }
+    const p = fromPx(e.clientX - s.left, e.clientY - s.top, s);
+    const k = 1 / w.factor;
     const zoomX = e.shiftKey || e.ctrlKey;
     setView(zoomX ? { ...v, x0: p.t - (p.t - v.x0) * k, x1: p.t + (v.x1 - p.t) * k } : { ...v, y0: p.v - (p.v - v.y0) * k, y1: p.v + (v.y1 - p.v) * k });
     // eslint-disable-next-line react-hooks/exhaustive-deps
