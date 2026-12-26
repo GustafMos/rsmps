@@ -127,7 +127,7 @@ export function AddonsSection() {
           <div key={a.id}>
             {a.group === 'splat-train' && list[i - 1]?.group !== 'splat-train' && (
               <p className="rs-dlg__note">
-                <strong>For Splat from Video</strong>: COLMAP and Brush are separate, large programs that run on your computer. The node needs both (COLMAP or COLMAP (NVIDIA), plus Brush). Nothing is downloaded until you press Install.
+                <strong>For Splat from Video</strong>: COLMAP and Brush are separate, large programs that run on your computer. The node needs both ({list.some((x) => x.id === 'colmap-cuda') ? 'COLMAP or COLMAP (NVIDIA)' : 'COLMAP'}, plus Brush). Nothing is downloaded until you press Install.
               </p>
             )}
             <Card a={a} io={io} />
