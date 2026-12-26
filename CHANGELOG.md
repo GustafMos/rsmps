@@ -12,6 +12,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.
 
 ### Fixed
+- Desktop app on a Mac: **COLMAP** installs (it stopped with "does not contain the expected program"). The add-ons list no longer shows Windows warnings or the NVIDIA version of COLMAP there.
 - Nodes on a phone: X and Y fields no longer cover the settings above and below them.
 - Desktop app, Go live: a small viewer or a low Preview quality no longer makes the stream blurry.
 
