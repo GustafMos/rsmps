@@ -71,6 +71,7 @@ import { PreviewLabel, openPreviewQuality } from './PreviewLabel';
 import { useViewportClass } from '../responsive/viewport';
 import { installViewerTouch } from '../responsive/viewerTouch';
 import { PageView } from './PageView';
+import { createWheelReader, onTrackpadPinch } from '../wheelIntent';
 import './viewer.css';
 
 type Bg = 'checker' | 'dark' | 'light';
@@ -266,20 +267,36 @@ export function Viewer() {
     apply();
   };
 
+  const wheelRead = useRef(createWheelReader());
   useEffect(() => {
     const el = box.current!;
+    const orbiting = () => orbitRef.current.on && orbitRef.current.orbitable;
     const wheel = (e: WheelEvent) => {
       if ((e.target as Element).closest('[data-pageview]')) return; // the page scrolls itself
       e.preventDefault();
-      // Orbit view: the wheel (and a pinch) moves the camera closer or away; Ctrl + wheel still zooms the picture itself
-      if (orbitRef.current.on && orbitRef.current.orbitable && !e.ctrlKey) {
-        setOrbitCam(controls().zoom(orbitStore.get().cam, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))));
+      const w = wheelRead.current(e);
+      // Orbit view: the wheel and a pinch move the camera closer or away, two trackpad fingers turn it (Shift slides); Ctrl + mouse wheel still zooms the picture itself
+      const pictureZoom = e.ctrlKey && Math.abs(e.deltaY) >= 40;
+      if (orbiting() && !pictureZoom) {
+        const b = el.getBoundingClientRect();
+        const cam = orbitStore.get().cam;
+        setOrbitCam(w.kind === 'pan' ? controls().drag(cam, w.dx, w.dy, e.shiftKey, Math.max(1, Math.min(b.width, b.height))) : controls().zoom(cam, w.factor));
         return;
       }
-      zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+      if (w.kind === 'zoom') return zoomAt(e.clientX, e.clientY, w.factor);
+      const v = view.current;
+      v.x += w.dx;
+      v.y += w.dy;
+      v.fit = false;
+      setFit(false);
+      apply();
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    const offPinch = onTrackpadPinch(el, (k, x, y) => (orbiting() ? setOrbitCam(controls().zoom(orbitStore.get().cam, k)) : zoomAt(x, y, k)));
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      offPinch();
+    };
   });
 
   useEffect(() => {
@@ -533,7 +550,7 @@ export function Viewer() {
     if (!orbitOn) return;
     let seen = true;
     try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
-    if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
+    if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. Trackpad: two fingers turn, pinch zooms. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
   }, [orbitOn, ed]);
   // A Camera In only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
   const camWaiting = !playing && hasNodes && viewedNode?.type === 'camera-in' && (!imageSize || /Waiting for the camera/.test(err ?? ''));
@@ -749,7 +766,7 @@ export function Viewer() {
               className="rs-btn rs-btn--ghost"
               disabled={!!goingOut}
               onClick={() => void beginOrbitView(io, ed, iw, ih)}
-              title={goingOut ? orbitBlockedReason(goingOut) : "Orbit view: look around the 3D scene without changing the final camera. Middle-drag to turn, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide."}
+              title={goingOut ? orbitBlockedReason(goingOut) : "Orbit view: look around the 3D scene without changing the final camera. Middle-drag to turn, Shift + middle-drag to slide, wheel to zoom. Trackpad: two fingers turn, pinch zooms. On a phone: one finger turns, two fingers zoom and slide."}
             >
               <Icon name="orbit" /> Orbit view
             </button>

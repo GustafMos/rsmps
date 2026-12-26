@@ -156,6 +156,14 @@ export class GraphController {
     this.applyView();
   }
 
+  /** Slide the view by screen pixels (two fingers on a trackpad). */
+  panBy(dx: number, dy: number): void {
+    this.needsFit = false;
+    this.view.x += dx;
+    this.view.y += dy;
+    this.applyView();
+  }
+
   /** The Floating cards look keeps the automatic fit at a readable zoom (70%); classic and the phone shell (which shows the whole graph in a small window) keep the 15% floor. */
   private readableFloor(): boolean {
     return appSettingsStore.get().look === 'float' && (typeof document === 'undefined' || document.documentElement.dataset.vp !== 'phone');

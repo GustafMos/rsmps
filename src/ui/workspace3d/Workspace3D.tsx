@@ -22,6 +22,7 @@ import type { ModelValue } from '../../engine/types';
 import { frameCamera, pickObject, targetOf, workspaceGraph, workspaceMembers } from './model';
 import { canMergeBack, mergeBack, MODEL_PART_TYPE, popOutPart } from './pop';
 import { closeWorkspace3d, useWorkspace3d } from './workspaceStore';
+import { createWheelReader, onTrackpadPinch } from '../wheelIntent';
 import './workspace3d.css';
 
 const TOOLS: { id: Tool; label: string; title: string }[] = [
@@ -266,13 +267,22 @@ function Workspace3D({ rootId }: { rootId: string }) {
   useEffect(() => {
     const el = view.current;
     if (!el) return;
+    const read = createWheelReader();
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.altKey && altWheel.current(e)) return;
-      setCam((c) => zoomBy(c, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))));
+      const w = read(e);
+      const short = Math.max(1, Math.min(el.clientWidth, el.clientHeight));
+      // two trackpad fingers turn the view like a drag (Shift slides); the mouse wheel and a pinch zoom
+      if (w.kind === 'zoom') setCam((c) => zoomBy(c, w.factor));
+      else setCam((c) => (e.shiftKey ? panBy(c, w.dx, w.dy, short) : orbitBy(c, -w.dx * 0.35, w.dy * 0.35)));
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    const offPinch = onTrackpadPinch(el, (k) => setCam((c) => zoomBy(c, k)));
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      offPinch();
+    };
   }, []);
 
   // Esc closes (and nothing underneath reacts to it)
@@ -612,7 +622,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
             <button className="rs-btn rs-btn--icon" style={{ minWidth: 40 }} aria-label="How to use the handles" aria-expanded={showHelp} onClick={() => setShowHelp((s) => !s)}>
               <Icon name="help" size={16} />
             </button>
-            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or scroll to zoom, tap an object to pick it. Shift + drag slides. Drag a red, green or blue arrow to move along one direction, or a ring to rotate about one. X, Y, Z (or the buttons) lock Move, Rotate and Scale to one direction. In Scale, a coloured handle makes the object longer along its own direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
+            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or use the mouse wheel to zoom, tap an object to pick it. Shift + drag slides. On a trackpad, two fingers look around. Drag a red, green or blue arrow to move along one direction, or a ring to rotate about one. X, Y, Z (or the buttons) lock Move, Rotate and Scale to one direction. In Scale, a coloured handle makes the object longer along its own direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
           </div>
           <div className="rs-ws3__view" ref={view} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-testid="ws3-view">
             {url && <img className="rs-ws3__img" src={url} alt="The 3D scene, seen from your own view" draggable={false} />}

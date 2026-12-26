@@ -12,6 +12,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.
 
 ### Fixed
+- Trackpad (Mac and laptops): sliding two fingers now moves the node graph, the viewer, the 3D workspace and the curve editor, and a pinch zooms. A mouse wheel zooms as before; Cmd or Ctrl + scroll also zooms.
 - Nodes on a phone: X and Y fields no longer cover the settings above and below them.
 - Desktop app, Go live: a small viewer or a low Preview quality no longer makes the stream blurry.
 
