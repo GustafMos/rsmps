@@ -4,10 +4,26 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.57] - 2026-12-26
+
+Build a website from nodes, turn anyone into smoke and fire, walk around the rain, and install COLMAP on a Mac.
+
 ### Added
+- **Websites that run live from your node graph.** The Page node's layout "Live, full screen" runs the graph behind real, selectable words and follows scrolling, the pointer and taps. **Export website** writes a folder for any web host; it works in browsers without WebGPU, shows sharp stills at once and keeps working on stills where the live picture cannot run.
+- **A website** on the start screen (also New website... in the menus) and a Websites tab in the templates: finished looks such as Road trip, Pop-up book, Flower net, Picture river, TV wall, Free fall, Two faces, Endless rooms, Chrome words page and Live portfolio page.
+- New website nodes: Page Input (one **Visitor** wire carries scrolling, pointer, taps and open projects), Project List (your projects written once), Endless Road, Free Fall, TV Wall, Disc Gallery, Pop-up Book, Flower Net, Turning Discs, Room Set, Nested Rooms, Picture Column, Look Slider, Depth Flight, Subject Points, Media Switcher, Pointer Trail, Light Shafts, Cloud Tunnel, Particle Reveal and Inflated Text. Big nodes hand their settings to small **Parts** ("+ Car", or Split into parts).
+- **Media Switcher: Make depth maps** makes a depth map for every picture in the list and wires them in.
+- **Save with media:** a project and all its files as one zip. Open reads it.
+- AI assistants can build a whole website: add and change projects, export it and look at it.
+- **Depth Fire & Smoke** (new node): whatever a depth picture sees gives off heavy smoke as a real gas in 3D, and can be set on fire. One step on any picture source: **Turn into fire and smoke**. On a Depth Smoke: **Set it on fire**. Template: **Burning portrait**. Speed on a real graphics card is not measured yet.
+- **Depth Stabilizer** (new node): calms a flickering depth picture and fills the black holes a depth camera leaves. One step on Live Depth and AI Depth: **Steady this depth**.
 - **Carrier Loss** shows a picture as a failing video signal: vertical streaks, blue light leaking over the dark, shredded half tones and torn lines, while light areas stay clean. New template **Broken Broadcast**.
+- **Turn Mandelbulb, Hypercube and Frame Array by dragging the picture**, and look around in Fake 360 and Sweep 360 the same way. A 3D Camera can be wired into each.
+- **Walk around the rain.** Drag on a Rain picture and it stands up in 3D from its depth, with a soft guess of what was behind people and things.
 
 ### Changed
+- New Rain nodes have thin, see-through drops and fine spray where they land. **Splash detail** (Advanced settings) sets the spray. Saved projects keep their look.
+- Desktop app: the **Folder for assistants** can now also be read, so an assistant can use the pictures and videos in it. It still reads and writes nowhere else.
 - Desktop app: an assistant's first raytraced picture after each start of the app comes sooner.
 - Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.
 
@@ -15,6 +31,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Trackpad (Mac and laptops): sliding two fingers now moves the node graph, the viewer, the 3D workspace and the curve editor, and a pinch zooms. A mouse wheel zooms as before; Cmd or Ctrl + scroll also zooms.
 - Desktop app on a Mac: **COLMAP** installs (it stopped with "does not contain the expected program"). The add-ons list no longer shows Windows warnings or the NVIDIA version of COLMAP there.
 - Nodes on a phone: X and Y fields no longer cover the settings above and below them.
+- Phone: the Orbit view bar fits, so Keep this view is on screen.
 - Desktop app, Go live: a small viewer or a low Preview quality no longer makes the stream blurry.
 
 ## [0.90.0-beta.56] - 2026-12-24
