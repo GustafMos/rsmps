@@ -28,6 +28,7 @@ Build a website from nodes, turn anyone into smoke and fire, walk around the rai
 - Desktop app, Go live: a sharper stream. It is recorded and encoded at higher quality, which adds about a second of delay.
 
 ### Fixed
+- Trackpad (Mac and laptops): sliding two fingers now moves the node graph, the viewer, the 3D workspace and the curve editor, and a pinch zooms. A mouse wheel zooms as before; Cmd or Ctrl + scroll also zooms.
 - Desktop app on a Mac: **COLMAP** installs (it stopped with "does not contain the expected program"). The add-ons list no longer shows Windows warnings or the NVIDIA version of COLMAP there.
 - Nodes on a phone: X and Y fields no longer cover the settings above and below them.
 - Phone: the Orbit view bar fits, so Keep this view is on screen.

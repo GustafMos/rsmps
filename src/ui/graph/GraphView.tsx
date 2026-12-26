@@ -13,6 +13,7 @@ import { SelectionToolbar } from './SelectionToolbar';
 import { nodeViewStore } from '../store/nodeView';
 import { PresetRow } from '../components/PresetRow';
 import { groupAtPath, groupDefOf } from '../../engine/group';
+import { createWheelReader, onTrackpadPinch } from '../wheelIntent';
 import './graph.css';
 
 export function GraphView() {
@@ -42,12 +43,16 @@ export function GraphView() {
     const el = root.current!;
     ctl.size = { w: el.clientWidth || 1280, h: el.clientHeight || 800 };
     ctl.applyView();
+    // mouse wheel and pinch zoom; two fingers on a trackpad move the graph
+    const read = createWheelReader();
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
-      ctl.zoomAt(e.clientX, e.clientY, k);
+      const w = read(e);
+      if (w.kind === 'pan') ctl.panBy(w.dx, w.dy);
+      else ctl.zoomAt(e.clientX, e.clientY, w.factor);
     };
     el.addEventListener('wheel', wheel, { passive: false });
+    const offPinch = onTrackpadPinch(el, (k, x, y) => ctl.zoomAt(x, y, k));
     // frame the graph as soon as the panel has a real size (it may be 0x0 when first mounted)
     const fitNow = () => {
       frameGraph(app);
@@ -73,6 +78,7 @@ export function GraphView() {
     ro.observe(el);
     return () => {
       el.removeEventListener('wheel', wheel);
+      offPinch();
       ro.disconnect();
       ctl.root = ctl.layer = null;
     };

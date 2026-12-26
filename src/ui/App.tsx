@@ -48,6 +48,7 @@ import { GameBar } from './transport/GameBar';
 import { PluginPageHost } from './plugins/PageHost';
 import { frameGraph } from './graph/gestures';
 import { graphOverDefault } from './responsive/graphOver';
+import { isApple } from './wheelIntent';
 // the "Floating cards" look (html[data-look='float']) comes last of all: it overrides the layers above only while that look is on
 import './look-float.css';
 
@@ -238,7 +239,7 @@ export function App() {
           {!max && !over && !floatMode && !viewerOut && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
           {max !== 'viewer' && (
             <div className="rs-panel rs-panel--graph" style={{ flex: 1 }}>
-              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>}{!viewerOut && layoutBtn}{!over && !viewerOut && maxBtn('graph')}</div>
+              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">{isApple() ? 'Shift+A add · two fingers move · pinch zoom' : 'Shift+A add · Space+drag pan · wheel zoom'}</span>}{!viewerOut && layoutBtn}{!over && !viewerOut && maxBtn('graph')}</div>
               <div className="rs-panel__body" hidden={nodesHidden}>
                 <GraphView />
                 {vp.coarse && <div className="rs-gt-overlay"><SelectToggle /></div>}
