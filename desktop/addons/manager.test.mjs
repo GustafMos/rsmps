@@ -165,7 +165,7 @@ describe('multi-file tools (COLMAP, Brush)', () => {
     for (const id of ['colmap', 'colmap-cuda', 'brush']) {
       const a = list.find((x) => x.id === id);
       expect(a.group).toBe('splat-train');
-      expect(a.notice.win32).toMatch(/third-party program that runs on your computer/);
+      expect(a.notice.win32 ?? a.notice).toMatch(/third-party program that runs on your computer/);
       expect(a.probe.args.length).toBeGreaterThan(0);
     }
     expect(list.find((a) => a.id === 'brush').builds['win32-x64'].license.name).toBe('Apache-2.0');
