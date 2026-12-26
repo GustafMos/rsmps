@@ -29,7 +29,7 @@ export function parseCatalogue(raw, { allowLocalHttp = false } = {}) {
       if (!SHA_RE.test(b.sha256 ?? '')) throw new Error(`${a.id}/${key}: sha256 must be 64 lowercase hex characters.`);
       if (!Number.isInteger(b.size) || b.size <= 0) throw new Error(`${a.id}/${key}: size must be a positive integer.`);
       if (!['zip', 'tar.xz', 'tar.gz'].includes(b.format)) throw new Error(`${a.id}/${key}: unsupported archive format.`);
-      const paths = [b.extract?.binary, ...(b.extract?.extra ?? []), ...(b.extract?.tree ?? [])];
+      const paths = [b.extract?.binary, ...(b.extract?.inner !== undefined ? [b.extract.inner] : []), ...(b.extract?.extra ?? []), ...(b.extract?.tree ?? [])];
       if (b.extract?.tree !== undefined && (!Array.isArray(b.extract.tree) || !b.extract.tree.every((p) => typeof p === 'string' && p.endsWith('/')))) throw new Error(`${a.id}/${key}: extract.tree must list folder prefixes ending in "/".`);
       if (b.extract?.exclude !== undefined && (!Array.isArray(b.extract.exclude) || !b.extract.exclude.every((p) => typeof p === 'string' && p))) throw new Error(`${a.id}/${key}: extract.exclude must list file name endings.`);
       for (const p of paths) if (typeof p !== 'string' || !p || p.startsWith('/') || p.split(/[\\/]/).includes('..')) throw new Error(`${a.id}/${key}: unsafe archive path "${p}".`);
@@ -131,6 +131,19 @@ function extractTar(archive, dest) {
 }
 
 /**
+ * A zip inside the downloaded zip that holds a macOS app (COLMAP). Unpacked with the system tool, not fflate: an app bundle is full of
+ * symlinks and executable bits, and its libraries do not load without them. The outer file has already matched the pinned SHA-256.
+ */
+async function extractInnerZip(archive, inner, dest) {
+  const files = unzipSync(new Uint8Array(readFileSync(archive)), { filter: (f) => f.name === inner });
+  if (!files[inner]) throw new Error('The archive does not contain the expected program.');
+  const file = join(dirname(archive), 'inner.zip');
+  writeFileSync(file, files[inner]);
+  const [cmd, args] = process.platform === 'darwin' ? ['/usr/bin/ditto', ['-x', '-k', file, dest]] : ['unzip', ['-q', file, '-d', dest]];
+  await new Promise((ok, fail) => execFile(cmd, args, { timeout: 300000, windowsHide: true }, (err) => (err ? fail(new Error('Could not unpack the archive.')) : ok())));
+}
+
+/**
  * @param {{ userData: string, catalogue: ReturnType<typeof parseCatalogue>, platformKey?: string, allowLocalHttp?: boolean, detectSystem?: boolean }} cfg
  */
 export function createAddonManager({ userData, catalogue, platformKey = `${process.platform}-${process.arch}`, allowLocalHttp = false, detectSystem = true, probe = probeAddon }) {
@@ -183,6 +196,8 @@ export function createAddonManager({ userData, catalogue, platformKey = `${proce
     const b = a.builds[platformKey] ?? null;
     const job = jobs.get(a.id);
     const inst = await resolveBinary(a.id);
+    // a warning can differ per system: { "win32": "…", "darwin": "…" }
+    const notice = typeof a.notice === 'string' ? a.notice : a.notice?.[platform];
     const out = {
       id: a.id,
       name: a.name,
@@ -195,7 +210,7 @@ export function createAddonManager({ userData, catalogue, platformKey = `${proce
         : null,
       bringYourOwn: a.bringYourOwn?.[platform] ?? '',
       canLocate: a.locate !== false,
-      ...(a.notice ? { notice: a.notice } : {}),
+      ...(notice ? { notice } : {}),
       ...(a.group ? { group: a.group } : {}),
       state: job && job.phase !== 'error' && job.phase !== 'cancelled' ? 'installing' : inst ? 'installed' : job?.phase === 'error' ? 'error' : 'not-installed',
       installed: inst ? { source: inst.source, version: inst.version, path: inst.path } : null,
@@ -210,7 +225,9 @@ export function createAddonManager({ userData, catalogue, platformKey = `${proce
     jobs,
     state: () => state,
     async list() {
-      return { platform: platformKey, addons: await Promise.all(catalogue.map(describe)) };
+      // An add-on with nothing to download here and nothing to locate (COLMAP (NVIDIA) on a Mac) is not listed at all.
+      const offered = catalogue.filter((a) => a.builds[platformKey] || a.locate !== false);
+      return { platform: platformKey, addons: await Promise.all(offered.map(describe)) };
     },
     async get(id) {
       const a = find(id);
@@ -248,8 +265,12 @@ export function createAddonManager({ userData, catalogue, platformKey = `${proce
           const binName = basename(b.extract.binary);
           // A program that needs its libraries next to it (COLMAP: bin/*.dll, plugins/) keeps its folder layout: "tree" lists the folders.
           const tree = b.extract.tree ?? null;
-          const relBin = tree ? b.extract.binary : binName;
-          if (b.format === 'zip') {
+          const inner = b.extract.inner;
+          const relBin = tree || inner ? b.extract.binary : binName;
+          if (inner) {
+            await extractInnerZip(archive, inner, partial);
+            if (!existsSync(join(partial, relBin))) throw new Error('The archive does not contain the expected program.');
+          } else if (b.format === 'zip') {
             const wanted = new Set([b.extract.binary, ...(b.extract.extra ?? [])]);
             const excluded = (name) => (b.extract.exclude ?? []).some((e) => name.endsWith(e));
             const inTree = (name) => !!tree && tree.some((p) => name.startsWith(p)) && !excluded(name);
