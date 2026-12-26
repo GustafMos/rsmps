@@ -47,7 +47,8 @@ export const GUIDE_PAGES: Readonly<Record<string, string>> = {
   'crowd-relay/README.md': 'Crowd-relay',
   'src/engine/audio/README.md': 'Audio-and-MIDI',
 };
-export const GUIDE_EXCLUDED: readonly string[] = ['docs/AGENT_RULES.md'];
+// WALLPAPER.md: the unreleased prototype's design notes; move it to GUIDE_PAGES when the wallpaper ships.
+export const GUIDE_EXCLUDED: readonly string[] = ['docs/AGENT_RULES.md', 'docs/WALLPAPER.md'];
 
 /** Fails on a docs/*.md that is neither mirrored nor excluded. */
 export function checkGuides(docFiles: readonly string[]): void {

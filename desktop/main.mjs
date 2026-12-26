@@ -5,9 +5,10 @@
 // Everything runs offline; there is no server. Security: sandboxed renderer, context isolation, no Node in the page,
 // no preload script, strict navigation and permission policies.
 import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard, desktopCapturer, webContents } from 'electron';
-import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
@@ -18,6 +19,9 @@ import { MAX_MENU_BODY, WINDOW_ACTIONS, macTemplate, nextZoom, validModel } from
 import { createDrawWindow } from './draw.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
+import { serveFile } from './serve-web.mjs';
+import { createWallpaperRoutes } from './wallpaper-routes.mjs';
+import { helperPath } from './wallpaper-helper.mjs';
 
 const SCHEME = 'app';
 const HOST = 'rsmps';
@@ -77,13 +81,6 @@ let win = null;
 
 // ---- serving the bundle ------------------------------------------------------------------------------------------
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff',
-  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
-};
-
 // Plugins are user-supplied single-file node definitions loaded from blob: URLs, hence blob: in script-src.
 // connect/img/media allow http(s) because live-input nodes can read IP-camera snapshots and streams.
 const csp = () => [
@@ -102,22 +99,10 @@ const csp = () => [
 ].join('; ');
 
 /** The files of the web build, and nothing else. */
-async function serveWeb(request, rel) {
-  const root = resolve(join(app.getAppPath(), 'web'));
+function serveWeb(request, rel) {
   if (rel === '/' || rel === '') rel = '/index.html';
-  const file = resolve(root, '.' + rel);
-  if (!file.startsWith(root + sep)) return new Response('Forbidden', { status: 403 });
-  try {
-    if (!statSync(file).isFile()) throw new Error('not a file');
-  } catch {
-    return new Response('Not found', { status: 404 }); // also what the /__rsmps/lan-info probe gets: phone link stays off
-  }
-  const res = await net.fetch(pathToFileURL(file).toString(), { headers: request.headers });
-  const headers = new Headers(res.headers);
-  headers.set('Content-Type', MIME[extname(file).toLowerCase()] ?? 'application/octet-stream');
-  headers.set('Content-Security-Policy', csp());
-  headers.set('X-Content-Type-Options', 'nosniff');
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  // a 404 is also what the /__rsmps/lan-info probe gets: phone link stays off
+  return serveFile({ net, root: join(app.getAppPath(), 'web'), request, rel, headers: { 'Content-Security-Policy': csp() } });
 }
 
 /** The address of an app:// request, or the answer that refuses it. */
@@ -262,6 +247,10 @@ async function handleInternal(request, rel, url) {
     buildMenu();
     return json({ tailscale: phone.settings.tailscale, consent: phone.settings.consent });
   }
+  if (rel === '/__rsmps/wallpaper' || rel.startsWith('/__rsmps/wallpaper/')) {
+    const r = await wallpaperRoutes(request, rel, url);
+    return json(r.body, r.status);
+  }
   if (rel === '/__rsmps/window') return handleWindow(request);
   if (rel === '/__rsmps/command') return handleCommand(request);
   if (rel === '/__rsmps/menu') return handleMenu(request);
@@ -280,6 +269,21 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
 }
+
+// ---- live wallpaper (desktop/wallpaper-routes.mjs; the wallpaper itself is a process of its own, desktop/wallpaper.mjs) ----
+
+const wallpaperRoutes = createWallpaperRoutes({
+  userData: () => app.getPath('userData'),
+  available: () => !!helperPath(app),
+  launch(args) {
+    // unpackaged: the program is Electron itself, so it needs the entry file, this run's test machine switches, and where its data is
+    const switches = argv.filter((a) => /^--(no-sandbox$|ignore-gpu-blocklist$|use-)/.test(a));
+    const dev = app.isPackaged ? [] : [join(app.getAppPath(), 'entry.mjs'), ...switches, `--wallpaper-root=${join(app.getPath('userData'), 'wallpaper')}`];
+    const child = spawn(process.execPath, [...dev, ...args], { detached: true, stdio: 'ignore' });
+    child.on('error', (err) => console.warn('[wallpaper] could not start:', err.message));
+    child.unref();
+  },
+});
 
 // ---- the in-app menus (desktop/menu.mjs) ------------------------------------------------------------------------------------
 

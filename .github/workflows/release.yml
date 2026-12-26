@@ -87,6 +87,11 @@ jobs:
             & $exe unregister
           }
           if ((Cam 'status') -ne 'not-registered') { throw 'expected not-registered after unregister' }
+      # Windows only: the small program that puts the live wallpaper behind the desktop icons (docs/WALLPAPER.md); runs its self-test.
+      - name: Build the live wallpaper helper
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./desktop/native/wallpaper/build.ps1
       # No GPU tests here: the runners have no GPU. The GPU suite runs in ci.yml.
       - run: npm run typecheck
       # The folder an AI assistant may save into: paths and links differ per system, so its limits are tested on each one.

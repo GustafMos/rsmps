@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RSMPS wallpaper</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Pixeloid'; src: url('./fonts/PixeloidSans-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; -webkit-user-select: none; user-select: none; }
+      #box { position: fixed; inset: 0; overflow: hidden; }
+      #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+      #screen { display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="box"><div id="stage"><canvas id="screen"></canvas></div></div>
+    <script type="module" src="/src/wallpaper/main.ts"></script>
+  </body>
+</html>

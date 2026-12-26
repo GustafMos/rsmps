@@ -18,7 +18,9 @@ cpSync(join(root, 'dist'), join(stage, 'web'), { recursive: true, filter: (p) =>
 // the pages of the built-in relay (crowd-relay/scripts/build-phone.mjs, run by pack.mjs): served by the phone link server at /j/<room>, /w/<room>
 if (!existsSync(join(root, 'crowd-relay', 'public', 'crowd.html'))) throw new Error('crowd-relay/public is missing. Run node crowd-relay/scripts/build-phone.mjs first.');
 cpSync(join(root, 'crowd-relay', 'public'), join(stage, 'web', 'crowd'), { recursive: true });
+cpSync(join(root, 'desktop', 'entry.mjs'), join(stage, 'entry.mjs')); // package.json's main: the editor or the wallpaper
 cpSync(join(root, 'desktop', 'main.mjs'), join(stage, 'main.mjs'));
+for (const f of ['serve-web.mjs', 'wallpaper.mjs', 'wallpaper-files.mjs', 'wallpaper-helper.mjs', 'wallpaper-routes.mjs']) cpSync(join(root, 'desktop', f), join(stage, f)); // live wallpaper
 cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imported by main.mjs
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
 cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Screen Capture helpers, imported by main.mjs
@@ -44,7 +46,7 @@ writeFileSync(
       productName: 'RSMPS',
       version: pkg.version,
       description: pkg.description,
-      main: 'main.mjs',
+      main: 'entry.mjs',
       type: 'module',
       author: pkg.author,
       homepage: pkg.homepage,

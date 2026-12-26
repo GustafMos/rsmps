@@ -1,0 +1,69 @@
+name: Live wallpaper (Windows)
+
+# Puts the live wallpaper behind the desktop icons of a real Windows desktop, covers it, uncovers it and stops it
+# (desktop/scripts/smoke-wallpaper.mjs). The picture of the desktop is kept as an artifact. The runner has no graphics card, so
+# WebGPU runs in software: this checks the placing and the pausing, not the speed.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/native/wallpaper/**'
+      - 'desktop/wallpaper*'
+      - 'desktop/entry.mjs'
+      - 'desktop/serve-web.mjs'
+      - 'desktop/scripts/*wallpaper*'
+      - 'src/wallpaper/**'
+      - 'src/play/**'
+      - 'wallpaper.html'
+      - '.github/workflows/wallpaper.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallpaper-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  windows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2025 has the "raised" desktop of Windows 11 24H2, 2022 the classic one
+        os: [windows-2025, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Build the helper
+        shell: pwsh
+        run: ./desktop/native/wallpaper/build.ps1
+      - name: The desktop as it is
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Id, SessionId, StartTime
+          ./desktop/native/wallpaper/out/rsmps-wallpaper.exe inspect
+      - run: npm run gen
+      - run: npx vite build
+      - name: Run it
+        shell: pwsh
+        run: node desktop/scripts/smoke-wallpaper.mjs --screenshot=shots/desktop.png --use-webgpu-adapter=swiftshader --enable-unsafe-webgpu --enable-unsafe-swiftshader --ignore-gpu-blocklist
+      - name: The desktop afterwards
+        if: always()
+        shell: pwsh
+        run: ./desktop/native/wallpaper/out/rsmps-wallpaper.exe inspect
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wallpaper-${{ matrix.os }}
+          path: shots/
