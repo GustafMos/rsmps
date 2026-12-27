@@ -4,6 +4,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.58] - 2026-12-27
+
+Cached fire and smoke no longer flash, AI Depth can look closer at a face, and FFmpeg installs on a Mac.
+
+### Added
+- **AI Depth has a new setting Model: Small** (as before) **or Large** (Depth Anything 3 Mono Large, Apache-2.0, a 352 MB download from Plugins, AI models). Finer depth on thin things and outlines, and slower. There is also a new Model size, 1036 px. Saved projects keep the small model and their look. Not tried on a real graphics card or on video yet.
+- **AI Depth "Passes" and "Near range"**, for a face in front of a deep background. Passes Two runs the model again on the near part (Three also on the middle), and Near range gives the near subject more of the black to white range. Not tried on video yet.
+
 ### Fixed
 - **AI Depth lost contrast over a long clip**, so the later frames came out flatter than the first ones. Press Estimate depth again to get the new result; stored results stay as they are.
 - **The screen flashed because saved frames were out of order.** With Depth Fire & Smoke, or a Depth Stabilizer, Depth Smoke or Rain on Depth over a moving depth picture, the picture builds on the frames before it, but Fill cache and playback saved frames from different runs and played them side by side. Now only one unbroken run from the first frame is played back. **Fill cache** draws it from the first frame in one pass while paused.
