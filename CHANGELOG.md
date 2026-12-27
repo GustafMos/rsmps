@@ -7,6 +7,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - Desktop app on a Mac: **Camera for other apps** now works, through the camera that comes with the free OBS app. Switch it on in OBS once; OBS stays closed after that. Pick **OBS Virtual Camera** in Zoom, Discord and others. The microphone works through BlackHole as before.
 
+## [0.90.0-beta.59] - 2026-12-27
+
+The Mac app can now update itself.
+
+On a Mac, **install this version by hand once** (download the .dmg and move RSMPS into Applications). Updating with a click works from the version after this one.
+
+### Added
+- **The Mac app updates itself.** A newer version downloads inside RSMPS and installs on **Restart now** or when you quit. It follows **Settings, General, Get beta updates**: on for betas, off for full releases only. Tested on GitHub's Mac, not yet on a Mac in daily use.
+
 ## [0.90.0-beta.58] - 2026-12-27
 
 Cached fire and smoke no longer flash, AI Depth can look closer at a face, and FFmpeg installs on a Mac.
