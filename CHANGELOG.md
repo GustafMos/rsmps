@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.60] - 2026-12-27
+
+Cut a vertical picture out of a camera or video, send the picture to other apps on a Mac, and a Mac that stops asking for the camera and microphone again and again.
+
 ### Fixed
 - **Mac: microphone and camera permission is remembered.** macOS asked again every time, because the app carried no signature it could tie the answer to. After installing this version it asks once more, then not again, updates included.
 - **A refused microphone is no longer asked for again on every edit.** RSMPS tries again when you press play.
