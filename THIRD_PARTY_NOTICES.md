@@ -389,7 +389,7 @@ Neither program is part of RSMPS or bundled with it. They are downloaded from th
 
 ## Optional add-on program for video export (desktop app)
 
-On Windows the FFmpeg add-on can download Gyan Doshi's FFmpeg "essentials" build 9.0.2 (<https://github.com/GyanD/codexffmpeg>), GPL-3.0-or-later (it includes GPL libraries such as x264 and x265). It is downloaded only when the user asks, checked against a pinned SHA-256, and never bundled. RSMPS runs it as a separate executable for the FFmpeg export formats, HAP conversion and Go live streaming. On other systems the user installs or locates their own FFmpeg.
+On Windows the FFmpeg add-on can download Gyan Doshi's FFmpeg "essentials" build 9.0.2 (<https://github.com/GyanD/codexffmpeg>), GPL-3.0-or-later (it includes GPL libraries such as x264 and x265). It is downloaded only when the user asks, checked against a pinned SHA-256, and never bundled. RSMPS runs it as a separate executable for the FFmpeg export formats, HAP conversion and Go live streaming. On macOS it can download Martin Riedl's static FFmpeg 9.1 build (<https://ffmpeg.martin-riedl.de>, build script <https://git.martin-riedl.de/ffmpeg/build-script>), for Apple silicon and Intel, GPL-3.0-or-later, under the same rules. On Linux the user installs or locates their own FFmpeg.
 
 ## Optional dependency (CLI video)
 

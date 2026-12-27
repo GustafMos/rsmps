@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- Desktop app on a Mac: **FFmpeg** has an Install button under Plugins, Official add-ons, as on Windows.
+
 ## [0.90.0-beta.57] - 2026-12-26
 
 Build a website from nodes, turn anyone into smoke and fire, walk around the rain, and install COLMAP on a Mac.
