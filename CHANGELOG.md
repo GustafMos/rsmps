@@ -4,8 +4,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- **Mac: microphone and camera permission is remembered.** macOS asked again every time, because the app carried no signature it could tie the answer to. After installing this version it asks once more, then not again, updates included.
+- **A refused microphone is no longer asked for again on every edit.** RSMPS tries again when you press play.
+
 ### Added
 - Desktop app on a Mac: **Camera for other apps** now works, through the camera that comes with the free OBS app. Switch it on in OBS once; OBS stays closed after that. Pick **OBS Virtual Camera** in Zoom, Discord and others. The microphone works through BlackHole as before.
+- **Crop has a Shape setting**: Free (as before), 9:16 vertical, 4:5, 1:1 or 16:9. The frame on the picture keeps that shape while you drag and size it, so you can cut a vertical picture out of a horizontal camera or video. With a shape, the result comes out at 1080 px on its short side (1080 x 1920 for 9:16), so effects after the Crop work at that size; Output size "As cut" keeps the slice's own pixels.
 
 ## [0.90.0-beta.59] - 2026-12-27
 

@@ -98,3 +98,29 @@ describe('crop frame maths', () => {
     expect(cropHandleAt(r, 'b')).toEqual({ x: 300, y: 400 });
   });
 });
+
+describe('crop with a fixed shape', () => {
+  const d = { w: 1920, h: 1080 };
+  const p = { mode: 'rect', shape: '9:16', position: [0, 0], size: [1, 1] };
+  const apply = (patch: object) => ({ ...p, ...patch });
+
+  it('takes the middle slice by default, with even sides', () => {
+    expect(cropRectOf(p, d)).toEqual({ x0: 656, y0: 0, x1: 1264, y1: 1080 });
+    expect(cropSizeOf(p, { w: 1280, h: 720 })).toEqual({ w: 406, h: 720 });
+  });
+  it('slides sideways and stops at the edge, keeping its size', () => {
+    expect(cropRectOf(apply(cropMovePatch(p, { x: -200, y: 50 }, d)), d)).toEqual({ x0: 456, y0: 0, x1: 1064, y1: 1080 });
+    expect(cropRectOf(apply(cropMovePatch(p, { x: 5000, y: 0 }, d)), d)).toEqual({ x0: 1312, y0: 0, x1: 1920, y1: 1080 });
+  });
+  it('keeps the shape when sized from a corner', () => {
+    const r = cropRectOf(apply(cropPatch(p, 'br', { x: 950, y: 500 }, d)), d);
+    expect(r.x0).toBe(656);
+    expect((r.x1 - r.x0) / (r.y1 - r.y0)).toBeCloseTo(9 / 16, 2);
+  });
+  it('does not drift over repeated moves', () => {
+    let cur: typeof p = apply(cropPatch(p, 'br', { x: 1057, y: 713 }, d));
+    const size = cropSizeOf(cur, d);
+    for (let i = 0; i < 20; i++) cur = { ...cur, ...cropMovePatch(cur, { x: i % 2 ? 7 : -3, y: 1 }, d) };
+    expect(cropSizeOf(cur, d)).toEqual(size);
+  });
+});
