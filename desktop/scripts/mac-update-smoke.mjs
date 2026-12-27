@@ -46,6 +46,12 @@ if (code !== 0) throw new Error(`the swap script ended with ${code}`);
 if (existsSync(join(bundle, 'old-copy')) || existsSync(`${bundle}.before-update`)) throw new Error('the old app is still there');
 const marks = execFileSync('/usr/bin/xattr', ['-r', bundle], { encoding: 'utf8' });
 if (marks.includes('com.apple.quarantine')) throw new Error('the new app is quarantined');
+// the seal macOS needs to remember microphone / camera permission (desktop/scripts/mac-seal.mjs)
+if (!process.env.CSC_LINK) {
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle], { stdio: 'inherit' });
+  const req = execFileSync('/usr/bin/codesign', ['--display', '--requirements', '-', bundle], { encoding: 'utf8' });
+  if (!req.includes('identifier "rip.scorpy.rsmps"') || req.includes('cdhash')) throw new Error(`unexpected requirement: ${req}`);
+}
 execFileSync(join(bundle, 'Contents', 'MacOS', 'RSMPS'), ['-e', 'process.exit(0)'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit', timeout: 60_000 });
 rmSync(dir, { recursive: true, force: true });
 console.log('mac self-update: ok');
