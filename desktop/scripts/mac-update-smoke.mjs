@@ -40,6 +40,7 @@ if (updater.state().phase !== 'ready') throw new Error(`not ready: ${JSON.string
 const running = spawn('/bin/sleep', ['2']); // stands for the app that is still quitting
 let swap;
 updater.swapOnQuit({ pid: running.pid, start: (cmd, args) => (swap = spawn(cmd, args, { stdio: 'inherit' })) });
+swap.ref(); // the updater lets go of it, this script has to wait for it
 const code = await new Promise((ok) => swap.on('exit', ok));
 if (code !== 0) throw new Error(`the swap script ended with ${code}`);
 if (existsSync(join(bundle, 'old-copy')) || existsSync(`${bundle}.before-update`)) throw new Error('the old app is still there');
