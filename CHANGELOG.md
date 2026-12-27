@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Crop has a Shape setting**: Free (as before), 9:16 vertical, 4:5, 1:1 or 16:9. The frame on the picture keeps that shape while you drag and size it, so you can cut a vertical picture out of a horizontal camera or video. For a 1080 x 1920 file also set Frame on the Output to 9:16.
+
 ## [0.90.0-beta.58] - 2026-12-27
 
 Cached fire and smoke no longer flash, AI Depth can look closer at a face, and FFmpeg installs on a Mac.

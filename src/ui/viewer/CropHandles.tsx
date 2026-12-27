@@ -7,7 +7,7 @@ import { HelpButton, InDock } from './toolDock';
 import { isCoarse } from './GizmoShapes';
 import { keyedSettings, paramsWithKeys, writeHandlePatch } from './keyedHandles';
 import { toImage, toScreen, type Dims, type Params, type Ranges, type ScreenRect, type V2 } from './box2d';
-import { CROP_CORNERS, CROP_SIDES, cropCaps, cropCursor, cropHandleAt, cropMovePatch, cropPatch, cropRectOf, cropSizeOf, isFullCrop, resetPatch, type CropHandle } from './cropBox';
+import { CROP_CORNERS, CROP_SIDES, cropCaps, cropCursor, cropHandleAt, cropMovePatch, cropPatch, cropRectOf, cropSizeOf, isFullCrop, lockedRatio, resetPatch, type CropHandle } from './cropBox';
 import { cropBlockedReason, setCropEditing } from './cropView';
 import type { GoingOut } from './goingOut';
 
@@ -82,7 +82,8 @@ export function CropHandles({ nodeId, fullId, def, editing, blocked, stage, widt
   const fh = b.y - a.y;
   const picture = { x: rect.l, y: rect.t, w: rect.width, h: rect.height };
   const minEdge = coarse ? 72 : 48;
-  const sides = CROP_SIDES.filter((h) => ((h === 'l' || h === 'r') ? fh : fw) >= minEdge);
+  // a fixed shape is sized from its corners only
+  const sides = lockedRatio(params) ? [] : CROP_SIDES.filter((h) => ((h === 'l' || h === 'r') ? fh : fw) >= minEdge);
   const size = showFrame ? cropSizeOf(params, dims) : { w: width, h: height };
   const full = isFullCrop(params, dims);
   const anyWired = (['move', 'tl', 'br'] as CropHandle[]).some(wired) || (params.mode === 'margins' && ['left', 'right', 'top', 'bottom'].some((n) => driven.has(n)));

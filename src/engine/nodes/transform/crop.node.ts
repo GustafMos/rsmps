@@ -1,16 +1,18 @@
 import { defineNode } from '../../define';
+import { fitShape, shapeRatio } from '../../lib/crop-shape';
 
 export default defineNode({
   id: 'crop',
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Crop',
   category: 'transform',
-  description: 'Cut the image down to a rectangle. The output is smaller; pixels are not resampled.',
+  description: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. The output is smaller; pixels are not resampled.',
   guide: {
-    does: 'Cut the image down to a rectangle. The output is smaller; pixels are not resampled.',
+    does: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. The output is smaller; pixels are not resampled.',
     steps: [
       'Wire a picture into Image.',
       'Select the Crop node and view it: drag the corners or sides of the frame on the picture.',
+      'For a vertical video pick Shape 9:16, then drag the frame onto what you want to keep.',
       'Press Edit crop again to see the result; exact numbers are in the panel.',
     ],
     needs: [
@@ -18,7 +20,7 @@ export default defineNode({
     ],
     seeAlso: ['pad'],
   },
-  keywords: ['cut', 'trim', 'rectangle', 'margin', 'region', 'frame', 'cut out', 'reframe'],
+  keywords: ['cut', 'trim', 'rectangle', 'margin', 'region', 'frame', 'cut out', 'reframe', 'vertical', 'portrait', '9:16', 'aspect ratio', 'square'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -31,6 +33,20 @@ export default defineNode({
       ],
       label: 'Crop by',
     },
+    shape: {
+      type: 'enum',
+      default: 'free',
+      options: [
+        { value: 'free', label: 'Free' },
+        { value: '9:16', label: '9:16 vertical' },
+        { value: '4:5', label: '4:5' },
+        { value: '1:1', label: '1:1 square' },
+        { value: '16:9', label: '16:9 wide' },
+      ],
+      label: 'Shape',
+      hint: 'Keep the frame at this aspect ratio while you move and size it on the picture.',
+      visibleIf: (p) => p.mode === 'rect',
+    },
     position: { type: 'vec2', default: [0, 0], unit: 'norm', min: 0, max: 1, step: 0.005, label: 'Top-left', visibleIf: (p) => p.mode === 'rect' },
     size: { type: 'vec2', default: [1, 1], unit: 'norm', min: 0, max: 1, step: 0.005, label: 'Size', visibleIf: (p) => p.mode === 'rect' },
     left: { type: 'number', default: 0, min: 0, max: 8000, unit: 'px', label: 'Trim left', visibleIf: (p) => p.mode === 'margins' },
@@ -38,7 +54,7 @@ export default defineNode({
     top: { type: 'number', default: 0, min: 0, max: 8000, unit: 'px', label: 'Trim top', visibleIf: (p) => p.mode === 'margins' },
     bottom: { type: 'number', default: 0, min: 0, max: 8000, unit: 'px', label: 'Trim bottom', visibleIf: (p) => p.mode === 'margins' },
   },
-  summary: (p) => (p.mode === 'rect' ? `${Math.round(p.size[0] * 100)}% × ${Math.round(p.size[1] * 100)}%` : `trim ${p.left}/${p.top}/${p.right}/${p.bottom}`),
+  summary: (p) => (p.mode === 'rect' ? shapeRatio(p.shape) ? String(p.shape) : `${Math.round(p.size[0] * 100)}% × ${Math.round(p.size[1] * 100)}%` : `trim ${p.left}/${p.top}/${p.right}/${p.bottom}`),
   render(ctx) {
     const src = ctx.in.image;
     const p = ctx.params;
@@ -61,6 +77,8 @@ export default defineNode({
     y0 = Math.min(Math.max(0, y0), src.height - 1);
     x1 = Math.min(Math.max(x0 + 1, x1), src.width);
     y1 = Math.min(Math.max(y0 + 1, y1), src.height);
+    const ratio = p.mode === 'rect' ? shapeRatio(p.shape) : null;
+    if (ratio) ({ x0, y0, x1, y1 } = fitShape({ x0, y0, x1, y1 }, ratio));
     const w = x1 - x0;
     const h = y1 - y0;
     if (w === src.width && h === src.height) return { image: src };
