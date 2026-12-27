@@ -17,6 +17,7 @@
  *    That works everywhere but takes seconds per frame; the job says so.
  */
 import { nearestSquare, setDepthAiReadyHint, setDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput, type DepthInferenceResult } from '../engine/lib/depth-ai-bridge';
+import { smoothHalfSteps } from '../engine/lib/depth-near-pass';
 import { floatsToHalf, halfToFloat, modelDims, resizeChannels, rgbaToInput } from '../engine/lib/depth-ai-math';
 import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry, type ModelEntry } from './model-catalogue';
 import { modelStore, type ModelStore } from './models';
@@ -231,7 +232,7 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
     else for (let i = 0; i < n; i++) data[i] = raw[i];
     t.dispose?.();
     touch(m);
-    return { data: square ? resizeChannels(data, inW, inH, dims.width, dims.height, 1) : data, width: dims.width, height: dims.height };
+    return { data: square ? resizeChannels(t.type === 'float16' ? smoothHalfSteps(data, inW, inH) : data, inW, inH, dims.width, dims.height, 1) : data, width: dims.width, height: dims.height };
   };
 
   const lost = async (m: Slot): Promise<never> => {

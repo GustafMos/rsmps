@@ -14,6 +14,7 @@ import {
   toU16,
   type DepthRange,
 } from '../../lib/depth-ai-math';
+import { mergeRegion, nearCurve, nearStart, passRegion } from '../../lib/depth-near-pass';
 import { cropRgba, mergeTiles, tileCrop, tileLayout, tileScale } from '../../lib/depth-ai-tiles';
 import { depthMaskPass, depthPreviewPass } from '../../lib/depth-heuristic';
 import { enlargeDepth, quickDepth, remap } from '../../lib/depth-show';
@@ -50,6 +51,12 @@ import type { ImageValue, NodeGpu, ProcessView } from '../../types';
 /** The model for the Model setting (the small one for anything unknown). */
 const modelOf = (model: unknown) => (model === 'large' ? DEPTH_AI_LARGE_MODEL : DEPTH_AI_MODEL);
 
+/** How much larger per side the stored map is with more than one pass. */
+const PASS_SCALE = 1.6;
+
+/** Model passes per frame for the Passes setting (1 for anything unknown). */
+const passesOf = (passes: unknown): number => (passes === '2' ? 2 : passes === '3' ? 3 : 1);
+
 /** Frames of this node kept decoded (one clip at a time: a clip's depth is tens of MB). */
 const frameMemo = new Map<string, Promise<Uint16Array | null>>();
 
@@ -61,6 +68,8 @@ interface Meta {
   frames: number;
   still: boolean;
   item: number | null;
+  /** Where the near subject starts (0 = none found, or an older result). */
+  nearFrom: number;
 }
 
 /** Tiles per side for the Detail setting (1 = Standard, also for anything unknown). */
@@ -69,7 +78,7 @@ const tilesOf = (detail: unknown): number => (detail === '2' ? 2 : detail === '3
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 function metaOf(m: Record<string, unknown>): Meta {
-  return { w: num(m.w, 0), h: num(m.h, 0), k: num(m.k, 0), every: Math.max(1, num(m.every, 1)), frames: Math.max(1, num(m.frames, 1)), still: m.still === true, item: m.item === null || m.item === undefined ? null : num(m.item, 0) };
+  return { w: num(m.w, 0), h: num(m.h, 0), k: num(m.k, 0), every: Math.max(1, num(m.every, 1)), frames: Math.max(1, num(m.frames, 1)), still: m.still === true, item: m.item === null || m.item === undefined ? null : num(m.item, 0), nearFrom: num(m.nearFrom, 0) };
 }
 
 async function loadFrames(ps: ProcessView): Promise<Uint16Array | null> {
@@ -95,7 +104,7 @@ export default defineNode({
     does: 'Real depth from a neural model that runs on your own GPU, nothing is uploaded.',
     steps: [
       'Wire a picture into Picture.',
-      'For finer depth set Model to Large (a 352 MB download). Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.',
+      'For finer depth set Model to Large (a 352 MB download); for a face close to the camera set Passes to Two and raise Near range. Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.',
       'Its outputs are Depth, Preview and Mask (near = white): wire the ones you need into the nodes that use them.',
     ],
     needs: [
@@ -130,6 +139,17 @@ export default defineNode({
         { value: '1036', label: '1036 px, finest' },
       ],
     },
+    passes: {
+      type: 'enum',
+      default: '1',
+      label: 'Passes',
+      hint: 'For a close subject in front of a deep background (a face near the camera). Two runs the model once more on the near part alone, Three also on the middle distance, so each gets its own full look. Each pass adds about one model run per frame.',
+      options: [
+        { value: '1', label: 'One' },
+        { value: '2', label: 'Two, near again' },
+        { value: '3', label: 'Three, + middle' },
+      ],
+    },
     every: {
       type: 'number',
       default: 1,
@@ -159,6 +179,16 @@ export default defineNode({
         { value: '2', label: 'High, 2 x 2 tiles' },
         { value: '3', label: 'Very high, 3 x 3 tiles' },
       ],
+    },
+    nearRange: {
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 1,
+      step: 0.05,
+      label: 'Near range',
+      group: 'Output',
+      hint: 'Gives the near subject more of the black to white range and squeezes what is behind it, so a face is not nearly flat in a deep scene. 0 is off. It does not re-run the model; press Estimate depth once if the result was made before this setting existed.',
     },
     edge: {
       type: 'number',
@@ -194,16 +224,18 @@ export default defineNode({
     required: 'once-run',
     // Detail is part of the signature only when it is not Standard: a result made before the setting existed is a Standard result and stays valid.
     signature: (p, sigs) =>
-      `${stableStringify({ size: p.size, every: p.every, temporal: p.temporal, model: modelOf(p.model).id, rev: modelOf(p.model).revision, ...(tilesOf(p.detail) > 1 ? { detail: tilesOf(p.detail) } : {}) })}|${sigs.image}`,
+      `${stableStringify({ size: p.size, every: p.every, temporal: p.temporal, model: modelOf(p.model).id, rev: modelOf(p.model).revision, ...(tilesOf(p.detail) > 1 ? { detail: tilesOf(p.detail) } : {}), ...(passesOf(p.passes) > 1 ? { passes: passesOf(p.passes) } : {}) })}|${sigs.image}`,
     estimate: (p, project) => {
       const total = Math.max(1, Math.round(project.duration * project.fps));
       const frames = processedFrames(total, p.every).length;
       const n = tilesOf(p.detail);
-      const long = Number(p.size) * tileScale(n);
+      const extra = passesOf(p.passes) - 1;
+      const long = Number(p.size) * (n > 1 ? tileScale(n) : extra ? PASS_SCALE : 1);
       const bytes = Math.round(frames * long * (long * 0.5625) * 2);
       const each = p.model === 'large' ? 'several times slower than Small' : 'about 30 to 70 ms';
+      if (n === 1 && extra) return { frames, bytes, note: `${extra + 1} model runs per frame, each ${each}` };
       if (n === 1) return { frames, bytes, note: p.model === 'large' ? `${each}, very slow without WebGPU` : `${each} per frame on a modern GPU, seconds per frame without WebGPU` };
-      return { frames, bytes, note: p.model === 'large' ? `${n * n + 1} model runs per frame, each ${each}` : `${n * n + 1} model runs per frame, each ${each} on a modern GPU, seconds without WebGPU` };
+      return { frames, bytes, note: p.model === 'large' ? `${n * n + 1 + extra} model runs per frame, each ${each}` : `${n * n + 1 + extra} model runs per frame, each ${each} on a modern GPU, seconds without WebGPU` };
     },
     async run(job) {
       const svc = getDepthAiService();
@@ -215,10 +247,12 @@ export default defineNode({
       const total = job.frames;
       const engine = await svc.open(job.signal, model.id);
       const tilesPerSide = tilesOf(p.detail);
+      const passes = passesOf(p.passes);
       // With tiles the picture is fetched as large as the detailed map (never larger than the project): the tiles are cut out of it.
       // The large model takes a square, so there the SHORT side is fetched at the Model size: nothing is stretched up from too few pixels.
       const side = model === DEPTH_AI_LARGE_MODEL ? Math.min(job.canvas.width, job.canvas.height) : Math.max(job.canvas.width, job.canvas.height);
-      const proxy = Math.min(1, Math.max(0.05, (long * tileScale(tilesPerSide)) / side));
+      // A further pass cuts a part out of the picture, so it is fetched at full size then.
+      const proxy = passes > 1 ? 1 : Math.min(1, Math.max(0.05, (long * tileScale(tilesPerSide)) / side));
 
       const grab = async (f: number) => {
         const pulled = await job.pull('image', { frame: f, proxy, quality: 'final' });
@@ -275,6 +309,26 @@ export default defineNode({
           }
           r = { data: mergeTiles(whole.data, layout, outs).data, width: layout.width, height: layout.height };
         }
+        if (passes > 1) {
+          // Further passes by depth range (lib/depth-near-pass.ts), on a larger map so the cut-out's finer answer has room.
+          const w = tilesPerSide > 1 ? r.width : Math.round(r.width * PASS_SCALE);
+          const h = tilesPerSide > 1 ? r.height : Math.round(r.height * PASS_SCALE);
+          let data = resizeChannels(r.data, r.width, r.height, w, h, 1);
+          const near = passRegion(data, w, h);
+          const regions = [near.region];
+          if (passes > 2) regions.push(passRegion(data, w, h, near.from).region);
+          for (const region of regions) {
+            if (!region) continue;
+            await job.yield();
+            const { box } = region;
+            const rect = { x: Math.floor((box.x * g.width) / w), y: Math.floor((box.y * g.height) / h), width: 0, height: 0 };
+            rect.width = Math.min(g.width - rect.x, Math.max(1, Math.round((box.width * g.width) / w)));
+            rect.height = Math.min(g.height - rect.y, Math.max(1, Math.round((box.height * g.height) / h)));
+            const t = await engine.infer(cropRgba(g.rgba, g.width, rect), rect.width, rect.height, long, job.signal);
+            data = mergeRegion(data, w, h, t.data, t.width, t.height, region);
+          }
+          r = { data, width: w, height: h };
+        }
         if (i === 0) size = { w: r.width, h: r.height };
         else if (r.width !== size.w || r.height !== size.h) throw new Error(`Frame ${f + 1} has another size than the first; AI Depth needs one picture size over the clip.`);
         raws.push(r.data);
@@ -296,8 +350,12 @@ export default defineNode({
       const all = new Uint16Array(frames.length * n);
       frames.forEach((fr, i) => toU16(fr, all.subarray(i * n, (i + 1) * n)));
       job.store.array('depth', all);
+      // Where the near subject starts (Near range); the middle frame stands for the clip, so the curve does not move during it.
+      const from = nearStart(frames[frames.length >> 1], size.w, size.h);
       return {
         meta: {
+          nearFrom: from === null ? 0 : Number(from.toFixed(4)),
+          passes,
           w: size.w,
           h: size.h,
           k: frames.length,
@@ -315,7 +373,7 @@ export default defineNode({
       };
     },
   },
-  summary: (p) => `${p.model === 'large' ? 'Large · ' : ''}${p.size} px${tilesOf(p.detail) > 1 ? ` · ${tilesOf(p.detail)} x ${tilesOf(p.detail)} tiles` : ''}${p.every > 1 ? ` · every ${p.every}` : ''}`,
+  summary: (p) => `${p.model === 'large' ? 'Large · ' : ''}${p.size} px${tilesOf(p.detail) > 1 ? ` · ${tilesOf(p.detail)} x ${tilesOf(p.detail)} tiles` : ''}${passesOf(p.passes) > 1 ? ` · ${passesOf(p.passes)} passes` : ''}${p.every > 1 ? ` · every ${p.every}` : ''}`,
   async render(ctx) {
     const { gpu } = ctx;
     const src = ctx.in.image;
@@ -332,6 +390,7 @@ export default defineNode({
         const fa = fromU16(all, plan.a * n, n);
         let d = fa;
         if (plan.b !== plan.a && plan.t > 0) d = blendFrames(fa, fromU16(all, plan.b * n, n), plan.t, new Float32Array(n));
+        if (p.nearRange > 0 && meta.nearFrom > 0) d = nearCurve(d === fa || plan.t === 0 ? d.slice() : d, meta.nearFrom, p.nearRange);
         const rgba = new Float32Array(n * 4);
         for (let i = 0; i < n; i++) {
           rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = d[i];
