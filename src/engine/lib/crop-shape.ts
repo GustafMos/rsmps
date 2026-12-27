@@ -23,3 +23,9 @@ export function fitShape(box: { x0: number; y0: number; x1: number; y1: number }
   const y0 = box.y0 + Math.floor((bh - h) / 2);
   return { x0, y0, x1: x0 + w, y1: y0 + h };
 }
+
+/** The full-size result of a shaped crop set to "1080 px": short side 1080, so 9:16 is 1080 x 1920. */
+export function shapeOutputSize(ratio: number): { width: number; height: number } {
+  const long = Math.round((1080 * Math.max(ratio, 1 / ratio)) / 2) * 2;
+  return ratio < 1 ? { width: 1080, height: long } : { width: long, height: 1080 };
+}

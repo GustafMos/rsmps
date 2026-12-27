@@ -1,18 +1,18 @@
 import { defineNode } from '../../define';
-import { fitShape, shapeRatio } from '../../lib/crop-shape';
+import { fitShape, shapeOutputSize, shapeRatio } from '../../lib/crop-shape';
 
 export default defineNode({
   id: 'crop',
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Crop',
   category: 'transform',
-  description: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. The output is smaller; pixels are not resampled.',
+  description: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. A free cut keeps its pixels; a fixed shape comes out 1080 px on its short side.',
   guide: {
-    does: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. The output is smaller; pixels are not resampled.',
+    does: 'Cut the image down to a rectangle, free or in a fixed shape such as vertical 9:16. A free cut keeps its pixels; a fixed shape comes out 1080 px on its short side.',
     steps: [
       'Wire a picture into Image.',
       'Select the Crop node and view it: drag the corners or sides of the frame on the picture.',
-      'For a vertical video pick Shape 9:16, then drag the frame onto what you want to keep.',
+      'For a vertical video put Crop right after the camera or clip, pick Shape 9:16 and drag the frame: it comes out 1080 × 1920, and the effects after it work at that size.',
       'Press Edit crop again to see the result; exact numbers are in the panel.',
     ],
     needs: [
@@ -46,6 +46,17 @@ export default defineNode({
       label: 'Shape',
       hint: 'Keep the frame at this aspect ratio while you move and size it on the picture.',
       visibleIf: (p) => p.mode === 'rect',
+    },
+    outSize: {
+      type: 'enum',
+      default: '1080',
+      options: [
+        { value: '1080', label: '1080 px' },
+        { value: 'cut', label: 'As cut' },
+      ],
+      label: 'Output size',
+      hint: '1080 px: the short side of the result is 1080, so 9:16 is 1080 × 1920, and effects after this work as on a picture of that size. As cut: keep the pixels of the slice.',
+      visibleIf: (p) => p.mode === 'rect' && p.shape !== 'free',
     },
     position: { type: 'vec2', default: [0, 0], unit: 'norm', min: 0, max: 1, step: 0.005, label: 'Top-left', visibleIf: (p) => p.mode === 'rect' },
     size: { type: 'vec2', default: [1, 1], unit: 'norm', min: 0, max: 1, step: 0.005, label: 'Size', visibleIf: (p) => p.mode === 'rect' },
@@ -81,6 +92,26 @@ export default defineNode({
     if (ratio) ({ x0, y0, x1, y1 } = fitShape({ x0, y0, x1, y1 }, ratio));
     const w = x1 - x0;
     const h = y1 - y0;
+    if (ratio && p.outSize !== 'cut') {
+      const full = shapeOutputSize(ratio);
+      const width = Math.max(1, Math.round(full.width * ctx.proxy));
+      const height = Math.max(1, Math.round(full.height * ctx.proxy));
+      if (width !== w || height !== h) {
+        const image = ctx.gpu.pass({
+          label: 'crop-resize',
+          // the unit of a picture of this size, so effects after it behave as on a real vertical clip
+          size: { width, height, unit: ctx.unitFor(width, height) },
+          textures: { src },
+          uniforms: { off: [x0, y0], cut: [w, h] },
+          wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let at = u.off + clamp(uv * u.cut, vec2f(0.5), u.cut - vec2f(0.5));
+  return textureSampleLevel(src, smp, at / vec2f(textureDimensions(src)), 0.0);
+}`,
+        });
+        return { image };
+      }
+    }
     if (w === src.width && h === src.height) return { image: src };
     const image = ctx.gpu.pass({
       label: 'crop',

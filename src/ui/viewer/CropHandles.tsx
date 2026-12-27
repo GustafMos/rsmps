@@ -3,6 +3,7 @@ import type { AnyNodeDef } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
+import { shapeOutputSize } from '../../engine/lib/crop-shape';
 import { HelpButton, InDock } from './toolDock';
 import { isCoarse } from './GizmoShapes';
 import { keyedSettings, paramsWithKeys, writeHandlePatch } from './keyedHandles';
@@ -82,9 +83,11 @@ export function CropHandles({ nodeId, fullId, def, editing, blocked, stage, widt
   const fh = b.y - a.y;
   const picture = { x: rect.l, y: rect.t, w: rect.width, h: rect.height };
   const minEdge = coarse ? 72 : 48;
+  const ratio = lockedRatio(params);
   // a fixed shape is sized from its corners only
-  const sides = lockedRatio(params) ? [] : CROP_SIDES.filter((h) => ((h === 'l' || h === 'r') ? fh : fw) >= minEdge);
-  const size = showFrame ? cropSizeOf(params, dims) : { w: width, h: height };
+  const sides = ratio ? [] : CROP_SIDES.filter((h) => ((h === 'l' || h === 'r') ? fh : fw) >= minEdge);
+  const out = ratio && params.outSize !== 'cut' ? shapeOutputSize(ratio) : null;
+  const size = showFrame ? (out ? { w: out.width, h: out.height } : cropSizeOf(params, dims)) : { w: width, h: height };
   const full = isFullCrop(params, dims);
   const anyWired = (['move', 'tl', 'br'] as CropHandle[]).some(wired) || (params.mode === 'margins' && ['left', 'right', 'top', 'bottom'].some((n) => driven.has(n)));
   const mouseDim = (h: string) => (busy && busy !== h ? ' is-dim' : '');
