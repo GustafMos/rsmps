@@ -5,6 +5,7 @@
  * settings in the mode it is in: Rectangle (`position` + `size`, 0..1 of the input, snapped to the setting's step) or Trim edges
  * (`left` / `right` / `top` / `bottom`, whole pixels). The result is never smaller than one pixel and never leaves the picture.
  */
+import { fitShape, shapeRatio } from '../../engine/lib/crop-shape';
 import type { Dims, Params, Patch, Ranges, V2 } from './box2d';
 
 export type CropHandle = 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 't' | 'b' | 'move';
@@ -31,6 +32,11 @@ const vec = (p: Params, k: string, d: [number, number]): [number, number] => {
   return Array.isArray(v) && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1])) ? [Number(v[0]), Number(v[1])] : d;
 };
 export const isMargins = (p: Params): boolean => p.mode === 'margins';
+/** Width / height the frame is held at (the Shape setting), or null when it is free. */
+export const lockedRatio = (p: Params): number | null => (isMargins(p) ? null : shapeRatio(p.shape));
+const r6 = (v: number) => Number(v.toFixed(6));
+/** Position and Size that describe exactly this rectangle. */
+const boxPatch = (x0: number, y0: number, w: number, h: number, d: Dims): Patch => ({ position: [r6(x0 / d.w), r6(y0 / d.h)], size: [r6(w / d.w), r6(h / d.h)] });
 
 /** The rectangle the Crop node keeps, from its settings, worked out exactly as the node does it (whole pixels, at least 1 px, inside the picture). */
 export function cropRectOf(p: Params, d: Dims): PxRect {
@@ -55,7 +61,8 @@ export function cropRectOf(p: Params, d: Dims): PxRect {
   y0 = Math.min(Math.max(0, y0), d.h - 1);
   x1 = Math.min(Math.max(x0 + 1, x1), d.w);
   y1 = Math.min(Math.max(y0 + 1, y1), d.h);
-  return { x0, y0, x1, y1 };
+  const ratio = lockedRatio(p);
+  return ratio ? fitShape({ x0, y0, x1, y1 }, ratio) : { x0, y0, x1, y1 };
 }
 
 /** The size of the cropped result, px. */
@@ -81,6 +88,7 @@ export function cropCaps(p: Params, h: CropHandle): string[] {
     const e = h === 'move' ? ['left', 'right', 'top', 'bottom'] : [h.includes('l') ? 'left' : '', h.includes('r') ? 'right' : '', h.includes('t') ? 'top' : '', h.includes('b') ? 'bottom' : ''];
     return e.filter(Boolean);
   }
+  if (lockedRatio(p)) return ['position', 'size'];
   if (h === 'move') return ['position'];
   return h === 'br' || h === 'r' || h === 'b' ? ['size'] : ['position', 'size'];
 }
@@ -119,6 +127,17 @@ export function cropPatch(start: Params, h: Exclude<CropHandle, 'move'>, mouse: 
     if (B) out.bottom = cap('bottom', d.h - mouse.y, d.h - 1 - top);
     return out;
   }
+  const ratio = lockedRatio(start);
+  if (ratio) {
+    // the opposite corner stays; the frame follows whichever direction the pointer went further, and stops at the picture's edge
+    const c = cropRectOf(start, d);
+    const ax = L ? c.x1 : c.x0;
+    const ay = T ? c.y1 : c.y0;
+    const want = Math.max(L ? ax - mouse.x : mouse.x - ax, (T ? ay - mouse.y : mouse.y - ay) * ratio);
+    const w = clamp(want, 2, Math.min(L ? ax : d.w - ax, (T ? ay : d.h - ay) * ratio));
+    const tall = w / ratio;
+    return boxPatch(L ? ax - w : ax, T ? ay - tall : ay, w, tall, d);
+  }
   const pos = vec(start, 'position', [0, 0]);
   const size = vec(start, 'size', [1, 1]);
   const minW = 1 / d.w;
@@ -147,6 +166,12 @@ export function cropMovePatch(start: Params, delta: V2, d: Dims): Patch {
     const dx = clamp(Math.round(delta.x), -left, right);
     const dy = clamp(Math.round(delta.y), -top, bottom);
     return { left: left + dx, right: right - dx, top: top + dy, bottom: bottom - dy };
+  }
+  if (lockedRatio(start)) {
+    const c = cropRectOf(start, d);
+    const w = c.x1 - c.x0;
+    const h = c.y1 - c.y0;
+    return boxPatch(clamp(Math.round(c.x0 + delta.x), 0, d.w - w), clamp(Math.round(c.y0 + delta.y), 0, d.h - h), w, h, d);
   }
   const pos = vec(start, 'position', [0, 0]);
   const size = vec(start, 'size', [1, 1]);

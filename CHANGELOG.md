@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Crop has a Shape setting**: Free (as before), 9:16 vertical, 4:5, 1:1 or 16:9. The frame on the picture keeps that shape while you drag and size it, so you can cut a vertical picture out of a horizontal camera or video. With a shape, the result comes out at 1080 px on its short side (1080 x 1920 for 9:16), so effects after the Crop work at that size; Output size "As cut" keeps the slice's own pixels.
+
 ## [0.90.0-beta.59] - 2026-12-27
 
 The Mac app can now update itself.
