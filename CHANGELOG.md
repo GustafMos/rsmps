@@ -6,6 +6,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Fixed
 - **The screen flashed because saved frames were out of order.** With Depth Fire & Smoke, or a Depth Stabilizer, Depth Smoke or Rain on Depth over a moving depth picture, the picture builds on the frames before it, but Fill cache and playback saved frames from different runs and played them side by side. Now only one unbroken run from the first frame is played back. **Fill cache** draws it from the first frame in one pass while paused.
+- Desktop app on a Mac: **FFmpeg** has an Install button under Plugins, Official add-ons, as on Windows.
 
 ## [0.90.0-beta.57] - 2026-12-26
 
