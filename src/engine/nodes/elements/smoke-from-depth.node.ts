@@ -287,6 +287,8 @@ export default defineNode({
         });
       },
     );
+    // over a moving depth picture the particles carry what the frames before showed
+    if (!still) ctx.buildsOnPast?.();
     const { sums: light, cover } = sums!;
     const image = gpu.pass({
       label: 'depth-smoke-over',

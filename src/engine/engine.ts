@@ -118,6 +118,10 @@ export interface EvalResult {
   notes?: Map<string, string>;
   /** The value is a playback stand-in (`RenderCtx.playbackOnly`): ask again once playback stops, and do not show a stored copy then. */
   playbackOnly?: boolean;
+  /** Something in this picture depends on what was drawn before (`RenderCtx.buildsOnPast`): only frames drawn in order belong together. */
+  buildsOnPast?: boolean;
+  /** One of those nodes started its history over in this evaluation. */
+  startedOver?: boolean;
   /** True when this evaluation found the asked view static (nothing in it depends on time): every frame is the same picture. */
   still?: boolean;
 }
@@ -772,6 +776,8 @@ export class Engine {
     }
     this.feedbackRan.clear();
     this.provisionalNotes = new Map();
+    this.pastUsed = false;
+    this.pastStartedOver = false;
     const root = req.graph;
     if (this.steadyNotes.size) {
       // a node that is gone takes its note with it (a group's inner nodes go with their group)
@@ -939,7 +945,7 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(made && this.playbackKeys.has(made.result.key) ? { playbackOnly: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(made && this.playbackKeys.has(made.result.key) ? { playbackOnly: true } : {}), ...(this.pastUsed ? { buildsOnPast: true } : {}), ...(this.pastStartedOver ? { startedOver: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
 
   /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */
@@ -947,6 +953,9 @@ export class Engine {
 
   /** Nodes of the running evaluation that returned a provisional result (see `RenderCtx.provisional`). */
   private provisionalNotes = new Map<string, string>();
+  /** What `RenderCtx.buildsOnPast` said during this evaluation. */
+  private pastUsed = false;
+  private pastStartedOver = false;
 
   /* ------------------------------------------------------------------------------------------------------------------------------ */
   /* Groups                                                                                                                         */
@@ -2370,6 +2379,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       (ctx as { playbackOnly?: () => void }).playbackOnly = () => {
         playbackOnly = true;
       };
+      let onPast = false;
+      (ctx as { buildsOnPast?: (startedOver?: boolean) => void }).buildsOnPast = (startedOver) => {
+        onPast = true;
+        this.pastUsed = true;
+        if (startedOver) this.pastStartedOver = true;
+      };
       let steadyNote: string | undefined = wrongPart;
       (ctx as { note?: (text: string) => void }).note = (text: string) => {
         steadyNote = wrongPart ? `${wrongPart} ${text}` : text;
@@ -2425,7 +2440,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       if (provisionalNote !== undefined) this.provisionalNotes.set(id, provisionalNote);
       if (steadyNote !== undefined) this.steadyNotes.set(id, steadyNote);
       else this.steadyNotes.delete(id);
-      const key = stateful ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
+      // (a picture built on what was drawn before is held the same way: the same frame drawn after other frames is another picture)
+      const key = stateful ? `${fullKey(used)}!s${++this.stateRenders}` : onPast ? `${fullKey(used)}!h${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       const layerTex = layerTexturesOf(outputs); // counted once across entries (holdLayers), not in the entry's own bytes
       for (const tex of retained) if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
