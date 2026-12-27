@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isDesktop } from '../../../io/desktop';
 import { isBetaEnabled, setBetaEnabled } from '../../../io/updates';
 import { resetAll as resetShortcuts } from '../../keymap';
@@ -10,7 +10,7 @@ import { getLive } from '../../store/live';
 import { DEFAULT_OPTS } from '../../store/output';
 import { nodeViewStore } from '../../store/nodeView';
 import { AUDIO_OUTPUT_KEY, audioOutputStore } from '../../transport/AudioOutputSelect';
-import { checkNow } from '../../updateNotice';
+import { BETA_CHANGED, checkNow } from '../../updateNotice';
 import { SETTINGS_KEY, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
 import { Row, Section, Switch } from './ui';
 
@@ -30,6 +30,11 @@ export function GeneralSection() {
   const [start, setStart] = useState(readStartScreenPref);
   const { keyAddToExisting } = useAppSettings();
   const [beta, setBeta] = useState(() => isBetaEnabled(localStorage));
+  useEffect(() => {
+    const read = () => setBeta(isBetaEnabled(localStorage));
+    window.addEventListener(BETA_CHANGED, read);
+    return () => window.removeEventListener(BETA_CHANGED, read);
+  }, []);
 
   const resetEverything = async () => {
     const ok = await ed.ask({
