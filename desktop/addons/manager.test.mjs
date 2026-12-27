@@ -115,6 +115,13 @@ describe('install, verification and state', () => {
     expect(existsSync(good)).toBe(true); // a located program is never deleted
   });
 
+  it('offers a pinned FFmpeg download on both kinds of Mac', async () => {
+    for (const platformKey of ['darwin-arm64', 'darwin-x64']) {
+      const m = createAddonManager({ userData: join(dir, platformKey), catalogue: parseCatalogue(real), platformKey, detectSystem: false, probe: fakeProbe });
+      expect((await m.get('ffmpeg')).download).toMatchObject({ host: 'ffmpeg.martin-riedl.de', hashVerifiedByMaintainer: true });
+    }
+  });
+
   it('no download offered for a platform without a build', async () => {
     const m = createAddonManager({ userData: join(dir, 'none'), catalogue: parseCatalogue(real), platformKey: 'linux-x64', detectSystem: false, probe: fakeProbe });
     const st = await m.get('ffmpeg');

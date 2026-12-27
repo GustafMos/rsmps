@@ -2079,6 +2079,13 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   playbackOnly?(): void;
   /**
+   * Call it when this picture depends on what the node drew before, not only on the frame and the inputs (a simulation kept between
+   * renders). The result is then never reused for a later ask (nor anything downstream of it), and `EvalResult.buildsOnPast` tells the
+   * player to save and replay only frames of one unbroken run from the first frame. `startedOver`: this render could not go on from the
+   * one before and began again from empty.
+   */
+  buildsOnPast?(startedOver?: boolean): void;
+  /**
    * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
    * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path
    * inside a group) until that node renders again: a render that does not call `note` clears it, a cache hit keeps it. `EvalResult.notes`

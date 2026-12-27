@@ -254,7 +254,7 @@ export class PlayerImpl implements Player {
    * CAPTURE_QUEUE are kept, because a heavy graph never leaves the player idle: without a queue not one frame of the first pass would
    * reach the cache and the second pass would render everything again.
    */
-  private pendingCaptures: { frame: number; texture: GPUTexture; width: number; height: number; proxy: number; key: string; tries: number }[] = [];
+  private pendingCaptures: { frame: number; texture: GPUTexture; width: number; height: number; proxy: number; key: string; tries: number; run: number }[] = [];
   private captureTimer: ReturnType<typeof setTimeout> | null = null;
   private capturing = false;
   private capturePresenter: OffscreenPresenter | null = null;
@@ -278,6 +278,15 @@ export class PlayerImpl implements Player {
   private soundHeard = false;
   /** Frames drawn during playback without their finishing touches (`EvalResult.playbackOnly`): drawn again when the view stands on one. */
   private plainFrames = new Set<number>();
+  /**
+   * Views whose picture builds on what was drawn before (`EvalResult.buildsOnPast`): their saved frames are replayed only when they are
+   * one unbroken run over the whole clip, drawn in order from the first frame, at one size. Frames from two runs side by side would flash.
+   */
+  private pastKey = '';
+  private runEnd = -1;
+  private runProxy = 0;
+  /** Which run queued captures belong to: a new run drops the old one's. */
+  private runNo = 0;
   private liveIds = new Set<string>();
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
@@ -1318,6 +1327,37 @@ export class PlayerImpl implements Player {
     }
   }
 
+  /** The whole clip is saved from one run, at least as fine as playback wants it now. */
+  private runDone(): boolean {
+    const n = this.totalFrames;
+    return this.runEnd === n - 1 && this.cache.frames.size >= n && this.runProxy >= this.fillProxy(this.frameSpecOfView()) - 1e-6;
+  }
+
+  /** Forget the saved frames and start collecting a run again. */
+  private dropRun(): void {
+    this.runNo++;
+    this.runEnd = -1;
+    this.cache.clear();
+    for (const c of this.pendingCaptures.splice(0)) this.gpu.release(c.texture);
+  }
+
+  /**
+   * A frame of a view that builds on its past was drawn: may it be saved? Only the first frame (a new run) or the one that goes on from
+   * the run's last. Anything else moved the simulation elsewhere, so the run cannot be added to any more.
+   */
+  private extendRun(frame: number, proxy: number, startedOver: boolean): boolean {
+    if (this.runDone()) return false;
+    if (frame === 0) {
+      this.dropRun();
+      this.runProxy = proxy;
+      this.runEnd = 0;
+      return true;
+    }
+    const follows = this.runEnd >= 0 && !startedOver && (frame === this.runEnd || frame === this.runEnd + 1) && Math.abs(proxy - this.runProxy) < 1e-6;
+    this.runEnd = follows ? frame : -1;
+    return follows;
+  }
+
   /** Remember the frame on screen for later: it is read back and packed when nothing else is going on. Latest wins. */
   private queueCapture(frame: number, image: Shown, proxy: number, key: string): void {
     if (this.cache.maxBytes <= 0) return;
@@ -1331,7 +1371,7 @@ export class PlayerImpl implements Player {
       this.gpu.release(this.pendingCaptures.shift()!.texture); // the oldest gives way: latest wins
       this.cacheStats.skipped++;
     }
-    this.pendingCaptures.push({ frame, texture: image.texture, width: image.width, height: image.height, proxy, key, tries: 0 });
+    this.pendingCaptures.push({ run: this.runNo, frame, texture: image.texture, width: image.width, height: image.height, proxy, key, tries: 0 });
     this.scheduleCapture();
   }
 
@@ -1375,10 +1415,10 @@ export class PlayerImpl implements Player {
     const started = performance.now();
     try {
       const raw = await this.gpu.readRaw({ texture: job.texture, width: job.width, height: job.height }, this.dither);
-      if (job.key === this.key && !this.disposed) {
+      if (job.key === this.key && job.run === this.runNo && !this.disposed) {
         const packed = await this.packRaw(raw, job);
         this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-        if (job.key === this.key && this.cache.put(job.frame, packed, job.proxy, packed.bytes)) {
+        if (job.key === this.key && job.run === this.runNo && this.cache.put(job.frame, packed, job.proxy, packed.bytes)) {
           this.cacheStats.captured++;
           this.cacheStats.rawBytes += raw.byteLength;
           this.markChanged(); // the "cached frames" bar
@@ -1907,7 +1947,9 @@ export class PlayerImpl implements Player {
     const capped = this.proxyCap < 0.999; // the graphics card ran out of memory: sharper frames are not restored then
     const fillSize = this.playing && !capped && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
     // paused on a frame playback drew short of its best: not from the cache, or it would never sharpen
-    const cached = live || job.final || (!this.playing && this.plainFrames.has(job.frame)) ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
+    // a view that builds on its past replays a complete run or nothing
+    const past = this.pastKey === job.key;
+    const cached = live || job.final || (!this.playing && this.plainFrames.has(job.frame)) ? undefined : past ? (this.runDone() ? this.cache.get(job.frame, 0) : undefined) : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
     if (cached) {
       const img = await this.restore(cached.image);
       if (img) {
@@ -1956,6 +1998,7 @@ export class PlayerImpl implements Player {
     this.timings = res.timings;
     if (!this.keyDirty && job.key === this.key) this.noteStill(job.key, res);
     if (res.playbackOnly) this.plainFrames.add(job.frame);
+    if (res.buildsOnPast && !this.keyDirty && job.key === this.key) this.pastKey = job.key;
     // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
     const provisional = res.provisional?.size ? res.provisional : null;
     // what the node faces say: provisional notes first (a picture still being worked on), else the steady notes (`RenderCtx.note`)
@@ -1987,7 +2030,7 @@ export class PlayerImpl implements Player {
         this.show(image, job, job.proxy, job.frameSpec.pixelSize ? 1 : job.proxy, Object.keys(layersOf(v)) as LayerName[]);
         if (job.final) {
           if (this.fullReq) this.fullReq.done = true;
-        } else if (!live && !provisional) this.queueCapture(job.frame, image, job.proxy, job.key);
+        } else if (!live && !provisional && (!res.buildsOnPast || this.extendRun(job.frame, job.proxy, !!res.startedOver))) this.queueCapture(job.frame, image, job.proxy, job.key);
       } finally {
         this.gpu.release(image.texture);
       }
@@ -2188,10 +2231,13 @@ export class PlayerImpl implements Player {
 
   private fillPlanNow() {
     const proxy = this.fillProxy(this.frameSpecOfView());
+    const past = this.pastKey !== '' && this.pastKey === this.key;
+    const done = past && this.runDone();
     const plan = planFill({
       total: this.totalFrames,
-      from: this.playing ? this.frame + 1 : this.frame,
-      has: (f) => this.cache.has(f, proxy),
+      // (a run is filled from the first frame on, whatever the playhead is)
+      from: past ? 0 : this.playing ? this.frame + 1 : this.frame,
+      has: past ? (f) => done || f <= this.runEnd : (f) => this.cache.has(f, proxy),
       bytes: this.cache.bytes,
       maxBytes: this.cache.maxBytes,
     });
@@ -2222,6 +2268,7 @@ export class PlayerImpl implements Player {
 
   /** Plain words for what Fill cache is doing or waiting for right now (so it never looks like nothing is happening). */
   private fillNote(cached: number): string {
+    if (this.playing && this.pastKey === this.key) return 'This picture builds on the frames before it: pause to cache all of it in one pass.';
     if (this.fillFails > 0) return 'One frame did not draw, trying again.';
     if (this.fillBusy || this.fillStore) return cached === 0 ? 'Drawing the first frame. A heavy picture can take a few seconds per frame.' : '';
     if (this.playing) return '';
@@ -2306,6 +2353,17 @@ export class PlayerImpl implements Player {
         if (this.hasSpare(this.fillEstimate, pushed ? STARVED_WAIT_MS : 0)) {
           this.fillStarvedSince = null;
           if (pushed) this.fillSlowAt = now;
+          const past = this.pastKey === this.key;
+          // playing draws the frames in order itself; a background frame in between would break the run
+          if (past && this.playing) {
+            next = 400;
+            return;
+          }
+          // a run that was broken off, or saved at another size, cannot be added to: begin again at the first frame
+          if (past && !this.runDone() && !this.fillStore && !this.capturing && this.pendingCaptures.length === 0) {
+            const size = this.fillProxy(this.frameSpecOfView());
+            if (this.cache.frames.size !== this.runEnd + 1 || (this.runEnd >= 0 && Math.abs(this.runProxy - size) > 1e-6)) this.dropRun();
+          }
           const { plan, proxy } = this.fillPlanNow();
           if (plan.kind === 'next' && this.fillStore && plan.frame === this.fillStoreFrameNo) {
             await this.fillStore; // that frame is still being stored: look again afterwards
@@ -2382,6 +2440,11 @@ export class PlayerImpl implements Player {
       // The packer is shared: wait for the previous frame's store (paused, it ran while this frame was drawn), then take it.
       if (this.fillStore) await this.fillStore;
       if (stale() || this.capturing) return;
+      if (res.buildsOnPast) {
+        // the first round only finds out that this view builds on its past: its run begins at frame 0
+        this.pastKey = key;
+        if (!this.extendRun(frame, proxy, !!res.startedOver)) return;
+      }
       this.capturing = true;
       this.fillStoring = true;
       const tex = image;

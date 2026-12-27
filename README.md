@@ -273,7 +273,7 @@ Builds made this way are **unsigned**, so Windows SmartScreen and macOS Gatekeep
 **Support:** RSMPS is free. After each install or update the app offers (ticked by default, one click to skip) to open <https://fund.scorpy.rip>, where you can give once or monthly. File > Support RSMPS… opens it any time.
 
 The desktop app does not include FFmpeg. ProRes-compatible export and video with transparency need the optional FFmpeg
-add-on (Plugins > Add-ons): it downloads FFmpeg from its official source only when you ask, or you can point the app at an
+add-on (Plugins > Add-ons): on Windows and Mac it downloads a ready-made build only when you ask, or you can point the app at an
 FFmpeg you already have. The command line below can do the same with your own FFmpeg. The phone link runs inside the
 desktop app.
 
