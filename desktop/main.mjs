@@ -5,7 +5,7 @@
 // Everything runs offline; there is no server. Security: sandboxed renderer, context isolation, no Node in the page,
 // no preload script, strict navigation and permission policies.
 import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard, desktopCapturer, webContents } from 'electron';
-import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync, accessSync, constants as fsConstants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,7 +17,7 @@ import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplay
 import { MAX_MENU_BODY, WINDOW_ACTIONS, macTemplate, nextZoom, validModel } from './menu.mjs';
 import { createDrawWindow } from './draw.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
-import { canSelfUpdate, initialState } from './updater-support.mjs';
+import { canSelfUpdate, initialState, macBundle } from './updater-support.mjs';
 
 const SCHEME = 'app';
 const HOST = 'rsmps';
@@ -457,17 +457,44 @@ async function handleWebPage(request, rel, url) {
   return json({ ok: op === 'reload' ? webpages.reload(id) : webpages.close(id) });
 }
 
-// ---- self-update (desktop/updater.mjs): installed Windows app and Linux AppImage only ---------------------------------------
+// ---- self-update: installed Windows app and Linux AppImage (desktop/updater.mjs), Mac (mac-updater.mjs) ---------------------------------------
 
 /** @type {null | ReturnType<typeof import('./updater.mjs').createUpdater>} */
 let updater = null;
-const selfUpdatePossible = () => canSelfUpdate({ platform: process.platform, isPackaged: app.isPackaged, env: process.env, execPath: process.execPath, exists: existsSync }) && !smoke;
+/** When "Restart now" was pressed (Mac), so that the quit it starts opens the new version again. */
+let restartAsked = 0;
+const writable = (p) => {
+  try {
+    accessSync(p, fsConstants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const selfUpdatePossible = () => canSelfUpdate({ platform: process.platform, isPackaged: app.isPackaged, env: process.env, execPath: process.execPath, exists: existsSync, writable }) && !smoke;
 
 async function loadUpdater() {
   if (!selfUpdatePossible()) return;
+  const log = (...a) => console.log('[update]', ...a);
   try {
+    if (process.platform === 'darwin') {
+      const { createMacUpdater } = await import(pathToFileURL(join(app.getAppPath(), 'mac-updater.mjs')).toString());
+      const mac = createMacUpdater({ current: app.getVersion(), bundle: macBundle(process.execPath), workDir: join(app.getPath('userData'), 'update'), fetch: (u, o) => net.fetch(u, o), log });
+      // will-quit: every window has closed, so the quit can no longer be called off
+      app.on('will-quit', () => mac.swapOnQuit({ pid: process.pid, relaunch: Date.now() - restartAsked < 30_000 }));
+      updater = {
+        ...mac,
+        install() {
+          if (mac.state().phase !== 'ready') return false;
+          restartAsked = Date.now();
+          setImmediate(() => app.quit());
+          return true;
+        },
+      };
+      return;
+    }
     const mod = await import(pathToFileURL(join(app.getAppPath(), 'updater.mjs')).toString());
-    updater = mod.createUpdater({ log: (...a) => console.log('[update]', ...a) });
+    updater = mod.createUpdater({ log });
   } catch (err) {
     updater = null; // the page falls back to the plain "a new version is available" notice
     console.warn('Self-update unavailable:', err?.message ?? err);

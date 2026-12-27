@@ -1,7 +1,7 @@
 /**
  * Update notice. The desktop app asks GitHub once a day whether a newer
  * release exists and, if so, shows a dismissible notice. Everything here is pure or takes its clock, storage and fetch as
- * arguments so it can be tested without a network. Any failure is silent for the automatic check. (The installed Windows app and the Linux AppImage then download and install the
+ * arguments so it can be tested without a network. Any failure is silent for the automatic check. (The installed Windows and Mac apps and the Linux AppImage then download and install the
  * update themselves: see selfUpdate.ts and desktop/updater.mjs; elsewhere this notice is all there is.)
  */
 import { DOWNLOAD_URL, FUND_URL, LATEST_RELEASE_API, RELEASES_API, RELEASE_URL_PREFIX } from './update-links';

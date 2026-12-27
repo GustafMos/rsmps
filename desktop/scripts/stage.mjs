@@ -33,6 +33,7 @@ cpSync(join(root, 'desktop', 'build', 'mcp-server.mjs'), join(stage, 'mcp-server
 cpSync(join(root, 'desktop', 'build', 'manifold.wasm'), join(stage, 'manifold.wasm')); // recipe booleans, loaded by mcp-server.mjs
 cpSync(join(root, 'desktop', 'build', 'addons.mjs'), join(stage, 'addons.mjs')); // add-on manager, FFmpeg export and the splat-train pipeline (bundled)
 cpSync(join(root, 'desktop', 'build', 'updater.mjs'), join(stage, 'updater.mjs')); // self-update (electron-updater bundled in)
+cpSync(join(root, 'desktop', 'build', 'mac-updater.mjs'), join(stage, 'mac-updater.mjs')); // self-update on a Mac (bundled)
 cpSync(join(root, 'desktop', 'updater-support.mjs'), join(stage, 'updater-support.mjs')); // imported by main.mjs and updater.mjs
 cpSync(join(root, 'desktop', 'build', 'icon-256.png'), join(stage, 'icon.png')); // window icon (Windows/Linux)
 

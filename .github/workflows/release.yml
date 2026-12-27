@@ -15,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'src/io/update*'
       - 'src/mcp/files*'
       - 'src/draw/**'
       - '.github/workflows/release.yml'
@@ -120,6 +121,10 @@ jobs:
       # a picture that cannot be drawn is allowed, and what happened is printed.
       - name: Smoke test the rsmps command
         run: node desktop/scripts/smoke.mjs --smoke-command --gpu-optional
+      # The Mac app updates itself (desktop/mac-updater.mjs): unpack this build's own zip over a copy of the app and run it.
+      - name: Smoke test the Mac self-update
+        if: matrix.name == 'mac'
+        run: node desktop/scripts/mac-update-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: rsmps-${{ matrix.name }}

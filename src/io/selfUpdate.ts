@@ -1,6 +1,6 @@
 /**
- * Talks to the desktop shell's self-updater (desktop/updater.mjs) through app://rsmps/__rsmps/update*. Self-update exists only
- * for the installed Windows app and the Linux AppImage; everywhere else `supported` is false and the plain notice is used.
+ * Talks to the desktop shell's self-updater (desktop/updater.mjs, on a Mac desktop/mac-updater.mjs) through app://rsmps/__rsmps/update*. Self-update exists only
+ * for the installed Windows app, the Linux AppImage and the Mac app; everywhere else `supported` is false and the plain notice is used.
  * The shell never checks by itself: the page decides when to ask (once a day, File > Check for updates, the on-start switch).
  */
 import { desktopUrl, isDesktop } from './desktop';
@@ -32,7 +32,7 @@ export function parseSelfUpdateState(json: unknown): SelfUpdateState | null {
   };
 }
 
-export const readyText = (version: string): string => `RSMPS ${version} is ready. It installs when you close RSMPS.`;
+export const readyText = (version: string): string => `RSMPS ${version} is ready. It installs when you quit RSMPS.`;
 export const downloadingText = (version: string): string => `Downloading RSMPS ${version}…`;
 
 /** Polls until the download has finished (ready) or stopped (anything but checking/downloading). Null when it takes longer than maxMs. */
