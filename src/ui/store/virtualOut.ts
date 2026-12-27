@@ -66,9 +66,21 @@ export const CAMERA_TEXT: Record<CameraNotice, string> = {
   setup: 'Windows asks for permission once.',
   loopback: 'Linux needs a small free add-on (a virtual camera) for this. Run these two commands in a terminal, then press Check again.',
   ffmpeg: 'The camera uses the FFmpeg add-on, which is not installed yet.',
-  mac: 'Not on Mac yet.',
+  mac: 'On a Mac the free OBS app carries the picture. A camera of RSMPS\'s own would need a paid Apple developer account.',
   dev: 'The camera is part of the installed app. It is not in this build.',
 };
+
+export const OBS_URL = 'https://obsproject.com/download';
+
+/** The Mac way to a camera: OBS films our Output window and offers it as its own, Apple-approved virtual camera. */
+export const MAC_CAMERA_STEPS: readonly string[] = [
+  'Install OBS (macOS 13 or newer) and open it.',
+  'Here, press Open Output window.',
+  'In OBS, add the source "macOS Screen Capture", choose Window Capture, then the window RSMPS Output. Let OBS record the screen if macOS asks.',
+  'To cut off the title bar, hold Option and drag the top edge of the picture down.',
+  'In OBS, press Start Virtual Camera. The first time, allow it in System Settings.',
+  'In your other app, pick OBS Virtual Camera.',
+];
 
 export const V4L2_COMMANDS = 'sudo apt install v4l2loopback-dkms\nsudo modprobe v4l2loopback card_label="RSMPS Camera" exclusive_caps=1';
 

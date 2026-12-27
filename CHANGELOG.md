@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- Desktop app on a Mac: **Camera & mic** shows how to get your Output into Zoom, Discord and other apps as a camera, through the free OBS app and its virtual camera, with an **Open Output window** button. The microphone works through BlackHole as before. Not tried on a Mac yet.
+
 ## [0.90.0-beta.58] - 2026-12-27
 
 Cached fire and smoke no longer flash, AI Depth can look closer at a face, and FFmpeg installs on a Mac.
