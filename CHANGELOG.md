@@ -7,6 +7,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - **Crop has a Shape setting**: Free (as before), 9:16 vertical, 4:5, 1:1 or 16:9. The frame on the picture keeps that shape while you drag and size it, so you can cut a vertical picture out of a horizontal camera or video. With a shape, the result comes out at 1080 px on its short side (1080 x 1920 for 9:16), so effects after the Crop work at that size; Output size "As cut" keeps the slice's own pixels.
 
+## [0.90.0-beta.59] - 2026-12-27
+
+The Mac app can now update itself.
+
+On a Mac, **install this version by hand once** (download the .dmg and move RSMPS into Applications). Updating with a click works from the version after this one.
+
+### Added
+- **The Mac app updates itself.** A newer version downloads inside RSMPS and installs on **Restart now** or when you quit. It follows **Settings, General, Get beta updates**: on for betas, off for full releases only. Tested on GitHub's Mac, not yet on a Mac in daily use.
+
 ## [0.90.0-beta.58] - 2026-12-27
 
 Cached fire and smoke no longer flash, AI Depth can look closer at a face, and FFmpeg installs on a Mac.
