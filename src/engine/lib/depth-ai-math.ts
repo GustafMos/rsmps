@@ -157,7 +157,7 @@ export interface Affine {
  * squares, identity) are each refined by concentration steps and the best is kept; a last least-squares pass runs on its inliers.
  * Falls back to the identity when the frames cannot be related (a flat picture).
  */
-export function alignAffine(ref: ArrayLike<number>, cur: ArrayLike<number>, maxSamples = 8192): Affine {
+export function alignAffine(ref: ArrayLike<number>, cur: ArrayLike<number>, maxSamples = 8192, evenScale = false): Affine {
   const n = Math.min(ref.length, cur.length);
   const step = Math.max(1, Math.floor(n / maxSamples));
   const xs: number[] = [];
@@ -262,7 +262,32 @@ export function alignAffine(ref: ArrayLike<number>, cur: ArrayLike<number>, maxS
     if (Math.abs(r) <= 3 * sigma + 1e-7) inl[count++] = i;
   }
   const fin = count >= 8 ? fitLs(inl, count) : null;
-  return fin ?? best.aff;
+  if (!fin || !evenScale) return fin ?? best.aff;
+  return spreadScale(xs, ys, inl, count) ?? fin;
+}
+
+/**
+ * The line whose slope is the ratio of the two spreads. Least squares leans toward a flatter line when `xs` is noisy too; once is nothing,
+ * but a chain of hundreds of frames multiplies it up and the later frames lose their contrast.
+ */
+function spreadScale(xs: number[], ys: number[], idx: ArrayLike<number>, count: number): Affine | null {
+  let mx = 0;
+  let my = 0;
+  for (let k = 0; k < count; k++) {
+    mx += xs[idx[k]];
+    my += ys[idx[k]];
+  }
+  mx /= count;
+  my /= count;
+  let sxx = 0;
+  let syy = 0;
+  for (let k = 0; k < count; k++) {
+    sxx += (xs[idx[k]] - mx) ** 2;
+    syy += (ys[idx[k]] - my) ** 2;
+  }
+  if (sxx < 1e-12 || syy < 1e-12) return null;
+  const scale = Math.max(0.05, Math.sqrt(syy / sxx));
+  return { scale, shift: my - scale * mx };
 }
 
 /**
@@ -279,7 +304,7 @@ export function alignChain(frames: readonly Float32Array[]): { frames: Float32Ar
       const r = robustRange(raw);
       aff = { scale: 1 / (r.hi - r.lo), shift: -r.lo / (r.hi - r.lo) };
     } else {
-      aff = alignAffine(out[i - 1], raw);
+      aff = alignAffine(out[i - 1], raw, 8192, true);
     }
     const a = new Float32Array(raw.length);
     for (let p = 0; p < raw.length; p++) a[p] = aff.scale * raw[p] + aff.shift;

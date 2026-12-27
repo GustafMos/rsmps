@@ -273,3 +273,31 @@ describe('frame plan and storage', () => {
     expect(halfToFloat(0x3555)).toBeCloseTo(1 / 3, 3);
   });
 });
+
+describe('a long clip', () => {
+  it('keeps its contrast to the last frame although every frame is noisy', () => {
+    let seed = 1;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const w = 70;
+    const h = 40;
+    const frames = Array.from({ length: 295 }, (_, f) => {
+      const a = new Float32Array(w * h);
+      const scale = 3 + rnd();
+      const shift = rnd();
+      for (let i = 0; i < a.length; i++) {
+        const x = i % w;
+        const y = Math.floor(i / w);
+        const person = Math.hypot(x - 35 - 10 * Math.sin(f / 20), (y - 25) * 0.9) < 13 ? 0.6 : 0;
+        a[i] = scale * (0.1 + (0.25 * y) / h + person + (rnd() - 0.5) * 0.02) + shift;
+      }
+      return a;
+    });
+    const aligned = alignChain(frames).frames;
+    const span = (i: number) => {
+      const r = robustRange(aligned[i]);
+      return r.hi - r.lo;
+    };
+    expect(span(294) / span(0)).toBeGreaterThan(0.88);
+    expect(span(294) / span(0)).toBeLessThan(1.12);
+  }, 120_000);
+});
