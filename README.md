@@ -301,7 +301,7 @@ not code-signed on Windows, and never included or downloaded by themselves: inst
 (Apache-2.0, 50 MB). The model is not part of RSMPS and is never downloaded by itself: Plugins > AI models has a Download
 button, and only pressing it fetches the file from huggingface.co (a pinned version, checked against a known SHA-256 before
 it is used). It runs locally on your own GPU through WebGPU (on the processor, slowly, if there is no WebGPU); **nothing is
-uploaded**. The larger Depth Anything V2 models are non-commercial and are not offered. The command line cannot run it: it
+uploaded**. For much finer depth, set the node's **Model** to **Large** (Depth Anything 3 Mono Large, Apache-2.0, a 352 MB download). The larger Depth Anything V2 models are non-commercial and are not offered. The command line cannot run it: it
 uses a result you made in the app, or the quick Depth from Image guess. Credit: "Depth Anything V2 Small © the Depth
 Anything authors, Apache-2.0"; the runtime is [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 

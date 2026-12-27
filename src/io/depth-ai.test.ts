@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from './model-catalogue';
+import { DEPTH_ANYTHING_3_LARGE_ID, DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from './model-catalogue';
 import { MemoryModelBackend, ModelStore } from './models';
 import { createOnDevice, keptDevice } from './ort-load';
 import { createDepthAiRuntime, isDeviceLost, type OrtLike, type OrtSessionLike } from './depth-ai';
@@ -57,6 +57,22 @@ async function make(o: Parameters<typeof fakeOrt>[0] & { gpu?: boolean; ready?: 
 const rgba = (w: number, h: number) => new Uint8ClampedArray(w * h * 4).fill(128);
 
 describe('depth runtime', () => {
+  it('gives the large model a float16 square and stretches its answer back to the picture', async () => {
+    const big = modelEntry(DEPTH_ANYTHING_3_LARGE_ID)!;
+    const backend = new MemoryModelBackend();
+    // the fake store only checks the size, so a sparse stand-in of the right length will do
+    backend.size = async () => big.bytes;
+    backend.get = async () => new Blob([new Uint8Array(1)]);
+    const store = new ModelStore({ fetch: vi.fn() as unknown as typeof fetch, backend });
+    const f = fakeOrt();
+    const rt = createDepthAiRuntime({ store, loadOrt: async () => f.ort, hasWebGpu: async () => true, idleMs: 0 });
+    const engine = await rt.open(undefined, big.id);
+    const r = await engine.infer(rgba(160, 90), 160, 90, 700);
+    expect(f.log.dims).toEqual([[1, 3, 728, 728]]);
+    expect([r.width, r.height, r.data.length]).toEqual([700, 392, 700 * 392]);
+    expect(engine.inferGpu).toBeUndefined();
+  });
+
   it('says whether the model file is present without loading anything', async () => {
     const a = await make({ ready: false });
     expect(await a.rt.modelReady()).toBe(false);

@@ -5,17 +5,21 @@
  *  - LAZY. Nothing here loads until a job calls `open()`: the ort module (~70 KB of JS) and its WebAssembly (~30 MB) are copied next to the
  *    app at build time (`ort/`, see vite-plugins/ort-files.ts) and imported only then. The model file comes from the model store
  *    (src/io/models.ts) and is never downloaded from here.
- *  - ONE session, reused for every frame, jobs serialised, released after a while idle, on request (`dispose`) and when the GPU device is lost.
- *  - The model has dynamic height / width axes: the picture is resized to a multiple of 14 with its aspect kept (no letterbox), normalised with
+ *  - ONE session per model, reused for every frame, released after a while idle, on request (`dispose`) and when the GPU device is lost.
+ *    All runs of all models share one queue, so a job with another model never reloads or interrupts Live Depth's.
+ *  - The small model has dynamic height / width axes: the picture is resized to a multiple of 14 with its aspect kept (no letterbox), normalised with
  *    the model's mean / std (CPU, after the engine's own GPU already shrank the frame) and run as NCHW float32.
+ *  - The large model (`squareSizes`) takes fixed squares in float16: the picture is stretched to the square and the answer stretched back to
+ *    the same size the small model would give. It runs on the runtime's own device only, so a model that big cannot take the app's down.
  *  - In the app the session runs on the APP'S graphics device (see ort-load.ts), so Live Depth can hand it GPU buffers and get GPU buffers
  *    back (`inferGpu`). Whenever that cannot be had it runs on the runtime's own device and everything goes through the processor.
  *  - If WebGPU is missing or the fp16 model fails on it, the exact error is kept (`note`) and the model runs on the WASM CPU provider instead.
  *    That works everywhere but takes seconds per frame; the job says so.
  */
-import { setDepthAiReadyHint, setDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput, type DepthInferenceResult } from '../engine/lib/depth-ai-bridge';
-import { halfToFloat, modelDims, rgbaToInput } from '../engine/lib/depth-ai-math';
-import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from './model-catalogue';
+import { nearestSquare, setDepthAiReadyHint, setDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput, type DepthInferenceResult } from '../engine/lib/depth-ai-bridge';
+import { smoothHalfSteps } from '../engine/lib/depth-near-pass';
+import { floatsToHalf, halfToFloat, modelDims, resizeChannels, rgbaToInput } from '../engine/lib/depth-ai-math';
+import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry, type ModelEntry } from './model-catalogue';
 import { modelStore, type ModelStore } from './models';
 
 /** The small part of onnxruntime-web this file uses (the module is loaded from a URL, so there are no imported types). */
@@ -34,7 +38,7 @@ export interface OrtSessionLike {
 }
 export interface OrtLike {
   env: { wasm: { wasmPaths?: unknown; proxy?: boolean; numThreads?: number }; webgpu?: { readonly device?: unknown }; logLevel?: string };
-  Tensor: (new (type: 'float32', data: Float32Array, dims: readonly number[]) => unknown) & {
+  Tensor: (new (type: 'float32' | 'float16', data: Float32Array | Uint16Array, dims: readonly number[]) => unknown) & {
     fromGpuBuffer?(buffer: GPUBuffer, options: { dataType: 'float32'; dims: readonly number[] }): unknown;
   };
   InferenceSession: { create(model: Uint8Array, options: Record<string, unknown>): Promise<OrtSessionLike> };
@@ -83,7 +87,6 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
       }
     });
   const idleMs = opts.idleMs ?? 30000;
-  const entry = modelEntry(DEPTH_ANYTHING_V2_SMALL_ID)!;
 
   interface Loaded {
     session: OrtSessionLike;
@@ -98,15 +101,29 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
   const appDevice = () => opts.device?.() ?? null;
   /** One private runtime per app device. */
   const own = new WeakMap<GPUDevice, Promise<OrtLike>>();
-  /** App devices the model failed on: the runtime's own device from then on. */
-  const refused = new WeakSet<GPUDevice>();
-
-  let loading: Promise<Loaded> | null = null;
-  let current: Loaded | null = null;
-  /** The app device when the current load began. */
-  let loadedFor: GPUDevice | null = null;
   let chain: Promise<unknown> = Promise.resolve();
-  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Everything that belongs to one model. */
+  interface Slot {
+    entry: ModelEntry;
+    loading: Promise<Loaded> | null;
+    current: Loaded | null;
+    /** The app device when the current load began. */
+    loadedFor: GPUDevice | null;
+    idleTimer: ReturnType<typeof setTimeout> | null;
+    /** App devices this model failed on: the runtime's own device from then on. */
+    refused: WeakSet<GPUDevice>;
+  }
+  const slots = new Map<string, Slot>();
+  const slotOf = (id: string): Slot => {
+    let s = slots.get(id);
+    if (!s) {
+      const entry = modelEntry(id);
+      if (!entry) throw new Error(`Unknown depth model "${id}".`);
+      slots.set(id, (s = { entry, loading: null, current: null, loadedFor: null, idleTimer: null, refused: new WeakSet() }));
+    }
+    return s;
+  };
 
   const drop = async (c: Loaded | null) => {
     try {
@@ -116,16 +133,16 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
     }
   };
 
-  const release = async () => {
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = null;
-    const c = current;
-    current = null;
-    loading = null;
+  const release = async (m: Slot) => {
+    if (m.idleTimer) clearTimeout(m.idleTimer);
+    m.idleTimer = null;
+    const c = m.current;
+    m.current = null;
+    m.loading = null;
     await drop(c);
   };
 
-  const loadOnAppDevice = async (bytes: Uint8Array, device: GPUDevice): Promise<Loaded | null> => {
+  const loadOnAppDevice = async (m: Slot, bytes: Uint8Array, device: GPUDevice): Promise<Loaded | null> => {
     try {
       let copy = own.get(device);
       if (!copy) own.set(device, (copy = loadOwnOrt()));
@@ -137,16 +154,16 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
     } catch (e) {
       console.warn(`Depth model cannot run on the app's graphics device (${errText(e)})`);
     }
-    refused.add(device);
+    m.refused.add(device);
     return null;
   };
 
-  const load = async (device: GPUDevice | null): Promise<Loaded> => {
-    const bytes = await store.read(DEPTH_ANYTHING_V2_SMALL_ID);
+  const load = async (m: Slot, device: GPUDevice | null): Promise<Loaded> => {
+    const bytes = await store.read(m.entry.id);
     if (!bytes) throw new Error('The AI depth model is not on this computer. Download it from Plugins, AI models.');
     const webgpu = await hasWebGpu();
-    if (webgpu && device && !refused.has(device)) {
-      const onApp = await loadOnAppDevice(bytes, device);
+    if (webgpu && device && !m.entry.squareSizes && !m.refused.has(device)) {
+      const onApp = await loadOnAppDevice(m, bytes, device);
       if (onApp) return onApp;
     }
     const ort = await loadOrt();
@@ -166,30 +183,30 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
   };
 
   /** The loaded session, loading or (after the app's device was replaced) reloading it. */
-  const ensure = async (): Promise<Loaded> => {
+  const ensure = async (m: Slot): Promise<Loaded> => {
     const device = appDevice();
-    if (loading && device !== loadedFor) await release();
-    if (!loading) {
-      loadedFor = device;
-      const p: Promise<Loaded> = load(device).then(
+    if (m.loading && device !== m.loadedFor) await release(m);
+    if (!m.loading) {
+      m.loadedFor = device;
+      const p: Promise<Loaded> = load(m, device).then(
         (c) => {
-          if (loading === p) current = c;
+          if (m.loading === p) m.current = c;
           else void drop(c); // released or replaced while it loaded
           return c;
         },
         (e) => {
-          if (loading === p) loading = null;
+          if (m.loading === p) m.loading = null;
           throw e;
         },
       );
-      loading = p;
+      m.loading = p;
     }
-    return loading;
+    return m.loading;
   };
 
-  const touch = () => {
-    if (idleTimer) clearTimeout(idleTimer);
-    if (idleMs > 0) idleTimer = setTimeout(() => void release(), idleMs);
+  const touch = (m: Slot) => {
+    if (m.idleTimer) clearTimeout(m.idleTimer);
+    if (idleMs > 0) m.idleTimer = setTimeout(() => void release(m), idleMs);
   };
 
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -198,52 +215,55 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
     return job;
   };
 
-  const runCpu = async (live: Loaded, rgba: Uint8ClampedArray, width: number, height: number, long: number): Promise<DepthInferenceResult> => {
-    const dims = modelDims(width, height, long, entry.inputMultiple);
-    const input = rgbaToInput(rgba, width, height, dims.width, dims.height, entry.mean, entry.std);
-    const tensor = new live.ort.Tensor('float32', input, [1, 3, dims.height, dims.width]);
+  const runCpu = async (m: Slot, live: Loaded, rgba: Uint8ClampedArray, width: number, height: number, long: number): Promise<DepthInferenceResult> => {
+    const dims = modelDims(width, height, long, m.entry.inputMultiple);
+    const square = m.entry.squareSizes ? nearestSquare(long, m.entry.squareSizes) : 0;
+    const inW = square || dims.width;
+    const inH = square || dims.height;
+    const input = rgbaToInput(rgba, width, height, inW, inH, m.entry.mean, m.entry.std);
+    const tensor = square ? new live.ort.Tensor('float16', floatsToHalf(input), [1, 3, inH, inW]) : new live.ort.Tensor('float32', input, [1, 3, inH, inW]);
     const out = await live.session.run({ [live.session.inputNames[0]]: tensor });
     const t = out[live.session.outputNames[0]];
     const raw = await t.getData();
-    const n = dims.width * dims.height;
-    if (raw.length !== n) throw new Error(`The model returned ${raw.length} values for a ${dims.width}x${dims.height} picture (expected ${n}).`);
+    const n = inW * inH;
+    if (raw.length !== n) throw new Error(`The model returned ${raw.length} values for a ${inW}x${inH} picture (expected ${n}).`);
     const data = new Float32Array(n);
     if (t.type === 'float16' && raw instanceof Uint16Array) for (let i = 0; i < n; i++) data[i] = halfToFloat(raw[i]);
     else for (let i = 0; i < n; i++) data[i] = raw[i];
     t.dispose?.();
-    touch();
-    return { data, width: dims.width, height: dims.height };
+    touch(m);
+    return { data: square ? resizeChannels(t.type === 'float16' ? smoothHalfSteps(data, inW, inH) : data, inW, inH, dims.width, dims.height, 1) : data, width: dims.width, height: dims.height };
   };
 
-  const lost = async (): Promise<never> => {
-    await release(); // the next job loads a fresh session
+  const lost = async (m: Slot): Promise<never> => {
+    await release(m); // the next job loads a fresh session
     throw new Error('The GPU was reset while the model was running. Press Estimate depth again.');
   };
 
-  const engineFor = (c: Loaded): DepthEngine => ({
+  const engineFor = (m: Slot, c: Loaded): DepthEngine => ({
     provider: c.provider,
     note: c.note ?? undefined,
     infer(rgba, width, height, long, signal) {
       return serial(async () => {
         if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-        const live = await ensure();
+        const live = await ensure(m);
         try {
-          return await runCpu(live, rgba, width, height, long);
+          return await runCpu(m, live, rgba, width, height, long);
         } catch (e) {
-          if (isDeviceLost(e)) return await lost();
+          if (isDeviceLost(e)) return await lost(m);
           if (!live.device) throw e;
           // failed on the app's device: once more on the runtime's own
-          refused.add(live.device);
-          await release();
-          return await runCpu(await ensure(), rgba, width, height, long);
+          m.refused.add(live.device);
+          await release(m);
+          return await runCpu(m, await ensure(m), rgba, width, height, long);
         }
       });
     },
-    ...(c.device
+    ...(c.device && !m.entry.squareSizes
       ? {
           inferGpu: (device: GPUDevice, input: GPUBuffer, width: number, height: number) =>
             serial(async (): Promise<DepthGpuOutput | null> => {
-              const live = await ensure();
+              const live = await ensure(m);
               if (live.device !== device) return null;
               try {
                 const tensor = live.ort.Tensor.fromGpuBuffer!(input, { dataType: 'float32', dims: [1, 3, height, width] });
@@ -254,14 +274,14 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
                   t.dispose?.();
                   throw new Error(`unusable model output (${t.type}, ${n} values)`);
                 }
-                touch();
+                touch(m);
                 return { buffer: t.gpuBuffer, width, height, type: t.type, dispose: () => t.dispose?.() };
               } catch (e) {
                 if (!isDeviceLost(e)) {
                   console.warn(`Depth model failed with GPU buffers (${errText(e)})`);
-                  refused.add(device);
+                  m.refused.add(device);
                 }
-                await release();
+                await release(m);
                 return null;
               }
             }),
@@ -270,18 +290,23 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
   });
 
   return {
-    async modelReady() {
-      const s = await store.refresh(DEPTH_ANYTHING_V2_SMALL_ID);
-      return s.state === 'ready';
+    async modelReady(model = DEPTH_ANYTHING_V2_SMALL_ID) {
+      return (await store.refresh(model)).state === 'ready';
     },
-    async open(signal) {
+    async open(signal, model = DEPTH_ANYTHING_V2_SMALL_ID) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      const c = await ensure();
-      touch();
-      return engineFor(c);
+      const m = slotOf(model);
+      const c = await ensure(m);
+      touch(m);
+      return engineFor(m, c);
     },
-    dispose: release,
-    info: () => ({ loaded: !!current, provider: current?.provider ?? null, note: current?.note ?? null }),
+    async dispose() {
+      await Promise.all([...slots.values()].map(release));
+    },
+    info: () => {
+      const c = [...slots.values()].find((m) => m.current)?.current;
+      return { loaded: !!c, provider: c?.provider ?? null, note: c?.note ?? null };
+    },
   };
 }
 

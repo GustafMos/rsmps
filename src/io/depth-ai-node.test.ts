@@ -471,6 +471,24 @@ describe('AI Depth: High detail (tiles)', () => {
     expect(heights[2]).toBeGreaterThan(heights[1] * 1.25);
   });
 
+  it('Passes: runs the model once more on the near part, on a larger map, and the far side stays as it was', async () => {
+    const f = { calls: 0, flicker: true };
+    setDepthAiService(limited(f));
+    const s = await setupWith(picture(W, H), W, H);
+    let g = setParam(setParam(s.g, s.ids.src, 'kind', 2), s.ids.depth, 'size', '392');
+    g = setParam(g, s.ids.depth, 'edge', 0);
+    const std = await s.process(g);
+    const base = await row(s, std);
+    f.calls = 0;
+    const two = setParam(g, s.ids.depth, 'passes', '2');
+    expect(s.rt.status(setParam(std, s.ids.depth, 'passes', '2'), s.ids.depth)?.state).toBe('stale');
+    const done = await s.process(two);
+    expect(f.calls).toBe(2);
+    expect(s.rt.status(done, s.ids.depth)?.result?.meta).toMatchObject({ w: 627, h: 157, passes: 2 });
+    const v = await row(s, done);
+    for (let x = 20; x < W / 10; x += 7) expect(Math.abs(v[x] - base[x]), `x=${x}`).toBeLessThan(0.02);
+  });
+
   it('keeps a clip steady: tiles and a flickering model together still give depth that does not pump', async () => {
     const fake: Fake = { calls: 0, flicker: true, ready: true };
     setDepthAiService(fakeService(fake));
