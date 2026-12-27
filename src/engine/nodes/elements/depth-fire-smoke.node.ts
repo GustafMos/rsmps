@@ -464,6 +464,8 @@ export default defineNode({
         });
       },
     );
+    // the gas is what every picture before made it: a frame drawn after other frames is another picture
+    ctx.buildsOnPast?.(run.startedOver);
     const { march, beam } = sums!;
     const image = gpu.pass({
       label: 'depth-gas-resolve',

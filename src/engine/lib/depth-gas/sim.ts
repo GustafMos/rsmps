@@ -491,6 +491,8 @@ export class GasRun {
   lastUse = 0;
   /** Steps taken since the last start from empty (tests). */
   stepped = 0;
+  /** The last `ensure` could not go on from the gas it had and began again from empty. */
+  startedOver = false;
   /** What light.ts and draw.ts keep with this gas, freed with it. */
   readonly extra = new Map<string, { texture: GPUTexture; key: string }>();
 
@@ -598,6 +600,7 @@ export class GasRun {
     // near and far move the box a little without changing its cells
     this.box = box;
     const device = this.gpu.device;
+    this.startedOver = delta === null || delta < 0 || delta > warm;
     let todo: number;
     if (delta === null || delta < 0 || delta > warm) {
       // new textures are zero; old ones are cleared by allocating again

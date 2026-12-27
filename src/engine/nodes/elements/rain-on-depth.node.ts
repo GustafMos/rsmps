@@ -119,6 +119,8 @@ export default defineNode({
         if (drawRain3d(gpu, run, depth, relief!, rain, look, { camera: wired, relief: p.relief, pic: pic ?? null, live })) ctx.note(LENS_NOTE);
       },
     );
+    // over a moving depth picture the drops and splashes carry what the frames before showed
+    if (ctx.inputVaries('depth')) ctx.buildsOnPast?.();
     gpu.recycle(depth);
     const under = relief ?? pic;
     // the light the drops catch: what is under the rain (through a camera: the relief), small and soft

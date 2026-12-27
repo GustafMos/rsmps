@@ -79,6 +79,8 @@ export default defineNode({
       sig: (still && ctx.inputKey?.('depth')) || ctx.inputSignature('depth', { ignoreLiveTick: true }),
       normals: ctx.wants('normals'),
     });
+    // a moving depth picture is steadied with the pictures before it
+    if (!still) ctx.buildsOnPast?.();
     const make = (label: string, texture: GPUTexture, wgsl: string, uniforms?: Record<string, number>, more?: Record<string, ImageValue>) =>
       gpu.pass({ label, size: { width: texture.width, height: texture.height, unit: unit * (texture.width / grid.width) }, format: 'rgba16float', textures: { src: { texture }, ...more }, uniforms, wgsl });
     const depth = make('depth-stabilizer-grey', out.depth, 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let d = textureLoad(src, vec2i(px), 0).r; return vec4f(d, d, d, 1.0); }');
