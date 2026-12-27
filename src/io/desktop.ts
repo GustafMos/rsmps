@@ -412,7 +412,7 @@ export function parseLiveInfo(v: unknown): LiveInfo {
 /** Last part of a path of either flavour (for the file name shown after a native save). */
 /* --------------------------------------- use in other apps (camera) ------------------------------------ */
 
-export type VirtualCameraState = 'ready' | 'needs-setup' | 'needs-loopback' | 'needs-ffmpeg' | 'unsupported';
+export type VirtualCameraState = 'ready' | 'needs-setup' | 'needs-loopback' | 'needs-ffmpeg' | 'needs-obs' | 'needs-obs-camera' | 'unsupported';
 export interface VirtualOutStatus {
   platform: string;
   camera: VirtualCameraState;
@@ -425,7 +425,7 @@ export interface VirtualOutStatus {
 
 export function parseVirtualOutStatus(v: unknown): VirtualOutStatus {
   const o = obj(v);
-  const states: VirtualCameraState[] = ['ready', 'needs-setup', 'needs-loopback', 'needs-ffmpeg', 'unsupported'];
+  const states: VirtualCameraState[] = ['ready', 'needs-setup', 'needs-loopback', 'needs-ffmpeg', 'needs-obs', 'needs-obs-camera', 'unsupported'];
   return { platform: str(o.platform), camera: states.includes(o.camera as VirtualCameraState) ? (o.camera as VirtualCameraState) : 'unsupported', device: typeof o.device === 'string' ? o.device : null, cameraRunning: o.cameraRunning === true, micRunning: o.micRunning === true, error: typeof o.error === 'string' ? o.error : null };
 }
 

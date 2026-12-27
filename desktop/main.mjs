@@ -696,7 +696,7 @@ async function loadAddons() {
     // Fast copy as HAP: a clip from Media re-encoded by FFmpeg and handed back to the page (desktop/addons/hap-convert.mjs)
     const hapConvert = mod.createHapConvertService({ tmpRoot: join(tmpdir(), 'rsmps-hap-convert'), binary: () => mgr.binary('ffmpeg') });
     // Use in other apps: the Output as a camera and a microphone (desktop/addons/virtual-out.mjs). Nothing starts until the page asks.
-    const vcam = mod.createVirtualOutService({ platform: process.platform, exe: app.isPackaged ? join(process.resourcesPath, 'camera', 'rsmps-camera.exe') : null, binary: () => mgr.binary('ffmpeg') });
+    const vcam = mod.createVirtualOutService({ platform: process.platform, exe: app.isPackaged ? join(process.resourcesPath, 'camera', process.platform === 'darwin' ? 'rsmps-camera' : 'rsmps-camera.exe') : null, binary: () => mgr.binary('ffmpeg') });
     addons = { mgr, exporter, live, vcam, hapConvert, mod, splat, cameraTrack, prep, bad, badCatalogue: bad && mod.parseCatalogue(bad.catalogue, { allowLocalHttp: true }), platformKey };
     return addons;
   } catch (err) {

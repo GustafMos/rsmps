@@ -49,7 +49,7 @@ export function pickVirtualCable(devices: readonly AudioDevice[]): string | null
   return (real.find((d) => OWN_MIC.test(d.label)) ?? real.find((d) => CABLE.test(d.label)))?.id ?? null;
 }
 
-export type CameraNotice = 'pick' | 'setup' | 'loopback' | 'ffmpeg' | 'mac' | 'dev';
+export type CameraNotice = 'pick' | 'setup' | 'loopback' | 'ffmpeg' | 'obs' | 'obs-camera' | 'dev';
 
 /** What the camera section should say for a status from the main process. */
 export function cameraNotice(status: Pick<VirtualOutStatus, 'camera' | 'platform'> | null): CameraNotice | null {
@@ -58,7 +58,9 @@ export function cameraNotice(status: Pick<VirtualOutStatus, 'camera' | 'platform
   if (status.camera === 'needs-setup') return 'setup';
   if (status.camera === 'needs-loopback') return 'loopback';
   if (status.camera === 'needs-ffmpeg') return 'ffmpeg';
-  return status.platform === 'darwin' ? 'mac' : 'dev';
+  if (status.camera === 'needs-obs') return 'obs';
+  if (status.camera === 'needs-obs-camera') return 'obs-camera';
+  return 'dev';
 }
 
 export const CAMERA_TEXT: Record<CameraNotice, string> = {
@@ -66,20 +68,19 @@ export const CAMERA_TEXT: Record<CameraNotice, string> = {
   setup: 'Windows asks for permission once.',
   loopback: 'Linux needs a small free add-on (a virtual camera) for this. Run these two commands in a terminal, then press Check again.',
   ffmpeg: 'The camera uses the FFmpeg add-on, which is not installed yet.',
-  mac: 'On a Mac the free OBS app carries the picture. A camera of RSMPS\'s own would need a paid Apple developer account.',
+  obs: 'On a Mac this uses the camera that comes with the free OBS app. You switch it on once; after that OBS stays closed.',
+  'obs-camera': 'OBS is installed. Its camera still has to be switched on, once.',
   dev: 'The camera is part of the installed app. It is not in this build.',
 };
 
 export const OBS_URL = 'https://obsproject.com/download';
 
-/** The Mac way to a camera: OBS films our Output window and offers it as its own, Apple-approved virtual camera. */
-export const MAC_CAMERA_STEPS: readonly string[] = [
-  'Install OBS (macOS 13 or newer) and open it.',
-  'Here, press Open Output window.',
-  'In OBS, add the source "macOS Screen Capture", choose Window Capture, then the window RSMPS Output. Let OBS record the screen if macOS asks.',
-  'To cut off the title bar, hold Option and drag the top edge of the picture down.',
-  'In OBS, press Start Virtual Camera. The first time, allow it in System Settings.',
-  'In your other app, pick OBS Virtual Camera.',
+/** The Mac camera is OBS's signed one, fed by our helper. These steps switch it on, once. */
+export const OBS_STEPS: readonly string[] = [
+  'Put OBS (30 or newer, macOS 13 or newer) in Applications and open it.',
+  'In OBS, press Start Virtual Camera, and allow it in System Settings when macOS asks.',
+  'Quit OBS. Keep it installed: the camera belongs to it.',
+  'Here, press Check again.',
 ];
 
 export const V4L2_COMMANDS = 'sudo apt install v4l2loopback-dkms\nsudo modprobe v4l2loopback card_label="RSMPS Camera" exclusive_caps=1';

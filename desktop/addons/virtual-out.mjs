@@ -1,7 +1,8 @@
 // "Use RSMPS in other apps": the Output picture as a webcam and the Output sound as a microphone.
 //
 //   Picture: the page draws the Output at a fixed size and posts raw RGBA frames here. On Windows they go to our own helper
-//   (resources/camera/rsmps-camera.exe, the "RSMPS Camera" device); on Linux to FFmpeg, which writes them to a v4l2loopback device.
+//   (resources/camera/rsmps-camera.exe, the "RSMPS Camera" device); on a Mac to our helper that writes into OBS's virtual camera
+//   (desktop/native/camera-mac; OBS stays closed); on Linux to FFmpeg, which writes them to a v4l2loopback device.
 //   Sound: the page plays the sound into an output device of its choosing. Only Linux needs help from here: a virtual
 //   microphone is made with `pactl` and removed again when it is switched off or the app quits.
 //
@@ -24,6 +25,7 @@ export const CAMERA_SIZES = [
 ];
 
 export const CAMERA_NAME = 'RSMPS Camera';
+const OBS_APP = '/Applications/OBS.app';
 const SINK = 'rsmps_mic';
 const SOURCE = 'rsmps_microphone';
 
@@ -75,7 +77,8 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
   let mic = null;
   let lastError = null;
 
-  const hasExe = () => platform === 'win32' && !!exe && fs.existsSync(exe);
+  const helper = platform === 'win32' || platform === 'darwin';
+  const hasExe = () => helper && !!exe && fs.existsSync(exe);
 
   function loopbackDevice() {
     try {
@@ -105,6 +108,12 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
       const r = await execFile(exe, ['status']);
       return { ...base, camera: r.code === 0 && /^registered/m.test(r.stdout) ? 'ready' : 'needs-setup' };
     }
+    if (platform === 'darwin') {
+      if (!hasExe()) return { ...base, camera: 'unsupported' };
+      const r = await execFile(exe, ['status']);
+      if (r.code === 0 && /^ready/m.test(r.stdout)) return { ...base, camera: 'ready' };
+      return { ...base, camera: fs.existsSync(OBS_APP) ? 'needs-obs-camera' : 'needs-obs' };
+    }
     if (platform === 'linux') {
       const device = loopbackDevice();
       if (!device) return { ...base, camera: 'needs-loopback' };
@@ -115,7 +124,7 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
   }
 
   async function elevated(arg) {
-    if (!hasExe()) throw new VirtualOutError('The RSMPS Camera is not part of this build of the app.', 409);
+    if (platform !== 'win32' || !hasExe()) throw new VirtualOutError('The RSMPS Camera is not part of this build of the app.', 409);
     if (arg === 'unregister') await cameraStop();
     const r = await execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', elevateCommand(exe, arg)]);
     if (r.code === 0) return status();
@@ -132,6 +141,12 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
       if (!hasExe()) throw new VirtualOutError('The RSMPS Camera is not part of this build of the app.', 409);
       const s = await status();
       if (s.camera !== 'ready') throw new VirtualOutError('Set up the RSMPS Camera first.', 409);
+      cmd = exe;
+      args = ['send', String(size.width), String(size.height), String(size.fps)];
+    } else if (platform === 'darwin') {
+      if (!hasExe()) throw new VirtualOutError('The camera helper is not part of this build of the app.', 409);
+      const s = await status();
+      if (s.camera !== 'ready') throw new VirtualOutError('Switch the camera on in OBS once first (see the steps shown).', 409);
       cmd = exe;
       args = ['send', String(size.width), String(size.height), String(size.fps)];
     } else if (platform === 'linux') {
@@ -153,7 +168,7 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
     proc.on('close', (code) => end(c, code === 0 ? null : explain(stderr)));
     cam = c;
     lastError = null;
-    // Windows: the helper says "ready" when the device accepts frames. Linux: FFmpeg has no ready line; a quick death is the failure.
+    // Windows and Mac: the helper says "ready" when the device accepts frames. Linux: FFmpeg has no ready line; a quick death is the failure.
     await new Promise((resolve) => {
       let done = false;
       const fin = () => {
@@ -163,8 +178,8 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
           resolve();
         }
       };
-      const timer = setTimeout(fin, platform === 'win32' ? readyTimeoutMs : Math.min(readyTimeoutMs, 800));
-      if (platform === 'win32') proc.stdout?.on('data', (d) => /ready/.test(d.toString()) && fin());
+      const timer = setTimeout(fin, helper ? readyTimeoutMs : Math.min(readyTimeoutMs, 800));
+      if (helper) proc.stdout?.on('data', (d) => /ready/.test(d.toString()) && fin());
       proc.once('close', fin);
       proc.once('error', fin);
     });
@@ -187,6 +202,8 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
   }
 
   function explain(text) {
+    // The Mac helper writes one plain sentence.
+    if (platform === 'darwin' && text.trim()) return text.trim().split('\n').pop().slice(0, 200);
     if (/Permission denied/i.test(text)) return 'This computer did not let RSMPS write to the virtual camera. Add your user to the "video" group, then log in again.';
     if (/No such file|not a v4l2|Inappropriate ioctl|Invalid argument/i.test(text)) return 'The virtual camera device did not accept the picture. Check that it was loaded with exclusive_caps=1.';
     const last = text.trim().split('\n').pop();

@@ -21,7 +21,8 @@ describe('the words', () => {
     expect(cameraNotice({ camera: 'needs-setup', platform: 'win32' })).toBe('setup');
     expect(cameraNotice({ camera: 'needs-loopback', platform: 'linux' })).toBe('loopback');
     expect(cameraNotice({ camera: 'needs-ffmpeg', platform: 'linux' })).toBe('ffmpeg');
-    expect(cameraNotice({ camera: 'unsupported', platform: 'darwin' })).toBe('mac');
+    expect(cameraNotice({ camera: 'needs-obs', platform: 'darwin' })).toBe('obs');
+    expect(cameraNotice({ camera: 'needs-obs-camera', platform: 'darwin' })).toBe('obs-camera');
     expect(cameraNotice({ camera: 'unsupported', platform: 'win32' })).toBe('dev');
   });
   it('says what to install and what to pick in the other app', () => {

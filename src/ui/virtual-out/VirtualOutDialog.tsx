@@ -5,8 +5,7 @@ import { useApp, useEd } from '../store/context';
 import { resolveProgramOutput } from '../store/editor';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
-import { getLive } from '../store/live';
-import { CAMERA_SIZES, CAMERA_TEXT, MAC_CAMERA_STEPS, OBS_URL, V4L2_COMMANDS, cableAdvice, cameraNotice, getVirtualOut, loadVirtualOutSettings, micPickHint, onLabel, saveVirtualOutSettings, type VirtualOutSettings } from '../store/virtualOut';
+import { CAMERA_SIZES, CAMERA_TEXT, OBS_STEPS, OBS_URL, V4L2_COMMANDS, cableAdvice, cameraNotice, getVirtualOut, loadVirtualOutSettings, micPickHint, onLabel, saveVirtualOutSettings, type VirtualOutSettings } from '../store/virtualOut';
 
 const note = { margin: 0 } as const;
 
@@ -38,7 +37,8 @@ export function VirtualOutDialog() {
   const notice = cameraNotice(ui.status);
   const camOn = ui.camera !== 'off';
   const micOn = ui.mic !== 'off';
-  const cameraBlocked = notice === 'dev';
+  const cameraBlocked = notice === 'dev' || notice === 'obs' || notice === 'obs-camera';
+  const cameraName = platform === 'darwin' ? 'OBS Virtual Camera' : 'RSMPS Camera';
   const advice = cableAdvice(platform);
   const targetLabel = ui.outputs.find((d) => d.id === ui.micTarget)?.label ?? '';
 
@@ -72,23 +72,19 @@ export function VirtualOutDialog() {
 
       {program.several && programName && <p className="rs-dlg__note" style={note} role="note">More than one Output has Virtual camera switched on. Using {programName}.</p>}
       <div className="rs-dlg__sec">
-        {notice === 'mac' ? (
+        <CheckField value={camOn} onChange={(v) => { if (v) ed.ensureLiveRow('camera'); void vo.setCamera(v, settings); }} disabled={cameraBlocked} label="Camera for other apps" />
+        {!camOn && !cameraBlocked && <p className="rs-dlg__note" style={note}>Other apps will see a webcam called {cameraName} that shows your Output.</p>}
+        {notice === 'dev' && <p className="rs-dlg__note" style={note}>{CAMERA_TEXT[notice]}</p>}
+        {(notice === 'obs' || notice === 'obs-camera') && (
           <>
-            <p className="rs-dlg__note" style={note}><strong>Camera for other apps</strong></p>
-            <p className="rs-dlg__note" style={note}>{CAMERA_TEXT.mac}</p>
+            <p className="rs-dlg__note" style={note}>{CAMERA_TEXT[notice]}</p>
             <ol className="rs-dlg__note" style={{ margin: 0, paddingLeft: 20 }}>
-              {MAC_CAMERA_STEPS.map((step) => <li key={step}>{step}</li>)}
+              {OBS_STEPS.map((step) => <li key={step}>{step}</li>)}
             </ol>
             <div className="rs-dlg__row">
-              <button className="rs-btn rs-btn--primary" onClick={() => getLive(app).output.open()}>Open Output window</button>
-              <button className="rs-btn" onClick={() => window.open(OBS_URL, '_blank', 'noopener')}>Download OBS</button>
+              {notice === 'obs' && <button className="rs-btn rs-btn--primary" onClick={() => window.open(OBS_URL, '_blank', 'noopener')}>Download OBS</button>}
+              <button className="rs-btn" onClick={() => void vo.checkAgain()}>Check again</button>
             </div>
-          </>
-        ) : (
-          <>
-            <CheckField value={camOn} onChange={(v) => { if (v) ed.ensureLiveRow('camera'); void vo.setCamera(v, settings); }} disabled={cameraBlocked} label="Camera for other apps" />
-            {!camOn && !cameraBlocked && <p className="rs-dlg__note" style={note}>Other apps will see a webcam called RSMPS Camera that shows your Output.</p>}
-            {cameraBlocked && <p className="rs-dlg__note" style={note}>{CAMERA_TEXT[notice]}</p>}
           </>
         )}
         {camOn && notice === 'setup' && (
@@ -120,7 +116,7 @@ export function VirtualOutDialog() {
         )}
         {camOn && notice === 'pick' && (
           <>
-            <p className="rs-dlg__note" style={note}>{ui.camera === 'starting' ? 'Starting the camera…' : CAMERA_TEXT.pick}</p>
+            <p className="rs-dlg__note" style={note}>{ui.camera === 'starting' ? 'Starting the camera…' : `In your other app, pick the camera called ${cameraName}.`}</p>
             <select className="rs-select" aria-label="Camera size" value={settings.size} onChange={(e) => void vo.changeSize(change({ size: e.target.value }))}>
               {CAMERA_SIZES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
