@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
-import { DEPTH_ANYTHING_V2_SMALL_ID, AI_MASK_MODEL_IDS, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
+import { DEPTH_ANYTHING_V2_SMALL_ID, DEPTH_ANYTHING_3_LARGE_ID, AI_MASK_MODEL_IDS, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
@@ -51,7 +51,7 @@ const make = (f: ReturnType<typeof fakeFetch>, backend = new MemoryModelBackend(
 
 describe('model catalogue', () => {
   it('pins every model by revision, size and checksum, with a permissive licence, and offers nothing non-commercial', () => {
-    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder, NEDO_MODEL.id]);
+    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, DEPTH_ANYTHING_3_LARGE_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder, NEDO_MODEL.id]);
     for (const m of MODEL_CATALOGUE) {
       expect(m.revision, m.id).toMatch(/^[0-9a-f]{40}$/);
       expect(m.sha256, m.id).toMatch(/^[0-9a-f]{64}$/);
@@ -71,7 +71,8 @@ describe('model catalogue', () => {
     expect(m.bytes).toBeGreaterThan(40_000_000);
     expect(m.license.name).toBe('Apache-2.0');
     expect(m.attribution).toBe('Depth Anything V2 Small © the Depth Anything authors, Apache-2.0');
-    expect(JSON.stringify(MODEL_CATALOGUE)).not.toMatch(/\b(base|large|giant)\b|CC-BY-NC/i);
+    // The Depth Anything sizes that are non-commercial (V2 Base/Large/Giant, V3 Large/Giant/Nested) are never offered; V3 MONO Large is Apache-2.0.
+    expect(JSON.stringify(MODEL_CATALOGUE)).not.toMatch(/depth-anything-v2-(base|large|giant)|DA3(NESTED)?-(LARGE|GIANT)|CC-BY-NC/i);
   });
 
   it('the style transfer model is two MIT files from one pinned revision, checked on the real files', () => {

@@ -366,11 +366,14 @@ The Android app is a thin wrapper made with Google's Bubblewrap. It uses **Andro
 | Model | License | Source |
 | --- | --- | --- |
 | Depth Anything V2 Small (ONNX export by onnx-community, pinned revision `4472b7362082ad9968fee890ca0f1e5aca36b93d`) | Apache-2.0 | <https://huggingface.co/onnx-community/depth-anything-v2-small> |
+| Depth Anything 3 Mono Large, 4-bit (`da-v3-mono-large_q4f16_opset21_optimized.onnx`; ONNX export by Jens Duttke, pinned revision `17ee0593a09b26b69e0922f1e794fa32b025349e`) | Apache-2.0 | <https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX> |
 | AdaIN style transfer, encoder and decoder (`adain-vgg.onnx`, `adain-decoder.onnx`; weights of naoto0804/pytorch-AdaIN, ONNX export by axinc-ai/ailia-models, pinned revision `ca79d77e034b14bb99a4b2a6e3670c70cbcfb679`) | MIT | <https://huggingface.co/Bildaro/lintabsort-aidan> |
 | SlimSAM-77-uniform, picture reader and mask maker (`onnx/vision_encoder_fp16.onnx`, `onnx/prompt_encoder_mask_decoder_fp16.onnx`; ONNX export by Xenova, pinned revision `5850ab45f587c112167512ffef949107115e26a0`) | Apache-2.0 | <https://huggingface.co/Xenova/slimsam-77-uniform> |
 | Neural cloth solver weights (`checkpoints/2026-12-05.pt` of NeDO, pinned commit `7fdfb8c074c44d8257089f992e37cb431ed58933`, 462,235 bytes) | Apache-2.0 | <https://raw.githubusercontent.com/zhojyu/nedo/7fdfb8c074c44d8257089f992e37cb431ed58933/checkpoints/2026-12-05.pt> (project: <https://github.com/zhojyu/nedo>) |
 
 Depth Anything V2 Small © the Depth Anything authors, Apache-2.0 (<https://huggingface.co/depth-anything/Depth-Anything-V2-Small>). The model file is not part of RSMPS, is never bundled and is never downloaded unless you press Download in Plugins > AI models. It runs on your own computer and nothing is uploaded. The larger Depth Anything V2 models (Base, Large, Giant) are licensed CC-BY-NC and are deliberately not offered.
+
+Depth Anything 3 Mono Large © ByteDance Seed, Apache-2.0 (<https://huggingface.co/depth-anything/DA3MONO-LARGE>), in the ONNX export by Jens Duttke. Like the small model it is not part of RSMPS and is only downloaded when you press Download. Depth Anything 3 Large, Giant and Nested are CC-BY-NC and are not offered.
 
 AdaIN style transfer (Xun Huang and Serge Belongie, "Arbitrary Style Transfer in Real-time with Adaptive Instance Normalization", 2017): weights © 2018 Naoto Inoue, MIT (<https://github.com/naoto0804/pytorch-AdaIN>). The encoder is the first layers of VGG-19 © Visual Geometry Group, University of Oxford, whose original weights were published under CC BY 4.0. Used by the AI Style Transfer node; the two files are not part of RSMPS, are never bundled and are never downloaded unless you press Download (in the node's panel or in Plugins > AI models).
 

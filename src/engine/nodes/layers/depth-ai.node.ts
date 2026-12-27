@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { DEPTH_AI_MESSAGES, DEPTH_AI_MODEL, getDepthAiService } from '../../lib/depth-ai-bridge';
+import { DEPTH_AI_LARGE_MODEL, DEPTH_AI_MESSAGES, DEPTH_AI_MODEL, getDepthAiService } from '../../lib/depth-ai-bridge';
 import {
   blendFrames,
   fromU16,
@@ -21,8 +21,8 @@ import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue, NodeGpu, ProcessView } from '../../types';
 
 /**
- * AI Depth: real monocular depth from a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on YOUR GPU inside the app.
- * Nothing is uploaded. The model is an optional download the user asks for (Plugins > AI models); it is never fetched by this node.
+ * AI Depth: real monocular depth from a neural model that runs on YOUR GPU inside the app: Depth Anything V2 Small, or for finer depth
+ * Depth Anything 3 Mono Large (both Apache-2.0; setting Model). Nothing is uploaded. Each model is an optional download the user asks for (Plugins > AI models); it is never fetched by this node.
  *
  * It is a PROCESS node (docs/ENGINE.md, "Process mode"): "Estimate depth" walks the clip once, and the result is stored with the project.
  * Until then (and while stale) the node shows the heuristic "Depth from Image" estimate (the same shared code, standIn 'preview'), so the
@@ -46,6 +46,9 @@ import type { ImageValue, NodeGpu, ProcessView } from '../../types';
  * backs off where pixels change fast; a thing the model did not see at all (a single hair at Standard detail) is not invented by Edge detail,
  * which only moves edges that are there; the job reads each frame back once (the GPU shrinks it first, the model input is normalised on the CPU).
  */
+
+/** The model for the Model setting (the small one for anything unknown). */
+const modelOf = (model: unknown) => (model === 'large' ? DEPTH_AI_LARGE_MODEL : DEPTH_AI_MODEL);
 
 /** Frames of this node kept decoded (one clip at a time: a clip's depth is tens of MB). */
 const frameMemo = new Map<string, Promise<Uint16Array | null>>();
@@ -87,12 +90,12 @@ export default defineNode({
   title: 'AI Depth',
   category: 'composite',
   description:
-    'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Image, so it plugs into Image to Splats, Defocus, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Image guess.',
+    'Real depth from a neural model that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Image, so it plugs into Image to Splats, Defocus, Depth Slice and Image to 3D. Needs a model you download yourself (Plugins, AI models): Small is 50 MB, Large is 352 MB and keeps much finer detail. Until it has run, the node shows the quick Depth from Image guess.',
   guide: {
-    does: 'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.',
+    does: 'Real depth from a neural model that runs on your own GPU, nothing is uploaded.',
     steps: [
       'Wire a picture into Picture.',
-      'Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.',
+      'For finer depth set Model to Large (a 352 MB download). Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.',
       'Its outputs are Depth, Preview and Mask (near = white): wire the ones you need into the nodes that use them.',
     ],
     needs: [
@@ -105,15 +108,26 @@ export default defineNode({
   outputs: { depth: { type: 'image', label: 'Depth' }, preview: { type: 'image', label: 'Preview' }, mask: { type: 'mask', label: 'Mask (near = white)' } },
   optionalOutputs: ['preview', 'mask'],
   params: {
+    model: {
+      type: 'enum',
+      default: 'small',
+      label: 'Model',
+      hint: 'Large keeps thin things and hard outlines (spokes, struts, fingers) far better. It is a 352 MB download, several times slower, and needs a computer with a graphics card.',
+      options: [
+        { value: 'small', label: 'Small, fast' },
+        { value: 'large', label: 'Large, fine detail' },
+      ],
+    },
     size: {
       type: 'enum',
       default: '518',
       label: 'Model size',
-      hint: 'Long side of the picture given to the model. 392 is fastest, 518 is what the model was trained at, 700 adds a little fine detail and is slower.',
+      hint: 'Long side of the picture given to the model. 392 is fastest, 518 is what the models were trained at, 700 adds fine detail and is slower, 1036 is finest and much slower. The Large model uses the nearest of 364, 518, 728 and 1036.',
       options: [
         { value: '392', label: '392 px, fast' },
         { value: '518', label: '518 px, balanced' },
         { value: '700', label: '700 px, detailed' },
+        { value: '1036', label: '1036 px, finest' },
       ],
     },
     every: {
@@ -180,27 +194,31 @@ export default defineNode({
     required: 'once-run',
     // Detail is part of the signature only when it is not Standard: a result made before the setting existed is a Standard result and stays valid.
     signature: (p, sigs) =>
-      `${stableStringify({ size: p.size, every: p.every, temporal: p.temporal, model: DEPTH_AI_MODEL.id, rev: DEPTH_AI_MODEL.revision, ...(tilesOf(p.detail) > 1 ? { detail: tilesOf(p.detail) } : {}) })}|${sigs.image}`,
+      `${stableStringify({ size: p.size, every: p.every, temporal: p.temporal, model: modelOf(p.model).id, rev: modelOf(p.model).revision, ...(tilesOf(p.detail) > 1 ? { detail: tilesOf(p.detail) } : {}) })}|${sigs.image}`,
     estimate: (p, project) => {
       const total = Math.max(1, Math.round(project.duration * project.fps));
       const frames = processedFrames(total, p.every).length;
       const n = tilesOf(p.detail);
       const long = Number(p.size) * tileScale(n);
       const bytes = Math.round(frames * long * (long * 0.5625) * 2);
-      if (n === 1) return { frames, bytes, note: 'about 30 to 70 ms per frame on a modern GPU, seconds per frame without WebGPU' };
-      return { frames, bytes, note: `${n * n + 1} model runs per frame, each about 30 to 70 ms on a modern GPU, seconds without WebGPU` };
+      const each = p.model === 'large' ? 'several times slower than Small' : 'about 30 to 70 ms';
+      if (n === 1) return { frames, bytes, note: p.model === 'large' ? `${each}, very slow without WebGPU` : `${each} per frame on a modern GPU, seconds per frame without WebGPU` };
+      return { frames, bytes, note: p.model === 'large' ? `${n * n + 1} model runs per frame, each ${each}` : `${n * n + 1} model runs per frame, each ${each} on a modern GPU, seconds without WebGPU` };
     },
     async run(job) {
       const svc = getDepthAiService();
       if (!svc) throw new Error(DEPTH_AI_MESSAGES.noRuntime);
-      if (!(await svc.modelReady())) throw new Error(DEPTH_AI_MESSAGES.noModel);
       const p = job.params;
+      const model = modelOf(p.model);
+      if (!(await svc.modelReady(model.id))) throw new Error(model === DEPTH_AI_LARGE_MODEL ? DEPTH_AI_MESSAGES.noLargeModel : DEPTH_AI_MESSAGES.noModel);
       const long = Number(p.size) || 518;
       const total = job.frames;
-      const engine = await svc.open(job.signal);
+      const engine = await svc.open(job.signal, model.id);
       const tilesPerSide = tilesOf(p.detail);
       // With tiles the picture is fetched as large as the detailed map (never larger than the project): the tiles are cut out of it.
-      const proxy = Math.min(1, Math.max(0.05, (long * tileScale(tilesPerSide)) / Math.max(job.canvas.width, job.canvas.height)));
+      // The large model takes a square, so there the SHORT side is fetched at the Model size: nothing is stretched up from too few pixels.
+      const side = model === DEPTH_AI_LARGE_MODEL ? Math.min(job.canvas.width, job.canvas.height) : Math.max(job.canvas.width, job.canvas.height);
+      const proxy = Math.min(1, Math.max(0.05, (long * tileScale(tilesPerSide)) / side));
 
       const grab = async (f: number) => {
         const pulled = await job.pull('image', { frame: f, proxy, quality: 'final' });
@@ -287,8 +305,8 @@ export default defineNode({
           frames: total,
           still,
           item: job.item.dependent ? job.item.index : null,
-          model: DEPTH_AI_MODEL.id,
-          revision: DEPTH_AI_MODEL.revision,
+          model: model.id,
+          revision: model.revision,
           provider: engine.provider,
           detail: tilesPerSide,
           clipRange: [Number(range.lo.toFixed(4)), Number(range.hi.toFixed(4))],
@@ -297,7 +315,7 @@ export default defineNode({
       };
     },
   },
-  summary: (p) => `${p.size} px${tilesOf(p.detail) > 1 ? ` · ${tilesOf(p.detail)} x ${tilesOf(p.detail)} tiles` : ''}${p.every > 1 ? ` · every ${p.every}` : ''}`,
+  summary: (p) => `${p.model === 'large' ? 'Large · ' : ''}${p.size} px${tilesOf(p.detail) > 1 ? ` · ${tilesOf(p.detail)} x ${tilesOf(p.detail)} tiles` : ''}${p.every > 1 ? ` · every ${p.every}` : ''}`,
   async render(ctx) {
     const { gpu } = ctx;
     const src = ctx.in.image;

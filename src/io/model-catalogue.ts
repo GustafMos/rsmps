@@ -5,8 +5,9 @@
  * Every entry pins ONE exact file: the URL contains a commit hash of the upstream repository (so the bytes cannot change under us),
  * and `bytes` + `sha256` are checked over the whole file after the download. A file that does not match is refused and nothing is stored.
  *
- * Only models whose licence allows use in a free tool belong here. Depth Anything V2 Small is Apache-2.0. The larger Depth Anything V2
- * models (Base, Large, Giant) are CC-BY-NC (non-commercial) and are deliberately not offered.
+ * Only models whose licence allows use in a free tool belong here. Depth Anything V2 Small and Depth Anything 3 Mono Large are
+ * Apache-2.0. The larger Depth Anything V2 models (Base, Large, Giant) and Depth Anything 3 Large, Giant and Nested are CC-BY-NC
+ * (non-commercial) and are deliberately not offered.
  *
  * AdaIN style transfer is two files (an encoder and a decoder) and therefore two entries; the AI Style Transfer node needs both.
  * The weights are the MIT-licensed ones of naoto0804/pytorch-AdaIN, exported to ONNX by axinc-ai/ailia-models and re-hosted on
@@ -17,7 +18,7 @@
  * from the ONNX export by Xenova on Hugging Face.
  */
 
-import { DEPTH_AI_INPUT, DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
+import { DEPTH_AI_INPUT, DEPTH_AI_LARGE_MODEL, DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
@@ -53,9 +54,12 @@ export interface ModelEntry {
   /** ImageNet statistics the picture is normalised with (from the export's preprocessor_config.json). */
   mean: [number, number, number];
   std: [number, number, number];
+  /** The file takes only these square inputs, in half precision (and answers in half precision). */
+  squareSizes?: readonly number[];
 }
 
 export const DEPTH_ANYTHING_V2_SMALL_ID = DEPTH_AI_MODEL.id;
+export const DEPTH_ANYTHING_3_LARGE_ID = DEPTH_AI_LARGE_MODEL.id;
 
 export const MODEL_CATALOGUE: readonly ModelEntry[] = [
   {
@@ -76,6 +80,26 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     inputMultiple: DEPTH_AI_INPUT.multiple,
     mean: [...DEPTH_AI_INPUT.mean] as [number, number, number],
     std: [...DEPTH_AI_INPUT.std] as [number, number, number],
+  },
+  {
+    id: DEPTH_ANYTHING_3_LARGE_ID,
+    title: 'Depth Anything 3 Mono Large',
+    summary: 'Much finer depth (thin things, hard outlines) for the AI Depth node: set its Model to Large. Slower, and needs a computer with a graphics card.',
+    revision: DEPTH_AI_LARGE_MODEL.revision,
+    file: 'da-v3-mono-large_q4f16_opset21_optimized.onnx',
+    url: `https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX/resolve/${DEPTH_AI_LARGE_MODEL.revision}/da-v3-mono-large_q4f16_opset21_optimized.onnx`,
+    bytes: 352473291,
+    sha256: 'a910dddbae9572da268efba6cf3d3c0cca83cffcfabfa6b31d13debf4cab268d',
+    sizeLabel: '352 MB',
+    host: 'huggingface.co',
+    license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    attribution: 'Depth Anything 3 Mono Large © ByteDance Seed, Apache-2.0; ONNX export by Jens Duttke',
+    sourceUrl: 'https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX',
+    homepage: 'https://huggingface.co/depth-anything/DA3MONO-LARGE',
+    inputMultiple: DEPTH_AI_INPUT.multiple,
+    mean: [...DEPTH_AI_INPUT.mean] as [number, number, number],
+    std: [...DEPTH_AI_INPUT.std] as [number, number, number],
+    squareSizes: DEPTH_AI_LARGE_MODEL.squareSizes,
   },
   {
     id: STYLE_AI_MODEL.encoder,

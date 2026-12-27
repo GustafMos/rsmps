@@ -5,12 +5,27 @@
  */
 import { faceChanged } from './face-signal';
 
-/** The one model the node uses. Pinned: the revision is part of the node's process signature, so a different model makes a result stale. */
+/** The small model: what Live Depth uses and AI Depth's default. Pinned: the revision is part of the node's process signature, so a different model makes a result stale. */
 export const DEPTH_AI_MODEL = {
   id: 'depth-anything-v2-small',
   /** Upstream repository commit the downloaded file comes from (see src/io/model-catalogue.ts). */
   revision: '4472b7362082ad9968fee890ca0f1e5aca36b93d',
 } as const;
+
+/**
+ * The large model AI Depth can use instead (never Live Depth): Depth Anything 3 Mono Large, 4-bit build. It takes only these square
+ * inputs, in half precision: the picture is stretched to the square and the depth is stretched back.
+ */
+export const DEPTH_AI_LARGE_MODEL = {
+  id: 'depth-anything-3-mono-large',
+  revision: '17ee0593a09b26b69e0922f1e794fa32b025349e',
+  squareSizes: [252, 364, 518, 728, 1036],
+} as const;
+
+/** The square size nearest to the asked long side. */
+export function nearestSquare(long: number, sizes: readonly number[]): number {
+  return sizes.reduce((best, s) => (Math.abs(s - long) < Math.abs(best - long) ? s : best), sizes[0]);
+}
 
 /** How a picture becomes the model's input (the model catalogue in io reads these too). */
 export const DEPTH_AI_INPUT = {
@@ -58,10 +73,10 @@ export interface DepthEngine {
 }
 
 export interface DepthAiService {
-  /** Is the model file on this computer? (Never downloads.) */
-  modelReady(): Promise<boolean>;
-  /** Load (or reuse) the model. Throws a readable error when it is not downloaded or cannot run. */
-  open(signal?: AbortSignal): Promise<DepthEngine>;
+  /** Is the model file on this computer? (Never downloads.) `model` is a catalogue id; default the small one. */
+  modelReady(model?: string): Promise<boolean>;
+  /** Load (or reuse) a model. Throws a readable error when it is not downloaded or cannot run. */
+  open(signal?: AbortSignal, model?: string): Promise<DepthEngine>;
 }
 
 let service: DepthAiService | null = null;
@@ -95,4 +110,5 @@ export const DEPTH_AI_MESSAGES = {
   noRuntime:
     'AI Depth needs the model runtime, which only the app has (the browser or the desktop app). Run it there once: the result is saved with the project, and exports and the command line then use it.',
   noModel: 'The AI depth model is not on this computer yet. Open Plugins, find "AI models", and press Download (50 MB, Apache-2.0). Nothing is downloaded until you do.',
+  noLargeModel: 'The large depth model is not on this computer yet. Open Plugins, find "AI models", and press Download on Depth Anything 3 Mono Large (352 MB, Apache-2.0), or set Model to Small.',
 } as const;

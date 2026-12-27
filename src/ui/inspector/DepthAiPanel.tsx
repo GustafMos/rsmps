@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from '../../io/model-catalogue';
+import { DEPTH_ANYTHING_3_LARGE_ID, DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from '../../io/model-catalogue';
 import { modelStore } from '../../io/models';
+import { showModel } from '../dialogs/AiModelsSection';
 import type { NodeInstance } from '../../engine/types';
 import { useApp } from '../store/context';
 import { ProcessPanel } from './ProcessPanel';
@@ -12,14 +13,15 @@ import { ProcessPanel } from './ProcessPanel';
  */
 export function DepthAiPanel({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
+  const id = node.params.model === 'large' ? DEPTH_ANYTHING_3_LARGE_ID : DEPTH_ANYTHING_V2_SMALL_ID;
   const store = modelStore();
   useSyncExternalStore((fn) => store.subscribe(fn), () => store.version);
   useEffect(() => {
-    void store.refresh(DEPTH_ANYTHING_V2_SMALL_ID);
-  }, [store]);
-  const s = store.status(DEPTH_ANYTHING_V2_SMALL_ID);
+    void store.refresh(id);
+  }, [store, id]);
+  const s = store.status(id);
   if (s.state === 'ready') return <ProcessPanel node={node} />;
-  const m = modelEntry(DEPTH_ANYTHING_V2_SMALL_ID)!;
+  const m = modelEntry(id)!;
   return (
     <div className="rs-insp__sec rs-process">
       <div className="rs-caps">Estimate depth</div>
@@ -27,7 +29,10 @@ export function DepthAiPanel({ node }: { node: NodeInstance }) {
         {s.state === 'downloading' ? 'The AI model is downloading…' : 'The AI model is not on this computer yet, so this node shows the quick Depth from Image guess.'}
       </div>
       <div className="rs-insp__actions">
-        <button className="rs-btn rs-btn--primary" onClick={() => ed.openDialog('plugins')}>Get the AI model…</button>
+        <button className="rs-btn rs-btn--primary" onClick={() => {
+          showModel(id);
+          ed.openDialog('plugins');
+        }}>Get the AI model…</button>
       </div>
       <p className="rs-insp__hint">{m.sizeLabel}, {m.license.name}, from {m.host}. It opens Plugins, where you choose to download it. Nothing is downloaded until you press Download there. The model runs on your own GPU and nothing is uploaded.</p>
     </div>

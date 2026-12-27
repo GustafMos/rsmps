@@ -418,6 +418,23 @@ export function blendFrames(a: Float32Array, b: Float32Array, t: number, out: Fl
 }
 
 /** Half precision (IEEE 754 binary16) to float: some runtimes hand an fp16 output over as raw 16-bit words. */
+export function floatsToHalf(values: Float32Array): Uint16Array {
+  const out = new Uint16Array(values.length);
+  const f = new Float32Array(1);
+  const u = new Uint32Array(f.buffer);
+  for (let i = 0; i < values.length; i++) {
+    f[0] = values[i];
+    const x = u[0];
+    const sign = (x >>> 16) & 0x8000;
+    const e = ((x >>> 23) & 255) - 127 + 15;
+    const m = x & 0x7fffff;
+    if (e >= 31) out[i] = sign | 0x7c00 | (((x >>> 23) & 255) === 255 && m ? 0x200 : 0);
+    else if (e <= 0) out[i] = e < -10 ? sign : sign | (((m | 0x800000) + (1 << (13 - e))) >>> (14 - e));
+    else out[i] = sign | (((e << 10) | (m >>> 13)) + ((m >>> 12) & 1));
+  }
+  return out;
+}
+
 export function halfToFloat(h: number): number {
   const e = (h >> 10) & 31;
   const m = h & 1023;

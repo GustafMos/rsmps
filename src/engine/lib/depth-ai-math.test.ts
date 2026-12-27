@@ -18,6 +18,7 @@ import {
   temporalBlend,
   toU16,
 } from './depth-ai-math';
+import { floatsToHalf } from './depth-ai-math';
 
 /** A deterministic pseudo-random sequence (no Math.random in tests). */
 function rng(seed: number) {
@@ -271,5 +272,13 @@ describe('frame plan and storage', () => {
     expect(halfToFloat(0x0000)).toBe(0);
     expect(halfToFloat(0x7c00)).toBe(Infinity);
     expect(halfToFloat(0x3555)).toBeCloseTo(1 / 3, 3);
+  });
+});
+
+describe('floatsToHalf', () => {
+  it('packs the numbers a picture input holds, and halfToFloat reads them back', () => {
+    const v = Float32Array.from([0, 1, -1, -2.1179, 2.64, 0.5, 1 / 3, 65504, 1e-6]);
+    const h = floatsToHalf(v);
+    v.forEach((x, i) => expect(Math.abs(halfToFloat(h[i]) - x)).toBeLessThanOrEqual(Math.abs(x) / 2000 + 6e-8));
   });
 });
