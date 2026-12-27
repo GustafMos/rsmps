@@ -281,7 +281,6 @@ describe('floatsToHalf', () => {
     const h = floatsToHalf(v);
     v.forEach((x, i) => expect(Math.abs(halfToFloat(h[i]) - x)).toBeLessThanOrEqual(Math.abs(x) / 2000 + 6e-8));
   });
-  });
 });
 
 describe('a long clip', () => {
