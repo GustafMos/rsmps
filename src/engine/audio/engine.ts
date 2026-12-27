@@ -126,6 +126,7 @@ class WebAudioEngine implements AudioEngine {
     }
     await this.starting;
     if (this.ctx && this.ctx.state !== 'running') await this.ctx.resume();
+    this.micRefused.clear(); // pressing play is a new try
     void this.ensureLiveInputs();
   }
 
@@ -379,7 +380,8 @@ class WebAudioEngine implements AudioEngine {
       }
     }
     for (const [id, w] of want) {
-      if (this.mics.has(id)) continue;
+      // a refused microphone is not asked for again on every edit or device change (start() asks again)
+      if (this.mics.has(id) || this.micRefused.get(id) === w.key) continue;
       const slot = this.slots.alloc(id);
       if (slot < 0) {
         console.warn(`No free live-input slot for microphone "${id}" (at most ${MAX_MICS} live sources at once).`);
@@ -391,6 +393,7 @@ class WebAudioEngine implements AudioEngine {
         this.slots.free(id);
         if (this.disposed) return;
         this.micStates.set(id, failure === 'ready' ? 'unavailable' : failure);
+        if (failure === 'blocked') this.micRefused.set(id, w.key);
         this.stateListeners.forEach((l) => l());
         continue;
       }
@@ -503,6 +506,8 @@ class WebAudioEngine implements AudioEngine {
 
   /** Per microphone node: what happened when it was opened. */
   private micStates = new Map<string, MicState>();
+  /** Microphone nodes the user or the system refused, with the settings they were refused for. */
+  private micRefused = new Map<string, string>();
   /** 'ready' once every microphone node has its stream; 'blocked' / 'unavailable' when the browser said no; 'opening' while asking; 'off' without microphone nodes or before audio is started. */
   micState(): MicState {
     if (!this.ctx) return 'off';
