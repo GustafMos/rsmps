@@ -83,6 +83,11 @@ nsis:
 mac:
   icon: ../desktop/build/icon-mac.png # rounded dark tile; electron-builder derives icon.icns from this 1024 px PNG
   category: public.app-category.graphics-design
+  # The camera helper (writes into OBS's virtual camera), built on the Mac by desktop/native/camera-mac/build.sh (the Release
+  # workflow runs it before packaging). Without it the app just has no camera for other apps.
+  extraResources:
+    - from: ../desktop/native/camera-mac/out
+      to: camera
   target:
     - { target: dmg, arch: [universal] }
     - { target: zip, arch: [universal] }

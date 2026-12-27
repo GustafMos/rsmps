@@ -88,6 +88,31 @@ describe('Windows camera', () => {
   });
 });
 
+describe('Mac camera (through the OBS camera)', () => {
+  const make = (stdout, files = {}) => {
+    const procs = [];
+    const svc = createVirtualOutService({
+      platform: 'darwin',
+      exe: '/r/rsmps-camera',
+      fs: { ...fsWith({}), existsSync: (p) => p === '/r/rsmps-camera' || !!files[p] },
+      spawn: (cmd, args) => { const p = fakeProc(); p.args = [cmd, args]; procs.push(p); setTimeout(() => p.stdout.emit('data', 'ready\n'), 5); return p; },
+      execFile: async () => ok(stdout),
+    });
+    return { svc, procs };
+  };
+  it('says whether OBS is missing, its camera is off, or ready', async () => {
+    expect((await make('no-device\n').svc.status()).camera).toBe('needs-obs');
+    expect((await make('no-device\n', { '/Applications/OBS.app': true }).svc.status()).camera).toBe('needs-obs-camera');
+    expect((await make('ready\n').svc.status()).camera).toBe('ready');
+  });
+  it('sends frames to the helper', async () => {
+    const a = make('ready\n');
+    await a.svc.cameraStart({ width: 1280, height: 720, fps: 30 });
+    expect(a.procs[0].args).toEqual(['/r/rsmps-camera', ['send', '1280', '720', '30']]);
+    a.svc.dispose();
+  });
+});
+
 describe('Linux camera and microphone', () => {
   const make = (names, { ffmpeg = '/usr/bin/ffmpeg', pactl = [] } = {}) => {
     const calls = [];
@@ -176,10 +201,10 @@ describe('Linux camera and microphone', () => {
     await expect(svc.micStart()).rejects.toThrow(/PulseAudio or PipeWire/);
     expect(calls.at(-1)).toEqual(['unload-module', '7']);
   });
-  it('does nothing for the microphone elsewhere, and the camera is not on Mac', async () => {
+  it('does nothing for the microphone elsewhere, and a Mac build without the helper has no camera', async () => {
     const s = createVirtualOutService({ platform: 'darwin' });
     expect((await s.micStart()).supported).toBe(false);
     expect((await s.status()).camera).toBe('unsupported');
-    await expect(s.cameraStart({ width: 640, height: 480, fps: 30 })).rejects.toThrow(/not available/);
+    await expect(s.cameraStart({ width: 640, height: 480, fps: 30 })).rejects.toThrow(/not part of this build/);
   });
 });

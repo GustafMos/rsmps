@@ -55,6 +55,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Build the Mac camera helper
+        if: matrix.name == 'mac'
+        run: |
+          sh desktop/native/camera-mac/build.sh
+          lipo -archs desktop/native/camera-mac/out/rsmps-camera
+          test "$(desktop/native/camera-mac/out/rsmps-camera status)" = "no-device"
       # Windows only: build the "RSMPS Camera" virtual webcam (softcam) and prove it works before it is packaged.
       - name: Build the virtual camera
         if: matrix.name == 'windows'

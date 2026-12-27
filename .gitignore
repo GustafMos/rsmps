@@ -36,5 +36,6 @@ desktop/build/
 dist-crowd/
 desktop/native/camera/out/
 desktop/native/camera/work/
+desktop/native/camera-mac/out/
 rust/core/target
 rust/shaders/target
