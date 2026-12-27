@@ -16,8 +16,13 @@ describe('canSelfUpdate', () => {
     expect(canSelfUpdate({ platform: 'linux', isPackaged: true, env: { APPIMAGE: '/home/a/RSMPS.AppImage' } })).toBe(true);
     expect(canSelfUpdate({ platform: 'linux', isPackaged: true, env: {} })).toBe(false);
   });
-  it('macOS: no', () => {
-    expect(canSelfUpdate({ platform: 'darwin', isPackaged: true, env: { APPIMAGE: 'x' }, exists: () => true })).toBe(false);
+  it('macOS: an app in a writable folder, not the disk image or a translocated copy', () => {
+    const mac = (execPath, writable = () => true) => canSelfUpdate({ platform: 'darwin', isPackaged: true, execPath, writable });
+    expect(mac('/Applications/RSMPS.app/Contents/MacOS/RSMPS')).toBe(true);
+    expect(mac('/Applications/RSMPS.app/Contents/MacOS/RSMPS', () => false)).toBe(false);
+    expect(mac('/Volumes/RSMPS 1.0/RSMPS.app/Contents/MacOS/RSMPS')).toBe(false);
+    expect(mac('/private/var/folders/a/T/AppTranslocation/1/d/RSMPS.app/Contents/MacOS/RSMPS')).toBe(false);
+    expect(mac('/usr/local/bin/RSMPS')).toBe(false);
   });
 });
 

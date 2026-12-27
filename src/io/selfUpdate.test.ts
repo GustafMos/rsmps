@@ -16,7 +16,7 @@ describe('parseSelfUpdateState', () => {
 
 describe('texts', () => {
   it('say what happens in plain words', () => {
-    expect(readyText('0.73.1')).toBe('RSMPS 0.73.1 is ready. It installs when you close RSMPS.');
+    expect(readyText('0.73.1')).toBe('RSMPS 0.73.1 is ready. It installs when you quit RSMPS.');
     expect(downloadingText('0.73.1')).toBe('Downloading RSMPS 0.73.1…');
   });
 });

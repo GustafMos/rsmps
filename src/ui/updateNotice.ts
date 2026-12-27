@@ -25,7 +25,7 @@ export function openSupportPage(): void {
   window.open(FUND_URL, '_blank', 'noopener,noreferrer');
 }
 
-/** The plain notice: used where the app cannot update itself (Mac, portable Windows, other Linux packages) and as the fallback. */
+/** The plain notice: used where the app cannot update itself (portable Windows, other Linux packages, a Mac app run from its disk image) and as the fallback. */
 function showNotice(ed: Editor, info: ReleaseInfo): void {
   const get = downloadTarget(info);
   ed.toast(`RSMPS ${info.version} is available`, 'info', [
