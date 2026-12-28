@@ -1525,6 +1525,27 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'photo-to-3d-points',
+    title: 'Photo to 3D points',
+    group: '3D',
+    description: 'A picture as points with depth, under a swaying camera. Swap the first two nodes for your photo, then press Estimate depth on AI Depth. Fill gaps on To Points closes the sides.',
+    graph: build(
+      'Photo to 3D points',
+      [
+        { id: 'src', type: 'noise', at: [0, -340], label: 'Replace with your photo', params: { scale: 220, octaves: 3, evolution: 0, seed: 7 } },
+        { id: 'paint', type: 'gradient-map', at: [0, 0], label: 'Picture colors', params: { palette: [[0.05, 0.07, 0.2], [0.1, 0.45, 0.55], [0.95, 0.75, 0.4], [1, 0.95, 0.85]] } },
+        { id: 'depth', type: 'depth-ai', at: [320, 300], label: 'Press Estimate depth' },
+        { id: 'pts', type: 'to-points', at: [640, 0], label: 'Points in 3D', params: { from: 'picture' } },
+        { id: 'cam', type: 'camera', at: [640, 380], label: 'Swaying camera', params: { azimuth: 0, elevation: 0, distance: 3.6, motion: 'sway', motionAmount: 0.35 } },
+        { id: 'draw', type: 'draw-points', at: [960, 0], label: 'Draw the points', params: {} },
+        { ...OUT, at: [1280, 0] },
+      ],
+      ['src>paint', 'paint>pts.picture', 'paint>depth', 'depth.depth>pts.depth', 'pts.points>draw.points', 'cam.camera>draw.camera', 'draw>out'],
+      { width: 1280, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
     id: 'lines-between-nearby-dots',
     title: 'Lines between nearby dots',
     group: '3D',

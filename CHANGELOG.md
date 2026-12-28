@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **To Points takes a Depth picture.** Wire AI Depth or Depth from Image into Depth and the picture becomes points in 3D. Turn them with Orbit view or a Camera. **Fill gaps** closes the holes at the sides and carries the background on behind the things in front.
+- New template **Photo to 3D points**.
+
 ## [0.90.0-beta.60] - 2026-12-27
 
 Cut a vertical picture out of a camera or video, send the picture to other apps on a Mac, and a Mac that stops asking for the camera and microphone again and again.

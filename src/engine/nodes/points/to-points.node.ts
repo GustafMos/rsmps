@@ -2,9 +2,10 @@ import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { fillModelWithPoints } from '../../lib/points-fill';
 import { brightPointsFromPicture } from '../../lib/points-bright';
+import { liftByDepth, type DepthFill } from '../../lib/points-depth';
 import { MAX_SHAPE_POINTS, pointsFromSdf } from '../../lib/points-shape';
 import { pictureStep, pointsFromModel, pointsFromPath, pointsFromPicture, pointsFromTerrain, scatterOnModel, sphereOfPoints } from '../../lib/points';
-import type { PointsValue } from '../../types';
+import type { ImageValue, PointsValue } from '../../types';
 
 /**
  * To Points: turns a 3D model, a path, a landscape or a picture into points (named values per point). Each source has its own socket,
@@ -24,6 +25,16 @@ function memo<T extends PointsValue | Promise<PointsValue>>(src: object, key: st
   return hit;
 }
 
+/** Points pushed into depth depend on two inputs: one memo slot for each pair. */
+const pairs = new WeakMap<PointsValue, WeakMap<ImageValue, object>>();
+function pair(points: PointsValue, depth: ImageValue): object {
+  let byDepth = pairs.get(points);
+  if (!byDepth) pairs.set(points, (byDepth = new WeakMap()));
+  let key = byDepth.get(depth);
+  if (!key) byDepth.set(depth, (key = {}));
+  return key;
+}
+
 export default defineNode({
   id: 'to-points',
   title: 'To Points',
@@ -35,7 +46,7 @@ export default defineNode({
     steps: [
       'Pick what to make points from (a picture, a 3D model, a solid shape, a path or a landscape) and wire it into the socket that appears. With nothing wired you get a ball of points.',
       'For a 3D Model or a solid shape pick Where: on its skin, or Fill the inside (then say how many points). A model can also give a point at every corner. Filling a model needs it closed, and makes the points a simulation of sand, snow or water starts from.',
-      'For a Picture, Pixel spacing sets how many points you get: a bigger number means fewer, bigger points. 0 keeps it light by itself. Where on picture can limit them to the edges of its shape, or only the edges that face up.',
+      'For a Picture, wire AI Depth or Depth from Image into Depth to make it 3D (turn it with Orbit view or a Camera). Pixel spacing sets how many points you get.',
       'Wire the Points output into Draw Points to see the dots, or into From Points to turn them back into a model or a path.',
     ],
     seeAlso: ['draw-points', 'from-points'],
@@ -46,6 +57,7 @@ export default defineNode({
     path: { type: 'path', label: 'Path', visibleIf: (p) => p.from === 'path' },
     terrain: { type: 'terrain', label: 'Landscape', visibleIf: (p) => p.from === 'terrain' },
     picture: { type: 'image', label: 'Picture', visibleIf: (p) => p.from === 'picture' },
+    depth: { type: 'image', label: 'Depth', visibleIf: (p) => p.from === 'picture' },
   },
   outputs: { points: { type: 'points', label: 'Points' }, image: { type: 'image', label: 'Picture' } },
   optionalOutputs: ['image'],
@@ -104,6 +116,32 @@ export default defineNode({
       visibleIf: (p) => p.from === 'picture',
     },
     step: { type: 'number', default: 0, min: 0, max: 64, step: 1, integer: true, label: 'Pixel spacing', hint: 'For a Picture: one point for every this many pixels (along the edge, with Edges or Top edges). 0 = automatic (at most about 250,000 points).', visibleIf: (p) => p.from === 'picture' },
+    depthAmount: { type: 'number', default: 0.35, min: 0, max: 2, softMax: 1, step: 0.01, label: 'Depth amount', hint: 'With a Depth picture wired: how far the nearest points stand out from the farthest, compared with the width of the picture.', visibleIf: (p) => p.from === 'picture' },
+    fill: {
+      type: 'enum',
+      default: 'both',
+      label: 'Fill gaps',
+      hint: 'With a Depth picture wired, turning the points shows gaps. Sides puts points between things that are far apart in depth. Behind carries the background on under the things in front of it. Only with Where on picture: Every pixel.',
+      options: [
+        { value: 'both', label: 'Sides and behind' },
+        { value: 'sides', label: 'Sides' },
+        { value: 'behind', label: 'Behind' },
+        { value: 'off', label: 'Off' },
+      ],
+      visibleIf: (p) => p.from === 'picture',
+    },
+    depthRead: {
+      type: 'enum',
+      default: 'white',
+      label: 'Depth picture is',
+      advanced: true,
+      hint: 'Which end of the Depth picture is close. AI Depth and Depth from Image make close things white.',
+      options: [
+        { value: 'white', label: 'White = near' },
+        { value: 'black', label: 'Black = near' },
+      ],
+      visibleIf: (p) => p.from === 'picture',
+    },
     landDetail: { type: 'number', default: 160, min: 8, max: 400, step: 1, integer: true, label: 'Landscape detail', advanced: true, hint: 'For a Landscape: points along each side (160 means 160 x 160 points).', visibleIf: (p) => p.from === 'terrain' },
   },
   summary: (p, wired) => {
@@ -113,6 +151,7 @@ export default defineNode({
     if (p.from === 'shape') return 'wire a solid shape in (SDF Shape) to get points on it';
     if (wired?.has('path')) return 'a point for every step along the path';
     if (wired?.has('terrain')) return `a grid of points over the landscape (${p.landDetail} x ${p.landDetail})`;
+    if (wired?.has('picture') && wired.has('depth')) return 'the picture as points in 3D: turn it with Orbit view or a Camera';
     if (wired?.has('picture') && p.places === 'edges') return 'points along the edge of the picture\'s shape';
     if (wired?.has('picture') && p.places === 'bright') return 'points all over the picture, more of them where it is bright';
     if (wired?.has('picture') && p.places === 'top') return 'points along the top edges of the picture\'s shape (the parts that face up)';
@@ -142,6 +181,12 @@ export default defineNode({
       const step = Math.max(1, full * ctx.proxy);
       const places = p.places === 'edges' || p.places === 'top' ? p.places : 'all';
       points = p.places === 'bright' ? await memo(v, `i${step}/bright`, () => brightPointsFromPicture(ctx.gpu, v, step)) : await memo(v, `i${step}/${places}`, () => pointsFromPicture(ctx.gpu, v, step, places));
+      if (ctx.in.depth) {
+        const depth: ImageValue = ctx.in.depth;
+        const flat = points;
+        const o = { amount: p.depthAmount, invert: p.depthRead === 'black', fill: p.fill as DepthFill };
+        points = await memo(pair(flat, depth), `d${o.amount}/${o.invert}/${o.fill}`, async () => liftByDepth(flat, { data: await ctx.gpu.read(depth, true), width: depth.width, height: depth.height }, o, p.places === 'all'));
+      }
     } else {
       points = memo(cache as object, 'ball', () => sphereOfPoints(2000, 1));
     }
