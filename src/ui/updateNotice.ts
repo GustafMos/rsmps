@@ -3,7 +3,7 @@ import { hideSupportLinks } from '../io/android';
 import { isDesktop } from '../io/desktop';
 import { downloadingText, pollSelfUpdate, readyText, restartAndInstall, selfUpdateState, startSelfUpdate, waitForDownload } from '../io/selfUpdate';
 import { FUND_URL } from '../io/update-links';
-import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, isBetaEnabled, shouldAskForSupport, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
+import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, isBetaEnabled, isPreRelease, setBetaEnabled, shouldAskForSupport, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
 import type { Editor } from './store/editor';
 
 const STARTUP_DELAY_MS = 10_000;
@@ -66,10 +66,28 @@ export function startUpdateCheck(ed: Editor): () => void {
   return () => clearTimeout(t);
 }
 
+/** Said on the window when "Get beta updates" is turned on from outside Settings, so an open Settings page shows it. */
+export const BETA_CHANGED = 'rsmps:beta-updates';
+
+/** A beta with "Get beta updates" off only looks at full releases, so "latest" would mislead: say so and offer the switch. */
+function showBetasOff(ed: Editor): void {
+  ed.toast('Get beta updates is off, so newer betas are not looked for', 'info', [
+    {
+      label: 'Turn on and check',
+      run: () => {
+        setBetaEnabled(localStorage, true);
+        window.dispatchEvent(new Event(BETA_CHANGED));
+        void checkNow(ed);
+      },
+    },
+  ]);
+}
+
 /** File > Check for updates…: always answers. */
 export async function checkNow(ed: Editor): Promise<void> {
   const r = await run(true).catch((): UpdateResult => ({ status: 'failed' }));
   if (r.status === 'newer') await handleNewer(ed, r.info, true).catch(() => ed.toast('Could not check', 'error'));
+  else if (r.status === 'latest' && isPreRelease(pkg.version) && !isBetaEnabled(localStorage)) showBetasOff(ed);
   else if (r.status === 'latest') ed.toast('You have the latest version', 'ok');
   else ed.toast('Could not check', 'error');
 }
