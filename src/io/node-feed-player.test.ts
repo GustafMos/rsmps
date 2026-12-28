@@ -122,6 +122,21 @@ describe('feeds per Output', () => {
     expect((c as unknown as FakeCanvas).removed).toBe(true);
   });
 
+  it('playing: a big feed that copies the viewer\'s picture is not held to the small viewer\'s size', async () => {
+    const { player, graph, view, a } = await setup();
+    view(graph, a); // the viewer shows the Output: its 160 px picture caps a 320x180 frame at half size while playing
+    player.play();
+    const state = () => player.getState().proxy;
+    expect(await until(() => state() < 1)).toBe(true);
+    const before = (player as unknown as { ctl: { ceiling: number } }).ctl.ceiling;
+    expect(before).toBe(0.5);
+    player.setNodeFeed(a, true, 'window', 960);
+    expect((player as unknown as { ctl: { ceiling: number } }).ctl.ceiling).toBe(1);
+    player.setNodeFeed(a, false, 'window');
+    expect((player as unknown as { ctl: { ceiling: number } }).ctl.ceiling).toBe(0.5);
+    player.pause();
+  });
+
   it('a feed of another output of a node (Screen Wall: the wall picture) is its own feed, sized by the node, apart from the main one', async () => {
     const { player, graph, view, n, registry } = await setup();
     const w = addNode(graph, registry, 'screen-wall', { x: 0, y: 0 }, { aspect: 2, quality: '1280', fit: 'fill' });

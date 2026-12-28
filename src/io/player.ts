@@ -476,7 +476,7 @@ export class PlayerImpl implements Player {
     const streamed = this.streamLevel();
     this.view = { graph: view.graph, node: view.node, port: view.port, item: view.item, itemCount: view.itemCount, activeOutput: view.activeOutput ?? null, selection: view.selection ?? [] };
     if (!changed) return;
-    if (this.streamLevel() !== streamed) this.updateCeiling();
+    if (this.streamLevel() !== streamed || this.nodeFeeds.size) this.updateCeiling();
     this.keyDirty = true;
     this.updateLive(view);
     for (const f of this.feedsOn()) if (this.feedShared(f, prev) !== this.feedShared(f, this.view)) f.dirty = true;
@@ -689,7 +689,12 @@ export class PlayerImpl implements Player {
    */
   private streamScale(): number {
     const feed = this.program;
-    if (!this.view || !feed.on || !feed.holders.has('stream') || !this.feedShared(feed)) return 0;
+    return feed.on && feed.holders.has('stream') ? this.copyScale(feed) : 0;
+  }
+
+  /** The share of the full frame a feed needs when it copies the viewer's picture (it shows the same Output), else 0. */
+  private copyScale(feed: Feed): number {
+    if (!this.view || !this.feedShared(feed)) return 0;
     const spec = this.frameSpecFor(this.view);
     const full = spec.conform?.size ?? spec.canvas ?? this.view.graph.project;
     return Math.min(1, feed.maxSide / Math.max(1, full.width, full.height));
@@ -707,7 +712,9 @@ export class PlayerImpl implements Player {
   private updateCeiling(): boolean {
     const full = this.size ?? this.view?.graph.project;
     const stream = this.streamLevel();
-    const cap = Math.max(full ? playbackProxyCap(this.viewerTarget, full) : 1, stream);
+    // a Display window or a plugin's preview that copies the viewer's picture is usually bigger than the viewer: render what it needs
+    const copies = [...this.nodeFeeds.values()].map((f) => (f.on ? this.copyScale(f) : 0));
+    const cap = Math.max(full ? playbackProxyCap(this.viewerTarget, full) : 1, stream, proxyLevelAtLeast(Math.max(0, ...copies)));
     const before = this.ctl.proxy;
     this.ctl.setCeiling(cap);
     // a fixed quality overridden for the stream: the speed governor never goes below what the user chose
@@ -956,6 +963,11 @@ export class PlayerImpl implements Player {
     }
     this.setFeed(f, on, who, maxSide);
     if (!f.on) this.nodeFeeds.delete(key);
+    if (this.updateCeiling()) {
+      this.dirty = true;
+      this.kick();
+      this.markChanged();
+    }
   }
 
   /**
