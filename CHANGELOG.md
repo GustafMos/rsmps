@@ -4,9 +4,55 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
-### Added
-- **To Points takes a Depth picture.** Wire AI Depth or Depth from Image into Depth and the picture becomes points in 3D. Turn them with Orbit view or a Camera. **Fill gaps** closes the holes at the sides and carries the background on behind the things in front.
-- New template **Photo to 3D points**.
+## [0.90.0] - 2026-12-28
+
+RSMPS 0.9, the first full release since 0.80.1: points by the million, raytraced 3D, fire, smoke and water, live depth, layers and drawing, websites built from nodes, and effects you can make yourself.
+
+If you have the desktop app on a Mac, **install this version by hand once** (download the .dmg and move RSMPS into Applications), unless you are already on 0.90.0-beta.59 or later.
+
+Everything below is new since 0.80.1. The beta sections further down list every change one by one.
+
+### Points and simulation
+- Turn pictures, 3D models, smoke and fire into points, millions of them, moving on the graphics card: pick, shape, join, tear apart, and turn them back into pictures, masks, landscapes or solids.
+- Simulate liquid, sand, snow, jelly, metal and foam that meet 3D objects, and draw liquid as one glossy surface.
+- **To Points takes a Depth picture**, so a photo becomes points in 3D. New template **Photo to 3D points**.
+
+### 3D
+- A full-size 3D workspace, groups and arrays of models, paths they can ride, and water, clouds, terrain and rain around them.
+- **Raytraced** pictures with glass, sky light, smoke, fire and water.
+- Physical materials, 42 ready-made ones built from nodes, mixed and worn by place, and ivy that climbs a model.
+- Lamps for 3D scenes, and **Relight** for new light on a video, photo or camera.
+- **Save as .glb** for Blender, web pages and game engines.
+- 3D Character: lists of actions, your own body parts, footprints, drips and snow.
+
+### Live and depth
+- **Live Depth** from a camera or playing video, with smoke, fire and rain that land on what is in the picture.
+- Projection mapping (corner pin, mesh warp, edge blend) and Screen Wall on several monitors, with touch.
+- Virtual camera and microphone for other apps, and a sharper Go live stream.
+
+### Video, pictures and design
+- **Layers panel** with effect layers, masks and groups.
+- **Draw** on the picture with a pen and shapes, and open or save SVG files.
+- Media Timeline transitions, drag and drop, and fitting an edit to the loop.
+- One-click grading, Color Match, High precision, a PAL decode look, and Crop to 9:16, 4:5, 1:1 or 16:9.
+- AI Depth: a Large model, Passes and Near range for faces.
+
+### Websites, your own effects and AI assistants
+- Build a website from nodes that runs live, with website templates and export.
+- Write your own effects with **Picture Formula**, save groups as your own nodes, and add plugin packs.
+- AI assistants can build whole 3D scenes and websites, draw pictures and videos, and save them in a folder you choose. The desktop app comes with the `rsmps` command.
+
+### The app
+- A new start page with templates, floating cards, one menu bar on desktop, and much better phone screens (also sideways).
+- The Mac app updates itself, installs COLMAP and FFmpeg with a button, and remembers camera and microphone permission.
+- Trackpad: two fingers move, a pinch zooms.
+
+### Fixed since beta 60
+- On a beta with **Get beta updates** off, Check for updates no longer says you have the latest version: it says beta updates are off and has **Turn on and check**.
+
+### Not tested everywhere yet
+- The large depth model, Passes and To Points with depth have not run on a real graphics card.
+- One-click updating on a Mac has not been tried on a Mac in daily use.
 
 ## [0.90.0-beta.60] - 2026-12-27
 
