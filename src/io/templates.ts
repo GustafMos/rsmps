@@ -2674,9 +2674,15 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'camera-mocap': 'Live',
   'face-capture-avatar': 'Live',
 };
-/** Groups that plugin packs add, by the tab they belong in (any other pack group lands in Motion & graphics). */
-const PACK_GROUP_TAB: Record<string, TemplateTab> = { Tabletop: 'Games' };
-export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup] ?? PACK_GROUP_TAB[t.group] ?? 'Motion & graphics';
+/**
+ * The tab a template sits in. A plugin pack's templates are all on the Plugins tab; a pack puts one here as well by naming its group after a
+ * tab (or a built-in group). Undefined: the Plugins tab only.
+ */
+export const templateTab = (t: Template): TemplateTab | undefined => {
+  const own = TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup];
+  if (!t.pack) return own ?? 'Motion & graphics';
+  return own ?? TEMPLATE_TABS.find((tab) => tab === t.group);
+};
 
 /** Templates by tab (empty tabs left out), each tab by group. */
 export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: string; items: Template[] }[] }[] =>

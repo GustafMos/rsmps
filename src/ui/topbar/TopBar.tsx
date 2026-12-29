@@ -9,6 +9,7 @@ import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
 import { pluginHost } from '../../io/plugin-host';
 import { usePluginHost } from '../plugins/hooks';
+import { PageButtons } from '../plugins/PageButton';
 import { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
 import { exportCount } from '../../engine/graph';
@@ -178,6 +179,7 @@ export function TopBar() {
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
       <OlderChip />
+      <PageButtons />
       <div className="rs-top__spacer" />
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide your media: the clips, pictures and sounds in this project" aria-label="Show or hide media"><Icon name="folder" /></button>
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the settings of the selected node (Inspector)" aria-label="Show or hide node settings"><Icon name="menu" /></button>

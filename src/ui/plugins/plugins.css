@@ -37,3 +37,8 @@
   .rs-plug__key input { height: 40px; }
   .rs-plugpage__head { height: 56px; }
 }
+/* the top bar is full on a laptop: there the page button is its icon (name in the tooltip) and the project name keeps its room */
+@media (max-width: 1599px) {
+  .rs-top [data-plugin-page-button] span, .rs-top:has([data-plugin-page-button]) .rs-top__link .rs-top__label { display: none; }
+}
+.rs-top:has([data-plugin-page-button]) .rs-top__name { min-width: 12ch; }

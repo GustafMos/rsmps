@@ -25,6 +25,7 @@ import { showTab } from '../responsive/shellStore';
 import { DISCORD_URL } from '../../io/update-links';
 import scanExample1 from '../../../docs/screenshots/scan-example-1.webp';
 import scanExample2 from '../../../docs/screenshots/scan-example-2.webp';
+import { pluginHost } from '../../io/plugin-host';
 import { APP_VERSION, hasWhatsNew, isBetaBuild, openWhatsNew, whatsNewLabel, whatsNewSummary } from '../whats-new/open';
 import '../whats-new/whatsnew.css';
 import './start.css';
@@ -117,6 +118,7 @@ function WhatsNewPanel({ onPicked }: { onPicked?: () => void }) {
 const TAB_KEY = 'rsmps.ui.templateTab';
 const WHATS_NEW = 'whatsnew';
 const RECENT = 'recent';
+const PLUGINS = 'plugins';
 const readTab = (): string | null => {
   try {
     return localStorage.getItem(TAB_KEY);
@@ -137,6 +139,7 @@ export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => voi
     ...(hasRecent ? [{ id: RECENT, label: 'Recent' }] : []),
     ...(hasWhatsNew() ? [{ id: WHATS_NEW, label: whatsNewLabel(), count: whatsNewSummary().total }] : []),
     ...tabs.map((t) => ({ id: t.tab as string, label: t.tab as string, tab: t })),
+    { id: PLUGINS, label: 'Plugins' },
   ];
   const [picked, setPicked] = useState(readTab);
   const current = list.find((t) => t.id === picked) ?? list[0];
@@ -182,6 +185,8 @@ export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => voi
       <div className="rs-gtabpanel" id="rs-gtabpanel" role="tabpanel" aria-labelledby={`rs-gtab-${current.id}`}>
         {current.id === RECENT ? (
           <RecentPanel list={recent} />
+        ) : current.id === PLUGINS ? (
+          <PluginsPanel onPicked={onPicked} />
         ) : current.id === WHATS_NEW ? (
           <WhatsNewPanel onPicked={onPicked} />
         ) : (
@@ -206,6 +211,36 @@ export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => voi
         )}
       </div>
     </div>
+  );
+}
+
+/** Everything installed plugin packs add, one group per pack: its pages and its ready-made projects, wherever else they also appear. */
+function PluginsPanel({ onPicked }: { onPicked?: () => void }) {
+  const app = useApp();
+  const { ed, io } = app;
+  usePluginHost();
+  const templates = availableTemplates(io.registry).filter((t) => t.pack);
+  const pages = pluginHost.pages();
+  const packs = [...new Set([...templates.map((t) => t.pack!), ...pages.map((p) => p.packId)])];
+  return (
+    <>
+      {packs.map((id) => (
+        <section className="rs-start__group" key={id}>
+          <h3 className="rs-caps">{pluginHost.info(id)?.name ?? id}</h3>
+          <div className="rs-start__grid">
+            {templates.filter((t) => t.pack === id).map((t) => <Tile key={t.id} t={t} onOpen={() => { onPicked?.(); void openTemplate(app, t); }} />)}
+            {pages.filter((p) => p.packId === id).slice(0, 1).map((p) => (
+              <button key={p.id} className="rs-tile rs-tile--compact" onClick={() => { onPicked?.(); dismissStart(); pluginHost.openPage(p.id); }}>
+                <div className="rs-tile__title">{p.title}</div>
+                <div className="rs-tile__desc">Open it in this project.</div>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      {!packs.length && <p className="rs-insp__hint">Plugins add nodes, pages and ready-made projects. Installed ones show here.</p>}
+      <button className="rs-btn" onClick={() => { onPicked?.(); ed.openDialog('plugins'); }}><Icon name="puzzle" /> Add or manage plugins…</button>
+    </>
   );
 }
 

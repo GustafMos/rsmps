@@ -1,4 +1,6 @@
+import * as React from 'react';
 import { pluginHost } from '../../io/plugin-host';
+import { frameGraph } from '../graph/gestures';
 import { Icon, type IconName } from '../components/Icon';
 import { useOverlay } from '../lib/overlay';
 import { useApp } from '../store/context';
@@ -25,6 +27,13 @@ export function PluginPageHost() {
 }
 
 function Page({ id, title, icon, pack, body }: { id: string; title: string; icon?: string; pack: string; body: React.ReactNode }) {
+  const app = useApp();
+  // a page that selected nodes (its own part of the graph) gets them shown when it goes back to the graph
+  const [before] = React.useState(() => app.ed.state.selection);
+  React.useEffect(() => () => {
+    if (pluginHost.openPageId() || app.ed.state.selection === before || !app.ed.state.selection.length) return;
+    requestAnimationFrame(() => frameGraph(app, true));
+  }, [app, before]);
   useOverlay(() => pluginHost.openPage(null), true);
   return (
     <div className="rs-plugpage" role="dialog" aria-label={title} data-plugin-page={id}>

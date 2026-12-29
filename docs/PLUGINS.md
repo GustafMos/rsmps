@@ -154,7 +154,7 @@ path with `..` or starting with `/`, assets only of the types picture, model, so
 ```ts
 api.app = { version: string, isPhone(): boolean }
 api.react                       // the app's own React (no imports needed)
-api.ui = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview }   // the app's own small components
+api.ui = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview, DisplayStart, ScreenJoin }   // the app's own small components
 
 api.nodes.define(def | def[])   // same object as defineNode(); id must start with "<packId>/"
 api.templates.add({ id, title, description, group, graph | build(ed) })
@@ -190,6 +190,10 @@ and reads it back with `ctx.lastState()`. `persistState(state)` turns that state
 patch into the node's params without an undo step, so the project reopens where the live session ended. Keep a signature of the params the state started from
 inside the state so the node restarts when the user changes them (undo, inspector) but not from its own saved patch. Overlays and panels can draw live values with
 `api.editor().stateOf(nodeId)`.
+
+**`api.ui.DisplayStart`** (`<DisplayStart nodeId={outputId} />`) opens that Output in a window for a projector or second screen. **`api.ui.ScreenJoin`** (`<ScreenJoin nodeId={wallId} />`) is a Screen Wall's join panel (code, photo, screens). Neither is in 0.90.0, so check before using them.
+
+**Where a pack shows up.** Its templates and first page are on the start screen's **Plugins** tab. A template is on another tab too only if its `group` is named after one (`Games`, `3D`, `Live`...). While the project holds one of the pack's nodes, the pack's first page also has a button in the top bar.
 
 **`api.ui.Preview`** shows one Output node (an Image Output) live inside a page: `<Preview nodeId={outputId} onTap={(u, v) => ...} />`. It reuses the
 player's node feed (the one a Display window uses; it stops when the preview unmounts), so the node must be an Output and the project must be playing.
