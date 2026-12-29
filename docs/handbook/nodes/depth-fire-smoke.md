@@ -42,7 +42,7 @@ Heavy smoke and fire on whatever a depth picture sees, as a real gas in 3D: it s
 - **Shadows** _(advanced)_: How much the smoke shades itself and the floor. Starts at 1. Goes from 0 to 3.
 - **Beam** _(advanced)_: How much the light shows in the air (Studio background). Starts at 0.8. Goes from 0 to 2.
 - **Tilt** _(advanced)_: Look from above (over 0) or below. Starts at 9 degrees. Goes from -80 to 80.
-- **Zoom** _(advanced)_: Starts at 0.82. Goes from 0.3 to 3.
+- **Zoom** _(advanced)_: Starts at 1. Goes from 0.3 to 3.
 - **Smoke color** _(advanced)_: A color, starting at #e6e8ed.
 - **Color from** _(advanced)_: From picture colors the body with the Picture. Choices: Smoke color; From picture. Starts as Smoke color.
 - **Background** _(advanced)_: Choices: Studio; Black; See-through. Starts as Studio.
