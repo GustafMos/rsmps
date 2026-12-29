@@ -191,7 +191,7 @@ patch into the node's params without an undo step, so the project reopens where 
 inside the state so the node restarts when the user changes them (undo, inspector) but not from its own saved patch. Overlays and panels can draw live values with
 `api.editor().stateOf(nodeId)`.
 
-**`api.ui.DisplayStart`** (`<DisplayStart nodeId={outputId} />`) opens that Output in a window for a projector or second screen. **`api.ui.ScreenJoin`** (`<ScreenJoin nodeId={wallId} />`) is a Screen Wall's join panel (code, photo, screens). Both are missing before 0.90.1, so check before using them.
+**`api.ui.DisplayStart`** (`<DisplayStart nodeId={outputId} />`) opens that Output in a window for a projector or second screen. **`api.ui.ScreenJoin`** (`<ScreenJoin nodeId={wallId} />`) is a Screen Wall's join panel (code, photo, screens). Neither is in 0.90.0, so check before using them.
 
 **Where a pack shows up.** Its templates and first page are on the start screen's **Plugins** tab. A template is on another tab too only if its `group` is named after one (`Games`, `3D`, `Live`...). While the project holds one of the pack's nodes, the pack's first page also has a button in the top bar.
 
