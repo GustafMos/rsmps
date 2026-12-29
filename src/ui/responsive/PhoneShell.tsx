@@ -25,6 +25,7 @@ import { openDataSheet, useDataSheet } from '../data-view/dataStore';
 import { LayersPanel } from '../layers-panel/LayersPanel';
 import { closeLayersSheet, useLayersUi } from '../layers-panel/layersStore';
 import { openPageSheet, usePageSheet } from '../inspector/pageSheet';
+import { PageButtons } from '../plugins/PageButton';
 import { PageEditor } from '../inspector/PagePanel';
 import { PhoneTransport } from './PhoneTransport';
 import { isGameProject } from '../store/editor';
@@ -254,6 +255,7 @@ function PhoneBar() {
       {/* while naming, the name gets their room */}
       {!prompting && <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>}
       {!prompting && <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>}
+      {!prompting && !scanScreen && <PageButtons compact />}
       {!scanScreen && <button className="rs-btn rs-btn--primary rs-pbar__export" data-out={outSelected ? 'sel' : undefined} onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>}
       {old && <div className="rs-up__row"><OlderChip /></div>}
     </header>

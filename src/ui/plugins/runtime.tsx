@@ -11,6 +11,7 @@ import { useEd } from '../store/context';
 import type { Editor } from '../store/editor';
 import { viewportStore } from '../responsive/viewport';
 import { Preview } from './Preview';
+import { DisplayStart, ScreenJoin } from './outputs';
 
 let current: Editor | null = null;
 export function setPluginEditor(ed: Editor | null): void {
@@ -92,7 +93,7 @@ function useGraph() {
   }), [level, selection]);
 }
 
-export const PLUGIN_UI_KIT = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview };
+export const PLUGIN_UI_KIT = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview, DisplayStart, ScreenJoin };
 
 /** Hand the runtime to the plugin manager (call before `restore`). */
 export function installPluginRuntime(io: Io): void {
