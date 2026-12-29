@@ -252,7 +252,7 @@ export default defineNode({
     shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself and the floor.' },
     beam: { advanced: true, type: 'number', default: 0.8, min: 0, max: 2, step: 0.01, label: 'Beam', group: 'Light', hint: 'How much the light shows in the air (Studio background).' },
     tilt: { advanced: true, type: 'number', default: 9, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hideWhenWired: 'camera', hint: 'Look from above (over 0) or below.' },
-    zoom: { advanced: true, type: 'number', default: 0.82, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View', hideWhenWired: 'camera' },
+    zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View', hideWhenWired: 'camera' },
     color: { advanced: true, type: 'color', default: [0.9, 0.91, 0.93, 1], label: 'Smoke color', group: 'Look' },
     colorFrom: {
       advanced: true,
