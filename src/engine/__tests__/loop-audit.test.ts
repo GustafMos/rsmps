@@ -456,6 +456,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'lap-counter': 'a live game: counts laps of the car it follows (keepsState); the clock only times the lap',
   'platformer': 'a live game mover: follows live Gamepad input and keeps its state between frames (keepsState), like Walker',
   'lumpy-3d': 'its output is a 3D model (a mesh); Animate is a whole number of cycles per loop (loops x phase, snapped by wholeCycles), so the lumps close exactly',
+  'hand-track': 'live hand finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides',
   'body-pose': 'live person finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
   'detect-blobs': 'finder with no clock of its own: it looks only at the picture it is given. Behind a live source it reads results back a frame late while playing (the clock only paces the read-back); otherwise every frame is exact',
   'detect-color': 'finder with no clock of its own: it looks only at the picture it is given. Behind a live source it reads results back a frame late while playing (the clock only paces the read-back); otherwise every frame is exact',

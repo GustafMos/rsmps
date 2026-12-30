@@ -1895,6 +1895,24 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'finger-frame',
+    title: 'Effect in a finger frame',
+    group: 'Video art',
+    description: 'Hold up both thumbs and index fingers: your camera turns to pixels only inside them. Swap Pixelate for any effect. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Effect in a finger frame',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'hand', type: 'hand-track' },
+        { id: 'fx', type: 'pixelate', label: 'Pixelate (swap for any effect)', params: { value: 64 } },
+        OUT,
+      ],
+      ['cam>hand.image', 'cam>fx', 'hand.mask>fx.mask', 'fx>out'],
+    ),
+  }),
+
+  make({
     id: 'cat-copies-a-cat',
     title: 'Cat copies a cat',
     group: '3D',
@@ -2673,6 +2691,7 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'picture-in-picture': 'Live',
   'camera-mocap': 'Live',
   'face-capture-avatar': 'Live',
+  'finger-frame': 'Live',
 };
 /**
  * The tab a template sits in. A plugin pack's templates are all on the Plugins tab; a pack puts one here as well by naming its group after a
