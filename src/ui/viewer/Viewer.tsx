@@ -41,6 +41,9 @@ import { XformGizmo } from './XformGizmo';
 import { LightOverlay } from './LightOverlay';
 import { SubjectOverlay } from './SubjectOverlay';
 import { MatchCutOverlay } from './MatchCutOverlay';
+import { DrawPatternButton, MatchRegionOverlay } from './MatchRegionOverlay';
+import { endPick, matchPickStore } from './matchPick';
+import { hasRegion } from '../../engine/nodes/time/match-cut.node';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
@@ -78,7 +81,8 @@ import './viewer.css';
 type Bg = 'checker' | 'dark' | 'light';
 
 export function Viewer() {
-  const { io, ed, graphCtl } = useApp();
+  const app = useApp();
+  const { io, ed, graphCtl } = app;
   const live = getLive({ io, ed });
   const outOpen = useSelector(live.output.store, (s) => s.open);
   const onAir = useSelector(live.stream.store, (s) => s.phase !== 'idle');
@@ -494,6 +498,12 @@ export function Viewer() {
   const matchNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'match-cut' && !n.bypass) : undefined));
   // its handle also shows on an Output wired straight to it: that is the same picture
   const matchSeen = useEd((s) => !!matchNode && !!viewedNode && (viewedNode.id === matchNode.id || (viewedNode.type === 'image-out' && s.level.edges.some((e) => e.from.node === matchNode.id && e.to.node === viewedNode.id))));
+  // Match Cut, Draw pattern: the box on its reference picture; it ends when something else is selected or looked at
+  const pickNode = useSelector(matchPickStore, (p) => p.node);
+  const picking = !!matchNode && !!pickNode && matchNode.params.pattern === 'region' && viewedNode?.id === matchNode.id && !goingOut;
+  useEffect(() => {
+    if (pickNode && !picking) endPick(app);
+  }, [pickNode, picking, app]);
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
   const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
@@ -829,7 +839,9 @@ export function Viewer() {
       {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}
       {imageSize && <PluginOverlays stage={stage} width={iw} height={ih} />}
       {subjectNode && viewedNode?.id === subjectNode.id && !walkingId && !paint && !aiMask && imageSize && <SubjectOverlay key={subjectNode.id} nodeId={subjectNode.id} stage={stage} />}
-      {matchNode && matchSeen && !walkingId && !paint && !aiMask && imageSize && <MatchCutOverlay key={matchNode.id} nodeId={matchNode.id} stage={stage} />}
+      {picking && imageSize && <MatchRegionOverlay key={`pick:${matchNode!.id}`} nodeId={matchNode!.id} stage={stage} />}
+      {matchNode && matchSeen && !picking && matchNode.params.pattern === 'region' && !hasRegion(matchNode.params) && !!(matchNode.params.assets as string[] | undefined)?.length && !walkingId && !paint && !aiMask && imageSize && <DrawPatternButton nodeId={matchNode.id} />}
+      {matchNode && matchSeen && !picking && !walkingId && !paint && !aiMask && imageSize && <MatchCutOverlay key={matchNode.id} nodeId={matchNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}

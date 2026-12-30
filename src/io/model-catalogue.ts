@@ -16,10 +16,13 @@
  *
  * AI Mask is SlimSAM-77-uniform (Apache-2.0; a slimmed Segment Anything by Meta AI), two files (an encoder and a prompt encoder + mask decoder)
  * from the ONNX export by Xenova on Hugging Face.
+ *
+ * DINOv2 small (Apache-2.0, Meta AI; the ONNX export by onnx-community) gives the image features behind Match Cut's Custom region pattern.
  */
 
 import { DEPTH_AI_INPUT, DEPTH_AI_LARGE_MODEL, DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
+import { REGION_MODEL } from '../engine/lib/match-region-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
 
@@ -177,6 +180,26 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     homepage: 'https://github.com/czg1225/SlimSAM',
     // The picture is scaled so its long side is 1024, normalised with the ImageNet statistics and padded to a 1024 square.
     inputMultiple: 1,
+    mean: [0.485, 0.456, 0.406],
+    std: [0.229, 0.224, 0.225],
+  },
+  {
+    id: REGION_MODEL.id,
+    title: 'DINOv2 small',
+    summary: 'Compares what parts of pictures look like. Used by the Match Cut node, pattern Custom region.',
+    revision: REGION_MODEL.revision,
+    file: 'onnx/model_fp16.onnx',
+    url: `https://huggingface.co/onnx-community/dinov2-small/resolve/${REGION_MODEL.revision}/onnx/model_fp16.onnx`,
+    bytes: 44420939,
+    sha256: '16845e153bbaf3fd1ef8a2154c454940f901f6fe8a80dd4c6c319eaecdb4d2ee',
+    sizeLabel: REGION_MODEL.sizeLabel,
+    host: 'huggingface.co',
+    license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    attribution: 'DINOv2 small © Meta Platforms, Inc., Apache-2.0; ONNX export by onnx-community',
+    sourceUrl: 'https://huggingface.co/onnx-community/dinov2-small',
+    homepage: 'https://huggingface.co/facebook/dinov2-small',
+    // Both sides a multiple of the 14 pixel patch.
+    inputMultiple: 14,
     mean: [0.485, 0.456, 0.406],
     std: [0.229, 0.224, 0.225],
   },

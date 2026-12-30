@@ -1,18 +1,24 @@
 /**
  * The patterns Match Cut can look for. A matcher takes one small picture and answers where the pattern is (or null); another
- * pattern (say a drawn region compared with image features) plugs in as one more entry here.
+ * pattern plugs in as one more entry here.
  */
 import { FACE_DETECT_MESSAGES, FACE_DETECT_MODEL, getFaceDetectService } from './face-detect-bridge';
 import { FIND_OBJECTS_MESSAGES, getFindObjectsService, shapesReadyHint } from './find-objects-bridge';
 import { parseLookFor } from './find-objects-math';
 import { findCircle, findColorBlob, type Match } from './match-find';
+import { buildTemplates, CANDIDATE_LONG, findRegion, inputSize, modelPixels, type Box, type Picture } from './match-region';
+import { getRegionService, REGION_MESSAGES } from './match-region-bridge';
 
-export type MatchPattern = 'circle' | 'color' | 'face' | 'object';
+export type MatchPattern = 'circle' | 'color' | 'face' | 'object' | 'region';
 
 export interface MatchOptions {
   color: readonly number[];
   tolerance: number;
   lookFor: string;
+  /** Custom region: the reference picture and the box drawn on it, in its pixels. */
+  drawn?: { picture: Picture; box: Box };
+  /** Lets the app breathe (and cancel) between the pieces of a long search. */
+  pause?: () => Promise<void>;
 }
 
 export interface Matcher {
@@ -73,6 +79,24 @@ export const MATCHERS: Record<MatchPattern, (o: MatchOptions) => Promise<Matcher
           best = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size, angle: 0, score: f.score };
         }
         return best;
+      },
+    };
+  },
+  // Custom region: image features of the drawn box, looked for in every picture at several sizes and turns (match-region.ts).
+  region: async (o) => {
+    const service = getRegionService();
+    if (!service) throw new Error(REGION_MESSAGES.noRuntime);
+    if (!o.drawn) throw new Error(REGION_MESSAGES.noRegion);
+    const engine = await service.open();
+    const templates = await buildTemplates(engine, o.drawn.picture, o.drawn.box, true, o.pause);
+    return {
+      // twice what the model looks at, so the size can be measured again close up
+      side: CANDIDATE_LONG * 2,
+      async find(rgba, width, height) {
+        const picture = { rgba, width, height };
+        const [w, h] = inputSize(width, height);
+        const map = await engine.features(modelPixels(picture, { x: 0, y: 0, w: width, h: height }, 0, w, h), w, h);
+        return findRegion(templates, map, width, height, o.pause, { model: engine, picture });
       },
     };
   },

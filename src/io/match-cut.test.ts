@@ -4,6 +4,8 @@ import { addNode, createGraph } from '../engine/graph';
 import { pendingProcesses, withProcessResult } from '../engine/process';
 import { setFaceDetectService } from '../engine/lib/face-detect-bridge';
 import { findCircle } from '../engine/lib/match-find';
+import { setRegionService } from '../engine/lib/match-region-bridge';
+import { PATCH } from '../engine/lib/match-region';
 import { harness } from '../engine/testing';
 import type { AssetInfo, Host, ImageValue, ProcessLive } from '../engine/types';
 import { EvalGate } from './gate';
@@ -88,5 +90,51 @@ describe('match-cut find', () => {
     const done = withProcessResult(faces, t.registry, id, await rt.run(faces, id));
     expect((await t.engine.evaluate({ graph: done, node: id, seconds: 0 })).errors.size).toBe(0);
     setFaceDetectService(null);
+  });
+
+  it('custom region: needs a box and the model; the reference keeps its drawn box; the viewer copy shows it unmoved', async () => {
+    const { t, rt, graph, id } = await setup();
+    const set = (patch: Record<string, unknown>, g = graph) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
+    // no box yet: an export does not wait for a Find that cannot run
+    const bare = set({ pattern: 'region' });
+    expect(pendingProcesses(bare, t.registry, (n) => rt.status(bare, n))).toEqual([]);
+    expect((await t.engine.evaluate({ graph: bare, node: id, seconds: 0 })).errors.size).toBe(0);
+    const drawn = set({ pattern: 'region', refPicture: 2, regionPos: [0.44, 0.23], regionSize: [0.42, 0.7] });
+    setRegionService(null);
+    await expect(rt.run(drawn, id)).rejects.toThrow(/model runtime/);
+    setRegionService({
+      modelReady: async () => true,
+      open: async () => ({
+        provider: 'fake',
+        // a patch's vector is its average colour
+        features: async (px, width, height) => {
+          const w = width / PATCH;
+          const h = height / PATCH;
+          const data = new Float32Array(w * h * 3);
+          for (let c = 0; c < 3; c++) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data[(((y / PATCH) | 0) * w + ((x / PATCH) | 0)) * 3 + c] += px[c * width * height + y * width + x] / (PATCH * PATCH);
+          return { data, w, h, dim: 3 };
+        },
+      }),
+    });
+    const done = withProcessResult(drawn, t.registry, id, await rt.run(drawn, id));
+    expect(rt.status(done, id)?.result?.meta).toMatchObject({ looked: 3, found: 3, pattern: 'region' });
+    expect(rt.status(set({ regionSize: [0.3, 0.3] }, done), id)?.state).toBe('stale');
+    // strongest first: the reference itself, with its box's middle held at Position
+    const first = (await t.engine.evaluate({ graph: done, node: id, seconds: 0 })).value as ImageValue;
+    const m = findCircle((await t.pixels(first)).data, 160, 90)!;
+    expect(Math.hypot(m.cx * 160 - 80, m.cy * 90 - 45)).toBeLessThan(6);
+    // while drawing: the second picture, fitted and unmoved (its ring is where it is in the file)
+    const shown = (await t.engine.evaluate({ graph: set({ showRef: true }, done), node: id, seconds: 0 })).value as ImageValue;
+    const r = findCircle((await t.pixels(shown)).data, 160, 90)!;
+    expect(Math.hypot(r.cx * 160 - (5 + 130 * 0.75), r.cy * 90 - 70 * 0.75)).toBeLessThan(5);
+    setRegionService(null);
+  });
+
+  it('stacked cuts leave no black where a picture does not cover the frame', async () => {
+    const { t, graph, id } = await setup();
+    const small = { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, assets: [], size: 0.05, fill: 'stack' } } : n)) };
+    const img = (await t.engine.evaluate({ graph: small, node: id, seconds: 0 })).value as ImageValue;
+    const corner = (await t.pixels(img)).at(1, 1);
+    expect(corner[0] + corner[1] + corner[2]).toBeGreaterThan(20);
   });
 });

@@ -68,6 +68,11 @@ export function cropBlockedReason(g: Exclude<GoingOut, null>): string {
  * its input on and the picture shows whole. Pure: `graph` is not changed. Returns `graph` itself when the node is not found.
  */
 export function withCropOpen(graph: GraphDoc, fullId: string): GraphDoc {
+  return patchNode(graph, fullId, (n) => (n.bypass ? n : { ...n, bypass: true }));
+}
+
+/** A copy of the graph with `change` made to the node with this full path id. Returns `graph` itself when nothing changes. */
+export function patchNode(graph: GraphDoc, fullId: string, change: (n: NodeInstance) => NodeInstance): GraphDoc {
   const parts = fullId.split(PATH_SEP).filter((p) => p && !p.startsWith('~'));
   if (!parts.length) return graph;
   const go = (nodes: NodeInstance[], depth: number): NodeInstance[] => {
@@ -77,8 +82,8 @@ export function withCropOpen(graph: GraphDoc, fullId: string): GraphDoc {
     const n = nodes[at];
     let next: NodeInstance;
     if (depth === parts.length - 1) {
-      if (n.bypass) return nodes;
-      next = { ...n, bypass: true };
+      next = change(n);
+      if (next === n) return nodes;
     } else {
       if (n.type !== GROUP_TYPE) return nodes;
       const inner = go(groupData(n).nodes, depth + 1);

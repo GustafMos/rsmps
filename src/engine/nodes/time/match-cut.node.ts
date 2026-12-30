@@ -9,6 +9,7 @@ import { cutCount, orderCuts, placement, wantedStrength, type AlignOptions, type
 import { demoShotPicture, demoShots } from '../../lib/match-demo';
 import type { Match } from '../../lib/match-find';
 import { MATCHERS, type MatchPattern } from '../../lib/match-matchers';
+import { REGION_MODEL, regionReadyHint } from '../../lib/match-region-bridge';
 import { presetLinear } from '../../lib/util-curve';
 import { gaussianBlur } from '../filter/blur.node';
 import type { CurveValue, ImageValue, NodeGpu, ProcessCtx } from '../../types';
@@ -20,7 +21,9 @@ const STACK = 3;
 /** Most made-up pictures (more cuts than this and they come round again). */
 const DEMO_MAX = 48;
 
-const PATTERN_WORDS: Record<MatchPattern, string> = { circle: 'circle', color: 'color patch', face: 'face', object: 'object' };
+const PATTERN_WORDS: Record<MatchPattern, string> = { circle: 'circle', color: 'color patch', face: 'face', object: 'object', region: 'similar pattern' };
+/** Longest side the reference picture of a Custom region is read at. */
+const REFERENCE_SIDE = 1600;
 
 /** One picture (or video frame) with its pattern found. `w` x `h`: the file's own size. */
 export interface FoundShot extends Match {
@@ -29,6 +32,15 @@ export interface FoundShot extends Match {
   w: number;
   h: number;
 }
+/** Has a box been drawn on the reference picture? */
+export const hasRegion = (p: Record<string, unknown>): boolean => {
+  const s = p.regionSize as number[] | undefined;
+  return !!s && s[0] > 0 && s[1] > 0;
+};
+
+/** The reference picture's place among all candidates (0 based): the "Reference" setting, kept inside what there is. */
+export const referenceIndex = (refPicture: number, count: number): number => Math.min(Math.max(1, Math.round(refPicture) || 1), Math.max(1, count)) - 1;
+
 interface Stored {
   shots: FoundShot[];
 }
@@ -46,7 +58,7 @@ export function candidates(files: readonly { id: string; duration: number }[], s
 }
 
 async function find(job: ProcessCtx): Promise<{ meta: Record<string, unknown> }> {
-  const p = job.params as unknown as { assets: string[]; frameStep: number; pattern: MatchPattern; color: number[]; tolerance: number; lookFor: string };
+  const p = job.params as unknown as { assets: string[]; frameStep: number; pattern: MatchPattern; color: number[]; tolerance: number; lookFor: string; refPicture: number; regionPos: number[]; regionSize: number[] };
   const files = p.assets.map((id) => {
     const info = job.host.assetInfo(id);
     if (!info) throw new Error('A media file is missing. Remove it or add it again.');
@@ -54,19 +66,43 @@ async function find(job: ProcessCtx): Promise<{ meta: Record<string, unknown> }>
   });
   const { list, total } = candidates(files, p.frameStep);
   if (!list.length) throw new Error('Add pictures or videos to Files first.');
-  const matcher = await MATCHERS[p.pattern](p);
   const byId = new Map(files.map((f) => [f.id, f.info]));
+  const read = async (c: { a: string; t: number }, side: number) => {
+    const f = await job.host.assetFrame(c.a, c.t, side);
+    if (!f) throw new Error(`Could not decode "${byId.get(c.a)!.name}".`);
+    // a small file comes at its own size; a matcher must not get a picture far larger than it asked for
+    return { rgba: await job.gpu.read({ kind: 'image', texture: f.texture, width: f.width, height: f.height, unit: 1 }, true), width: f.width, height: f.height };
+  };
+  // Custom region: the box drawn on the reference picture is what is looked for
+  const ref = p.pattern === 'region' && hasRegion(p) ? referenceIndex(p.refPicture, list.length) : -1;
+  let drawn: { picture: Awaited<ReturnType<typeof read>>; box: { x: number; y: number; w: number; h: number } } | undefined;
+  if (ref >= 0) {
+    job.progress(0, 'reading the pattern');
+    const picture = await read(list[ref], REFERENCE_SIDE);
+    drawn = { picture, box: { x: p.regionPos[0] * picture.width, y: p.regionPos[1] * picture.height, w: p.regionSize[0] * picture.width, h: p.regionSize[1] * picture.height } };
+  }
+  const matcher = await MATCHERS[p.pattern]({ ...p, drawn, pause: () => job.yield() });
   const shots: FoundShot[] = [];
   for (let i = 0; i < list.length; i++) {
     await job.yield();
     const c = list[i];
     const info = byId.get(c.a)!;
-    const f = await job.host.assetFrame(c.a, c.t, matcher.side);
-    if (!f) throw new Error(`Could not decode "${info.name}".`);
-    // a small file comes at its own size; a matcher must not get a picture far larger than it asked for
-    const rgba = await job.gpu.read({ kind: 'image', texture: f.texture, width: f.width, height: f.height, unit: 1 }, true);
-    const m = await matcher.find(rgba, f.width, f.height);
-    if (m) shots.push({ ...m, a: c.a, t: c.t, w: info.width || f.width, h: info.height || f.height });
+    let m: Match | null;
+    let width = info.width;
+    let height = info.height;
+    if (i === ref && drawn) {
+      // on the reference it is where it was drawn
+      const { box, picture } = drawn;
+      m = { cx: (box.x + box.w / 2) / picture.width, cy: (box.y + box.h / 2) / picture.height, size: Math.sqrt(box.w * box.h) / picture.height, angle: 0, score: 1 };
+      width ||= picture.width;
+      height ||= picture.height;
+    } else {
+      const f = await read(c, matcher.side);
+      m = await matcher.find(f.rgba, f.width, f.height);
+      width ||= f.width;
+      height ||= f.height;
+    }
+    if (m) shots.push({ ...m, a: c.a, t: c.t, w: width, h: height });
     job.progress((i + 1) / list.length, `${i + 1} of ${list.length}, ${shots.length} found`);
   }
   job.store.json('matches', { shots } satisfies Stored);
@@ -137,6 +173,9 @@ interface Settings {
   spin: number;
   fill: string;
   assets: string[];
+  frameStep: number;
+  refPicture: number;
+  showRef: boolean;
 }
 
 export default defineNode({
@@ -144,13 +183,13 @@ export default defineNode({
   title: 'Match Cut',
   category: 'time',
   description:
-    'Cuts fast through many pictures and videos with one pattern held in the same place: a circle, a color, a face or an object. Find looks for the pattern in every picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With no files it plays made-up circles.',
-  keywords: ['match cut', 'shape cut', 'similarity', 'similarity cut', 'pattern', 'circles', 'montage', 'supercut', 'align', 'face cut', 'graphic match', 'slideshow', 'collage', 'stop motion'],
+    'Cuts fast through many pictures and videos with one pattern held in the same place: a circle, a color, a face, an object, or anything you draw around. Find looks for the pattern in every picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With no files it plays made-up circles.',
+  keywords: ['custom region', 'find similar', 'match cut', 'shape cut', 'similarity', 'similarity cut', 'pattern', 'circles', 'montage', 'supercut', 'align', 'face cut', 'graphic match', 'slideshow', 'collage', 'stop motion'],
   guide: {
     does: 'Cuts through many pictures with one pattern, like a circle, held in the same place.',
     steps: [
       'Add it and press Play: made-up pictures of circles show the idea.',
-      'Add your pictures and videos to Files and choose the Pattern.',
+      'Add your pictures and videos to Files and choose the Pattern. Custom region: press Draw pattern and drag a box around it.',
       'Press Find in the settings. It looks at every picture once.',
       'Pick a Match curve, then set Hold, Position and Size to taste. Wire Image into Output.',
     ],
@@ -165,14 +204,21 @@ export default defineNode({
       type: 'enum',
       default: 'circle',
       label: 'Pattern',
-      hint: 'What Find looks for in every picture. Press Find again after changing it.',
+      hint: 'What Find looks for in every picture. Custom region: anything you draw a box around on one picture. Press Find again after changing it.',
       options: [
         { value: 'circle', label: 'Circle' },
         { value: 'color', label: 'Color' },
         { value: 'face', label: 'Face' },
         { value: 'object', label: 'Object' },
+        { value: 'region', label: 'Custom region' },
       ],
     },
+    refPicture: { type: 'number', default: 1, min: 1, max: MAX_CANDIDATES, softMax: 20, step: 1, integer: true, label: 'Reference', visibleIf: (p) => p.pattern === 'region', hint: 'The picture you draw the pattern on: 1 is the first of Files.' },
+    // the drawn box on the reference picture (fractions of it), written by drawing on the picture
+    regionPos: { type: 'vec2', default: [0, 0], internal: true },
+    regionSize: { type: 'vec2', default: [0, 0], internal: true },
+    // only in the viewer's copy of the graph while drawing: show the reference picture as it is
+    showRef: { type: 'bool', default: false, internal: true },
     color: { type: 'color', default: [0.9, 0.15, 0.15, 1], label: 'Color', visibleIf: (p) => p.pattern === 'color', hint: 'The largest patch of about this color in each picture.' },
     lookFor: { type: 'string', default: '', label: 'Look for', visibleIf: (p) => p.pattern === 'object', hint: 'Names of everyday things, separated by commas: "cup, clock". Empty takes the clearest thing of any kind.' },
     curve: {
@@ -200,7 +246,7 @@ export default defineNode({
       default: 'stack',
       label: 'Fill',
       advanced: true,
-      hint: 'What shows where a moved picture does not cover the frame.',
+      hint: 'What shows where a moved picture does not cover the frame. Stack previous: the earlier pictures, over a blurred copy of the current one.',
       options: [
         { value: 'stack', label: 'Stack previous' },
         { value: 'blur', label: 'Blurred' },
@@ -217,8 +263,8 @@ export default defineNode({
     description: 'Look for the pattern in every picture once and store where it is.',
     standIn: 'last',
     required: 'always',
-    applies: (p) => Array.isArray(p.assets) && p.assets.length > 0,
-    signature: (p) => `match1|${(p.assets as string[]).join(',')}|${p.frameStep}|${p.pattern}|${p.pattern === 'color' ? `${(p.color as number[]).join(',')}|${p.tolerance}` : ''}|${p.pattern === 'object' ? p.lookFor : ''}`,
+    applies: (p) => Array.isArray(p.assets) && p.assets.length > 0 && (p.pattern !== 'region' || hasRegion(p)),
+    signature: (p) => `match1|${(p.assets as string[]).join(',')}|${p.frameStep}|${p.pattern}|${p.pattern === 'color' ? `${(p.color as number[]).join(',')}|${p.tolerance}` : ''}|${p.pattern === 'object' ? p.lookFor : ''}${p.pattern === 'region' ? `|${p.refPicture}|${String(p.regionPos)}|${String(p.regionSize)}|${REGION_MODEL.revision}` : ''}`,
     run: (job) => find(job as unknown as ProcessCtx),
   },
   cutFrames: (p, info) => {
@@ -226,7 +272,12 @@ export default defineNode({
     for (let i = 1; i < cutCount(info.duration, p.hold); i++) out.push(Math.round(i * p.hold * info.fps));
     return out;
   },
-  summary: (p) => (p.assets.length ? `${p.hold} s each` : `made-up circles · ${p.hold} s each`),
+  summary: (p) => {
+    if (!p.assets.length) return `made-up circles · ${p.hold} s each`;
+    if (p.pattern === 'region' && !hasRegion(p)) return 'draw the pattern';
+    if (p.pattern === 'region' && regionReadyHint() === false) return 'needs the model';
+    return `${p.hold} s each`;
+  },
   async render(ctx) {
     const p = ctx.params as unknown as Settings;
     const t = ctx.time;
@@ -235,6 +286,20 @@ export default defineNode({
     const cuts = cutCount(duration, p.hold);
     const now = ((t.seconds % duration) + duration) % duration;
     const cut = Math.min(cuts - 1, Math.floor(now / p.hold + 1e-6));
+
+    // drawing the Custom region: the reference picture, whole and unmoved
+    if (p.showRef && p.assets.length) {
+      const files = p.assets.map((id) => ({ id, duration: ctx.host.assetInfo(id)?.kind === 'video' ? ctx.host.assetInfo(id)!.duration : 0 }));
+      const { list } = candidates(files, p.frameStep);
+      const c = list[referenceIndex(p.refPicture, list.length)];
+      const f = c && (await ctx.host.assetFrame(c.a, c.t, 0));
+      if (!f) throw new Error('A media file could not be read. Remove it or add it again.');
+      const under = black(ctx.gpu, size);
+      const k = Math.min(size.width / f.width, size.height / f.height);
+      const out = place(ctx.gpu, size, f, f.width, { scale: k, turn: 0, spot: [size.width / 2, size.height / 2], mid: [f.width / 2, f.height / 2] }, under);
+      ctx.gpu.recycle(under);
+      return { image: out };
+    }
 
     let shots: Shot[] = [];
     let key = '';
@@ -252,8 +317,8 @@ export default defineNode({
       }));
       ctx.note('Add your own pictures to Files');
     } else {
-      const ps = ctx.process!;
-      const stored = ps.servable ? await ps.json<Stored>('matches') : null;
+      const ps = ctx.process;
+      const stored = ps?.servable ? await ps.json<Stored>('matches') : null;
       const have = new Set(p.assets);
       const found = (stored?.shots ?? []).filter((s) => have.has(s.a) && s.score >= p.minMatch);
       const load = (a: string, at: number, w: number, h: number) => async (scale: number) => {
@@ -265,17 +330,19 @@ export default defineNode({
         return f;
       };
       if (found.length) {
-        key = `${ps.result!.signature}|${ps.result!.createdAt}|${p.minMatch}|${p.assets.join(',')}`;
+        key = `${ps!.result!.signature}|${ps!.result!.createdAt}|${p.minMatch}|${p.assets.join(',')}`;
         shots = found.map((s) => ({ ...s, load: load(s.a, s.t, s.w, s.h) }));
-        const pattern = String(ps.result!.meta.pattern ?? p.pattern) as MatchPattern;
+        const pattern = String(ps!.result!.meta.pattern ?? p.pattern) as MatchPattern;
         const short = found.length < cuts ? ` for ${cuts} cuts: they come round again` : '';
-        ctx.note(ps.state === 'stale' ? 'Changed since Find · press Find again' : `${found.length} with a ${PATTERN_WORDS[pattern]}${short}`);
+        ctx.note(ps!.state === 'stale' ? 'Changed since Find · press Find again' : `${found.length} with a ${PATTERN_WORDS[pattern]}${short}`);
       } else {
         // not found yet: the files in order, as they are
         ctx.note(
-          stored
-            ? `No ${PATTERN_WORDS[p.pattern]} matched · try another Pattern or a lower Min match`
-            : 'Press Find in the settings to line them up',
+          p.pattern === 'region' && !hasRegion(p as unknown as Record<string, unknown>)
+            ? 'Press Draw pattern in the settings'
+            : stored
+              ? `No ${PATTERN_WORDS[p.pattern]} matched · try another Pattern or a lower Min match`
+              : 'Press Find in the settings to line them up',
         );
         const id = p.assets[cut % p.assets.length];
         const info = ctx.host.assetInfo(id);
@@ -307,16 +374,21 @@ export default defineNode({
       return out;
     };
 
-    let under: ImageValue | null = null;
-    if (p.fill === 'black') under = black(ctx.gpu, size);
-    else if (p.fill === 'blur') {
+    /** The current picture, covering the frame, blurred. */
+    const soft = async (): Promise<ImageValue> => {
       const s = shots[order[cut]];
       const src = await s.load(Math.max(size.width / s.w, size.height / s.h) * 0.5);
       const whole = fitted(ctx.gpu, size, src, true);
-      under = gaussianBlur(ctx.gpu, whole, size.height * 0.05);
-      if (under !== whole) ctx.gpu.recycle(whole);
-    } else if (p.fill !== 'clear') {
-      under = black(ctx.gpu, size);
+      const out = gaussianBlur(ctx.gpu, whole, size.height * 0.05);
+      if (out !== whole) ctx.gpu.recycle(whole);
+      return out;
+    };
+    let under: ImageValue | null = null;
+    if (p.fill === 'black') under = black(ctx.gpu, size);
+    else if (p.fill === 'blur') under = await soft();
+    else if (p.fill !== 'clear') {
+      // earlier cuts lie on the blurred picture, so what none of them covers is not left black
+      under = await soft();
       for (let back = STACK; back >= 1; back--) {
         const i = cut - back;
         if (i < 0 && !t.loop) continue;

@@ -61,6 +61,7 @@ import { installFindObjects } from './find-objects';
 import { installPersonMask } from './person-mask';
 import { installFaceCapture } from './face-capture';
 import { installAiMaskAi } from './ai-mask-ai';
+import { installRegionAi } from './match-region-ai';
 import { installDatamosh } from './datamosh-codec';
 import { installStyleAi } from './style-ai';
 
@@ -258,6 +259,7 @@ export const createIo: CreateIo = async () => {
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
   installFaceDetect(); // Face Tracker finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
   installAiMaskAi(() => engine.clear()); // the AI Mask node finds its model runtime here (nothing is loaded or downloaded until it is used)
+  installRegionAi(() => engine.clear()); // Match Cut's Custom region finds its model runtime here (nothing is loaded or downloaded until Find asks)
   installStyleAi(); // AI Style Transfer jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)
   player.subscribe(() => processes.poke()); // playback started / stopped: held jobs continue
