@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { DEPTH_ANYTHING_V2_SMALL_ID, DEPTH_ANYTHING_3_LARGE_ID, AI_MASK_MODEL_IDS, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
+import { REGION_MODEL } from '../engine/lib/match-region-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
@@ -51,7 +52,7 @@ const make = (f: ReturnType<typeof fakeFetch>, backend = new MemoryModelBackend(
 
 describe('model catalogue', () => {
   it('pins every model by revision, size and checksum, with a permissive licence, and offers nothing non-commercial', () => {
-    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, DEPTH_ANYTHING_3_LARGE_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder, NEDO_MODEL.id]);
+    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, DEPTH_ANYTHING_3_LARGE_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder, REGION_MODEL.id, NEDO_MODEL.id]);
     for (const m of MODEL_CATALOGUE) {
       expect(m.revision, m.id).toMatch(/^[0-9a-f]{40}$/);
       expect(m.sha256, m.id).toMatch(/^[0-9a-f]{64}$/);

@@ -5,6 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
+- **Match Cut** node: add many pictures and videos, pick a pattern (circle, color, face, object, or a box you draw), press **Find**, and it cuts between them with that pattern held in one spot, in the order of the curve you choose.
 - **Hand Tracking** node: finds your hands and fingers in a camera or video. Hold up your thumbs and index fingers and wire **Finger frame** into the Mask of any effect, and the effect shows only inside your fingers. New template **Effect in a finger frame**.
 
 ## [0.90.0] - 2026-12-28

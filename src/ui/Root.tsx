@@ -25,6 +25,7 @@ import { readGoingOut } from './viewer/goingOut';
 import { getLive } from './store/live';
 import { orbitScope, withWorkCamera } from './viewer/orbitView';
 import { cropEditStore, cropSelection, withCropOpen } from './viewer/cropView';
+import { matchPickStore, withReference } from './viewer/matchPick';
 
 /** A param edit whose render never finished last time (page reloaded within seconds): offer to revert it. */
 function offerRecovery(ed: Editor): void {
@@ -73,6 +74,7 @@ export function Root() {
         let lastOrbit: unknown = null;
         let lastOut: unknown = null;
         let lastCrop: unknown = null;
+        let lastPick = matchPickStore.get();
         const live = getLive({ io, ed });
         let lastSaved: GraphDoc | null = null;
         let lastThumb = Date.now();
@@ -88,7 +90,9 @@ export function Root() {
             orbit = orbitStore.get();
           }
           const cropOff = cropEditStore.get();
-          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut && cropOff === lastCrop) return;
+          const pick = matchPickStore.get();
+          if (s.graph === lastGraph && pick === lastPick && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut && cropOff === lastCrop) return;
+          lastPick = pick;
           lastCrop = cropOff;
           lastOrbit = orbit;
           lastOut = out;
@@ -107,7 +111,9 @@ export function Root() {
           // Crop on the picture: while its frame is up the viewer's copy of the graph lets that Crop node pass its input through, so the
           // whole picture shows; the document, exports and everything that goes out keep the real, cropped graph
           const crop = out ? null : cropSelection(s.level, s.path, s.selection, s.viewedNodeId, cropOff.off);
-          const forView = crop?.state === 'edit' ? withCropOpen(forPlayer, crop.fullId) : forPlayer;
+          const cropped = crop?.state === 'edit' ? withCropOpen(forPlayer, crop.fullId) : forPlayer;
+          // Match Cut, Draw pattern: the viewer's copy shows the reference picture unmoved, to draw the box on
+          const forView = !out && pick.node && pick.node === s.viewedNodeId ? withReference(cropped, pick.node) : cropped;
           pushView(io.player, { graph: forView, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
           void graphChanged;
           if (edited && s.activeProject && !s.switching) {
@@ -134,6 +140,7 @@ export function Root() {
         const unsubSafety = safetyStore.subscribe(sync);
         const unsubOrbit = orbitStore.subscribe(sync);
         const unsubCrop = cropEditStore.subscribe(sync);
+        const unsubPick = matchPickStore.subscribe(sync);
         const unsubOut = [live.output.store, live.stream.store, live.recorder.store].map((st) => st.subscribe(sync));
         const unreg = io.registry.subscribe(() => {
           lastGraph = null; // plugin installed/removed: re-evaluate
@@ -171,6 +178,7 @@ export function Root() {
           unsubSafety();
           unsubOrbit();
           unsubCrop();
+          unsubPick();
           unsubOut.forEach((u) => u());
           unsub();
           unreg();

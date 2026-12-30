@@ -317,6 +317,10 @@ The **AI Mask** node (tap the thing you want to cut out) uses SlimSAM-77 (Apache
 rules: downloaded only when you press Download in the node's panel or in Plugins > AI models, run locally, nothing uploaded.
 Credit: "SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova".
 
+**Match Cut**'s Custom region pattern (draw around anything, find the most similar thing in every picture) uses DINOv2 small
+(Apache-2.0, 44 MB) under the same rules: downloaded only when you press Download in the node's panel or in Plugins > AI models,
+run locally, nothing uploaded. Credit: "DINOv2 small © Meta Platforms, Inc., Apache-2.0; ONNX export by onnx-community".
+
 ## Command line
 
 Batch rendering without a browser, including formats browsers cannot encode (ProRes-compatible 4444 with alpha):
