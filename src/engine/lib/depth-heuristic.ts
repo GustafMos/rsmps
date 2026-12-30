@@ -395,7 +395,7 @@ export const DEPTH_PARAMS = {
     invert: { type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
     paint: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Paint strength', group: 'Corrections', hint: 'Paint a Roto Paint and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Roto Paint is the falloff. Applied last.' },
     stabilize: { advanced: true, type: 'bool', default: false, label: 'Stabilize', group: 'Video', hint: 'Stretches the depth to the full range using a range measured once at the moment below, so it never flickers. Off = fixed ranges (also flicker-free).' },
-    analysisAt: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, softMax: 60, step: 0.05, unit: 's', label: 'Analyze at', group: 'Video', hint: 'Moment used for the frozen measurements (Stabilize, and the automatic subject colors on moving pictures).' },
+    analysisAt: { advanced: true, type: 'number', moment: true, default: 0, min: 0, max: 3600, softMax: 60, step: 0.05, unit: 's', label: 'Analyze at', group: 'Video', hint: 'Moment used for the frozen measurements (Stabilize, and the automatic subject colors on moving pictures).' },
 } satisfies ParamSchema;
 
 /** Every default of `DEPTH_PARAMS`. */

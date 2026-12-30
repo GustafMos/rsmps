@@ -1309,6 +1309,8 @@ interface ParamBase {
 }
 export interface NumberParam extends ParamBase {
   type: 'number';
+  /** A point on the timeline ("Go off at"), not a length of time: its row gets a Now button that takes the playhead time. */
+  moment?: boolean;
   default: number;
   min?: number;
   max?: number;

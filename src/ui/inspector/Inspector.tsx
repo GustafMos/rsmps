@@ -869,7 +869,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
             </div>
           );
         }
-        if (p.unit === 's') {
+        if (p.type === 'number' && p.moment) {
           control = (
             <div className="rs-insp__nowrap">
               {control}

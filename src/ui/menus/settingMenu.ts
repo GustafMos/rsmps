@@ -71,7 +71,7 @@ export function settingItems(app: AppCtx, nodeId: string, key: string, o: Settin
   }
   if (p.type === 'number') {
     const sub = reactItems(getLive(app), nodeId, key);
-    if (sub.length) items.push({ label: reactionOf(ed.level, nodeId, key) ? 'Audio Reactive: change' : 'Audio Reactive', icon: 'audio', items: sub });
+    if (sub.length) items.push({ label: reactionOf(ed.level, nodeId, key) ? 'Audio Reactive: change' : 'Audio Reactive', icon: 'audio', items: sub, page: true });
   }
   items.push({ sep: true });
   items.push({

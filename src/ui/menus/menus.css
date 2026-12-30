@@ -88,9 +88,13 @@
 /* Phone and tablet: a bottom sheet, rows at least 44 px tall */
 .rs-menu__scrim { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); z-index: 1250; display: flex; align-items: flex-end; background: #000000a8; }
 .rs-menu--sheet {
-  position: relative; left: auto; top: auto; width: 100%; min-width: 0; max-height: calc(100% - 24px); overflow-y: auto; padding: var(--s-3) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom, 0px));
+  position: relative; left: auto; top: auto; width: 100%; min-width: 0; max-height: calc(100% - 72px); overflow-y: auto; padding: var(--s-3) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom, 0px));
   border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -4px 0 rgba(0, 0, 0, 0.4);
 }
+/* the ✕ stays in the corner while the rows scroll: a long menu must always show a way out */
+.rs-menu__close { position: sticky; top: 0; z-index: 1; float: right; display: grid; place-items: center; width: 40px; height: 40px; margin: calc(-1 * var(--s-2)) 0 0; padding: 0; background: var(--bg-2); border: 0; border-radius: var(--r); color: var(--text-dim); }
+.rs-menu__close ~ .rs-menu__title, .rs-menu__close ~ .rs-menu__back { width: calc(100% - 44px); }
+.rs-menu__close ~ .rs-menu__title { display: flex; align-items: center; min-height: 32px; }
 .rs-menu__grab { display: block; width: 36px; height: 3px; margin: 0 auto var(--s-2); background: var(--bg-5); }
 .rs-menu__title { padding: 0 var(--s-2) var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); }
 .rs-menu--sheet .rs-menu__item { min-height: 44px; font-size: var(--fs-lg, var(--fs-md)); }

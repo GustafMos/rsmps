@@ -148,7 +148,7 @@ export default defineNode({
     posY: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Y', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: up is positive. The box floor starts at the Floor height; raise this to stand it on a table or hill.' },
     posZ: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Z', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: toward or away from the camera (away is positive).' },
     gravity: { advanced: true, type: 'number', default: 9.81, min: 0, max: 60, softMax: 30, step: 0.01, label: 'Gravity', group: 'Physics', hint: 'How strongly the liquid falls. Lower is slow motion, 0 floats.' },
-    startAt: { type: 'number', default: 0, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', group: 'Physics', hint: 'When the liquid is let go, in seconds. Before this a blob or block waits where it starts. A liquid cannot carry on across the loop point, so every loop starts again from here.' },
+    startAt: { type: 'number', moment: true, default: 0, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', group: 'Physics', hint: 'When the liquid is let go, in seconds. Before this a blob or block waits where it starts. A liquid cannot carry on across the loop point, so every loop starts again from here.' },
     quality: {
       type: 'enum',
       default: 'phone',

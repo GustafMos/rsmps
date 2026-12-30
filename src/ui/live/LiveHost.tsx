@@ -3,6 +3,7 @@ import type { ParamDef } from '../../engine/types';
 import { describeSource, type MidiMapping } from '../../engine/lib/midi-map';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { settingItems } from '../menus/settingMenu';
+import { keepsBrowserMenu } from '../menus/menuModel';
 import { Dialog } from '../dialogs/Dialog';
 import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
@@ -24,10 +25,16 @@ export function LiveHost() {
   useEffect(() => live.midi.init(), [live]);
   useEffect(() => () => live.output.close(), [live]);
 
-  // right-click on a setting
+  // right-click on a setting (on touch: a long press on its name)
   useEffect(() => {
+    let touch = false;
+    const onDown = (e: PointerEvent) => { touch = e.pointerType !== 'mouse'; };
     const onMenu = (e: MouseEvent) => {
       const t = e.target as Element | null;
+      // A text field keeps the browser's own menu. Chrome on a phone also sends this event when tapping a number selects its text.
+      if (keepsBrowserMenu(t)) return;
+      // a finger resting on the value or its buttons is editing it, not asking for the menu
+      if (touch && t?.closest('.rs-insp__ctl')) return;
       const row = t?.closest?.('[data-param-key]') as HTMLElement | null;
       if (!row) return;
       const key = row.getAttribute('data-param-key')!;
@@ -38,8 +45,12 @@ export function LiveHost() {
       e.stopPropagation();
       live.ui.set((s) => ({ ...s, paramMenu: { x: e.clientX, y: e.clientY, node: nodeId, param: key } }));
     };
+    document.addEventListener('pointerdown', onDown, true);
     document.addEventListener('contextmenu', onMenu, true);
-    return () => document.removeEventListener('contextmenu', onMenu, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('contextmenu', onMenu, true);
+    };
   }, [live]);
 
   // Esc cancels learning
@@ -97,7 +108,7 @@ function ParamMenu({ live, x, y, node, param, onClose }: { live: Live; x: number
   const app = useApp();
   const live2 = liveParamItems(live, node, param);
   const items = [...settingItems(app, node, param, { at: { x, y } }), ...(live2.length ? [{ sep: true } as MenuItem, { label: 'Live controls', icon: 'play' as const, items: live2 } as MenuItem] : [])];
-  return <MenuPopup x={x} y={y} items={items} onClose={onClose} />;
+  return <MenuPopup x={x} y={y} items={items} title={live.midi.label(node, param)} onClose={onClose} />;
 }
 
 /** The live items of one setting: MIDI learn, fader on the viewer. Empty for settings that cannot be played live. */

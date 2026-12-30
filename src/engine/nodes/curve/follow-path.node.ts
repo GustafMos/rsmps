@@ -73,7 +73,7 @@ export default defineNode({
     perMetre: { type: 'number', default: 1, min: 1e-4, max: 1e5, softMax: 100, step: 0.01, label: 'Units per metre', hint: 'How long a metre is in the path\'s numbers: 1 for scene units as metres, 100 when you work in centimetres.', visibleIf: (p) => (p.ease === 'gravity' && p.timing === 'real') || (p.suspension as number) > 0 && p.__advanced === true },
     push: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 10, step: 0.01, label: 'Start speed', hint: 'Path units per second it sets off with. 0 = a small push.', visibleIf: (p) => p.ease === 'gravity' && p.timing === 'real' },
     wait: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Wait', advanced: true, hint: 'Seconds it stands still before it goes.' },
-    stopAt: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Stop by', advanced: true, hint: 'It coasts to a stop and stands from this second on. 0 = off.' },
+    stopAt: { type: 'number', moment: true, default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Stop by', advanced: true, hint: 'It coasts to a stop and stands from this second on. 0 = off.' },
     coast: { type: 'number', default: 0.35, min: 0, max: 0.9, step: 0.01, label: 'Slow down over', advanced: true, hint: 'With Stop by: the last part of the trip it slows down over (0.35 = the last third).', visibleIf: (p) => (p.stopAt as number) > 0 && p.ease !== 'gravity' },
     suspension: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Suspension', advanced: true, hint: 'For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes.' },
     poses: {

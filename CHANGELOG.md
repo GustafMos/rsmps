@@ -8,6 +8,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Match Cut** node: wire pictures and videos into its **Pictures** input (or press **Add pictures** in its settings), pick a pattern (circle, color, face, object, or a box you draw), press **Process**, and it cuts between them with that pattern held in one spot, in the order of the curve you choose.
 - **Hand Tracking** node: finds your hands and fingers in a camera or video. Hold up your thumbs and index fingers and wire **Finger frame** into the Mask of any effect, and the effect shows only inside your fingers. New template **Effect in a finger frame**.
 
+### Fixed
+- **Typing a number on a phone**: tapping a value opens the keyboard again instead of the setting's menu. Press and hold the setting's **name** to get the menu (wires, keys, Audio Reactive).
+- Long menus on a phone have a **✕** to close them and are shorter: **Audio Reactive** opens as its own page.
+- The **Now** button (take the time from the play head) is only on settings that are a moment, such as **Start at** or **Freeze at**, not on lengths like **Hold**.
+
 ## [0.90.0] - 2026-12-28
 
 RSMPS 0.9, the first full release since 0.80.1: points by the million, raytraced 3D, fire, smoke and water, live depth, layers and drawing, websites built from nodes, and effects you can make yourself.

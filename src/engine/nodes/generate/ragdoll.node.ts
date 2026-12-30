@@ -48,7 +48,7 @@ export default defineNode({
   defaultPins: ['startAt', 'hitOn', 'floppy'],
   cpu: true,
   params: {
-    startAt: { type: 'number', default: 1, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', hint: 'Before this moment the ragdoll does nothing: the animation or body pose plays as normal. Then the character goes limp. You can keyframe it.' },
+    startAt: { type: 'number', moment: true, default: 1, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', hint: 'Before this moment the ragdoll does nothing: the animation or body pose plays as normal. Then the character goes limp. You can keyframe it.' },
     hitOn: { type: 'bool', default: false, label: 'Hit', hint: 'Knock the character at the start, like a shot or a shove. Off: it just goes limp and falls.' },
     hitPart: { type: 'enum', default: 'chest', label: 'Hit where', options: RAGDOLL_PARTS.map((o) => ({ value: o.value, label: o.label })), visibleIf: (p) => p.hitOn === true, hint: 'The body part that gets hit. Left and right are the character\'s own sides.' },
     hitDir: { type: 'json', default: [0, 0, -1], label: 'Hit direction', visibleIf: (p) => p.hitOn === true, hint: 'Which way the hit pushes, as x, y, z in the character\'s own directions: x toward its left, y up, z the way it faces. 0, 0, -1 pushes it over backward.' },

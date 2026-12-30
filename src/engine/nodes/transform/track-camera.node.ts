@@ -119,8 +119,8 @@ export default defineNode({
         { value: 'exhaustive', label: 'Compare every pair' },
       ],
     },
-    rangeStart: { type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Advanced', hint: 'Start of the part of the clip to track.' },
-    rangeEnd: { type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Advanced', hint: 'End of the part of the clip to track. 0 = to the end.' },
+    rangeStart: { type: 'number', moment: true, default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Advanced', hint: 'Start of the part of the clip to track.' },
+    rangeEnd: { type: 'number', moment: true, default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Advanced', hint: 'End of the part of the clip to track. 0 = to the end.' },
     // the stored result (see `process.handle`): kept in a hidden setting so the node's own line can say what was found
     tracked: { type: 'json', default: null, label: 'Tracked', visibleIf: () => false },
   },

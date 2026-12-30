@@ -50,8 +50,8 @@ export default defineNode({
     refine: { type: 'bool', default: false, label: 'Refine cameras', group: 'Source', hint: 'Only with a 3D Scan: also correct small errors in the phone\'s saved camera positions before training. Slower; try it when the result looks doubled or soft.', visibleIf: (p) => isScanData(p.scan) },
     frames: { type: 'number', default: 80, min: 10, max: 300, step: 1, integer: true, label: 'Frames', group: 'Source', hint: 'How many frames of the clip to use. They are spread along the camera movement (a stretch where the camera stands still gives none) and the sharpest frame of each stretch is taken.' },
     maxSide: { advanced: true, type: 'number', default: 1280, min: 480, max: 2560, step: 16, integer: true, label: 'Max side', group: 'Source', hint: 'Frames are made at most this many pixels on their long side before solving and training.' },
-    rangeStart: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Source', hint: 'Start of the part of the clip to use.' },
-    rangeEnd: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Source', hint: 'End of the part of the clip to use. 0 = to the end.' },
+    rangeStart: { advanced: true, type: 'number', moment: true, default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Source', hint: 'Start of the part of the clip to use.' },
+    rangeEnd: { advanced: true, type: 'number', moment: true, default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Source', hint: 'End of the part of the clip to use. 0 = to the end.' },
     trainQuality: {
       type: 'enum',
       default: 'normal',

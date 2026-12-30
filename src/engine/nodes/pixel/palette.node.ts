@@ -89,7 +89,7 @@ export default defineNode({
       visibleIf: (p) => p.source === 'extract',
     },
     frame: {
-      type: 'number',
+      type: 'number', moment: true,
       default: 0,
       min: 0,
       max: 3600,
