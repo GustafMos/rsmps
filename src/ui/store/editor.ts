@@ -1974,6 +1974,19 @@ export class Editor {
     return made;
   }
 
+  /** "Add pictures" (Match Cut): a Media In holding these files, wired into `port` of the node, ONE undo step. Returns the Media In's id. */
+  addPicturesFor(nodeId: string, port: string, assets: string[]): string | null {
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    if (!node || !assets.length) return null;
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'media-in', { x: node.x - 260, y: node.y }, { assets });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: id, port: 'image' }, { node: nodeId, port });
+    });
+    return id;
+  }
+
   /** Is the node wired into this Output's Image a Corner Pin already? */
   hasCornerPinBefore(outId: string): boolean {
     const e = this.level.edges.find((x) => x.to.node === outId && x.to.port === 'image');

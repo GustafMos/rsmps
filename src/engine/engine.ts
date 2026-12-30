@@ -23,7 +23,7 @@ import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, pl
 import { effectiveWorkMode } from './lib/project-abilities';
 import { illegalCycleNodes } from './cycles';
 import { isPerSecond } from './lib/rate-clock';
-import { upstream } from './graph';
+import { clipSeconds, itemsUpstream, upstream } from './graph';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
   ColorParam,
@@ -180,6 +180,12 @@ interface NodeResult {
   tv?: boolean;
   outputs: Record<string, Value | null>;
 }
+
+/** `ProcessDef.needsWire` with nothing on that input. */
+const unwired = (def: AnyNodeDef, scope: Pick<Scope, 'inbound'>, id: string): boolean => {
+  const port = def.process?.needsWire;
+  return !!port && !(scope.inbound.get(id) ?? []).some((e) => e.to.port === port);
+};
 
 interface Scope {
   graph: GraphDoc;
@@ -1098,13 +1104,13 @@ export class Engine {
       (scope as { root?: GraphDoc }).root = graph;
       const node = scope.nodes.get(view.alias.get(nodeId) ?? nodeId);
       const def = defOf(this.registry, node);
-      if (!node || !activeProcess(def, node.params)) return null;
+      if (!node || !activeProcess(def, node.params) || unwired(def!, scope, node.id)) return null;
       return this.processStatusFor(node, def!, scope);
     }
     const scope = this.miniScope(graph, canvas);
     const node = scope.nodes.get(nodeId);
     const def = node && this.registry.get(node.type);
-    if (!node || !activeProcess(def, node.params)) return null;
+    if (!node || !activeProcess(def, node.params) || unwired(def!, scope, node.id)) return null;
     return this.processStatusFor(node, def!, scope);
   }
 
@@ -1276,6 +1282,25 @@ export class Engine {
     made.proxies.set(made.proxy, made);
     if (!scope.clocks) scope.clocks = new Map();
     scope.clocks.set(key, made);
+    return made;
+  }
+
+  /** Scopes of `ctx.pull(input, { item })`, per base scope (its memo stands for its graph, proxy and clock). */
+  private itemScopes = new WeakMap<Scope['memo'], Map<string, Scope>>();
+
+  /** The scope of this evaluation for another batch item (`gathersItems` inputs). Own memo; cache keys already carry the item. */
+  private scopeItem(scope: Scope, item: number, count: number): Scope {
+    const i = Math.min(count - 1, Math.max(0, Math.floor(item) || 0));
+    if (i === scope.item && count === scope.itemCount) return scope;
+    let byItem = this.itemScopes.get(scope.memo);
+    if (!byItem) this.itemScopes.set(scope.memo, (byItem = new Map()));
+    const key = `${i}/${count}`;
+    let made = byItem.get(key);
+    if (!made) {
+      made = { ...scope, item: i, itemCount: count, memo: new Map(), staticNew: undefined, proxies: new Map(), clocks: undefined };
+      made.proxies.set(made.proxy, made);
+      byItem.set(key, made);
+    }
     return made;
   }
 
@@ -2163,6 +2188,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
         wires: (input: string) => edges.filter((e) => e.to.port === input).length,
+        itemsOn: (input: string, wire: number) => {
+          const edge = edges.filter((e) => e.to.port === input)[wire];
+          return edge ? itemsUpstream(scope.graph, this.registry, edge.from.node) : 0;
+        },
+        clipSeconds: (input: string, wire: number, item: number) => {
+          const edge = edges.filter((e) => e.to.port === input)[wire];
+          return edge ? clipSeconds(scope.graph, this.registry, edge.from.node, item, (a) => this.host.assetInfo(a)) : 0;
+        },
         inputIsLive: (input: string) => {
           const edge = edges.find((e) => e.to.port === input);
           return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);
@@ -2229,7 +2262,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
           return parts.sort().join(';');
         },
-        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string; fresh?: boolean }) => {
+        pull: async (input: string, at?: { seconds?: number; wire?: number; item?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string; fresh?: boolean }) => {
           if (part && (def.inputs as Record<string, { afterSlot?: true }>)[input]?.afterSlot) throw new Error(`${def.id}: the early part (slot outputs) may not read the afterSlot input "${input}"`);
           const filled = visitorFilled.get(input);
           // this moment: the number read with the other inputs; another moment: asked of the Visitor wire itself
@@ -2250,6 +2283,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             base = this.scopeClock(base, at!.duration ?? base.graph.project.duration, at!.loop ?? base.graph.project.loop);
             used.time = true;
           }
+          // another batch item of the wired chain (`gathersItems` inputs only: everywhere else a render sees its own item)
+          const otherItem = at?.item !== undefined;
+          if (otherItem) {
+            if (!(def.inputs as Record<string, { gathersItems?: true }>)[input]?.gathersItems) throw new Error(`${def.id}: input "${input}" does not gather batch items`);
+            base = this.scopeItem(base, at!.item!, itemsUpstream(base.graph, this.registry, edge.from.node));
+          }
           const fresh = !!(scope.fresh || at?.fresh);
           if (!!base.fresh !== fresh) base = { ...base, fresh };
           // `base` may be a cached proxy / clock scope made for another pull, so the shift is always set from `scope`
@@ -2263,6 +2302,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const upDef = defOf(this.registry, scope.nodes.get(edge.from.node));
           const liveBase =
             timed &&
+            !otherItem &&
             this.liveHistory &&
             !at?.fractional &&
             this.atPresent(scope) &&
@@ -2282,7 +2322,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const exactPast = !!liveCapable && !fromLive && this.playbackHistory === 'exact' && backNow > 0 && backNow < Engine.LIVE_HISTORY_MAX && frame !== scope.frame;
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
           const live = liveCapable && frame !== here && frame !== scope.frame && backNow < Engine.LIVE_HISTORY_MAX && (fromLive || keptFrame !== null);
-          if (frame !== scope.frame && !live && !exactPast && !(ownClock && fromLive)) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
+          // (a gathering node asks for a few moments of its own choosing: how far apart they are says nothing about what to keep)
+          if (otherItem) this.widenAllowance(edge.from.node, 8);
+          else if (frame !== scope.frame && !live && !exactPast && !(ownClock && fromLive)) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
           // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
           // (A history pull evaluates the node at the CURRENT frame, which is upstream's cost like any plain pull.)

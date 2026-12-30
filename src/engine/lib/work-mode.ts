@@ -162,7 +162,8 @@ export function liveNote(node: Pick<NodeInstance, 'params' | 'type' | 'bypass'>,
     // With no live status, a stored handle counts as cached (the app passes the real status).
     cached = status ? status.state === 'done' : !!processResultOf(node, def);
     const req = def.process.required ?? 'always';
-    if (req !== 'never' && !cached && (!def.process.applies || def.process.applies(node.params ?? {}))) processNote = `Needs “${def.process.title}” finished first to run live.`;
+    // (`needsWire` with nothing wired: the app has no status for it, and there is nothing to finish)
+    if (req !== 'never' && !cached && !(def.process.needsWire && status === null) && (!def.process.applies || def.process.applies(node.params ?? {}))) processNote = `Needs “${def.process.title}” finished first to run live.`;
   }
   let own: string | null = null;
   if (def.heavy?.liveWarning) {

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { candidates, hasRegion, referenceIndex } from '../../engine/nodes/time/match-cut.node';
+import { clipSeconds, itemsUpstream, wiresInto } from '../../engine/graph';
+import { flattenGraph } from '../../engine/group';
+import { hasRegion, pictureSources, referenceIndex, referenceList } from '../../engine/nodes/time/match-cut.node';
+import type { ImageValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { toImage, type Params, type ScreenRect, type V2 } from './box2d';
@@ -38,15 +41,41 @@ export function MatchRegionOverlay({ nodeId, stage }: { nodeId: string; stage: R
     return () => cancelAnimationFrame(raf);
   }, [stage]);
 
+  const graph = useEd((s) => s.graph);
+  // the reference picture: what is wired into Pictures, looked up in the flattened graph (wires may come from outside a group)
+  const view = flattenGraph(graph);
+  const fullId = ed.fullId(nodeId);
+  const wires = wiresInto(view.graph, view.alias.get(fullId) ?? fullId, 'pictures');
+  const sources = pictureSources(
+    wires.length,
+    (w) => itemsUpstream(view.graph, ed.registry, wires[w].from.node),
+    (w, i) => clipSeconds(view.graph, ed.registry, wires[w].from.node, i, (a) => io.library.assetInfo(a)),
+  );
+  const list = referenceList(sources, Number(node?.params.frameStep ?? 0.5), graph.project.duration);
+  const at = referenceIndex(Number(node?.params.refPicture ?? 1), list.length);
+  const shown = list[at];
+  const from = shown && wires[shown.w]?.from;
+  // its size (the box is kept as fractions of it): drawn once, small
+  const [size, setSize] = useState<{ key: string; w: number; h: number } | null>(null);
+  const key = from ? `${from.node}:${from.port}:${shown.i}:${shown.t}` : '';
+  useEffect(() => {
+    if (!from) return;
+    void io.evaluate(ed.state.graph, from.node, {
+      port: from.port,
+      item: shown.i,
+      seconds: shown.t,
+      proxy: 0.25,
+      use: async (v) => {
+        const img = v as ImageValue | null;
+        if (img) setSize({ key, w: img.width, h: img.height });
+      },
+    }).catch(() => undefined);
+  }, [key, io, ed]);
+
   if (!node) return <div ref={root} className="rs-giz" />;
-  const assets = (node.params.assets as string[] | undefined) ?? [];
-  const infos = assets.map((id) => ({ id, info: io.library.assetInfo(id) }));
-  const { list } = candidates(infos.map((f) => ({ id: f.id, duration: f.info?.kind === 'video' ? f.info.duration : 0 })), Number(node.params.frameStep ?? 0.5));
-  const at = referenceIndex(Number(node.params.refPicture ?? 1), list.length);
-  const info = infos.find((f) => f.id === list[at]?.a)?.info;
   const drawn = hasRegion(node.params);
   const params: Params = { position: node.params.regionPos ?? [0, 0], size: node.params.regionSize ?? [0, 0] };
-  const dims = { w: Math.max(1, info?.width ?? 1), h: Math.max(1, info?.height ?? 1) };
+  const dims = { w: Math.max(1, size?.w ?? 1), h: Math.max(1, size?.h ?? 1) };
 
   /** Where the whole reference picture lies on the stage (it is fitted inside the frame), on screen. */
   const onStage = (r: ScreenRect): ScreenRect => {
@@ -99,7 +128,7 @@ export function MatchRegionOverlay({ nodeId, stage }: { nodeId: string; stage: R
   const step = (by: number) => ed.setParams(nodeId, { refPicture: ((at + by + list.length) % list.length) + 1, regionSize: [0, 0] });
 
   let svg = null;
-  if (rect && info) {
+  if (rect && size && size.key === key) {
     const s = onStage(rect);
     const x = s.left - rect.left + rect.l;
     const y = s.top - rect.top + rect.t;

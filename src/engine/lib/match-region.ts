@@ -184,13 +184,13 @@ export function windowSize(aspect: number, k: number): [number, number] {
 export interface RegionTemplates {
   /** Level, one per size. */
   level: Template[];
-  /** The region turned by `ANGLES[angle]` at the size of `level[i]`, made when first asked for. Empty when Find does not level. */
+  /** The region turned by `ANGLES[angle]` at the size of `level[i]`, made when first asked for. Empty when Process does not level. */
   turned(i: number): Promise<Template[]>;
   /** The reference picture's average feature. */
   mean: Float32Array;
 }
 
-/** Read the drawn region at every size (and, with `turns`, later at the angles) into templates. Once per Find. */
+/** Read the drawn region at every size (and, with `turns`, later at the angles) into templates. Once per Process. */
 export async function buildTemplates(model: FeatureModel, reference: Picture, region: Box, turns: boolean, pause: () => Promise<void> = async () => {}): Promise<RegionTemplates> {
   const [w, h] = inputSize(reference.width, reference.height);
   const all = await model.features(modelPixels(reference, { x: 0, y: 0, w: reference.width, h: reference.height }, 0, w, h), w, h);

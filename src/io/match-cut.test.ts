@@ -1,6 +1,7 @@
-/** Match Cut's Find job: pictures with circles in known places are found, stored, and lined up by the render. */
+/** Match Cut's Process job: pictures with circles in known places are found, stored, and lined up by the render. */
 import { describe, expect, it } from 'vitest';
-import { addNode, createGraph } from '../engine/graph';
+import { addNode, batchCount, connect, createGraph, disconnect } from '../engine/graph';
+import { makeGroup } from '../engine/group';
 import { pendingProcesses, withProcessResult } from '../engine/process';
 import { setFaceDetectService } from '../engine/lib/face-detect-bridge';
 import { findCircle } from '../engine/lib/match-find';
@@ -43,17 +44,19 @@ async function setup() {
     }));
   let g = createGraph('mc');
   g = { ...g, project: { ...g.project, width: 160, height: 90, referenceSide: 90, duration: 3 } };
-  const node = addNode(g, t.registry, 'match-cut', { x: 0, y: 0 }, { assets: Object.keys(RINGS), hold: 1, fill: 'black', size: 0.5 });
+  const media = addNode(g, t.registry, 'media-in', { x: 0, y: 0 }, { assets: Object.keys(RINGS) });
+  const node = addNode(media.graph, t.registry, 'match-cut', { x: 0, y: 0 }, { hold: 1, fill: 'black', size: 0.5 });
   const out = addNode(node.graph, t.registry, 'image-out', { x: 0, y: 0 });
   const id = node.node.id;
-  const graph = { ...out.graph, edges: [...out.graph.edges, { id: 'e', from: { node: id, port: 'image' }, to: { node: out.node.id, port: 'image' } }] };
-  return { t, rt, graph, id };
+  let graph = connect(out.graph, t.registry, { node: media.node.id, port: 'image' }, { node: id, port: 'pictures' });
+  graph = connect(graph, t.registry, { node: id, port: 'image' }, { node: out.node.id, port: 'image' });
+  return { t, rt, graph, id, mediaId: media.node.id, outId: out.node.id, files };
 }
 
 describe('match-cut find', () => {
   it('finds every circle, orders them strong to weak and centres them', async () => {
     const { t, rt, graph, id } = await setup();
-    // before Find: the pictures as they are, and an export waits
+    // before Process: the pictures as they are, and an export waits
     expect((await t.engine.evaluate({ graph, node: id, seconds: 0 })).errors.size).toBe(0);
     expect(pendingProcesses(graph, t.registry, (n) => rt.status(graph, n)).map((p) => p.node)).toEqual([id]);
 
@@ -70,7 +73,7 @@ describe('match-cut find', () => {
       sizes.push(m.score);
     }
     expect(sizes[0]).toBeGreaterThan(sizes[2] + 0.15);
-    // what Find looked for makes it stale; how it is shown does not
+    // what Process looked for makes it stale; how it is shown does not
     const edit = (patch: Record<string, unknown>) => ({ ...done, nodes: done.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
     expect(rt.status(edit({ curve: 'peak', hold: 0.5, size: 0.3, spin: 10 }), id)?.state).toBe('done');
     expect(rt.status(edit({ pattern: 'color' }), id)?.state).toBe('stale');
@@ -95,7 +98,7 @@ describe('match-cut find', () => {
   it('custom region: needs a box and the model; the reference keeps its drawn box; the viewer copy shows it unmoved', async () => {
     const { t, rt, graph, id } = await setup();
     const set = (patch: Record<string, unknown>, g = graph) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
-    // no box yet: an export does not wait for a Find that cannot run
+    // no box yet: an export does not wait for a Process that cannot run
     const bare = set({ pattern: 'region' });
     expect(pendingProcesses(bare, t.registry, (n) => rt.status(bare, n))).toEqual([]);
     expect((await t.engine.evaluate({ graph: bare, node: id, seconds: 0 })).errors.size).toBe(0);
@@ -132,9 +135,82 @@ describe('match-cut find', () => {
 
   it('stacked cuts leave no black where a picture does not cover the frame', async () => {
     const { t, graph, id } = await setup();
-    const small = { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, assets: [], size: 0.05, fill: 'stack' } } : n)) };
+    const small = { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, size: 0.05, fill: 'stack' } } : n)), edges: graph.edges.filter((e) => e.to.node !== id) };
     const img = (await t.engine.evaluate({ graph: small, node: id, seconds: 0 })).value as ImageValue;
     const corner = (await t.pixels(img)).at(1, 1);
     expect(corner[0] + corner[1] + corner[2]).toBeGreaterThan(20);
+  });
+
+  it('shows every file of a Media In, pulled for its own batch item, before and after Process', async () => {
+    const { t, rt, graph, id } = await setup();
+    const ringX = async (g: typeof graph, seconds: number) => {
+      const r = await t.engine.evaluate({ graph: g, node: id, seconds });
+      expect([...r.errors]).toEqual([]);
+      return Math.round(findCircle((await t.pixels(r.value as ImageValue)).data, 160, 90)!.cx * 160);
+    };
+    // before Process: the three files in turn, fitted (their rings are at different places)
+    const plain = [await ringX(graph, 0), await ringX(graph, 1), await ringX(graph, 2)];
+    expect(new Set(plain).size).toBe(3);
+    // and again (from the cache, and in another order): the same pictures
+    expect([await ringX(graph, 2), await ringX(graph, 0), await ringX(graph, 1)]).toEqual([plain[2], plain[0], plain[1]]);
+  });
+
+  it('batch: files that only feed Pictures give one run; files that feed something else still batch', async () => {
+    const { t, graph, id, mediaId, outId } = await setup();
+    expect(batchCount(graph, t.registry)).toBe(1);
+    // through an effect on the way
+    const fx = addNode(graph, t.registry, 'invert', { x: 0, y: 0 });
+    const cut = { ...fx.graph, edges: fx.graph.edges.filter((e) => !(e.from.node === mediaId && e.to.node === id)) };
+    const chain = connect(connect(cut, t.registry, { node: mediaId, port: 'image' }, { node: fx.node.id, port: 'image' }), t.registry, { node: fx.node.id, port: 'image' }, { node: id, port: 'pictures' });
+    expect(batchCount(chain, t.registry)).toBe(1);
+    const r = await t.engine.evaluate({ graph: chain, node: id, seconds: 0 });
+    expect([...r.errors]).toEqual([]);
+    // the same files also go to an Output of their own
+    const second = addNode(graph, t.registry, 'image-out', { x: 0, y: 0 });
+    const both = connect(second.graph, t.registry, { node: mediaId, port: 'image' }, { node: second.node.id, port: 'image' });
+    expect(batchCount(both, t.registry)).toBe(3);
+    // Match Cut not wired at all: Media In batches as ever
+    const off = disconnect(graph, graph.edges.find((e) => e.to.node === id)!.id);
+    expect(batchCount(off, t.registry)).toBe(3);
+    // grouped (Media In itself cannot go in a group): Match Cut alone, and with the effect before it
+    for (const [doc, ids] of [[graph, [id]], [chain, [fx.node.id, id]], [chain, [fx.node.id]]] as const) {
+      const g = makeGroup(doc, t.registry, ids).graph;
+      expect(batchCount(g, t.registry), ids.join()).toBe(1);
+      const view = await t.engine.evaluate({ graph: g, node: outId, seconds: 1 });
+      expect([...view.errors], ids.join()).toEqual([]);
+      expect(view.value, ids.join()).toBeTruthy();
+    }
+    expect(batchCount(makeGroup(both, t.registry, [id]).graph, t.registry)).toBe(3);
+  });
+
+  it('Process follows the wires: nothing wired needs no Process, other wiring makes it stale, effects are seen, a still counts once', async () => {
+    const { t, rt, graph, id, mediaId } = await setup();
+    const off = { ...graph, edges: graph.edges.filter((e) => e.to.node !== id) };
+    expect(rt.status(off, id)).toBeNull();
+    expect(pendingProcesses(off, t.registry, (n) => rt.status(off, n))).toEqual([]);
+    const done = withProcessResult(graph, t.registry, id, await rt.run(graph, id));
+    expect(rt.status(done, id)?.state).toBe('done');
+    const fewer = { ...done, nodes: done.nodes.map((n) => (n.id === mediaId ? { ...n, params: { ...n.params, assets: ['a.png', 'b.png'] } } : n)) };
+    expect(rt.status(fewer, id)?.state).toBe('stale');
+    // a second wire of the same pictures through an effect: its items are looked at too
+    const fx = addNode(graph, t.registry, 'invert', { x: 0, y: 0 });
+    const two = connect(connect(fx.graph, t.registry, { node: mediaId, port: 'image' }, { node: fx.node.id, port: 'image' }), t.registry, { node: fx.node.id, port: 'image' }, { node: id, port: 'pictures' });
+    expect((await rt.run(two, id)).meta).toMatchObject({ looked: 6, found: 6 });
+  });
+
+  it('a video wire is looked at every Frame step over its whole length', async () => {
+    const { t, rt, graph, id, mediaId, files } = await setup();
+    // a 6 s "video" in a 3 s project: the ring moves every second
+    const frames = [40, 60, 80, 100, 120, 140].map((cx) => t.fromFn(W, H, (x, y) => (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - 60) - 30) < 3 ? [240, 240, 240, 255] : [30, 60, 100, 255])));
+    files.set('v.mp4', frames[0]);
+    const host = t.engine.host;
+    const info = host.assetInfo.bind(host);
+    const frame = host.assetFrame.bind(host);
+    host.assetInfo = (a) => (a === 'v.mp4' ? { id: a, name: a, kind: 'video', width: W, height: H, duration: 6, fps: 8, hasAudio: false } : info(a));
+    host.assetFrame = async (a, s, m) => (a === 'v.mp4' ? { texture: frames[Math.min(5, Math.floor(s + 1e-6))].texture, width: W, height: H } : frame(a, s, m));
+    const video = { ...graph, nodes: graph.nodes.map((n) => (n.id === mediaId ? { ...n, params: { ...n.params, assets: ['v.mp4'] } } : n)) };
+    const result = await rt.run(video, id);
+    // 12 moments every 0.5 s, 6 different pictures among them
+    expect(result.meta).toMatchObject({ looked: 6, found: 6 });
   });
 });

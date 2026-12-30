@@ -2,7 +2,7 @@
  * Match Cut's "Custom region" runtime: one onnxruntime-web session of DINOv2 small, used through `RegionService`
  * (src/engine/lib/match-region-bridge.ts). The same rules as the AI Mask runtime (src/io/ai-mask-ai.ts):
  *
- *  - LAZY. Nothing loads until Find calls `open()`. The runtime files are the ones the build already ships (`ort/`); the model file
+ *  - LAZY. Nothing loads until Process calls `open()`. The runtime files are the ones the build already ships (`ort/`); the model file
  *    comes from the model store (src/io/models.ts) and is never downloaded from here.
  *  - ONE session, calls serialised, released after a while idle and when the GPU is lost.
  *  - WebGPU when the browser has it; if the session cannot be made there, or a run fails there, everything runs on the WASM processor.
@@ -124,7 +124,7 @@ export function createRegionRuntime(opts: RegionOptions = {}): RegionService & {
       } catch (e) {
         if (isDeviceLost(e) || outOfMemory(e)) {
           await release();
-          throw new Error(outOfMemory(e) ? MEMORY : 'The GPU was reset while the model was running. Press Find again.');
+          throw new Error(outOfMemory(e) ? MEMORY : 'The GPU was reset while the model was running. Press Process again.');
         }
         if (live.provider !== 'webgpu') throw new Error(`The Match Cut image model stopped: ${errText(e)}`);
         // WebGPU made the session but cannot run it (a missing operator, a driver bug): the processor can.

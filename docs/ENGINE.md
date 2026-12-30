@@ -213,6 +213,9 @@ also proves the WGSL is valid.
   picture; an export carries on only from the frame before and starts over after a jump, so the same range exports the same.
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
+  One exception: a `multi` + `lazy` input marked `gathersItems` (Match Cut's Pictures) takes every item of what is wired into it, by
+  `ctx.pull(input, { wire, item })` (`ctx.itemsOn(input, wire)` says how many; a process job has the same). Nodes that only feed such
+  inputs do not count in `batchCount`, so their files give one run; a node that also feeds something else batches as ever.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources
   decode smaller, `unit` shrinks, lengths follow.
 

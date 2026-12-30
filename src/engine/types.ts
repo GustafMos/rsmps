@@ -1191,6 +1191,11 @@ export interface InputDef {
    */
   lazy?: boolean;
   /**
+   * With `multi` and `lazy`: the node takes EVERY batch item of each wired chain itself (`pull(input, { wire, item })`, `itemsOn`), so
+   * files that only feed such inputs do not make the graph run once per file (`batchCount`). Match Cut's Pictures.
+   */
+  gathersItems?: true;
+  /**
    * For a node with `usesPrevious` and `previousKey`: a wire here only changes how the kept picture is shown; it is left out of the chain of
    * previous frames. Wiring, changing or removing it then keeps the history (Sweep 360's camera). It stays part of the cache key.
    */
@@ -1976,7 +1981,7 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; item?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -2010,6 +2015,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   inputIsLive(input: keyof I): boolean;
   /** How many wires go into this input (a `multi` one; a lazy one is then pulled wire by wire, `pull(input, { wire })`). */
   wires(input: keyof I): number;
+  /** Batch items of what is wired into one wire of a `gathersItems` input: the items `pull(input, { wire, item })` may ask for. */
+  itemsOn(input: keyof I, wire: number): number;
+  /** Seconds of the longest video file behind that wire and item (0: no video there). */
+  clipSeconds(input: keyof I, wire: number, item: number): number;
   /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
   newest(input: keyof I): Promise<unknown>;
   /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */
@@ -2249,6 +2258,10 @@ export interface ProcessCtx<P extends ParamSchema = ParamSchema> {
    * so a job can evaluate the wired chain for every item of the set (Batch Palette, "every batch item"). Process jobs only: a render never sees other items.
    */
   pull(input: string, at?: { frame?: number; seconds?: number; wire?: number; item?: number; proxy?: number; quality?: 'preview' | 'final' }): Promise<ProcessPull>;
+  /** How many wires go into an input; and, as `RenderCtx.itemsOn` / `clipSeconds`, what one wire of a `gathersItems` input holds. */
+  wires(input: string): number;
+  itemsOn(input: string, wire: number): number;
+  clipSeconds(input: string, wire: number, item: number): number;
   /**
    * Evaluate one of THIS node's own outputs live, ignoring its stored result (a group bakes its outputs this way). Same options as `pull`.
    * Present when the host supports it (the app and the process tests do).
@@ -2307,6 +2320,8 @@ export interface ProcessDef<P extends ParamSchema = ParamSchema> {
    * project does not say it needs it (Flag, Cape and Cloth need "Cache simulation" only while Solver is Neural). Default: always.
    */
   applies?(params: Record<string, unknown>): boolean;
+  /** The job has nothing to do until this input is wired: unwired, the node has no process status and no export waits for it. */
+  needsWire?: string;
   /** One GPU-heavy job runs at a time (default true). Set false for jobs that only do CPU work. */
   gpu?: boolean;
   /**
