@@ -1905,7 +1905,7 @@ export const TEMPLATES: Template[] = [
       [
         { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
         { id: 'hand', type: 'hand-track' },
-        { id: 'fx', type: 'pixelate', label: 'Pixelate (swap for any effect)', params: { height: 64 } },
+        { id: 'fx', type: 'pixelate', label: 'Pixelate (swap for any effect)', params: { value: 64 } },
         OUT,
       ],
       ['cam>hand.image', 'cam>fx', 'hand.mask>fx.mask', 'fx>out'],
