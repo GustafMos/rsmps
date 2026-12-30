@@ -20,7 +20,7 @@ describe('match-cut', () => {
     }
   });
 
-  it('with no files plays cuts with the circle held at Position', async () => {
+  it('with nothing wired plays cuts with the circle held at Position', async () => {
     const t = await harness();
     const spot = async (params: Record<string, unknown>, seconds: number) => {
       const out = await t.run('match-cut', params, {}, { seconds, project });
@@ -56,11 +56,11 @@ describe('match-cut', () => {
     expect(r.exactDiff).toBe(0);
   });
 
-  it('samples videos every Frame step and thins evenly over the cap', () => {
-    expect(candidates([{ id: 'p', duration: 0 }, { id: 'v', duration: 2 }], 0.5).list).toEqual([
-      { a: 'p', t: 0 }, { a: 'v', t: 0 }, { a: 'v', t: 0.5 }, { a: 'v', t: 1 }, { a: 'v', t: 1.5 },
+  it('looks at a moving source every Frame step, a still once, and thins evenly over the cap', () => {
+    expect(candidates([{ w: 0, i: 0, duration: 0 }, { w: 1, i: 0, duration: 2 }], 0.5).list).toEqual([
+      { w: 0, i: 0, t: 0 }, { w: 1, i: 0, t: 0 }, { w: 1, i: 0, t: 0.5 }, { w: 1, i: 0, t: 1 }, { w: 1, i: 0, t: 1.5 },
     ]);
-    const big = candidates([{ id: 'v', duration: 3000 }, { id: 'p', duration: 0 }], 0.5);
+    const big = candidates([{ w: 0, i: 0, duration: 3000 }, { w: 0, i: 1, duration: 0 }], 0.5);
     expect(big.total).toBe(6001);
     expect(big.list.length).toBe(MAX_CANDIDATES);
   });

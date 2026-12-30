@@ -7,7 +7,7 @@ import { wouldCloseLoop } from './cycles';
 import { Registry, canConnectPort, paramSocketType } from './define';
 import { defaultParams } from './engine';
 import { resolveParams } from './audio/params';
-import { defOf, groupData, GROUP_MAX_DEPTH, GROUP_TYPE } from './group';
+import { defOf, flattenGraph, groupData, hasGroups, GROUP_MAX_DEPTH, GROUP_TYPE, PATH_SEP } from './group';
 import { PARTS_PORT } from './lib/part-port';
 import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type SocketType } from './types';
 
@@ -220,19 +220,87 @@ export function selectOutputs(graph: GraphDoc, registry: Registry, filter: strin
 /** Biggest batch a node may ask for with `NodeDef.batchSize` (a runaway value would make every export and viewer scrub absurd). */
 export const BATCH_SIZE_MAX = 100000;
 
-/** Batch size: the largest of every `assets` list and every node's own `NodeDef.batchSize` (minimum 1). */
+/**
+ * Batch size: the largest of every `assets` list and every node's own `NodeDef.batchSize` (minimum 1). Nodes that only feed
+ * `gathersItems` inputs do not count: that input takes all their items itself, so the graph does not run once per file for them.
+ */
 export function batchCount(graph: GraphDoc, registry: Registry): number {
-  return batchOf(graph.nodes, registry, 0);
+  return batchOf(graph.nodes, registry, 0, gatheredNodes(graph, registry), '');
+}
+
+/** Is this wire on a `gathersItems` input? */
+function gathers(graph: GraphDoc, registry: Registry, e: Edge): boolean {
+  const n = graph.nodes.find((x) => x.id === e.to.node);
+  return !!(n && (registry.get(n.type)?.inputs as Record<string, { gathersItems?: true }> | undefined)?.[e.to.port]?.gathersItems);
+}
+
+/** Ids (paths, inside groups) of the nodes whose every wire ends, sooner or later, in a `gathersItems` input. */
+function gatheredNodes(graph: GraphDoc, registry: Registry): Set<string> {
+  const view = hasGroups(graph) ? flattenGraph(graph) : null;
+  const flat = view?.graph ?? graph;
+  const into = new Set(flat.edges.filter((e) => gathers(flat, registry, e)));
+  const out = new Set<string>();
+  if (!into.size) return out;
+  const from = new Map<string, Edge[]>();
+  for (const e of flat.edges) from.set(e.from.node, [...(from.get(e.from.node) ?? []), e]);
+  const known = new Map<string, boolean>();
+  const only = (id: string): boolean => {
+    let v = known.get(id);
+    if (v === undefined) {
+      known.set(id, false); // a loop counts as feeding something else
+      const wires = from.get(id);
+      v = !!wires && wires.every((e) => into.has(e) || only(e.to.node));
+      known.set(id, v);
+    }
+    return v;
+  };
+  for (const n of flat.nodes) if (only(n.id)) out.add(n.id);
+  // a node inside a Repeat is named in the document by its last pass
+  for (const [logical, real] of view?.alias ?? []) if (out.has(real)) out.add(logical);
+  return out;
+}
+
+/** The nodes that make what leaves `nodeId` (itself included), not looking past a `gathersItems` input. `graph` has no groups (flattened). */
+function makers(graph: GraphDoc, registry: Registry, nodeId: string): NodeInstance[] {
+  const seen = new Set<string>();
+  const stack = [nodeId];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const e of graph.edges) if (e.to.node === id && !gathers(graph, registry, e)) stack.push(e.from.node);
+  }
+  return graph.nodes.filter((n) => seen.has(n.id));
+}
+
+/** Batch items of what leaves `nodeId` of a flattened graph: what a `gathersItems` input can ask that wire for. */
+export function itemsUpstream(graph: GraphDoc, registry: Registry, nodeId: string): number {
+  return batchOf(makers(graph, registry, nodeId), registry, 0, new Set(), '');
+}
+
+/** Seconds of the longest video file behind that node for one batch item (0: none), in a flattened graph. */
+export function clipSeconds(graph: GraphDoc, registry: Registry, nodeId: string, item: number, assetInfo: (id: string) => { kind: string; duration: number } | null): number {
+  let long = 0;
+  for (const n of makers(graph, registry, nodeId)) {
+    for (const [key, p] of Object.entries(registry.get(n.type)?.params ?? {})) {
+      const v = n.params[key];
+      if ((p as { type: string }).type !== 'assets' || !Array.isArray(v) || !v.length) continue;
+      const info = assetInfo(String((p as { batch?: boolean }).batch !== false ? v[item % v.length] : v[0]));
+      if (info?.kind === 'video') long = Math.max(long, info.duration);
+    }
+  }
+  return long;
 }
 
 /** Largest asset list among nodes; assets inside groups count too (a Media In bundled into a group still drives the batch). */
-function batchOf(nodes: readonly NodeInstance[], registry: Registry, depth: number): number {
+function batchOf(nodes: readonly NodeInstance[], registry: Registry, depth: number, skip: ReadonlySet<string>, prefix: string): number {
   let count = 1;
   for (const n of nodes) {
     if (n.type === GROUP_TYPE) {
-      if (depth < GROUP_MAX_DEPTH) count = Math.max(count, batchOf(groupData(n).nodes, registry, depth + 1));
+      if (depth < GROUP_MAX_DEPTH) count = Math.max(count, batchOf(groupData(n).nodes, registry, depth + 1, skip, prefix + n.id + PATH_SEP));
       continue;
     }
+    if (skip.has(prefix + n.id)) continue;
     const def = registry.get(n.type);
     if (!def) continue;
     if (def.batchSize) {

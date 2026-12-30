@@ -1,13 +1,14 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { REGION_MODEL } from '../../engine/lib/match-region-bridge';
 import { hasRegion } from '../../engine/nodes/time/match-cut.node';
 import { modelStore } from '../../io/models';
+import { ACCEPT_ATTR, fileMatches } from '../components/Thumb';
 import type { NodeInstance } from '../../engine/types';
 import type { ProcessStatus } from '../../engine/process';
 import type { ProcessJob } from '../../io/api';
 import { isActiveJob } from '../lib/process';
 import { useShell } from '../responsive/shellStore';
-import { useApp } from '../store/context';
+import { useApp, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { useIsPhone } from '../viewer/toolDock';
 import { endPick, matchPickStore, startPick } from '../viewer/matchPick';
@@ -17,9 +18,9 @@ import { ProcessPanel } from './ProcessPanel';
 export function matchCutStateText(state: string, job: Pick<ProcessJob, 'state' | 'error'> | null): string | null {
   if (job && isActiveJob(job as ProcessJob)) return null;
   if (job?.state === 'failed') return `Find failed: ${job.error ?? 'unknown error'}`;
-  if (state === 'none') return 'Your files play as they are. Press Find to line up the pattern.';
+  if (state === 'none') return 'Your pictures play as they are. Press Find to line up the pattern.';
   if (state === 'missing') return 'The stored matches are gone. Press Find again.';
-  if (state === 'stale') return 'Files or pattern changed since Find. The old matches are still used: press Find again.';
+  if (state === 'stale') return 'Pictures or pattern changed since Find. The old matches are still used: press Find again.';
   if (state === 'done') return 'Matches found. Curve, timing and alignment change at once.';
   return null;
 }
@@ -29,14 +30,44 @@ export function matchCutFacts(meta: Record<string, unknown>): string | null {
   const found = Number(meta.found);
   const looked = Number(meta.looked);
   if (!Number.isFinite(found) || !Number.isFinite(looked)) return null;
-  const total = Number(meta.total);
-  return `found in ${found} of ${looked} pictures${total > looked ? ` · ${total} moments, only ${looked} looked at: raise Frame step for long videos` : ''}`;
+  return `found in ${found} of ${looked} pictures${meta.capped ? ` · ${Number(meta.total)} moments, only ${looked} looked at: raise Frame step for long videos` : ''}`;
 }
 
-/** Match Cut's Find button. With no files there is nothing to look at, so there is no button. */
+/** Match Cut's inspector: with nothing wired, the one-step "Add pictures"; otherwise Find (Custom region: Draw pattern first). */
 export function MatchCutPanel({ node }: { node: NodeInstance }) {
-  if (node.params.pattern === 'region' && (node.params.assets as string[] | undefined)?.length) return <RegionPanel node={node} />;
+  const wired = useEd((s) => s.level.edges.some((e) => e.to.node === node.id && e.to.port === 'pictures'));
+  if (!wired) return <AddPictures node={node} />;
+  if (node.params.pattern === 'region') return <RegionPanel node={node} />;
   return <FindSection node={node} />;
+}
+
+/** Choose files: they land in a new Media In wired into Pictures (one undo step). */
+function AddPictures({ node }: { node: NodeInstance }) {
+  const { ed, io } = useApp();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter((f) => fileMatches(f, 'image-video'));
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      const infos = await io.library.add(files);
+      ed.addPicturesFor(node.id, 'pictures', infos.map((i) => i.id));
+    } catch (err) {
+      ed.toast(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rs-insp__sec rs-process">
+      <div className="rs-bake__state" role="status">Playing made-up circles. Add your own pictures, or wire any picture into Pictures.</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn rs-btn--primary" onClick={() => input.current?.click()} disabled={busy}>{busy ? 'Importing…' : 'Add pictures'}</button>
+      </div>
+      <input ref={input} type="file" hidden multiple data-match-files accept={ACCEPT_ATTR['image-video']} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
+    </div>
+  );
 }
 
 const MB = 1024 * 1024;
@@ -108,13 +139,6 @@ function RegionPanel({ node }: { node: NodeInstance }) {
 }
 
 function FindSection({ node, extra }: { node: NodeInstance; extra?: ReactNode }) {
-  const files = (node.params.assets as string[] | undefined)?.length ?? 0;
-  if (!files)
-    return (
-      <div className="rs-insp__sec">
-        <p className="rs-insp__hint">Playing made-up circles. Add pictures or videos to Files, then press Find here.</p>
-      </div>
-    );
   return (
     <ProcessPanel
       node={node}

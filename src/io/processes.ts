@@ -25,7 +25,7 @@ import type { Registry } from '../engine/define';
 import { resolveNodeParams, type Engine, type EvalRequest, type EvalResult } from '../engine/engine';
 import type { Gpu } from '../engine/gpu/gpu';
 import { resolveParams } from '../engine/audio/params';
-import { batchCount } from '../engine/graph';
+import { batchCount, clipSeconds, itemsUpstream } from '../engine/graph';
 import { PLACEHOLDER_STEPS, pendingProcesses, processLabel, processOrder, processResultOf, withProcessResult, type PendingProcess, type ProcessStatus } from '../engine/process';
 import { defOf, groupData, GROUP_MAX_DEPTH, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP } from '../engine/group';
 import type {
@@ -388,7 +388,8 @@ export function itemDependent(graph: GraphDoc, registry: Registry, fromNode: str
         if (p.type === 'assets' && (p as { batch?: boolean }).batch !== false && Array.isArray(v) && v.length > 1) return true;
       }
     }
-    for (const e of graph.edges) if (e.to.node === id) stack.push(e.from.node);
+    // (a gathering input takes every item itself: what comes out of that node is the same for all of them)
+    for (const e of graph.edges) if (e.to.node === id && !(def?.inputs as Record<string, { gathersItems?: true }> | undefined)?.[e.to.port]?.gathersItems) stack.push(e.from.node);
   }
   return false;
 }
@@ -804,7 +805,20 @@ export class ProcessRuntime implements ProcessApi {
       releaseHold = this.holdPlayer();
     }
     const gpu = this.d.gpu;
+    const wiresOf = (input: string) => flatGraph.edges.filter((e) => e.to.node === nodeId && e.to.port === input);
+    const gathering = (input: string) => !!(def.inputs as Record<string, { gathersItems?: true }>)[input]?.gathersItems;
+    const itemsOn = (input: string, wire: number) => {
+      const edge = wiresOf(input)[wire];
+      return !edge ? 0 : gathering(input) ? itemsUpstream(flatGraph, registry, edge.from.node) : itemCount;
+    };
     const job: ProcessCtx = {
+      wires: (input) => wiresOf(input).length,
+      itemsOn,
+      clipSeconds: (input, wire, i) => {
+        const edge = wiresOf(input)[wire];
+        const host = this.d.host ?? (library as unknown as Host);
+        return edge ? clipSeconds(flatGraph, registry, edge.from.node, i, (a) => host.assetInfo(a)) : 0;
+      },
       params: params as never,
       options: opts.options ?? {},
       nodeId,
@@ -840,19 +854,20 @@ export class ProcessRuntime implements ProcessApi {
         if (heavy && !releaseHold) releaseHold = this.holdPlayer();
       },
       pull: async (input, at) => {
-        const edge = flatGraph.edges.filter((e) => e.to.node === nodeId && e.to.port === input)[at?.wire ?? 0];
+        const edge = wiresOf(input)[at?.wire ?? 0];
         if (!edge) {
           const empty: ProcessPull = { value: null, errors: new Map(), release: () => undefined };
           return empty;
         }
         const seconds = at?.frame !== undefined ? at.frame / project.fps : (at?.seconds ?? 0);
+        const count = gathering(input) ? itemsOn(input, at?.wire ?? 0) : itemCount;
         const res = await gate.evaluateHeld({
           graph,
           node: edge.from.node,
           port: edge.from.port,
           seconds,
-          item: at?.item === undefined ? item : Math.min(Math.max(0, Math.floor(at.item)), itemCount - 1),
-          itemCount,
+          item: Math.min(Math.max(0, Math.floor(at?.item ?? item)), count - 1),
+          itemCount: count,
           proxy: at?.proxy ?? 1,
           quality: at?.quality ?? 'final',
         });
