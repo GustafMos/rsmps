@@ -11,7 +11,7 @@ import type { FeatureModel } from './match-region';
 export const REGION_MODEL = {
   /** Catalogue id (src/io/model-catalogue.ts). */
   id: 'dinov2-small',
-  /** Upstream repository commit of the file. Part of Find's signature: another model makes a result stale. */
+  /** Upstream repository commit of the file. Part of Process's signature: another model makes a result stale. */
   revision: '8b1f705a3a7f6f062f6bdd21986c1583d3ef105d',
   sizeLabel: '44 MB',
 } as const;
@@ -53,6 +53,6 @@ export function regionReadyHint(): boolean | null {
 
 export const REGION_MESSAGES = {
   needsModel: 'Custom region needs the Match Cut image model (44 MB, downloaded once). Press Download the model in the node panel, or open Plugins, AI models.',
-  noRuntime: 'Custom region needs the model runtime, which only the app has (the browser or the desktop app). Press Find there once: the matches are saved with the project.',
+  noRuntime: 'Custom region needs the model runtime, which only the app has (the browser or the desktop app). Press Process there once: the matches are saved with the project.',
   noRegion: 'Draw the pattern first: press Draw pattern in the settings.',
 } as const;

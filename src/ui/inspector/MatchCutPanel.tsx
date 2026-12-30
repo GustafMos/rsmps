@@ -14,18 +14,18 @@ import { useIsPhone } from '../viewer/toolDock';
 import { endPick, matchPickStore, startPick } from '../viewer/matchPick';
 import { ProcessPanel } from './ProcessPanel';
 
-/** The sentence above the Find button. Pure. */
+/** The sentence above the Process button. Pure. */
 export function matchCutStateText(state: string, job: Pick<ProcessJob, 'state' | 'error'> | null): string | null {
   if (job && isActiveJob(job as ProcessJob)) return null;
-  if (job?.state === 'failed') return `Find failed: ${job.error ?? 'unknown error'}`;
-  if (state === 'none') return 'Your pictures play as they are. Press Find to line up the pattern.';
-  if (state === 'missing') return 'The stored matches are gone. Press Find again.';
-  if (state === 'stale') return 'Pictures or pattern changed since Find. The old matches are still used: press Find again.';
+  if (job?.state === 'failed') return `Process failed: ${job.error ?? 'unknown error'}`;
+  if (state === 'none') return 'Your pictures play as they are. Press Process to line up the pattern.';
+  if (state === 'missing') return 'The stored matches are gone. Press Process again.';
+  if (state === 'stale') return 'Pictures or pattern changed since Process. The old matches are still used: press Process again.';
   if (state === 'done') return 'Matches found. Curve, timing and alignment change at once.';
   return null;
 }
 
-/** What Find found. Pure. */
+/** What Process found. Pure. */
 export function matchCutFacts(meta: Record<string, unknown>): string | null {
   const found = Number(meta.found);
   const looked = Number(meta.looked);
@@ -33,7 +33,7 @@ export function matchCutFacts(meta: Record<string, unknown>): string | null {
   return `found in ${found} of ${looked} pictures${meta.capped ? ` · ${Number(meta.total)} moments, only ${looked} looked at: raise Frame step for long videos` : ''}`;
 }
 
-/** Match Cut's inspector: with nothing wired, the one-step "Add pictures"; otherwise Find (Custom region: Draw pattern first). */
+/** Match Cut's inspector: with nothing wired, the one-step "Add pictures"; otherwise Process (Custom region: Draw pattern first). */
 export function MatchCutPanel({ node }: { node: NodeInstance }) {
   const wired = useEd((s) => s.level.edges.some((e) => e.to.node === node.id && e.to.port === 'pictures'));
   if (!wired) return <AddPictures node={node} />;
@@ -102,7 +102,7 @@ function RegionDownload() {
   );
 }
 
-/** Custom region: one next step at a time: Draw pattern, then the model if it is missing, then Find. */
+/** Custom region: one next step at a time: Draw pattern, then the model if it is missing, then Process. */
 function RegionPanel({ node }: { node: NodeInstance }) {
   const app = useApp();
   const store = modelStore();
@@ -143,8 +143,8 @@ function FindSection({ node, extra }: { node: NodeInstance; extra?: ReactNode })
     <ProcessPanel
       node={node}
       extra={extra}
-      runLabel="Find"
-      rerunLabel="Find again"
+      runLabel="Process"
+      rerunLabel="Process again"
       stateText={(status: ProcessStatus | null, job) => matchCutStateText(status?.state ?? 'none', job)}
       facts={(st) => matchCutFacts(st.result?.meta ?? {})}
       hint={node.params.pattern === 'region' ? 'Looks for what is in your box in every picture once, on your device. A few seconds per picture without a graphics card.' : 'Looks at every picture once, on your device. Face and Object use the same finders as Face Tracker and Object Detection.'}

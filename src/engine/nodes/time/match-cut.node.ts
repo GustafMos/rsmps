@@ -1,7 +1,7 @@
 /**
- * Match Cut: many pictures and videos, one pattern. Find locates the pattern in every picture (process mode: once, saved with the
+ * Match Cut: many pictures and videos, one pattern. Process locates the pattern in every picture (process mode: once, saved with the
  * project); the render then moves, sizes and turns each picture so the pattern lands in one spot and cuts between them in the order
- * the Match curve asks for. Everything but what Find looks for is applied at render, so it changes at once.
+ * the Match curve asks for. Everything but what Process looks for is applied at render, so it changes at once.
  * The pictures are whatever is wired into Pictures, every batch item of each wire (`gathersItems`), pulled again when they are shown.
  * With nothing wired it plays made-up pictures of circles whose places are known.
  */
@@ -15,7 +15,7 @@ import { presetLinear } from '../../lib/util-curve';
 import { gaussianBlur } from '../filter/blur.node';
 import type { CurveValue, ImageValue, NodeGpu, ProcessCtx } from '../../types';
 
-/** Most pictures and moments of moving pictures Find looks at. */
+/** Most pictures and moments of moving pictures Process looks at. */
 export const MAX_CANDIDATES = 2000;
 /** Earlier cuts left lying under the current one with "Stack previous". */
 const STACK = 3;
@@ -271,14 +271,14 @@ export default defineNode({
   title: 'Match Cut',
   category: 'time',
   description:
-    'Cuts fast through many wired pictures and videos with one pattern held in the same place: a circle, a color, a face, an object, or anything you draw around. Find looks for the pattern in every picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With nothing wired it plays made-up circles.',
+    'Cuts fast through many wired pictures and videos with one pattern held in the same place: a circle, a color, a face, an object, or anything you draw around. Process reads each wired picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With nothing wired it plays made-up circles.',
   keywords: ['custom region', 'find similar', 'match cut', 'shape cut', 'similarity', 'similarity cut', 'pattern', 'circles', 'montage', 'supercut', 'align', 'face cut', 'graphic match', 'slideshow', 'collage', 'stop motion'],
   guide: {
     does: 'Cuts through many pictures with one pattern, like a circle, held in the same place.',
     steps: [
       'Add it and press Play: made-up pictures of circles show the idea.',
       'Press Add pictures in the settings, or wire pictures into Pictures. Choose the Pattern. Custom region: press Draw pattern and drag a box around it.',
-      'Press Find in the settings. It looks at every picture once.',
+      'Press Process in the settings. It looks at every picture once.',
       'Pick a Match curve, then set Hold, Position and Size to taste. Wire Image into Output.',
     ],
     seeAlso: ['media-pick', 'detect-faces', 'find-objects', 'stabilize'],
@@ -293,7 +293,7 @@ export default defineNode({
       type: 'enum',
       default: 'circle',
       label: 'Pattern',
-      hint: 'What Find looks for in every picture. Custom region: anything you draw a box around on one picture. Press Find again after changing it.',
+      hint: 'What is looked for in every picture. Custom region: anything you draw a box around on one picture. Press Process again after changing it.',
       options: [
         { value: 'circle', label: 'Circle' },
         { value: 'color', label: 'Color' },
@@ -344,11 +344,11 @@ export default defineNode({
       ],
     },
     minMatch: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Min match', advanced: true, hint: 'Leaves out pictures whose match is weaker than this.' },
-    frameStep: { type: 'number', default: 0.5, min: 0.04, max: 60, softMax: 5, step: 0.01, unit: 's', label: 'Frame step', advanced: true, hint: 'A moving picture gives Find one picture every this many seconds. Press Find again after changing it.' },
-    tolerance: { type: 'number', default: 0.15, min: 0.02, max: 0.5, step: 0.01, label: 'Color range', advanced: true, visibleIf: (p) => p.pattern === 'color', hint: 'How far from the color still counts. Press Find again after changing it.' },
+    frameStep: { type: 'number', default: 0.5, min: 0.04, max: 60, softMax: 5, step: 0.01, unit: 's', label: 'Frame step', advanced: true, hint: 'A moving picture is processed as one picture every this many seconds. Press Process again after changing it.' },
+    tolerance: { type: 'number', default: 0.15, min: 0.02, max: 0.5, step: 0.01, label: 'Color range', advanced: true, visibleIf: (p) => p.pattern === 'color', hint: 'How far from the color still counts. Press Process again after changing it.' },
   },
   process: {
-    title: 'Find',
+    title: 'Process',
     description: 'Look for the pattern in every picture once and store where it is.',
     standIn: 'last',
     required: 'always',
@@ -427,7 +427,7 @@ export default defineNode({
         }));
         const pattern = String(ps!.result!.meta.pattern ?? p.pattern) as MatchPattern;
         const short = found.length < cuts ? ` for ${cuts} cuts: they come round again` : '';
-        ctx.note(ps!.state === 'stale' ? 'Changed since Find · press Find again' : `${found.length} with a ${PATTERN_WORDS[pattern]}${short}`);
+        ctx.note(ps!.state === 'stale' ? 'Changed since Process · press Process again' : `${found.length} with a ${PATTERN_WORDS[pattern]}${short}`);
       } else {
         // not found yet: the wired pictures in order, as they are (a video plays)
         const list = sources();
@@ -440,7 +440,7 @@ export default defineNode({
               ? 'Press Draw pattern in the settings'
               : stored
                 ? `No ${PATTERN_WORDS[p.pattern]} matched · try another Pattern or a lower Min match`
-                : 'Press Find in the settings to line them up',
+                : 'Press Process in the settings to line them up',
         );
         return { image: src ? fitted(ctx.gpu, size, src, false) : black(ctx.gpu, size) };
       }

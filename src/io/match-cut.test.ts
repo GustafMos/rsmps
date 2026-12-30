@@ -1,4 +1,4 @@
-/** Match Cut's Find job: pictures with circles in known places are found, stored, and lined up by the render. */
+/** Match Cut's Process job: pictures with circles in known places are found, stored, and lined up by the render. */
 import { describe, expect, it } from 'vitest';
 import { addNode, batchCount, connect, createGraph, disconnect } from '../engine/graph';
 import { makeGroup } from '../engine/group';
@@ -56,7 +56,7 @@ async function setup() {
 describe('match-cut find', () => {
   it('finds every circle, orders them strong to weak and centres them', async () => {
     const { t, rt, graph, id } = await setup();
-    // before Find: the pictures as they are, and an export waits
+    // before Process: the pictures as they are, and an export waits
     expect((await t.engine.evaluate({ graph, node: id, seconds: 0 })).errors.size).toBe(0);
     expect(pendingProcesses(graph, t.registry, (n) => rt.status(graph, n)).map((p) => p.node)).toEqual([id]);
 
@@ -73,7 +73,7 @@ describe('match-cut find', () => {
       sizes.push(m.score);
     }
     expect(sizes[0]).toBeGreaterThan(sizes[2] + 0.15);
-    // what Find looked for makes it stale; how it is shown does not
+    // what Process looked for makes it stale; how it is shown does not
     const edit = (patch: Record<string, unknown>) => ({ ...done, nodes: done.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
     expect(rt.status(edit({ curve: 'peak', hold: 0.5, size: 0.3, spin: 10 }), id)?.state).toBe('done');
     expect(rt.status(edit({ pattern: 'color' }), id)?.state).toBe('stale');
@@ -98,7 +98,7 @@ describe('match-cut find', () => {
   it('custom region: needs a box and the model; the reference keeps its drawn box; the viewer copy shows it unmoved', async () => {
     const { t, rt, graph, id } = await setup();
     const set = (patch: Record<string, unknown>, g = graph) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
-    // no box yet: an export does not wait for a Find that cannot run
+    // no box yet: an export does not wait for a Process that cannot run
     const bare = set({ pattern: 'region' });
     expect(pendingProcesses(bare, t.registry, (n) => rt.status(bare, n))).toEqual([]);
     expect((await t.engine.evaluate({ graph: bare, node: id, seconds: 0 })).errors.size).toBe(0);
@@ -141,14 +141,14 @@ describe('match-cut find', () => {
     expect(corner[0] + corner[1] + corner[2]).toBeGreaterThan(20);
   });
 
-  it('shows every file of a Media In, pulled for its own batch item, before and after Find', async () => {
+  it('shows every file of a Media In, pulled for its own batch item, before and after Process', async () => {
     const { t, rt, graph, id } = await setup();
     const ringX = async (g: typeof graph, seconds: number) => {
       const r = await t.engine.evaluate({ graph: g, node: id, seconds });
       expect([...r.errors]).toEqual([]);
       return Math.round(findCircle((await t.pixels(r.value as ImageValue)).data, 160, 90)!.cx * 160);
     };
-    // before Find: the three files in turn, fitted (their rings are at different places)
+    // before Process: the three files in turn, fitted (their rings are at different places)
     const plain = [await ringX(graph, 0), await ringX(graph, 1), await ringX(graph, 2)];
     expect(new Set(plain).size).toBe(3);
     // and again (from the cache, and in another order): the same pictures
@@ -183,7 +183,7 @@ describe('match-cut find', () => {
     expect(batchCount(makeGroup(both, t.registry, [id]).graph, t.registry)).toBe(3);
   });
 
-  it('Find follows the wires: nothing wired needs no Find, other wiring makes it stale, effects are seen, a still counts once', async () => {
+  it('Process follows the wires: nothing wired needs no Process, other wiring makes it stale, effects are seen, a still counts once', async () => {
     const { t, rt, graph, id, mediaId } = await setup();
     const off = { ...graph, edges: graph.edges.filter((e) => e.to.node !== id) };
     expect(rt.status(off, id)).toBeNull();
