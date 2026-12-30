@@ -80,6 +80,10 @@ describe('order by the match curve', () => {
     for (let i = 1; i < 12; i++) expect(o[i]).not.toBe(o[i - 1]);
     expect(order('zigzag', 12)).toEqual(o);
   });
+  it('with more cuts than pictures every round follows the curve', () => {
+    expect(order('strong-weak', 8)).toEqual([1, 3, 2, 0, 1, 3, 2, 0]);
+    expect(order('weak-strong', 10).slice(0, 8)).toEqual([0, 2, 3, 1, 0, 2, 3, 1]);
+  });
   it('a custom curve is read as drawn', () => expect(wantedStrength('custom', 0.25, 1, presetLinear())).toBeCloseTo(0.25, 2));
   it('counts cuts', () => {
     expect(cutCount(10, 0.25)).toBe(40);

@@ -142,7 +142,7 @@ interface Settings {
 export default defineNode({
   id: 'match-cut',
   title: 'Match Cut',
-  category: 'input',
+  category: 'time',
   description:
     'Cuts fast through many pictures and videos with one pattern held in the same place: a circle, a color, a face or an object. Find looks for the pattern in every picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With no files it plays made-up circles.',
   keywords: ['match cut', 'shape cut', 'similarity', 'similarity cut', 'pattern', 'circles', 'montage', 'supercut', 'align', 'face cut', 'graphic match', 'slideshow', 'collage', 'stop motion'],
@@ -219,7 +219,6 @@ export default defineNode({
     required: 'always',
     applies: (p) => Array.isArray(p.assets) && p.assets.length > 0,
     signature: (p) => `match1|${(p.assets as string[]).join(',')}|${p.frameStep}|${p.pattern}|${p.pattern === 'color' ? `${(p.color as number[]).join(',')}|${p.tolerance}` : ''}|${p.pattern === 'object' ? p.lookFor : ''}`,
-    estimate: () => ({ note: `every picture, and a video frame every Frame step (at most ${MAX_CANDIDATES})` }),
     run: (job) => find(job as unknown as ProcessCtx),
   },
   cutFrames: (p, info) => {
@@ -227,7 +226,7 @@ export default defineNode({
     for (let i = 1; i < cutCount(info.duration, p.hold); i++) out.push(Math.round(i * p.hold * info.fps));
     return out;
   },
-  summary: (p) => `${p.assets.length ? `${p.assets.length} file${p.assets.length === 1 ? '' : 's'} · ${PATTERN_WORDS[p.pattern as MatchPattern]}` : 'demo circles'} · ${p.hold} s each`,
+  summary: (p) => (p.assets.length ? `${p.hold} s each` : `made-up circles · ${p.hold} s each`),
   async render(ctx) {
     const p = ctx.params as unknown as Settings;
     const t = ctx.time;
@@ -251,7 +250,7 @@ export default defineNode({
           return demoShotPicture(ctx.gpu, Math.round(size.width * k), Math.round(size.height * k), size.unit * k, s);
         },
       }));
-      ctx.note('Made-up circles · add your own to Files');
+      ctx.note('Add your own pictures to Files');
     } else {
       const ps = ctx.process!;
       const stored = ps.servable ? await ps.json<Stored>('matches') : null;
@@ -269,7 +268,8 @@ export default defineNode({
         key = `${ps.result!.signature}|${ps.result!.createdAt}|${p.minMatch}|${p.assets.join(',')}`;
         shots = found.map((s) => ({ ...s, load: load(s.a, s.t, s.w, s.h) }));
         const pattern = String(ps.result!.meta.pattern ?? p.pattern) as MatchPattern;
-        ctx.note(ps.state === 'stale' ? 'Changed since Find · press Find again' : `${found.length} with a ${PATTERN_WORDS[pattern]}`);
+        const short = found.length < cuts ? ` for ${cuts} cuts: they come round again` : '';
+        ctx.note(ps.state === 'stale' ? 'Changed since Find · press Find again' : `${found.length} with a ${PATTERN_WORDS[pattern]}${short}`);
       } else {
         // not found yet: the files in order, as they are
         ctx.note(

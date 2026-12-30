@@ -492,6 +492,8 @@ export function Viewer() {
   // Subject Points: its handle shows while the node is selected and its own picture is the one looked at
   const subjectNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'subject-point' && !n.bypass) : undefined));
   const matchNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'match-cut' && !n.bypass) : undefined));
+  // its handle also shows on an Output wired straight to it: that is the same picture
+  const matchSeen = useEd((s) => !!matchNode && !!viewedNode && (viewedNode.id === matchNode.id || (viewedNode.type === 'image-out' && s.level.edges.some((e) => e.from.node === matchNode.id && e.to.node === viewedNode.id))));
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
   const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
@@ -527,7 +529,7 @@ export function Viewer() {
     if (s.selection.length !== 1) return null;
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
-    if (n && (n.type === 'crop' || n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
+    if (n && (n.type === 'crop' || n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend' || n.type === 'match-cut')) return null;
     if (!n || !d || n.type === DRAW_TYPE || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
@@ -827,7 +829,7 @@ export function Viewer() {
       {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}
       {imageSize && <PluginOverlays stage={stage} width={iw} height={ih} />}
       {subjectNode && viewedNode?.id === subjectNode.id && !walkingId && !paint && !aiMask && imageSize && <SubjectOverlay key={subjectNode.id} nodeId={subjectNode.id} stage={stage} />}
-      {matchNode && viewedNode?.id === matchNode.id && !walkingId && !paint && !aiMask && imageSize && <MatchCutOverlay key={matchNode.id} nodeId={matchNode.id} stage={stage} />}
+      {matchNode && matchSeen && !walkingId && !paint && !aiMask && imageSize && <MatchCutOverlay key={matchNode.id} nodeId={matchNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}

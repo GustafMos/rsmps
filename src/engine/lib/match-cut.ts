@@ -33,36 +33,44 @@ export function rankStrength(scores: readonly number[]): number[] {
 }
 
 /**
- * The candidate of each cut: the unused one whose strength is closest to what the curve wants there. All are used before any
- * comes back, and the same one never shows in two cuts running (when there is a choice).
+ * The candidate of each cut. With enough pictures: the unused one whose strength is closest to what the curve wants there. With more
+ * cuts than pictures they come round again, all used before any repeats: in each full round the cuts that want the most get the
+ * strongest, so every round follows the curve's shape. The same picture never shows in two cuts running (when there is a choice).
  */
 export function orderCuts(scores: readonly number[], cuts: number, want: (x: number) => number): number[] {
   const n = scores.length;
   if (!n) return [];
   const rank = rankStrength(scores);
-  const used = new Uint8Array(n);
-  let left = n;
+  const wants = Array.from({ length: cuts }, (_, c) => want(cuts > 1 ? c / (cuts - 1) : 0));
+  const byStrength = rank.map((_, i) => i).sort((a, b) => rank[b] - rank[a]);
   const out: number[] = [];
-  for (let c = 0; c < cuts; c++) {
-    if (!left) {
-      used.fill(0);
-      left = n;
+  while (out.length < cuts) {
+    const from = out.length;
+    const prev = out[from - 1];
+    if (cuts > n && cuts - from >= n) {
+      const slots = Array.from({ length: n }, (_, k) => k).sort((a, b) => wants[from + b] - wants[from + a] || a - b);
+      const round = new Array<number>(n);
+      slots.forEach((slot, k) => (round[slot] = byStrength[k]));
+      if (n > 1 && round[0] === prev) [round[0], round[1]] = [round[1], round[0]];
+      out.push(...round);
+      continue;
     }
-    const w = want(cuts > 1 ? c / (cuts - 1) : 0);
-    const prev = out[out.length - 1];
-    let best = -1;
-    let bestD = Infinity;
-    for (let i = 0; i < n; i++) {
-      if (used[i] || (i === prev && left > 1)) continue;
-      const d = Math.abs(rank[i] - w);
-      if (d < bestD - 1e-9) {
-        bestD = d;
-        best = i;
+    // the last (or only) round, not all of them needed: the closest unused one, cut by cut
+    const used = new Uint8Array(n);
+    for (let c = from; c < cuts; c++) {
+      let best = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (used[i] || (i === out[c - 1] && c === from && n > 1)) continue;
+        const d = Math.abs(rank[i] - wants[c]);
+        if (d < bestD - 1e-9) {
+          bestD = d;
+          best = i;
+        }
       }
+      used[best] = 1;
+      out.push(best);
     }
-    used[best] = 1;
-    left--;
-    out.push(best);
   }
   return out;
 }
