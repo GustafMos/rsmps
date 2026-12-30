@@ -249,7 +249,8 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
       // tap elsewhere cancels the wire (handled on release for the background; here nothing else to do)
     }
 
-    if (t.closest('[data-param-key]')) paramLp.start(e.clientX, e.clientY, e.pointerId);
+    // (not on the value itself: a finger resting there is editing it)
+    if (t.closest('[data-param-key]') && !t.closest('.rs-nf, input, select, textarea')) paramLp.start(e.clientX, e.clientY, e.pointerId);
 
     if (nodeEl && !t.closest('[data-nodrag], input, select, button')) {
       nodeTap = { id: nodeEl.dataset.nodeId!, x: e.clientX, y: e.clientY, t: e.timeStamp, pid: e.pointerId, ok: true }; // the title too: on touch a double tap focuses (renaming lives in the Inspector)

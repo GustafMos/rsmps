@@ -712,6 +712,8 @@ export function createGestures(app: AppCtx) {
    * Parameter rows and wire taps are handled by the touch layer (src/ui/graph-touch/graphTouch.ts); this one never runs for the mouse.
    */
   function armLongPress(e: RPointerEvent) {
+    // a finger resting on a value (or its − / + buttons) is editing it, not asking for a menu
+    if ((e.target as HTMLElement).closest('.rs-nf, input, select, textarea')) return;
     const nodeEl = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]');
     const edgeId = (e.target as HTMLElement).closest<HTMLElement>('[data-edge]')?.getAttribute('data-edge');
     const sockEl = (e.target as HTMLElement).closest<HTMLElement>('[data-sock]');

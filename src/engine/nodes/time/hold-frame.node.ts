@@ -28,7 +28,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     holdOn: { type: 'bool', default: false, label: 'Hold', hint: 'Used when nothing is wired into Hold: freeze on the moment below.' },
-    at: { type: 'number', default: 0, min: 0, max: 36000, step: 0.05, unit: 's', label: 'Hold the frame at', hint: 'Time in seconds of the frame to hold when Hold is ticked.', visibleIf: (p) => p.holdOn === true },
+    at: { type: 'number', moment: true, default: 0, min: 0, max: 36000, step: 0.05, unit: 's', label: 'Hold the frame at', hint: 'Time in seconds of the frame to hold when Hold is ticked.', visibleIf: (p) => p.holdOn === true },
     window: { type: 'number', default: 1, min: 0.1, max: 30, softMax: 5, step: 0.1, unit: 's', label: 'Longest hold', hint: 'A freeze longer than this carries on playing from there.' },
   },
   summary: (p, wired) => (wired?.has('hold') ? 'holds while Hold is above 0.5' : p.holdOn ? `held on ${p.at}s` : 'wire Hold, or tick Hold'),

@@ -168,6 +168,9 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll, 
       <div className="rs-menu__scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()} onContextMenu={(e) => e.preventDefault()}>
         <div ref={ref} className="rs-menu rs-menu--sheet" role="menu" aria-label={title ?? 'Menu'} tabIndex={-1} onKeyDown={onKeyDown}>
           <span className="rs-menu__grab" aria-hidden="true" />
+          <button type="button" className="rs-menu__close" aria-label="Close menu" onClick={onClose}>
+            <Icon name="close" size={16} />
+          </button>
           {page ? (
             <button className="rs-menu__back" onClick={() => { setPage(null); setActive(-1); }}>
               <Icon name="chevronLeft" size={16} /> <span>{page.label}</span>

@@ -141,7 +141,7 @@ export default defineNode({
     timeScale: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.05, label: 'Speed', group: 'World', hint: '1 is real time. 0.25 is slow motion.' },
     substeps: { type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, label: 'Substeps', group: 'Advanced', hint: 'Smaller steps inside each frame: steadier stacks and fast bodies, a little slower.' },
     startAt: {
-      type: 'number',
+      type: 'number', moment: true,
       default: 0,
       min: 0,
       max: 600,

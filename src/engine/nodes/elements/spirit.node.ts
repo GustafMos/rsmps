@@ -49,7 +49,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   defaultPins: ['start', 'rise'],
   params: {
-    start: { type: 'number', default: 0.5, min: 0, max: 36000, softMax: 60, step: 0.1, unit: 's', label: 'Start', hint: 'When it begins to rise.' },
+    start: { type: 'number', moment: true, default: 0.5, min: 0, max: 36000, softMax: 60, step: 0.1, unit: 's', label: 'Start', hint: 'When it begins to rise.' },
     rise: { type: 'number', default: 0.8, min: -50, max: 50, softMin: 0, softMax: 5, step: 0.05, label: 'Rise', hint: 'How far up it goes, in scene units.' },
     seconds: { type: 'number', default: 4, min: 0.1, max: 600, softMax: 20, step: 0.1, unit: 's', label: 'Seconds', hint: 'How long the way up takes.' },
     color: { type: 'color', default: [0.62, 0.76, 1, 1], label: 'Color' },

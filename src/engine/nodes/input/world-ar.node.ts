@@ -140,7 +140,7 @@ export default defineNode({
       group: 'AR view',
     },
     startAt: {
-      type: 'number',
+      type: 'number', moment: true,
       default: 0,
       min: -3600,
       max: 3600,

@@ -23,7 +23,7 @@ export default defineNode({
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    at: { type: 'number', default: 0, min: 0, max: 36000, step: 0.05, unit: 's', label: 'Freeze at', hint: 'Time in seconds of the frame to hold.' },
+    at: { type: 'number', moment: true, default: 0, min: 0, max: 36000, step: 0.05, unit: 's', label: 'Freeze at', hint: 'Time in seconds of the frame to hold.' },
   },
   summary: (p) => `hold ${p.at}s`,
   async render(ctx) {
