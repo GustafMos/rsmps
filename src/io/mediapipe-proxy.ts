@@ -1,5 +1,5 @@
 /**
- * Runs a MediaPipe landmarker (pose or face) in a module Web Worker, so that finding people never holds up the page. The page keeps
+ * Runs a MediaPipe landmarker (pose, face or hand) in a module Web Worker, so that finding people never holds up the page. The page keeps
  * everything else (fetching the model file, checking its SHA-256, the choice of graphics card or processor, the fallbacks); the worker
  * only builds the landmarker and runs it. The picture goes over as a moved buffer, the answer comes back as plain numbers.
  *
@@ -7,7 +7,7 @@
  * landmarker on the main thread as before. Any other error is the landmarker's own (for example no WebGL for the graphics card).
  */
 
-export type LandmarkerTask = 'pose' | 'face';
+export type LandmarkerTask = 'pose' | 'face' | 'hand';
 
 export class WorkerUnavailable extends Error {}
 

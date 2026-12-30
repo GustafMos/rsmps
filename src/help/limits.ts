@@ -27,6 +27,7 @@ export const NODE_LIMITS: Readonly<Record<string, readonly string[]>> = {
 
   // AI models and finders
   'body-pose': ['Points that are hidden or out of the picture are guesses, such as the far arm when someone stands sideways.', 'It does not measure how far away the person is.', 'The command line cannot run it: it finds nobody there.'],
+  'hand-track': ['Hands that cross or hide each other are guesses.', 'Fingers are followed in the picture only, not how far away they are.', 'The command line cannot run it: it finds no hands there.'],
   'face-capture': ['The turn of the head is measured, but not where the head is in the room.', 'The command line cannot run it: it finds no faces there.'],
   'animal-pose': ['2D only: positions in the picture, with no depth.', 'Works best from the side. Fur hides joints, so elbows and knees are guesses.', 'Animals that are small, curled up or mostly hidden may be missed.', 'The command line cannot run it: it finds no animals there.'],
   'depth-ai': ['Needs a 50 MB model that you download once in the app.', NO_CLI_MODEL],
