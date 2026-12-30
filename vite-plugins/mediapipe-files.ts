@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 /**
- * Ships the WebAssembly of `@mediapipe/tasks-vision` (Apache-2.0) that the Body Pose and Face Capture nodes load LAZILY (one copy, shared), under `mediapipe/` next to the app:
+ * Ships the WebAssembly of `@mediapipe/tasks-vision` (Apache-2.0) that the Body Pose, Face Capture and Hand Tracking nodes load LAZILY (one copy, shared), under `mediapipe/` next to the app:
  *   vision_wasm_internal.js    its loader (~330 KB)
  *   vision_wasm_internal.wasm  the runtime (~15 MB)
  * Plain copies, not bundled: nothing fetches them until one of those nodes runs (src/io/body-pose.ts, src/io/face-capture.ts), so startup and everyone who never uses

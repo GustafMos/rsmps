@@ -56,6 +56,7 @@ import { installDepthAi } from './depth-ai';
 import { installNedoWeights } from './nedo-weights';
 import { installFaceDetect } from './face-detect';
 import { installBodyPose } from './body-pose';
+import { installHands } from './hands';
 import { installAnimalPose } from './animal-pose';
 import { installFindObjects } from './find-objects';
 import { installPersonMask } from './person-mask';
@@ -252,6 +253,7 @@ export const createIo: CreateIo = async () => {
   installDepthAi(() => gpu.device, () => player.redraw()); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
+  installHands(); // Hand Tracking likewise (its own model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
   installFindObjects(); // Object Detection: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)

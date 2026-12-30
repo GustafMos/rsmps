@@ -1,8 +1,8 @@
 /**
- * Web worker for the pose and face landmarkers (see mediapipe-proxy.ts). Messages in: { id, op: 'create' | 'options' | 'detect' | 'close', ... };
+ * Web worker for the pose, face and hand landmarkers (see mediapipe-proxy.ts). Messages in: { id, op: 'create' | 'options' | 'detect' | 'close', ... };
  * out: { id, ok: true, result? } | { id, ok: false, error }. Results are cut down to the plain numbers the page reads.
  */
-import { FaceLandmarker, FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
 
 const ctx = self as unknown as { onmessage: ((e: MessageEvent) => void) | null; postMessage(msg: unknown): void };
 
@@ -17,6 +17,7 @@ function slim(res: any) {
   if (task === 'pose') {
     return { landmarks: (res.landmarks ?? []).map((l: any[]) => l.map(plain)), worldLandmarks: (res.worldLandmarks ?? []).map((l: any[]) => l.map(plain)) }; // eslint-disable-line @typescript-eslint/no-explicit-any
   }
+  if (task === 'hand') return { landmarks: (res.landmarks ?? []).map((l: any[]) => l.map(plain)) }; // eslint-disable-line @typescript-eslint/no-explicit-any
   return {
     faceLandmarks: (res.faceLandmarks ?? []).map((l: any[]) => l.map(plain)), // eslint-disable-line @typescript-eslint/no-explicit-any
     faceBlendshapes: (res.faceBlendshapes ?? []).map((b: any) => ({ categories: (b.categories ?? []).map((c: any) => ({ categoryName: c.categoryName, score: c.score })) })), // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -35,7 +36,9 @@ ctx.onmessage = async (e) => {
       lm =
         task === 'pose'
           ? await PoseLandmarker.createFromOptions(fileset, { ...base, numPoses: m.count })
-          : await FaceLandmarker.createFromOptions(fileset, { ...base, numFaces: m.count, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+          : task === 'hand'
+            ? await HandLandmarker.createFromOptions(fileset, { ...base, numHands: m.count })
+            : await FaceLandmarker.createFromOptions(fileset, { ...base, numFaces: m.count, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
     } else if (m.op === 'options') {
       await lm.setOptions(m.options);
     } else if (m.op === 'detect') {

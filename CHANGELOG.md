@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Hand Tracking** node: finds your hands and fingers in a camera or video. Hold up your thumbs and index fingers and wire **Finger frame** into the Mask of any effect, and the effect shows only inside your fingers. New template **Effect in a finger frame**.
+
 ## [0.90.0] - 2026-12-28
 
 RSMPS 0.9, the first full release since 0.80.1: points by the million, raytraced 3D, fire, smoke and water, live depth, layers and drawing, websites built from nodes, and effects you can make yourself.
