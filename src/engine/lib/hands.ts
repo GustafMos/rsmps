@@ -91,8 +91,6 @@ export function createHandSmoother() {
         const track: Track = best ?? { id: nextId++, hand, lastSeen: tSeconds, filters: Array.from({ length: HAND_POINT_COUNT * 2 }, () => new OneEuro()) };
         if (!best) tracks.push(track);
         used.add(track);
-        // the same frame rendered again (a paused picture) keeps what it had
-        if (best && dt === 0) continue;
         const step = best ? tSeconds - track.lastSeen : 0;
         const f = track.filters;
         track.hand = params ? { image: hand.image.map((p, i): Pt => [f[i * 2].filter(p[0], step, params), f[i * 2 + 1].filter(p[1], step, params)]) } : hand;

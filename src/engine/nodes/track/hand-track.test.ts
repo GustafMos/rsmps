@@ -27,6 +27,13 @@ describe('finger frame', () => {
     expect(fingerFrame([right, left], 'two')).toEqual(square);
   });
 
+  it('follows the hand while project time stands still (a camera with playback stopped)', () => {
+    const s = createHandSmoother();
+    s.apply([left], 0, 0.5, 2);
+    const moved = hand([0.25, 0.9], [0.3, 0.75], [0.3, 0.25]);
+    expect(s.apply([moved], 0, 0.5, 2)).toEqual([moved]);
+  });
+
   it('holds a hand the finder misses for a moment, then drops it', () => {
     const s = createHandSmoother();
     expect(s.apply([left, right], 0, 0, 2)).toHaveLength(2);
