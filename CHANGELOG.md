@@ -5,7 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
-- **Match Cut** node: wire pictures and videos into its **Pictures** input (or press **Add pictures** in its settings), pick a pattern (circle, color, face, object, or a box you draw), press **Process**, and it cuts between them with that pattern held in one spot, in the order of the curve you choose.
+- **Match Cut** node: wire pictures and videos into its **Pictures** input (or press **Add pictures** in its settings), pick a pattern (circle, color, face, object, or a box you draw), press **Process**, and it cuts between them with that pattern held in one spot, in the order of the curve you choose. **Set length** then makes the project just long enough to show each match once.
 - **Hand Tracking** node: finds your hands and fingers in a camera or video. Hold up your thumbs and index fingers and wire **Finger frame** into the Mask of any effect, and the effect shows only inside your fingers. New template **Effect in a finger frame**.
 
 ### Fixed

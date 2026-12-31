@@ -11,6 +11,7 @@ import { harness } from '../engine/testing';
 import type { AssetInfo, Host, ImageValue, ProcessLive } from '../engine/types';
 import { EvalGate } from './gate';
 import { MemoryProcessLibrary, ProcessRuntime } from './processes';
+import { matchCutLength } from '../ui/inspector/MatchCutPanel';
 
 const W = 200;
 const H = 120;
@@ -77,6 +78,10 @@ describe('match-cut find', () => {
     const edit = (patch: Record<string, unknown>) => ({ ...done, nodes: done.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
     expect(rt.status(edit({ curve: 'peak', hold: 0.5, size: 0.3, spin: 10 }), id)?.state).toBe('done');
     expect(rt.status(edit({ pattern: 'color' }), id)?.state).toBe('stale');
+    // Set length: the project length follows the matches without making them stale
+    expect(matchCutLength(rt.status(done, id)!.result!.meta, 0, 0.5)).toEqual({ pictures: 3, seconds: 1.5 });
+    expect(matchCutLength(rt.status(done, id)!.result!.meta, 1.01, 0.5).pictures).toBe(0);
+    expect(rt.status({ ...done, project: { ...done.project, duration: 1.5 } }, id)?.state).toBe('done');
   });
 
   it('faces: uses the face finder and keeps the tilt of the eyes; without one it says why', async () => {

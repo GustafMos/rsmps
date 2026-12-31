@@ -1126,10 +1126,15 @@ export class Engine {
     const edges = scope.inbound.get(node.id) ?? [];
     const memo = scope.fullSigMemo;
     const sigs: Record<string, string> = {};
-    for (const name of Object.keys(def.inputs)) {
+    // A gathering input takes each source at its own length, so the project length says nothing about it: setting the length to
+    // what the job found (Match Cut) must not make that result stale.
+    let timeless: { scope: Scope; memo: typeof memo } | null = null;
+    for (const [name, input] of Object.entries(def.inputs as Record<string, { gathersItems?: true }>)) {
+      if (input.gathersItems) timeless ??= { scope: { ...scope, graph: { ...scope.graph, project: { ...scope.graph.project, duration: 0, loopLength: undefined } } }, memo: new Map() };
+      const at = input.gathersItems ? timeless! : { scope, memo };
       sigs[name] = edges
         .filter((e) => e.to.port === name)
-        .map((e) => `${e.from.port}:${this.structSig(e.from.node, scope, new Set(), true, memo)}`)
+        .map((e) => `${e.from.port}:${this.structSig(e.from.node, at.scope, new Set(), true, at.memo)}`)
         .join(',');
     }
     const params: Record<string, unknown> = {};
