@@ -329,7 +329,7 @@ export default defineNode({
     position: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -0.5, max: 1.5, step: 0.005, label: 'Position', hint: 'Where the pattern sits in the frame. Drag it on the picture.' },
     size: { type: 'number', default: 0.4, min: 0.02, max: 3, softMax: 1, step: 0.01, unit: 'norm', label: 'Size', hint: 'How big the pattern is, compared with the height of the frame.' },
     level: { type: 'bool', default: true, label: 'Level', advanced: true, hint: 'Turns pictures so that tilted patterns sit straight. Faces are leveled by the eyes.' },
-    spin: { type: 'number', default: 0, min: -720, max: 720, softMin: -90, softMax: 90, step: 1, unit: 'deg', label: 'Spin', advanced: true, hint: 'Degrees per second the pattern slowly turns about Position.' },
+    spin: { type: 'number', default: 0, min: -720, max: 720, softMin: -90, softMax: 90, step: 1, unit: 'deg', label: 'Rotate per cut', hint: 'Each new picture lands turned this much further than the one before, about the center of the pattern. 90: upright, quarter, upside down, three quarters.' },
     fill: {
       type: 'enum',
       default: 'stack',
@@ -454,14 +454,14 @@ export default defineNode({
       y: p.position[1],
       size: p.size,
       level: p.level,
-      // one turn of the clock per loop: whole frames of the loop repeat exactly
-      spin: p.spin ? (p.spin * Math.PI * t.phase * t.loopSeconds) / 180 : 0,
+      spin: 0,
     };
     const layer = async (index: number, under: ImageValue | null): Promise<ImageValue | null> => {
       const s = shots[order[index]];
       const l = await s.load();
       if (!l) return under;
-      const at = placement(s, l.w, l.h, size.width, size.height, align);
+      // every picture holds still, one step further round than the one before it
+      const at = placement(s, l.w, l.h, size.width, size.height, { ...align, spin: (p.spin * index * Math.PI) / 180 });
       const out = place(ctx.gpu, size, l.picture(at.scale), l.w, at, under);
       if (under) ctx.gpu.recycle(under);
       return out;

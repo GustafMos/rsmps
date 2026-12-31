@@ -158,7 +158,7 @@ export const ROWS: Row[] = [
   { id: 'displace', note: 'evolution 0.37', params: { amount: 6, scale: 16, evolution: 0.37 }, input: 'img', exact: true },
   { id: 'particle-reveal', note: 'cloud, loose particles circle once', params: { amount: 0.4, size: 4, drift: 1 }, input: 'img', exact: true },
   { id: 'turning-discs', note: 'the loose discs drift', params: { progress: 0.5 }, input: 'img', exact: true },
-  { id: 'match-cut', note: 'spin 37 degrees a second, hold 0.31 (cuts by design), made-up pictures', params: { spin: 37, hold: 0.31 }, input: 'none', exact: true },
+  { id: 'match-cut', note: 'turned 37 degrees more each cut, hold 0.31 (cuts by design), made-up pictures', params: { spin: 37, hold: 0.31 }, input: 'none', exact: true },
   { id: 'tv-wall', note: 'sway, dust, cuts of the made-up pictures, rolling sets', params: {}, input: 'none', exact: true },
   { id: 'disc-gallery', note: 'the discs of moving pictures drift', params: { position: 0.5, speed: 6 }, input: 'none', exact: true },
   { id: 'endless-road', note: 'the car drives one stretch, stars, exhaust', params: {}, input: 'none', exact: true },

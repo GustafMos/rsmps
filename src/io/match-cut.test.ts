@@ -78,6 +78,16 @@ describe('match-cut find', () => {
     const edit = (patch: Record<string, unknown>) => ({ ...done, nodes: done.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...patch } } : n)) });
     expect(rt.status(edit({ curve: 'peak', hold: 0.5, size: 0.3, spin: 10 }), id)?.state).toBe('done');
     expect(rt.status(edit({ pattern: 'color' }), id)?.state).toBe('stale');
+    // Rotate per cut: the second picture lands turned, its pattern still in the middle, and holds still
+    const turned = edit({ spin: 90 });
+    const shot = async (g: typeof done, seconds: number) => (await t.pixels((await t.engine.evaluate({ graph: g, node: id, seconds })).value as ImageValue)).data;
+    const same = (a: ArrayLike<number>, b: ArrayLike<number>) => Array.from(a).every((v, i) => v === b[i]);
+    expect(same(await shot(turned, 0), await shot(done, 0))).toBe(true);
+    const second = await shot(turned, 1);
+    expect(same(second, await shot(done, 1))).toBe(false);
+    expect(same(second, await shot(turned, 1.5))).toBe(true);
+    const at = findCircle(second, 160, 90)!;
+    expect(Math.hypot(at.cx * 160 - 80, at.cy * 90 - 45)).toBeLessThan(4);
     // Set length: the project length follows the matches without making them stale
     expect(matchCutLength(rt.status(done, id)!.result!.meta, 0, 0.5)).toEqual({ pictures: 3, seconds: 1.5 });
     expect(matchCutLength(rt.status(done, id)!.result!.meta, 1.01, 0.5).pictures).toBe(0);
