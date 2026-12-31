@@ -35,6 +35,7 @@ import type { PathRouter } from './picture-tap';
 import type { SignalRouter } from './signals';
 import { uploadExternal } from './upload';
 import { DECODER_BUSY_MS, decodersToClose } from './decoder-budget';
+import { stillBitmap } from './still-bitmap';
 import { ElementPool, ElementVideo, aheadStep, codecLabel, snapTime, unsupportedHint, unsupportedMessage } from './video-element';
 import { TimedFrameStore } from './lru';
 import { noteDecoded, perf } from './perf';
@@ -929,10 +930,7 @@ export class Library implements MediaLibrary {
   private async decodeImage(info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string): Promise<Frame | null> {
     const blob = this.blobs.get(info.id);
     if (!blob) return null;
-    const bmp =
-      size.bucket === 0
-        ? await createImageBitmap(blob)
-        : await createImageBitmap(blob, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' });
+    const bmp = await stillBitmap(blob, size, info.name, () => this.freeDecoders());
     if (!this.infos.has(info.id)) {
       bmp.close();
       return null;
@@ -959,10 +957,7 @@ export class Library implements MediaLibrary {
     if (!p) {
       p = (async () => {
         const blob = stills[idx];
-        const bmp =
-          size.bucket === 0
-            ? await createImageBitmap(blob)
-            : await createImageBitmap(blob, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' });
+        const bmp = await stillBitmap(blob, size, info.name, () => this.freeDecoders());
         if (!this.infos.has(info.id)) {
           bmp.close();
           return null;

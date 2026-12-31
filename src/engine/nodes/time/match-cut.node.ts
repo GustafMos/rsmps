@@ -309,7 +309,7 @@ export default defineNode({
     // only in the viewer's copy of the graph while drawing: show the reference picture as it is
     showRef: { type: 'bool', default: false, internal: true },
     color: { type: 'color', default: [0.9, 0.15, 0.15, 1], label: 'Color', visibleIf: (p) => p.pattern === 'color', hint: 'The largest patch of about this color in each picture.' },
-    lookFor: { type: 'string', default: '', label: 'Look for', visibleIf: (p) => p.pattern === 'object', hint: 'Names of everyday things, separated by commas: "cup, clock". Empty takes the clearest thing of any kind.' },
+    lookFor: { type: 'string', default: '', label: 'Look for', visibleIf: (p) => p.pattern === 'object', hint: 'Names of everyday things, separated by commas: "cup, clock". "cat face" or "dog face" lines up on the face. Empty takes the clearest thing of any kind.' },
     curve: {
       type: 'enum',
       default: 'strong-weak',
