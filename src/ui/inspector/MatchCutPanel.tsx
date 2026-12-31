@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { REGION_MODEL } from '../../engine/lib/match-region-bridge';
-import { hasRegion, SHOWN } from '../../engine/nodes/time/match-cut.node';
+import { hasRegion, holdSeconds, holdText, SHOWN, type HoldUnit } from '../../engine/nodes/time/match-cut.node';
 import { modelStore } from '../../io/models';
 import { resolveNodeParams } from '../../engine/engine';
 import { effectiveDuration } from '../../engine/graph';
@@ -39,7 +39,7 @@ export function matchCutFacts(meta: Record<string, unknown>): string | null {
 export function matchCutLength(meta: Record<string, unknown>, minMatch: number, hold: number): { pictures: number; seconds: number } {
   const scores = Array.isArray(meta.scores) ? (meta.scores as number[]) : null;
   const pictures = scores ? scores.filter((s) => s >= minMatch).length : Number(meta.found) || 0;
-  return { pictures, seconds: Math.round(pictures * hold * 1000) / 1000 };
+  return { pictures, seconds: Math.round(pictures * hold * 1e9) / 1e9 };
 }
 
 /** "Set length": the project becomes exactly as long as the cuts, one undo step. */
@@ -50,17 +50,17 @@ function LengthRow({ node }: { node: NodeInstance }) {
   const fullId = useEd((s) => (s.path.length ? [...s.path, node.id].join('/') : node.id));
   const status = io.processes.status(graph, fullId);
   if (!def || !status?.referenced || !status.result) return null;
-  const p = resolveNodeParams(def, node.params) as unknown as { minMatch: number; hold: number };
-  const { pictures, seconds } = matchCutLength(status.result.meta, p.minMatch, p.hold);
+  const p = resolveNodeParams(def, node.params) as unknown as { minMatch: number; hold: number; holdUnit: HoldUnit; holdFrames: number };
+  const { pictures, seconds } = matchCutLength(status.result.meta, p.minMatch, holdSeconds(p, graph.project.fps));
   if (!pictures) return null;
-  const what = `${pictures} ${pictures === 1 ? 'picture' : 'pictures'} × ${p.hold} s`;
+  const what = `${pictures} ${pictures === 1 ? 'picture' : 'pictures'} × ${holdText(p)}`;
   // another node (a Media Timeline, say) decides the length: the button could do nothing
   if (effectiveDuration(graph, io.registry) !== null) return <p className="rs-insp__hint">Another node sets the project length.</p>;
   if (Math.abs(graph.project.duration - seconds) < 0.001) return <p className="rs-insp__hint">Project length fits: {what}.</p>;
   return (
     <div className="rs-insp__actions">
       <button className="rs-btn" onClick={() => ed.setOuterLoop(null, seconds)} title={`${what}: each match shows once`}>
-        Set length to {seconds} s
+        Set length to {Math.round(seconds * 1000) / 1000} s
       </button>
     </div>
   );

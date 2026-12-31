@@ -27,6 +27,13 @@ const PATTERN_WORDS: Record<MatchPattern, string> = { circle: 'circle', color: '
 const REFERENCE_SIDE = 1600;
 
 /** One picture (or video frame) with its pattern found: which wire, batch item and moment it is. */
+export type HoldUnit = 'seconds' | 'frames';
+/** How long each picture stays, in seconds, whichever way Hold is counted. */
+export const holdSeconds = (p: { hold: number; holdUnit?: HoldUnit; holdFrames?: number }, fps: number): number =>
+  p.holdUnit === 'frames' ? Math.max(1, Math.round(p.holdFrames ?? 1)) / fps : p.hold;
+/** Hold in words: "6 frames", "0.25 s". */
+export const holdText = (p: { hold: number; holdUnit?: HoldUnit; holdFrames?: number }): string =>
+  p.holdUnit === 'frames' ? `${p.holdFrames} ${p.holdFrames === 1 ? 'frame' : 'frames'}` : `${p.hold} s`;
 /** Names one found picture: wire, batch item, moment. */
 export const shotId = (s: { w: number; i: number; t: number }): string => `${s.w}:${s.i}:${s.t}`;
 /** The picture on screen, per node: what "Start on this picture" and "End on this picture" take. */
@@ -264,6 +271,8 @@ interface Settings {
   cycles: number;
   custom: CurveValue;
   hold: number;
+  holdUnit: HoldUnit;
+  holdFrames: number;
   minMatch: number;
   position: [number, number];
   size: number;
@@ -339,7 +348,18 @@ export default defineNode({
     },
     cycles: { type: 'number', default: 3, min: 1, max: 100, softMax: 12, step: 1, integer: true, label: 'Cycles', visibleIf: (p) => p.curve === 'zigzag' && !p.first && !p.target, hint: 'How many times it goes from strong to weak and back.' },
     custom: { type: 'curve', default: presetLinear(), min: 0, max: 1, label: 'Custom curve', visibleIf: (p) => p.curve === 'custom' && !p.first && !p.target, hint: 'Left to right is the length of the video. Top is the strongest match, bottom the weakest.' },
-    hold: { type: 'number', default: 0.25, min: 0.04, max: 30, softMax: 2, step: 0.01, unit: 's', label: 'Hold', hint: 'How long each picture stays.' },
+    hold: { type: 'number', default: 0.25, min: 0.04, max: 30, softMax: 2, step: 0.01, unit: 's', label: 'Hold', visibleIf: (p) => p.holdUnit !== 'frames', hint: 'How long each picture stays.' },
+    holdFrames: { type: 'number', default: 6, min: 1, max: 900, softMax: 48, step: 1, integer: true, label: 'Hold', visibleIf: (p) => p.holdUnit === 'frames', hint: 'How many frames each picture stays.' },
+    holdUnit: {
+      type: 'enum',
+      default: 'seconds',
+      label: 'Hold in',
+      hint: 'Count Hold in seconds, or in frames of the project.',
+      options: [
+        { value: 'seconds', label: 'Seconds' },
+        { value: 'frames', label: 'Frames' },
+      ],
+    },
     position: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -0.5, max: 1.5, step: 0.005, label: 'Position', hint: 'Where the pattern sits in the frame. Drag it on the picture.' },
     size: { type: 'number', default: 0.4, min: 0.02, max: 3, softMax: 1, step: 0.01, unit: 'norm', label: 'Size', hint: 'How big the pattern is, compared with the height of the frame.' },
     level: { type: 'bool', default: true, label: 'Level', advanced: true, hint: 'Turns pictures so that tilted patterns sit straight. Faces are leveled by the eyes.' },
@@ -373,23 +393,25 @@ export default defineNode({
   },
   cutFrames: (p, info) => {
     const out: number[] = [];
-    for (let i = 1; i < cutCount(info.duration, p.hold); i++) out.push(Math.round(i * p.hold * info.fps));
+    const hold = holdSeconds(p as unknown as Settings, info.fps);
+    for (let i = 1; i < cutCount(info.duration, hold); i++) out.push(Math.round(i * hold * info.fps));
     return out;
   },
   summary: (p, wired) => {
-    if (wired && !wired.has('pictures')) return `made-up circles · ${p.hold} s each`;
+    if (wired && !wired.has('pictures')) return `made-up circles · ${holdText(p as unknown as Settings)} each`;
     if (p.pattern === 'region' && !hasRegion(p)) return 'draw the pattern';
     if (p.pattern === 'region' && regionReadyHint() === false) return 'needs the model';
-    return `${p.hold} s each`;
+    return `${holdText(p as unknown as Settings)} each`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as Settings;
     const t = ctx.time;
     const size = { width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit };
     const duration = Math.max(1e-3, t.duration);
-    const cuts = cutCount(duration, p.hold);
+    const hold = holdSeconds(p, t.fps);
+    const cuts = cutCount(duration, hold);
     const now = ((t.seconds % duration) + duration) % duration;
-    const cut = Math.min(cuts - 1, Math.floor(now / p.hold + 1e-6));
+    const cut = Math.min(cuts - 1, Math.floor(now / hold + 1e-6));
 
     const wires = ctx.wires('pictures');
     const sources = () => pictureSources(wires, (w) => ctx.itemsOn('pictures', w), (w, i) => ctx.clipSeconds('pictures', w, i));

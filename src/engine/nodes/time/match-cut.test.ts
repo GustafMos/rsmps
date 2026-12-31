@@ -3,7 +3,8 @@ import { demoShotPicture, demoShots } from '../../lib/match-demo';
 import { findCircle } from '../../lib/match-find';
 import { harness, LOOP_SEAM_OK } from '../../testing';
 import type { ImageValue, NodeGpu } from '../../types';
-import { candidates, MAX_CANDIDATES } from './match-cut.node';
+import { cutCount } from '../../lib/match-cut';
+import { candidates, holdSeconds, MAX_CANDIDATES } from './match-cut.node';
 
 const project = { width: 160, height: 90, referenceSide: 90, fps: 8, duration: 2, loop: true };
 
@@ -63,5 +64,15 @@ describe('match-cut', () => {
     const big = candidates([{ w: 0, i: 0, duration: 3000 }, { w: 0, i: 1, duration: 0 }], 0.5);
     expect(big.total).toBe(6001);
     expect(big.list.length).toBe(MAX_CANDIDATES);
+  });
+});
+
+describe('Hold in frames', () => {
+  it('counts frames of the project, seconds otherwise', () => {
+    expect(holdSeconds({ hold: 0.25, holdUnit: 'frames', holdFrames: 6 }, 24)).toBe(0.25);
+    expect(holdSeconds({ hold: 0.25 }, 24)).toBe(0.25);
+    // the length for 5 pictures of one frame each gives exactly 5 cuts
+    expect(cutCount(Math.round(5 * holdSeconds({ hold: 1, holdUnit: 'frames', holdFrames: 1 }, 24) * 1e6) / 1e6, 1 / 24)).toBe(5);
+    for (const fps of [24, 30, 60, 120]) for (let n = 1; n < 200; n++) expect(cutCount(Math.round((n / fps) * 1e6) / 1e6, 1 / fps)).toBe(n);
   });
 });
