@@ -189,7 +189,7 @@ async function find(job: ProcessCtx): Promise<{ meta: Record<string, unknown> }>
   }
   if (!looked) throw new Error('The wired pictures are empty. Add files to the Media In.');
   job.store.json('matches', { shots } satisfies Stored);
-  return { meta: { looked, total: Math.max(total, looked), capped: total > MAX_CANDIDATES, found: shots.length, pattern: p.pattern } };
+  return { meta: { looked, total: Math.max(total, looked), capped: total > MAX_CANDIDATES, found: shots.length, scores: shots.map((s) => Math.round(s.score * 1000) / 1000), pattern: p.pattern } };
 }
 
 /** One layer: `src` placed by `p` (in full-size source pixels `srcW` x `srcH`), over `under`. */
@@ -271,7 +271,7 @@ export default defineNode({
   title: 'Match Cut',
   category: 'time',
   description:
-    'Cuts fast through many wired pictures and videos with one pattern held in the same place: a circle, a color, a face, an object, or anything you draw around. Process reads each wired picture once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With nothing wired it plays made-up circles.',
+    'Cuts fast through many wired pictures and videos with one pattern held in the same place: a circle, a color, a face, an object, or anything you draw around. Process reads each wired picture once, and Set length in the settings then makes the project just long enough to show each match once; each picture is then moved, sized and leveled so the pattern lines up, and the cuts run from the strongest match to the weakest, or along a curve of your choice. With nothing wired it plays made-up circles.',
   keywords: ['custom region', 'find similar', 'match cut', 'shape cut', 'similarity', 'similarity cut', 'pattern', 'circles', 'montage', 'supercut', 'align', 'face cut', 'graphic match', 'slideshow', 'collage', 'stop motion'],
   guide: {
     does: 'Cuts through many pictures with one pattern, like a circle, held in the same place.',

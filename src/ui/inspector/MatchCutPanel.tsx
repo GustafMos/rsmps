@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { REGION_MODEL } from '../../engine/lib/match-region-bridge';
 import { hasRegion } from '../../engine/nodes/time/match-cut.node';
 import { modelStore } from '../../io/models';
+import { resolveNodeParams } from '../../engine/engine';
+import { effectiveDuration } from '../../engine/graph';
 import { ACCEPT_ATTR, fileMatches } from '../components/Thumb';
 import type { NodeInstance } from '../../engine/types';
 import type { ProcessStatus } from '../../engine/process';
 import type { ProcessJob } from '../../io/api';
 import { isActiveJob } from '../lib/process';
 import { useShell } from '../responsive/shellStore';
-import { useApp, useEd } from '../store/context';
+import { useApp, useDef, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { useIsPhone } from '../viewer/toolDock';
 import { endPick, matchPickStore, startPick } from '../viewer/matchPick';
@@ -31,6 +33,37 @@ export function matchCutFacts(meta: Record<string, unknown>): string | null {
   const looked = Number(meta.looked);
   if (!Number.isFinite(found) || !Number.isFinite(looked)) return null;
   return `found in ${found} of ${looked} pictures${meta.capped ? ` · ${Number(meta.total)} moments, only ${looked} looked at: raise Frame step for long videos` : ''}`;
+}
+
+/** The project length that shows every match once (0: nothing to go by). Min match leaves out the weak ones, as in the render. Pure. */
+export function matchCutLength(meta: Record<string, unknown>, minMatch: number, hold: number): { pictures: number; seconds: number } {
+  const scores = Array.isArray(meta.scores) ? (meta.scores as number[]) : null;
+  const pictures = scores ? scores.filter((s) => s >= minMatch).length : Number(meta.found) || 0;
+  return { pictures, seconds: Math.round(pictures * hold * 1000) / 1000 };
+}
+
+/** "Set length": the project becomes exactly as long as the cuts, one undo step. */
+function LengthRow({ node }: { node: NodeInstance }) {
+  const { ed, io } = useApp();
+  const def = useDef(node.type);
+  const graph = useEd((s) => s.graph);
+  const fullId = useEd((s) => (s.path.length ? [...s.path, node.id].join('/') : node.id));
+  const status = io.processes.status(graph, fullId);
+  if (!def || !status?.referenced || !status.result) return null;
+  const p = resolveNodeParams(def, node.params) as unknown as { minMatch: number; hold: number };
+  const { pictures, seconds } = matchCutLength(status.result.meta, p.minMatch, p.hold);
+  if (!pictures) return null;
+  const what = `${pictures} ${pictures === 1 ? 'picture' : 'pictures'} × ${p.hold} s`;
+  // another node (a Media Timeline, say) decides the length: the button could do nothing
+  if (effectiveDuration(graph, io.registry) !== null) return <p className="rs-insp__hint">Another node sets the project length.</p>;
+  if (Math.abs(graph.project.duration - seconds) < 0.001) return <p className="rs-insp__hint">Project length fits: {what}.</p>;
+  return (
+    <div className="rs-insp__actions">
+      <button className="rs-btn" onClick={() => ed.setOuterLoop(null, seconds)} title={`${what}: each match shows once`}>
+        Set length to {seconds} s
+      </button>
+    </div>
+  );
 }
 
 /** Match Cut's inspector: with nothing wired, the one-step "Add pictures"; otherwise Process (Custom region: Draw pattern first). */
@@ -142,7 +175,7 @@ function FindSection({ node, extra }: { node: NodeInstance; extra?: ReactNode })
   return (
     <ProcessPanel
       node={node}
-      extra={extra}
+      extra={<><LengthRow node={node} />{extra}</>}
       runLabel="Process"
       rerunLabel="Process again"
       stateText={(status: ProcessStatus | null, job) => matchCutStateText(status?.state ?? 'none', job)}
