@@ -48,7 +48,7 @@ describe('match-cut', () => {
     expect((await t.pixels(a)).at(0, 0)[3]).toBeLessThan(255);
   });
 
-  it('loops with spin', async () => {
+  it('loops with a turn per cut', async () => {
     const t = await harness();
     const r = await t.loopCheck('match-cut', { spin: 37, hold: 0.31 }, {}, { frames: 24, size: 64, exact: true });
     expect(r.seam, r.text).toBeLessThanOrEqual(LOOP_SEAM_OK);
