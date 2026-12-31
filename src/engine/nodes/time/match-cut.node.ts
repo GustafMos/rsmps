@@ -6,7 +6,7 @@
  * With nothing wired it plays made-up pictures of circles whose places are known.
  */
 import { defineNode } from '../../define';
-import { cutCount, orderCuts, placement, wantedStrength, type AlignOptions, type CurvePreset, type Placement } from '../../lib/match-cut';
+import { cutCount, orderCuts, placement, wantedStrength, type AlignOptions, type CurvePreset, type Placement, gradientOrder, lookOf } from '../../lib/match-cut';
 import { demoShotPicture, demoShots } from '../../lib/match-demo';
 import type { Match } from '../../lib/match-find';
 import { MATCHERS, type MatchPattern } from '../../lib/match-matchers';
@@ -27,7 +27,14 @@ const PATTERN_WORDS: Record<MatchPattern, string> = { circle: 'circle', color: '
 const REFERENCE_SIDE = 1600;
 
 /** One picture (or video frame) with its pattern found: which wire, batch item and moment it is. */
+/** Names one found picture: wire, batch item, moment. */
+export const shotId = (s: { w: number; i: number; t: number }): string => `${s.w}:${s.i}:${s.t}`;
+/** The picture on screen, per node: what "Start on this picture" and "End on this picture" take. */
+export const SHOWN = new Map<string, string>();
+
 export interface FoundShot extends Match {
+  /** How it looks (match-cut.ts lookOf); absent in results stored before first and target pictures. */
+  look?: number[];
   w: number;
   i: number;
   t: number;
@@ -184,7 +191,7 @@ async function find(job: ProcessCtx): Promise<{ meta: Record<string, unknown> }>
         m = { cx: (box.x + box.w / 2) / picture.width, cy: (box.y + box.h / 2) / picture.height, size: Math.sqrt(box.w * box.h) / picture.height, angle: 0, score: 1 };
       } else m = await matcher.find(f.rgba, f.width, f.height);
     }
-    if (m) shots.push({ ...m, w: c.w, i: c.i, t: c.t });
+    if (m) shots.push({ ...m, look: lookOf(f!.rgba, f!.width, f!.height, m), w: c.w, i: c.i, t: c.t });
     job.progress((k + 1) / list.length, `${k + 1} of ${list.length}, ${shots.length} found`);
   }
   if (!looked) throw new Error('The wired pictures are empty. Add files to the Media In.');
@@ -245,6 +252,8 @@ interface Loaded {
 }
 
 interface Shot extends Match {
+  id: string;
+  look?: number[];
   /** Null: the wired chain gives nothing for it. */
   load(): Promise<Loaded | null>;
 }
@@ -260,6 +269,8 @@ interface Settings {
   size: number;
   level: boolean;
   spin: number;
+  first: string;
+  target: string;
   fill: string;
   frameStep: number;
   refPicture: number;
@@ -308,11 +319,14 @@ export default defineNode({
     regionSize: { type: 'vec2', default: [0, 0], internal: true },
     // only in the viewer's copy of the graph while drawing: show the reference picture as it is
     showRef: { type: 'bool', default: false, internal: true },
+    first: { type: 'string', default: '', internal: true },
+    target: { type: 'string', default: '', internal: true },
     color: { type: 'color', default: [0.9, 0.15, 0.15, 1], label: 'Color', visibleIf: (p) => p.pattern === 'color', hint: 'The largest patch of about this color in each picture.' },
     lookFor: { type: 'string', default: '', label: 'Look for', visibleIf: (p) => p.pattern === 'object', hint: 'Names of everyday things, separated by commas: "cup, clock". "cat face" or "dog face" lines up on the face. Empty takes the clearest thing of any kind.' },
     curve: {
       type: 'enum',
       default: 'strong-weak',
+      visibleIf: (p) => !p.first && !p.target,
       label: 'Match curve',
       hint: 'Which pictures come when: how strong a match each moment of the video asks for.',
       options: [
@@ -323,8 +337,8 @@ export default defineNode({
         { value: 'custom', label: 'Custom curve' },
       ],
     },
-    cycles: { type: 'number', default: 3, min: 1, max: 100, softMax: 12, step: 1, integer: true, label: 'Cycles', visibleIf: (p) => p.curve === 'zigzag', hint: 'How many times it goes from strong to weak and back.' },
-    custom: { type: 'curve', default: presetLinear(), min: 0, max: 1, label: 'Custom curve', visibleIf: (p) => p.curve === 'custom', hint: 'Left to right is the length of the video. Top is the strongest match, bottom the weakest.' },
+    cycles: { type: 'number', default: 3, min: 1, max: 100, softMax: 12, step: 1, integer: true, label: 'Cycles', visibleIf: (p) => p.curve === 'zigzag' && !p.first && !p.target, hint: 'How many times it goes from strong to weak and back.' },
+    custom: { type: 'curve', default: presetLinear(), min: 0, max: 1, label: 'Custom curve', visibleIf: (p) => p.curve === 'custom' && !p.first && !p.target, hint: 'Left to right is the length of the video. Top is the strongest match, bottom the weakest.' },
     hold: { type: 'number', default: 0.25, min: 0.04, max: 30, softMax: 2, step: 0.01, unit: 's', label: 'Hold', hint: 'How long each picture stays.' },
     position: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -0.5, max: 1.5, step: 0.005, label: 'Position', hint: 'Where the pattern sits in the frame. Drag it on the picture.' },
     size: { type: 'number', default: 0.4, min: 0.02, max: 3, softMax: 1, step: 0.01, unit: 'norm', label: 'Size', hint: 'How big the pattern is, compared with the height of the frame.' },
@@ -401,6 +415,7 @@ export default defineNode({
       key = `demo${demo.length}`;
       shots = demo.map((s) => ({
         ...s,
+        id: '',
         load: async () => ({
           w: size.width,
           h: size.height,
@@ -415,11 +430,13 @@ export default defineNode({
       const ps = ctx.process;
       const stored = ps?.servable ? await ps.json<Stored>('matches') : null;
       const items = Array.from({ length: wires }, (_, w) => ctx.itemsOn('pictures', w));
-      const found = (stored?.shots ?? []).filter((s) => s.i < (items[s.w] ?? 0) && s.score >= p.minMatch);
+      // the first and the target picture stay in, however weak their match
+      const found = (stored?.shots ?? []).filter((s) => s.i < (items[s.w] ?? 0) && (s.score >= p.minMatch || shotId(s) === p.first || shotId(s) === p.target));
       if (found.length) {
         key = `${ps!.result!.signature}|${ps!.result!.createdAt}|${p.minMatch}|${items.join(',')}`;
         shots = found.map((s) => ({
           ...s,
+          id: shotId(s),
           load: async () => {
             const src = await wired(s);
             return src ? { w: src.width, h: src.height, picture: () => src } : null;
@@ -446,9 +463,14 @@ export default defineNode({
       }
     }
 
-    const order = memoOrder(`${key}|${cuts}|${p.curve}|${p.cycles}|${p.curve === 'custom' ? JSON.stringify(p.custom) : ''}`, () =>
-      orderCuts(shots.map((s) => s.score), cuts, (x) => wantedStrength(p.curve, x, p.cycles, p.custom)),
+    const first = p.first ? shots.findIndex((s) => s.id === p.first) : -1;
+    const target = p.target ? shots.findIndex((s) => s.id === p.target) : -1;
+    const order = memoOrder(`${key}|${cuts}|${p.curve}|${p.cycles}|${p.curve === 'custom' ? JSON.stringify(p.custom) : ''}|${first}|${target}`, () =>
+      first >= 0 || target >= 0
+        ? gradientOrder(shots, first, target, cuts)
+        : orderCuts(shots.map((s) => s.score), cuts, (x) => wantedStrength(p.curve, x, p.cycles, p.custom)),
     );
+    if (shots[order[cut]].id) SHOWN.set(ctx.nodeId, shots[order[cut]].id);
     const align: AlignOptions = {
       x: p.position[0],
       y: p.position[1],

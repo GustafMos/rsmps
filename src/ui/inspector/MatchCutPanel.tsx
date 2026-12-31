@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { REGION_MODEL } from '../../engine/lib/match-region-bridge';
-import { hasRegion } from '../../engine/nodes/time/match-cut.node';
+import { hasRegion, SHOWN } from '../../engine/nodes/time/match-cut.node';
 import { modelStore } from '../../io/models';
 import { resolveNodeParams } from '../../engine/engine';
 import { effectiveDuration } from '../../engine/graph';
@@ -171,11 +171,44 @@ function RegionPanel({ node }: { node: NodeInstance }) {
   return <FindSection node={node} extra={<div className="rs-insp__actions">{draw('Change pattern', false)}</div>} />;
 }
 
+/** Optional ends of the run: scrub to a picture, take it as the first or the target, and the cuts move gradually between. */
+function EndsRow({ node }: { node: NodeInstance }) {
+  const { ed, io } = useApp();
+  const graph = useEd((s) => s.graph);
+  const fullId = useEd((s) => (s.path.length ? [...s.path, node.id].join('/') : node.id));
+  if (!io.processes.status(graph, fullId)?.result) return null;
+  const first = String(node.params.first ?? '');
+  const target = String(node.params.target ?? '');
+  const take = (param: 'first' | 'target') => {
+    const id = SHOWN.get(fullId) ?? SHOWN.get(node.id);
+    if (id) ed.setParams(node.id, { [param]: id });
+    else ed.toast('Play or scrub to a picture first.');
+  };
+  return (
+    <>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" onClick={() => take('first')}>Start on this</button>
+        <button className="rs-btn" onClick={() => take('target')}>End on this</button>
+        {(first || target) && <button className="rs-btn" onClick={() => ed.setParams(node.id, { first: '', target: '' })}>Clear</button>}
+      </div>
+      <p className="rs-insp__hint">
+        {first && target
+          ? 'Cuts move gradually from your first picture to your target.'
+          : first
+            ? 'Starts on your picture and drifts away from it. Scrub to another and press End on this.'
+            : target
+              ? 'Works its way to your picture. Scrub to another and press Start on this.'
+              : 'Optional: scrub to a picture to make the cuts start or end on it.'}
+      </p>
+    </>
+  );
+}
+
 function FindSection({ node, extra }: { node: NodeInstance; extra?: ReactNode }) {
   return (
     <ProcessPanel
       node={node}
-      extra={<><LengthRow node={node} />{extra}</>}
+      extra={<><LengthRow node={node} /><EndsRow node={node} />{extra}</>}
       runLabel="Process"
       rerunLabel="Process again"
       stateText={(status: ProcessStatus | null, job) => matchCutStateText(status?.state ?? 'none', job)}
