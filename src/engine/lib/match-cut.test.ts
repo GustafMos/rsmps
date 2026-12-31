@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutCount, orderCuts, placement, rankStrength, sourcePoint, wantedStrength } from './match-cut';
+import { cutCount, gradientOrder, orderCuts, placement, rankStrength, sourcePoint, wantedStrength } from './match-cut';
 import { findCircle, findColorBlob } from './match-find';
 import { presetLinear } from './util-curve';
 
@@ -101,5 +101,25 @@ describe('placement', () => {
   it('levels a tilted pattern: along the frame is along the tilt in the source', () => {
     const [x, y] = sourcePoint(at, 410, 100);
     expect(Math.atan2(y - 250, x - 250)).toBeCloseTo(m.angle, 9);
+  });
+});
+
+describe('first and target pictures', () => {
+  const shot = (v: number) => ({ look: [v, v, v], size: 0.4, angle: 0 });
+  const shots = [shot(0.5), shot(1), shot(0), shot(0.75), shot(0.25)];
+
+  it('walks from the first to the target', () => {
+    expect(gradientOrder(shots, 2, 1, 5)).toEqual([2, 4, 0, 3, 1]);
+    expect(gradientOrder(shots, 1, 2, 5)).toEqual([1, 3, 0, 4, 2]);
+  });
+
+  it('keeps both ends when there are more pictures than cuts, and holds them when fewer', () => {
+    expect(gradientOrder(shots, 2, 1, 3)).toEqual([2, 0, 1]);
+    expect(gradientOrder(shots.slice(1, 3), 1, 0, 4)).toEqual([1, 1, 0, 0]);
+  });
+
+  it('works with one end only', () => {
+    expect(gradientOrder(shots, 2, -1, 5)).toEqual([2, 4, 0, 3, 1]);
+    expect(gradientOrder(shots, -1, 1, 5)).toEqual([2, 4, 0, 3, 1]);
   });
 });

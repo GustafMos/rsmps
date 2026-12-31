@@ -112,3 +112,64 @@ export function sourcePoint(p: Placement, x: number, y: number): [number, number
   const s = Math.sin(p.turn);
   return [(c * dx + s * dy) / p.scale + p.mid[0], (-s * dx + c * dy) / p.scale + p.mid[1]];
 }
+
+/** Cells a side of the small color picture that says how a match looks. */
+const LOOK = 4;
+
+/** The colors around a match as a small grid (values 0..1), for telling how alike two pictures are. */
+export function lookOf(rgba: Uint8ClampedArray, width: number, height: number, m: Match): number[] {
+  const side = Math.max(2, m.size * height * 1.5);
+  const out: number[] = [];
+  for (let gy = 0; gy < LOOK; gy++)
+    for (let gx = 0; gx < LOOK; gx++) {
+      const sum = [0, 0, 0];
+      for (let sy = 0; sy < 4; sy++)
+        for (let sx = 0; sx < 4; sx++) {
+          const x = Math.min(width - 1, Math.max(0, Math.floor(m.cx * width + ((gx + (sx + 0.5) / 4) / LOOK - 0.5) * side)));
+          const y = Math.min(height - 1, Math.max(0, Math.floor(m.cy * height + ((gy + (sy + 0.5) / 4) / LOOK - 0.5) * side)));
+          const o = (y * width + x) * 4;
+          for (let c = 0; c < 3; c++) sum[c] += rgba[o + c];
+        }
+      for (let c = 0; c < 3; c++) out.push(Math.round((sum[c] / (16 * 255)) * 1000) / 1000);
+    }
+  return out;
+}
+
+export interface Alike {
+  look?: number[];
+  size: number;
+  angle: number;
+}
+
+/** How different two matches look: 0 = the same. Colors count most, then how big the pattern is and how it is tilted. */
+export function unlikeness(a: Alike, b: Alike): number {
+  let color = 0;
+  const n = Math.min(a.look?.length ?? 0, b.look?.length ?? 0);
+  for (let i = 0; i < n; i++) color += Math.abs(a.look![i] - b.look![i]) / n;
+  const turn = Math.abs(Math.atan2(Math.sin(a.angle - b.angle), Math.cos(a.angle - b.angle)));
+  return color + 0.15 * Math.abs(Math.log(Math.max(1e-3, a.size) / Math.max(1e-3, b.size))) + (0.1 * turn) / Math.PI;
+}
+
+/**
+ * The cuts from a first picture to a target picture, each step looking a bit less like the first and more like the target. With
+ * only one of the two (the other is -1) the run starts there, or ends there. More pictures than cuts: evenly picked ones, both ends
+ * kept. Fewer: each is held for more than one cut.
+ */
+export function gradientOrder(shots: readonly Alike[], first: number, target: number, cuts: number): number[] {
+  const place = (i: number): number => {
+    const a = first >= 0 ? unlikeness(shots[i], shots[first]) : 0;
+    const b = target >= 0 ? unlikeness(shots[i], shots[target]) : 0;
+    if (first < 0) return -b;
+    if (target < 0) return a;
+    return a + b > 0 ? a / (a + b) : 0.5;
+  };
+  const between = shots
+    .map((_, i) => i)
+    .filter((i) => i !== first && i !== target)
+    .map((i) => ({ i, at: place(i) }))
+    .sort((x, y) => x.at - y.at || x.i - y.i)
+    .map((x) => x.i);
+  const path = [...(first >= 0 ? [first] : []), ...between, ...(target >= 0 && target !== first ? [target] : [])];
+  if (cuts <= 1) return path.slice(0, 1);
+  return Array.from({ length: cuts }, (_, c) => path[Math.round((c * (path.length - 1)) / (cuts - 1))]);
+}
