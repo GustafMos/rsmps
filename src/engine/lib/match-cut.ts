@@ -22,7 +22,8 @@ export function wantedStrength(preset: CurvePreset, x: number, cycles: number, c
   return clamp(1 - x);
 }
 
-export const cutCount = (duration: number, hold: number): number => Math.max(1, Math.ceil(duration / Math.max(0.01, hold) - 1e-6));
+/** How many cuts fill the project. The slack covers a length stored to six decimals (7 frames at 24 fps is 0.291667 s). */
+export const cutCount = (duration: number, hold: number): number => Math.max(1, Math.ceil(duration / Math.max(0.001, hold) - 1e-3));
 
 /** Each score's place among all of them, 0..1 (weakest 0, strongest 1; equal scores keep list order). */
 export function rankStrength(scores: readonly number[]): number[] {
