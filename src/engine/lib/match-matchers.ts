@@ -2,9 +2,11 @@
  * The patterns Match Cut can look for. A matcher takes one small picture and answers where the pattern is (or null); another
  * pattern plugs in as one more entry here.
  */
+import { ANIMAL_POSE_MESSAGES, getAnimalPoseService, type AnimalKind } from './animal-pose-bridge';
 import { FACE_DETECT_MESSAGES, FACE_DETECT_MODEL, getFaceDetectService } from './face-detect-bridge';
 import { FIND_OBJECTS_MESSAGES, getFindObjectsService, shapesReadyHint } from './find-objects-bridge';
 import { parseLookFor } from './find-objects-math';
+import { animalFace, animalFaceKind } from './match-animal-face';
 import { findCircle, findColorBlob, type Match } from './match-find';
 import { buildTemplates, CANDIDATE_LONG, findRegion, inputSize, modelPixels, type Box, type Picture } from './match-region';
 import { getRegionService, REGION_MESSAGES } from './match-region-bridge';
@@ -26,6 +28,32 @@ export interface Matcher {
   side: number;
   /** `rgba` is straight sRGB RGBA. */
   find(rgba: Uint8ClampedArray, width: number, height: number): Promise<Match | null> | Match | null;
+}
+
+/** Cat and dog faces: the finder of Animal Pose. The clearest big face. */
+async function animalFaces(kind: AnimalKind): Promise<Matcher> {
+  const service = getAnimalPoseService();
+  if (!service) throw new Error(ANIMAL_POSE_MESSAGES.noRuntime);
+  const engine = await service.open();
+  let time = 0;
+  return {
+    side: 768,
+    async find(rgba, w, h) {
+      time += 1000;
+      const animals = await engine.detect(rgba, w, h, time, 'match-cut', { kind, max: 4, minConfidence: 0.3 });
+      let best: Match | null = null;
+      let rank = 0;
+      for (const a of animals) {
+        const face = animalFace(a, w, h);
+        if (!face) continue;
+        const r = face.score * Math.sqrt(face.size);
+        if (r <= rank) continue;
+        rank = r;
+        best = face;
+      }
+      return best;
+    },
+  };
 }
 
 export const MATCHERS: Record<MatchPattern, (o: MatchOptions) => Promise<Matcher> | Matcher> = {
@@ -58,6 +86,8 @@ export const MATCHERS: Record<MatchPattern, (o: MatchOptions) => Promise<Matcher
   },
   // Objects: the finder of Object Detection. `size` is the side of a square of the box's area, so tall and wide things compare.
   object: async (o) => {
+    const faceKind = animalFaceKind(parseLookFor(o.lookFor));
+    if (faceKind) return animalFaces(faceKind);
     const service = getFindObjectsService();
     if (!service) throw new Error(FIND_OBJECTS_MESSAGES.noRuntime);
     const engine = await service.open();

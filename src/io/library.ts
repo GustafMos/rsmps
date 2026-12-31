@@ -34,6 +34,8 @@ import { MediaSaving, tabStorage } from './media-saving';
 import type { PathRouter } from './picture-tap';
 import type { SignalRouter } from './signals';
 import { uploadExternal } from './upload';
+import { DECODER_BUSY_MS, decodersToClose } from './decoder-budget';
+import { stillBitmap } from './still-bitmap';
 import { ElementPool, ElementVideo, aheadStep, codecLabel, snapTime, unsupportedHint, unsupportedMessage } from './video-element';
 import { TimedFrameStore } from './lru';
 import { noteDecoded, perf } from './perf';
@@ -207,6 +209,16 @@ class VideoReader {
       this.sink = new VideoSampleSink(track);
     })();
     return this.ready;
+  }
+
+  /** Is a decoder standing open for this reader? */
+  get open(): boolean {
+    return !!this.iter;
+  }
+
+  /** Close the decoder once the work in hand is done; the next request seeks again. */
+  release(): Promise<void> {
+    return this.run(async () => this.dropCursor());
   }
 
   /** Serialise cursor work: one request at a time per asset. */
@@ -462,6 +474,7 @@ export class Library implements MediaLibrary {
       file = await makeHapCopy(blob, info.name, info, { ...opts, format: opts.format });
     } else {
       const { makeFastCopy } = await import('./fast-copy');
+      await this.freeDecoders();
       file = await makeFastCopy(blob, info.name, info, opts);
     }
     const [made] = await this.add([file]);
@@ -917,10 +930,7 @@ export class Library implements MediaLibrary {
   private async decodeImage(info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string): Promise<Frame | null> {
     const blob = this.blobs.get(info.id);
     if (!blob) return null;
-    const bmp =
-      size.bucket === 0
-        ? await createImageBitmap(blob)
-        : await createImageBitmap(blob, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' });
+    const bmp = await stillBitmap(blob, size, info.name, () => this.freeDecoders());
     if (!this.infos.has(info.id)) {
       bmp.close();
       return null;
@@ -947,10 +957,7 @@ export class Library implements MediaLibrary {
     if (!p) {
       p = (async () => {
         const blob = stills[idx];
-        const bmp =
-          size.bucket === 0
-            ? await createImageBitmap(blob)
-            : await createImageBitmap(blob, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' });
+        const bmp = await stillBitmap(blob, size, info.name, () => this.freeDecoders());
         if (!this.infos.has(info.id)) {
           bmp.close();
           return null;
@@ -989,7 +996,7 @@ export class Library implements MediaLibrary {
     }
   }
 
-  private decodeVideoFrame(info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string, t: number): Promise<Frame | null> {
+  private decodeVideoFrame(info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string, t: number, retried = false): Promise<Frame | null> {
     const blob = this.blobs.get(info.id);
     if (!blob) return Promise.resolve(null);
     if (this.isHap(info)) return this.hapFrame(info, size, group, t);
@@ -1012,17 +1019,41 @@ export class Library implements MediaLibrary {
       if (r.served > 0 || !this.infos.has(info.id)) throw err;
       r.dispose();
       if (this.readers.get(info.id) === r) this.readers.delete(info.id);
+      // the device may only have run out of decoders: give the others back and try once more
+      if (!retried) {
+        await this.freeDecoders();
+        return this.decodeVideoFrame(info, size, group, t, true);
+      }
       // ...unless it turns out to be a HAP clip imported before the app could read HAP (its stored label does not say so)
       if (!this.elementAssets.has(info.id) && (await this.sniffHap(info))) return this.hapFrame(info, size, group, t);
       this.elementAssets.add(info.id);
-      return this.elementFrame(info, size, group, t);
+      return this.elementFrame(info, size, group, t).catch((e) => {
+        // neither way worked now: ask the video decoder again next time instead of holding this until a restart
+        this.elementAssets.delete(info.id);
+        this.dropElements(info.id);
+        throw e;
+      });
     });
+  }
+
+  /** Give back the decoders of clips not read lately (`keep` is about to decode, so it counts as open). */
+  private trimDecoders(keep: VideoReader): void {
+    const all = [...this.readers.values(), ...this.spares.values()].map((r) => ({ r, open: r === keep || r.open, askedAt: r.askedAt }));
+    for (const x of decodersToClose(all, performance.now())) if (x.r !== keep) void x.r.release();
+  }
+
+  /** Every decoder and <video> player not needed right now is closed (before a retry, or a job that needs one itself). */
+  private async freeDecoders(): Promise<void> {
+    const now = performance.now();
+    await Promise.all([...this.readers.values(), ...this.spares.values()].filter((r) => now - r.askedAt >= DECODER_BUSY_MS).map((r) => r.release()));
+    for (const id of [...this.pools.keys()]) this.dropElements(id);
   }
 
   /** Decode the frame at `t` on one reader, upload it and put it in the frame store. */
   private decodeOn(r: VideoReader, info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string, t: number, position = false): Promise<Frame | null> {
     r.asked = t;
     r.askedAt = performance.now();
+    this.trimDecoders(r);
     return r.run(async () => {
       // Another request queued ahead of us may already have decoded this frame (`position`: the cursor has to get there all the same).
       const again = this.frames.find(group, t);
@@ -1242,8 +1273,10 @@ export class Library implements MediaLibrary {
     try {
       await ev.open();
     } catch {
+      this.dropElements(info.id); // a player that failed to open stays failed: the next request makes a new one
       throw this.markUnsupported(info);
     }
+    this.problems.delete(info.id);
     let frame: Frame | null = null;
     let at = snapped;
     let exactFrame = true;
