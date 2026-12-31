@@ -349,7 +349,7 @@ export default defineNode({
     cycles: { type: 'number', default: 3, min: 1, max: 100, softMax: 12, step: 1, integer: true, label: 'Cycles', visibleIf: (p) => p.curve === 'zigzag' && !p.first && !p.target, hint: 'How many times it goes from strong to weak and back.' },
     custom: { type: 'curve', default: presetLinear(), min: 0, max: 1, label: 'Custom curve', visibleIf: (p) => p.curve === 'custom' && !p.first && !p.target, hint: 'Left to right is the length of the video. Top is the strongest match, bottom the weakest.' },
     hold: { type: 'number', default: 0.25, min: 0.04, max: 30, softMax: 2, step: 0.01, unit: 's', label: 'Hold', visibleIf: (p) => p.holdUnit !== 'frames', hint: 'How long each picture stays.' },
-    holdFrames: { type: 'number', default: 6, min: 1, max: 900, softMax: 48, step: 1, integer: true, label: 'Hold', visibleIf: (p) => p.holdUnit === 'frames', hint: 'How many frames each picture stays.' },
+    holdFrames: { type: 'number', default: 6, min: 1, max: 900, softMax: 48, step: 1, integer: true, label: 'Hold frames', visibleIf: (p) => p.holdUnit === 'frames', hint: 'How many frames each picture stays.' },
     holdUnit: {
       type: 'enum',
       default: 'seconds',
