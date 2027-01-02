@@ -4,17 +4,29 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
-### Fixed
-- Working with many videos could end in a "codec" or "cannot play" error until restart: decoders of clips not in use are now given back, a failed clip or picture is tried again, and the message names the file that cannot be read.
+## [0.90.1] - 2027-01-02
+
+RSMPS 0.9.1: **Match Cut**, **Hand Tracking**, a start page tab for plugins, and fixes for phones and videos.
 
 ### Added
-- **Match Cut** node: wire pictures and videos into its **Pictures** input (or press **Add pictures** in its settings), pick a pattern (circle, color, face, object, or a box you draw; with Object, "cat face" or "dog face" lines up on the animal's face), press **Process**, and it cuts between them with that pattern held in one spot, in the order of the curve you choose, with **Rotate per cut** turning each new picture further than the last. **Hold** counts in seconds or in frames, and **Set length** then makes the project just long enough to show each match once. Scrub to a picture and press **Start on this** or **End on this**, and the cuts move gradually from the first to the target.
-- **Hand Tracking** node: finds your hands and fingers in a camera or video. Hold up your thumbs and index fingers and wire **Finger frame** into the Mask of any effect, and the effect shows only inside your fingers. New template **Effect in a finger frame**.
+- **Match Cut** node: cuts fast through many pictures and videos with one pattern held in the same spot. Add the node and press Play to see it on made-up circles, then press **Add pictures** in its settings (or wire them into **Pictures**), pick a pattern (circle, color, face, object, or a box you draw; with Object, "cat face" or "dog face" lines up on the animal's face) and press **Process**. The cuts run in the order of the curve you choose. **Rotate per cut** turns each new picture further than the last, **Hold** counts in seconds or frames, and **Set length** makes the project just long enough to show each match once. **Start on this** and **End on this** make the cuts move gradually from one picture to another.
+- **Hand Tracking** node: finds your hands and fingers in a camera or video. Wire **Finger frame** into the Mask of any effect and the effect shows only inside your thumbs and index fingers. New template **Effect in a finger frame**.
+- A **Plugins** tab on the start page with every installed pack, and a button in the top bar that takes you back to a pack's page while the project uses it. Plugin pages can show the projector and phone-join controls.
+
+### Changed
+- **Depth Fire & Smoke**: Zoom now starts at 1, so the picture is a little bigger in a new node. Saved projects look the same.
 
 ### Fixed
-- **Typing a number on a phone**: tapping a value opens the keyboard again instead of the setting's menu. Press and hold the setting's **name** to get the menu (wires, keys, Audio Reactive).
+- Working with many videos could end in a "codec" or "cannot play" error until restart. Clips not in use are now given back, a failed clip or picture is tried again, and the message names the file that cannot be read.
+- **Typing a number on a phone**: tapping a value opens the keyboard again instead of the setting's menu. Press and hold the setting's **name** for the menu (wires, keys, Audio Reactive).
 - Long menus on a phone have a **✕** to close them and are shorter: **Audio Reactive** opens as its own page.
-- The **Now** button (take the time from the play head) is only on settings that are a moment, such as **Start at** or **Freeze at**, not on lengths like **Hold**.
+- The **Now** button is only on settings that are a moment, such as **Start at** or **Freeze at**, not on lengths like **Hold**.
+- A Display window or plugin preview showing the same Output as the viewer is no longer blurry while playing.
+
+### Not tested everywhere yet
+- Match Cut has not been tried on a large set of real photos or on a real phone.
+- Hand Tracking has not been tried on a real phone.
+- The plugin projector and phone controls have not been tried with a real projector or phones.
 
 ## [0.90.0] - 2026-12-28
 
