@@ -95,7 +95,7 @@
     "vite": "^7.1.0",
     "vitest": "^4.1.12",
     "webgpu": "^0.6.2",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "allowScripts": {
     "electron-winstaller@5.4.0": true,
