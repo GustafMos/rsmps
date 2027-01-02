@@ -43,6 +43,7 @@ describe('whats-new tries', () => {
     expect(baseVersion('0.80.0-beta.9')).toBe('0.80.0');
     expect(whatsNewTitle('0.80.0-beta.9')).toBe('Test this beta');
     expect(whatsNewTitle('0.80.0')).toBe("What's new in 0.8");
+    expect(whatsNewTitle('0.90.1')).toBe("What's new in 0.9.1");
     const beta = triesFor('0.80.0-beta.9');
     expect(beta.length).toBeGreaterThan(10);
     expect(beta[0].version).toBe('0.80.0-beta.9');
